@@ -3,6 +3,7 @@ package workspace
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,20 +11,12 @@ import (
 	"time"
 
 	"github.com/regb/workitem/internal/app/contract"
+	"github.com/regb/workitem/internal/apperr"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/testutil"
 )
 
 func TestMain(m *testing.M) { os.Exit(testutil.RunIsolatedTests(m.Run)) }
-
-type slotStore struct {
-	recordingStore
-	manifest model.Manifest
-}
-
-func (s *slotStore) ListManifests() ([]model.Manifest, []error) {
-	return []model.Manifest{s.manifest}, nil
-}
 
 type slotGit struct {
 	fakeGit
@@ -48,17 +41,27 @@ func TestHostSlotOperationsAndFences(t *testing.T) {
 	}
 	claim := model.WorkspaceClaim{ID: "claim", Generation: 1, Path: dir}
 	m := model.Manifest{ID: "item", State: model.StateActive, Checkout: model.Checkout{Specification: model.CheckoutSpecification{Branch: "wi/item-1"}, Claim: &claim}}
-	st := &slotStore{manifest: m}
+	current := m
 	git := &slotGit{}
-	slots := NewSlots(st, git, func(context.Context, contract.ResolveOptions) (model.Manifest, error) { return st.manifest, nil })
-	supplied := claim
-	supplied.Path = "/not-the-claim"
-	slot, err := slots.Slot(ctx, supplied)
+	resolveCalls := 0
+	slots := NewSlots(git, func(_ context.Context, opts contract.ResolveOptions) (model.Manifest, error) {
+		resolveCalls++
+		if opts.Selector != m.ID {
+			t.Fatalf("resolved %q instead of item %q", opts.Selector, m.ID)
+		}
+		return current, nil
+	})
+	absent := m
+	absent.Checkout.Claim = nil
+	if _, err := slots.Slot(ctx, absent); err == nil {
+		t.Fatal("absent claim accepted")
+	}
+	slot, err := slots.Slot(ctx, m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if slot.Path() != dir || slot.HostPath() != dir {
-		t.Fatal("slot trusted a supplied path")
+		t.Fatal("slot did not use the resolved manifest path")
 	}
 	paths, truncated, err := slot.List(ctx)
 	if err != nil || truncated || len(paths) != 2 {
@@ -68,7 +71,11 @@ func TestHostSlotOperationsAndFences(t *testing.T) {
 	if err != nil || file.Content != "old" {
 		t.Fatalf("read %+v %v", file, err)
 	}
-	if _, err := slot.Save(ctx, "file.txt", "new", file.SHA256); err != nil {
+	if resolveCalls != 0 {
+		t.Fatal("slot acquisition or reads re-resolved an item")
+	}
+	saved, err := slot.Save(ctx, "file.txt", "new", file.SHA256)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if data, _, err := slot.ReadDocument(ctx, "report.pdf"); err != nil || !bytes.HasPrefix(data, []byte("%PDF")) {
@@ -106,15 +113,28 @@ func TestHostSlotOperationsAndFences(t *testing.T) {
 		t.Fatal("cancelled exec left its child running")
 	}
 	for _, replacement := range []*model.WorkspaceClaim{nil, {ID: "replacement", Generation: 1, Path: dir}, {ID: "claim", Generation: 2, Path: dir}} {
-		st.manifest.Checkout.Claim = replacement
-		if _, err := slot.Save(ctx, "file.txt", "bad", file.SHA256); err == nil {
-			t.Fatal("stale save accepted")
+		current.Checkout.Claim = replacement
+		// Acquiring from an already-resolved, stale manifest is read-only.
+		// The mutation itself must catch release, replacement or regeneration.
+		before := resolveCalls
+		slot, err := slots.Slot(ctx, m)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if _, err := slot.CommitAll(ctx, "bad"); err == nil {
-			t.Fatal("stale commit accepted")
+		if _, err := slot.Read(ctx, "file.txt"); err != nil {
+			t.Fatal(err)
 		}
-		if _, err := slot.Exec(ctx, ExecRequest{Argv: []string{"/bin/sh", "-c", "touch stale"}}); err == nil {
-			t.Fatal("stale exec accepted")
+		if resolveCalls != before {
+			t.Fatal("slot acquisition or read consulted current state")
+		}
+		if _, err := slot.Save(ctx, "file.txt", "bad", saved.SHA256); !errors.Is(err, apperr.Stale) {
+			t.Fatalf("stale save: %v", err)
+		}
+		if _, err := slot.CommitAll(ctx, "bad"); !errors.Is(err, apperr.Stale) {
+			t.Fatalf("stale commit: %v", err)
+		}
+		if _, err := slot.Exec(ctx, ExecRequest{Argv: []string{"/bin/sh", "-c", "touch stale"}}); !errors.Is(err, apperr.Stale) {
+			t.Fatalf("stale exec: %v", err)
 		}
 		if _, err := slot.Read(ctx, "file.txt"); err != nil {
 			t.Fatalf("read should not fence: %v", err)

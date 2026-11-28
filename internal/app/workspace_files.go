@@ -24,7 +24,7 @@ var (
 )
 
 func (a *App) workspaceSlots() *workspacecore.Slots {
-	return workspacecore.NewSlots(a.Store, a.Git, a.ResolveItem)
+	return workspacecore.NewSlots(a.Git, a.ResolveItem)
 }
 
 func (a *App) SearchWorkspaceFiles(ctx context.Context, opts ResolveOptions, query string) ([]string, error) {
@@ -35,7 +35,7 @@ func (a *App) SearchWorkspaceFiles(ctx context.Context, opts ResolveOptions, que
 	if m.Checkout.Claim == nil {
 		return nil, ErrNoWorkspaceClaim
 	}
-	slot, err := a.workspaceSlots().Slot(ctx, *m.Checkout.Claim)
+	slot, err := a.workspaceSlots().Slot(ctx, m)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func (a *App) WorkspaceFilePaths(ctx context.Context, opts ResolveOptions) ([]st
 	if claim == nil {
 		return nil, false, WorkspaceClaim{}, ErrNoWorkspaceClaim
 	}
-	slot, err := a.workspaceSlots().Slot(ctx, *claim)
+	slot, err := a.workspaceSlots().Slot(ctx, m)
 	if err != nil {
 		return nil, false, WorkspaceClaim{}, err
 	}
@@ -101,7 +101,7 @@ func (a *App) WorkspaceFile(ctx context.Context, opts ResolveOptions, claim Work
 		return workspacefiles.File{}, err
 	}
 	defer release()
-	slot, err := a.workspaceSlots().Slot(ctx, *m.Checkout.Claim)
+	slot, err := a.workspaceSlots().Slot(ctx, m)
 	if err != nil {
 		return workspacefiles.File{}, err
 	}
@@ -118,7 +118,7 @@ func (a *App) WorkspaceDocument(ctx context.Context, opts ResolveOptions, claim 
 		return nil, "", err
 	}
 	defer release()
-	slot, err := a.workspaceSlots().Slot(ctx, *m.Checkout.Claim)
+	slot, err := a.workspaceSlots().Slot(ctx, m)
 	if err != nil {
 		return nil, "", err
 	}
@@ -140,7 +140,7 @@ func (a *App) SaveWorkspaceFile(ctx context.Context, opts ResolveOptions, claim 
 	if m.State != model.StateActive {
 		return workspacefiles.File{}, ErrNotActive
 	}
-	slot, err := a.workspaceSlots().Slot(ctx, *m.Checkout.Claim)
+	slot, err := a.workspaceSlots().Slot(ctx, m)
 	if err != nil {
 		return workspacefiles.File{}, err
 	}

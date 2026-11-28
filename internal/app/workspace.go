@@ -20,7 +20,7 @@ func (a *App) WorkspaceStatus(ctx context.Context, opts ResolveOptions) (Workspa
 	if m.Checkout.Claim == nil {
 		return a.workspaceService().Status(ctx, opts)
 	}
-	slot, err := a.workspaceSlots().Slot(ctx, *m.Checkout.Claim)
+	slot, err := a.workspaceSlots().Slot(ctx, m)
 	if err != nil {
 		return WorkspaceStatusResult{}, err
 	}

@@ -23,7 +23,7 @@ func (a *App) CommitWorkItemWorkspace(ctx context.Context, opts ResolveOptions, 
 	if runtime.Online {
 		return "", nil, fmt.Errorf("agent is still running")
 	}
-	slot, err := a.workspaceSlots().Slot(ctx, *m.Checkout.Claim)
+	slot, err := a.workspaceSlots().Slot(ctx, m)
 	if err != nil {
 		return "", nil, err
 	}

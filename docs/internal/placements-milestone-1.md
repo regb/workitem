@@ -1,10 +1,10 @@
 # Host slots, milestone 1
 
-`internal/app/core/workspace/slot.go` defines `Slot`, `Slots`, and the host implementation. A slot provides checkout identity, file access, status, commit, and process execution. `Slots.Slot` resolves the claim's owner from the existing manifest list. Paths come from that record, not the supplied claim. `Save`, `CommitAll`, and `Exec` re-resolve the owner and reject a changed claim ID or generation before acting.
+`internal/app/core/workspace/slot.go` defines `Slot`, `Slots`, and the host implementation. A slot provides checkout identity, file access, status, commit, and process execution. `Slots.Slot(ctx, m model.Manifest)` takes the claim from the already-resolved manifest and refuses an absent claim. Acquisition and reads do not scan manifests or re-resolve the item. `Save`, `CommitAll`, and `Exec` re-resolve only `m.ID` and reject a changed claim ID or generation before acting.
 
 File helpers retain their existing safety and content-fencing rules. Search ranking moved from `daemonapi` to `workspacefiles`, so both checkout and commit searches still use the same ranking. No `os.Root` migration is included.
 
-`Exec` retains the run-command exit-status and process-group cancellation behavior. Its request also supports relative working directories, streams, and an optional terminal size. Terminal execution uses a PTY with merged output on stdout.
+`Exec` retains the run-command exit-status and process-group cancellation behavior. Its request also supports relative working directories, streams, and an optional terminal size. Terminal execution uses a PTY with merged output on stdout. Its stdin-copy goroutine can outlive the command when stdin stays open and blocks in Read; milestone 2 must handle that lifetime.
 
 ## Routed callers
 
@@ -48,12 +48,12 @@ internal/store/store.go
 ## Differences from the design's main snapshot
 
 - `App.WorkspaceStatus` currently has no ahead/behind fields. `GetWorkspace` still obtains those through `ShowWorkItem`, as before. This milestone preserves that split.
-- Claims contain no item ID and the store exposes no claim lookup. Slot acquisition therefore scans manifests; mutation fencing then resolves the identified item again. A claim index could replace this scan without changing the slot contract.
+- Slot acquisition takes the caller's resolved manifest rather than the claim-only signature in the original design. Every routed caller already has that manifest, so file views no longer scan all items. Mutations retain per-item claim fencing.
 - This checkout has no `scripts/build-web`, `web/`, or `internal/web/`. The specified web test command cannot run here. The similarly named `docs/` npm project is the documentation site, not the work-item web client.
 
 ## Checks
 
-The host-slot tests cover every operation, untrusted supplied paths, stale/replaced/released claims, process-group cancellation, and PTY execution. A new API test exercises all routed handlers against one host checkout. Existing API and CLI end-to-end tests remain unchanged.
+The host-slot tests cover every operation, absent claims, acquisition from stale resolved manifests, stale/replaced/released claim fencing, process-group cancellation, and PTY execution. A new API test exercises all routed handlers against one host checkout. Existing API and CLI end-to-end tests remain unchanged.
 
 Passed `go test ./...`, an uncached `go test ./cmd/wi -run '^TestCLIAPIEndToEnd$' -count=1`, and `go test -race ./internal/app/core/workspace -run TestHostSlot -count=1`. `scripts/install-local` built only the item-local executable, which was smoke-tested with isolated HOME and XDG roots. The web test command failed because its script is absent, as noted above.
 

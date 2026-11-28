@@ -51,28 +51,21 @@ type SlotGit interface {
 }
 
 type Slots struct {
-	store   Store
 	git     SlotGit
 	resolve Resolver
 }
 
-func NewSlots(store Store, git SlotGit, resolve Resolver) *Slots {
-	return &Slots{store: store, git: git, resolve: resolve}
+func NewSlots(git SlotGit, resolve Resolver) *Slots {
+	return &Slots{git: git, resolve: resolve}
 }
 
-func (s *Slots) Slot(ctx context.Context, claim model.WorkspaceClaim) (Slot, error) {
-	manifests, errs := s.store.ListManifests()
-	for _, m := range manifests {
-		if m.Checkout.Claim != nil && m.Checkout.Claim.ID == claim.ID {
-			// Paths come from durable state, never from the supplied fence.
-			claim.Path = m.Checkout.Claim.Path
-			return &hostSlot{slots: s, claim: claim, manifest: m}, nil
-		}
+// Slot uses the caller's resolved manifest without reading other items.
+// Mutations re-resolve this item before acting on the captured claim.
+func (s *Slots) Slot(ctx context.Context, m model.Manifest) (Slot, error) {
+	if m.Checkout.Claim == nil {
+		return nil, fmt.Errorf("item has no workspace claim")
 	}
-	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
-	}
-	return nil, apperr.Stalef("workspace claim changed since it was read; reload before continuing")
+	return &hostSlot{slots: s, claim: *m.Checkout.Claim, manifest: m}, nil
 }
 
 type hostSlot struct {
@@ -158,6 +151,8 @@ func (s *hostSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 		}
 		defer terminal.Close()
 		if req.Stdin != nil {
+			// TODO(milestone 2): this copy goroutine outlives the command if Stdin
+			// stays open and blocks in Read. Terminal launch must handle its lifetime.
 			go func() { _, _ = io.Copy(terminal, req.Stdin) }()
 		}
 		copied := make(chan struct{})

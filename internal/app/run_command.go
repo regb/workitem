@@ -3,10 +3,10 @@ package app
 import (
 	"context"
 	"fmt"
-	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"io"
 
 	"github.com/regb/workitem/internal/agent"
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 )
 
 // RunCommand runs shell code in the item's checkout as a terminal the
@@ -31,7 +31,7 @@ func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command strin
 	for _, warning := range warnings {
 		fmt.Fprintf(out, "warning: %s\n", warning)
 	}
-	slot, err := a.workspaceSlots().Slot(ctx, *claim)
+	slot, err := a.workspaceSlots().Slot(ctx, m)
 	if err != nil {
 		return 0, err
 	}
