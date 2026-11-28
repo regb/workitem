@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"strings"
 )
 
 // CommitWorkItemWorkspace retains checkout changes before a later release.
@@ -24,7 +23,15 @@ func (a *App) CommitWorkItemWorkspace(ctx context.Context, opts ResolveOptions, 
 	if runtime.Online {
 		return "", nil, fmt.Errorf("agent is still running")
 	}
-	branch, err := a.Git.CurrentBranch(ctx, m.Checkout.Claim.Path)
+	slot, err := a.workspaceSlots().Slot(ctx, *m.Checkout.Claim)
+	if err != nil {
+		return "", nil, err
+	}
+	status, err := slot.Status(ctx)
+	branch := status.Git.CurrentBranch
+	if err == nil {
+		err = status.Git.BranchError
+	}
 	if err != nil {
 		return "", nil, err
 	}
@@ -35,13 +42,16 @@ func (a *App) CommitWorkItemWorkspace(ctx context.Context, opts ResolveOptions, 
 	if err != nil {
 		return "", removed, err
 	}
-	status, err := a.Git.StatusPorcelain(ctx, m.Checkout.Claim.Path)
-	if err != nil || strings.TrimSpace(status) == "" {
+	status, err = slot.Status(ctx)
+	if err == nil {
+		err = status.Git.StatusError
+	}
+	if err != nil || !status.Git.Dirty {
 		return "", removed, err
 	}
 	if message == "" {
 		message = "wi: retain workspace changes"
 	}
-	commit, err := a.Git.CommitAll(ctx, m.Checkout.Claim.Path, message)
+	commit, err := slot.CommitAll(ctx, message)
 	return commit, removed, err
 }

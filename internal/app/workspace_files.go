@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 	"errors"
-	"github.com/regb/workitem/internal/apperr"
-	"time"
 
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
+	"github.com/regb/workitem/internal/apperr"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/workspacefiles"
 )
@@ -22,6 +22,25 @@ var (
 	// ErrNotActive refuses an edit to an item that is not active.
 	ErrNotActive = errors.New("item is not active")
 )
+
+func (a *App) workspaceSlots() *workspacecore.Slots {
+	return workspacecore.NewSlots(a.Store, a.Git, a.ResolveItem)
+}
+
+func (a *App) SearchWorkspaceFiles(ctx context.Context, opts ResolveOptions, query string) ([]string, error) {
+	m, err := a.ResolveItem(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	if m.Checkout.Claim == nil {
+		return nil, ErrNoWorkspaceClaim
+	}
+	slot, err := a.workspaceSlots().Slot(ctx, *m.Checkout.Claim)
+	if err != nil {
+		return nil, err
+	}
+	return slot.Search(ctx, query)
+}
 
 // WorkspaceClaim is the fence a caller passes back to read or save a file.
 type WorkspaceClaim struct {
@@ -61,13 +80,14 @@ func (a *App) WorkspaceFilePaths(ctx context.Context, opts ResolveOptions) ([]st
 	if claim == nil {
 		return nil, false, WorkspaceClaim{}, ErrNoWorkspaceClaim
 	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	listed, err := a.Git.ListFiles(ctx, claim.Path)
+	slot, err := a.workspaceSlots().Slot(ctx, *claim)
 	if err != nil {
 		return nil, false, WorkspaceClaim{}, err
 	}
-	paths, truncated := workspacefiles.Paths(listed)
+	paths, truncated, err := slot.List(ctx)
+	if err != nil {
+		return nil, false, WorkspaceClaim{}, err
+	}
 	return paths, truncated, WorkspaceClaim{ID: claim.ID, Generation: uint32(claim.Generation)}, nil
 }
 
@@ -81,7 +101,11 @@ func (a *App) WorkspaceFile(ctx context.Context, opts ResolveOptions, claim Work
 		return workspacefiles.File{}, err
 	}
 	defer release()
-	return workspacefiles.Read(m.Checkout.Claim.Path, p)
+	slot, err := a.workspaceSlots().Slot(ctx, *m.Checkout.Claim)
+	if err != nil {
+		return workspacefiles.File{}, err
+	}
+	return slot.Read(ctx, p)
 }
 
 // WorkspaceDocument reads one PDF of the expected claim.
@@ -94,7 +118,11 @@ func (a *App) WorkspaceDocument(ctx context.Context, opts ResolveOptions, claim 
 		return nil, "", err
 	}
 	defer release()
-	return workspacefiles.ReadDocument(m.Checkout.Claim.Path, p)
+	slot, err := a.workspaceSlots().Slot(ctx, *m.Checkout.Claim)
+	if err != nil {
+		return nil, "", err
+	}
+	return slot.ReadDocument(ctx, p)
 }
 
 // SaveWorkspaceFile replaces an existing text file of an active item's
@@ -112,12 +140,20 @@ func (a *App) SaveWorkspaceFile(ctx context.Context, opts ResolveOptions, claim 
 	if m.State != model.StateActive {
 		return workspacefiles.File{}, ErrNotActive
 	}
-	branch, err := a.Git.CurrentBranch(ctx, m.Checkout.Claim.Path)
+	slot, err := a.workspaceSlots().Slot(ctx, *m.Checkout.Claim)
+	if err != nil {
+		return workspacefiles.File{}, err
+	}
+	status, err := slot.Status(ctx)
+	branch := status.Git.CurrentBranch
+	if err == nil {
+		err = status.Git.BranchError
+	}
 	if err != nil {
 		return workspacefiles.File{}, err
 	}
 	if branch != expectedCheckoutBranch(m) {
 		return workspacefiles.File{}, ErrCheckoutBranch
 	}
-	return workspacefiles.Save(m.Checkout.Claim.Path, p, content, digest)
+	return slot.Save(ctx, p, content, digest)
 }

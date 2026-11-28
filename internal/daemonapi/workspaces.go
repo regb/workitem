@@ -166,16 +166,9 @@ func (s *Server) GetUncommittedChanges(ctx context.Context, req *connect.Request
 	return response(&v1.GetUncommittedChangesResponse{Files: value.Files, AttachedCopies: value.Attached}, err)
 }
 func (s *Server) SearchWorkspaceFiles(ctx context.Context, req *connect.Request[v1.SearchWorkspaceFilesRequest]) (*connect.Response[v1.SearchWorkspaceFilesResponse], error) {
-	m, err := s.App.Store.LoadManifest(req.Msg.ItemId)
-	if err != nil {
-		return nil, rpcError(err)
-	}
-	if m.Checkout.Claim == nil {
-		return nil, precondition("item has no workspace claim")
-	}
-	paths, err := findFiles(ctx, m.Checkout.Claim.Path, req.Msg.Query)
+	paths, err := s.App.SearchWorkspaceFiles(ctx, resolve(req.Msg.ItemId), req.Msg.Query)
 	if req.Msg.Limit > 0 && len(paths) > int(req.Msg.Limit) {
 		paths = paths[:req.Msg.Limit]
 	}
-	return response(&v1.SearchWorkspaceFilesResponse{Paths: paths}, err)
+	return response(&v1.SearchWorkspaceFilesResponse{Paths: paths}, fileError(err))
 }

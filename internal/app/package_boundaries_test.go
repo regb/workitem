@@ -20,8 +20,10 @@ var childPackageImports = map[string]map[string]bool{
 		internalImportPrefix + "model":        true,
 	},
 	"core/workspace/": {
-		internalImportPrefix + "app/contract": true,
-		internalImportPrefix + "model":        true,
+		internalImportPrefix + "workspacefiles": true,
+		internalImportPrefix + "apperr":         true,
+		internalImportPrefix + "app/contract":   true,
+		internalImportPrefix + "model":          true,
 	},
 	"core/primaryagent/": {
 		internalImportPrefix + "agent": true,

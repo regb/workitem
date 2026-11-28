@@ -2,12 +2,9 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"io"
-	"os/exec"
-	"syscall"
-	"time"
 
 	"github.com/regb/workitem/internal/agent"
 )
@@ -34,26 +31,10 @@ func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command strin
 	for _, warning := range warnings {
 		fmt.Fprintf(out, "warning: %s\n", warning)
 	}
-	env["WI_ID"], env["WI_WORKTREE"] = m.ID, claim.Path
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
-	cmd.Dir = claim.Path
-	cmd.Env = exactRuntimeEnvironment(env)
-	cmd.Stdout, cmd.Stderr = out, out
-	// The command may start processes of its own: stopping it stops them
-	// all.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 2 * time.Second
-	err = cmd.Run()
-	var exit *exec.ExitError
-	switch {
-	case err == nil:
-		return 0, nil
-	case errors.As(err, &exit):
-		return exit.ExitCode(), nil
-	case ctx.Err() != nil:
-		return -1, nil
-	default:
+	slot, err := a.workspaceSlots().Slot(ctx, *claim)
+	if err != nil {
 		return 0, err
 	}
+	env["WI_ID"], env["WI_WORKTREE"] = m.ID, slot.Path()
+	return slot.Exec(ctx, workspacecore.ExecRequest{Argv: []string{"/bin/sh", "-c", command}, Environment: exactRuntimeEnvironment(env), Stdout: out, Stderr: out})
 }

@@ -13,7 +13,18 @@ type checkoutRelease = workspacecore.CheckoutRelease
 
 // WorkspaceStatus inspects only the repository worktree.
 func (a *App) WorkspaceStatus(ctx context.Context, opts ResolveOptions) (WorkspaceStatusResult, error) {
-	return a.workspaceService().Status(ctx, opts)
+	m, err := a.ResolveItem(ctx, opts)
+	if err != nil {
+		return WorkspaceStatusResult{}, err
+	}
+	if m.Checkout.Claim == nil {
+		return a.workspaceService().Status(ctx, opts)
+	}
+	slot, err := a.workspaceSlots().Slot(ctx, *m.Checkout.Claim)
+	if err != nil {
+		return WorkspaceStatusResult{}, err
+	}
+	return slot.Status(ctx)
 }
 
 // EnsureWorkItemWorkspace materializes only the repository worktree.
