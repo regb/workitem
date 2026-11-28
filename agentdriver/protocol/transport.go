@@ -43,6 +43,8 @@ func (s *BootstrapServer) Close() error {
 }
 
 func (s *BootstrapServer) ServeRequestOnce(ctx context.Context, request Request) (Response, error) {
+	stopAccept := context.AfterFunc(ctx, func() { _ = s.listener.Close() })
+	defer stopAccept()
 	if deadline, ok := ctx.Deadline(); ok {
 		if listener, ok := s.listener.(*net.UnixListener); ok {
 			_ = listener.SetDeadline(deadline)
@@ -56,6 +58,11 @@ func (s *BootstrapServer) ServeRequestOnce(ctx context.Context, request Request)
 		return Response{}, err
 	}
 	defer conn.Close()
+	stopRead := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stopRead()
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	}
 	var hello Hello
 	if err := json.NewDecoder(conn).Decode(&hello); err != nil {
 		return Response{}, fmt.Errorf("read driver hello: %w", err)

@@ -38,3 +38,26 @@ func ExecHost(ctx context.Context, args []string, client *coordinator.Client, pa
 	}
 	return application.AgentExec(ctx, *item, *conversation, *runtime, mode)
 }
+
+// ExecShellHost is the terminal equivalent of ExecHost. Claim identity is
+// captured by the daemon and checked again before any shell can start.
+func ExecShellHost(ctx context.Context, args []string, client *coordinator.Client, paths xdg.Paths, cfg config.Config, host *plugin.Host, self string, env map[string]string) error {
+	fs := flag.NewFlagSet("slot shell host", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	item := fs.String("item", "", "item")
+	claim := fs.String("claim", "", "claim")
+	generation := fs.Uint64("generation", 0, "generation")
+	shell := fs.String("shell", "", "tmux default shell")
+	command := fs.String("command", "", "tmux default command")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *item == "" || *claim == "" || *generation == 0 || fs.NArg() != 0 {
+		return errors.New("internal shell host requires item, claim and generation")
+	}
+	application, err := Host(ctx, client, paths, cfg, host, self, env)
+	if err != nil {
+		return err
+	}
+	return application.ShellExec(ctx, *item, *claim, *generation, *shell, *command)
+}

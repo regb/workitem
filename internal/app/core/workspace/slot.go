@@ -74,8 +74,6 @@ func NewSlots(git SlotGit, resolve Resolver) *Slots {
 	return &Slots{git: git, resolve: resolve}
 }
 
-// Slot uses the caller's resolved manifest without reading other items.
-// Mutations re-resolve this item before acting on the captured claim.
 // WithSnapshotGit supplies the host checkout snapshot adapter.
 func (s *Slots) WithSnapshotGit(g SnapshotGit) *Slots { s.snapshot = g; return s }
 
@@ -86,6 +84,8 @@ func (s *Slots) WithRepositoryFiles(copyFiles RepositoryFileCopier) *Slots {
 	return s
 }
 
+// Slot uses the caller's resolved manifest without reading other items.
+// Mutations re-resolve this item before acting on the captured claim.
 func (s *Slots) Slot(ctx context.Context, m model.Manifest) (Slot, error) {
 	if m.Checkout.Claim == nil {
 		return nil, fmt.Errorf("item has no workspace claim")
@@ -164,12 +164,30 @@ func (s *hostSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 	if req.Directory != "" && !filepath.IsLocal(req.Directory) {
 		return 0, fmt.Errorf("exec directory must be relative to the checkout")
 	}
+	if req.InheritProcessGroup && req.Terminal != nil {
+		return 0, fmt.Errorf("cannot allocate a terminal while inheriting a process group")
+	}
+	var terminalInput io.ReadCloser
+	if req.Terminal != nil && req.Stdin != nil {
+		var ok bool
+		terminalInput, ok = req.Stdin.(io.ReadCloser)
+		if !ok {
+			return 0, fmt.Errorf("terminal stdin must be closable so execution can stop its reader")
+		}
+	}
 	cmd := exec.CommandContext(ctx, req.Argv[0], req.Argv[1:]...)
+	if req.Argv0 != "" {
+		cmd.Args[0] = req.Argv0
+	}
 	cmd.Dir = filepath.Join(s.Path(), req.Directory)
 	cmd.Env = req.Environment
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = req.Stdin, req.Stdout, req.Stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	if req.InheritProcessGroup {
+		cmd.Cancel = func() error { return cmd.Process.Kill() }
+	} else {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	}
 	cmd.WaitDelay = 2 * time.Second
 	var err error
 	if req.Terminal == nil {
@@ -183,10 +201,17 @@ func (s *hostSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 			return 0, startErr
 		}
 		defer terminal.Close()
-		if req.Stdin != nil {
-			// TODO(milestone 2): this copy goroutine outlives the command if Stdin
-			// stays open and blocks in Read. Terminal launch must handle its lifetime.
-			go func() { _, _ = io.Copy(terminal, req.Stdin) }()
+		if terminalInput != nil {
+			inputDone := make(chan struct{})
+			go func() {
+				defer close(inputDone)
+				_, _ = io.Copy(terminal, terminalInput)
+			}()
+			defer func() {
+				_ = terminal.Close()
+				_ = terminalInput.Close()
+				<-inputDone
+			}()
 		}
 		copied := make(chan struct{})
 		go func() {

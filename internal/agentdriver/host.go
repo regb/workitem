@@ -14,6 +14,18 @@ import (
 
 const driverBootstrapTimeout = 10 * time.Second
 
+// Executor runs the driver in its claimed slot. The runtime host retains
+// bootstrap, event and control socket ownership.
+type Executor func(context.Context, string, []string, []string) error
+
+type executorKey struct{}
+
+// WithExecutor supplies checkout-side process execution without coupling the
+// runtime host to workspace policy.
+func WithExecutor(ctx context.Context, execute Executor) context.Context {
+	return context.WithValue(ctx, executorKey{}, execute)
+}
+
 // Run starts one trusted driver process and supplies its launch request over a
 // private bootstrap socket. Standard input and output remain attached so TUI
 // drivers can hand them to their backend.
@@ -31,50 +43,67 @@ func Run(ctx context.Context, path string, args []string, request driverprotocol
 	}
 	defer server.Close()
 
-	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Dir = request.Runtime.CWD
-	cmd.Env = withDriverBootstrapSocket(env, bootstrapPath)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start agent driver %s: %w", filepath.Base(path), err)
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+	execute, _ := ctx.Value(executorKey{}).(Executor)
+	if execute == nil {
+		execute = func(ctx context.Context, path string, args, env []string) error {
+			cmd := exec.CommandContext(ctx, path, args...)
+			cmd.Dir = request.Runtime.CWD
+			cmd.Env = env
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+			return cmd.Run()
+		}
 	}
-	readyCtx, cancel := context.WithTimeout(ctx, driverBootstrapTimeout)
+	readyCtx, cancelReady := context.WithTimeout(runCtx, driverBootstrapTimeout)
+	defer cancelReady()
+	done := make(chan error, 1)
+	go func() {
+		done <- execute(runCtx, path, args, withDriverBootstrapSocket(env, bootstrapPath))
+		cancelReady()
+	}()
 	ready, handshakeErr := server.ServeOnce(readyCtx, request)
-	cancel()
+	cancelReady()
+	stop := func(err error) error {
+		cancelRun()
+		<-done
+		return err
+	}
 	if handshakeErr != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return handshakeErr
+		// Execution may have failed before opening the bootstrap socket. Its
+		// result is queued before cancelReady wakes ServeOnce; do not replace
+		// a missing executable or a stale slot fence with context.Canceled.
+		select {
+		case err := <-done:
+			if err != nil {
+				return fmt.Errorf("start agent driver %s: %w", filepath.Base(path), err)
+			}
+			return handshakeErr
+		default:
+			return stop(handshakeErr)
+		}
 	}
 	switch request.Runtime.Mode {
 	case driverprotocol.ModeTUI:
 		if !ready.Capabilities.NativeTUI {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-			return fmt.Errorf("agent driver %q does not support TUI mode", request.Driver)
+			return stop(fmt.Errorf("agent driver %q does not support TUI mode", request.Driver))
 		}
 	case driverprotocol.ModeHeadless:
 		if !ready.Capabilities.Headless {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-			return fmt.Errorf("agent driver %q does not support headless mode", request.Driver)
+			return stop(fmt.Errorf("agent driver %q does not support headless mode", request.Driver))
 		}
 	default:
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return fmt.Errorf("unsupported runtime mode %q", request.Runtime.Mode)
+		return stop(fmt.Errorf("unsupported runtime mode %q", request.Runtime.Mode))
 	}
 	if len(request.Skills) > 0 && !ready.Capabilities.BundledSkills {
 		fmt.Fprintf(os.Stderr, "warning: agent driver %s does not support bundled skills\n", request.Driver)
 	}
 	if onReady != nil {
 		if err := onReady(ready); err != nil {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-			return err
+			return stop(err)
 		}
 	}
-	if err := cmd.Wait(); err != nil {
+	if err := <-done; err != nil {
 		return fmt.Errorf("agent driver %s: %w", filepath.Base(path), err)
 	}
 	return nil

@@ -86,13 +86,25 @@ func Main(ctx context.Context, args []string) int {
 		fmt.Fprintln(os.Stderr, "warning:", warning)
 	}
 	cwd, _ := os.Getwd()
-	if len(filtered) > 1 && filtered[0] == "agent" && filtered[1] == "exec" {
+	agentHost := len(filtered) > 1 && filtered[0] == "agent" && filtered[1] == "exec"
+	if agentHost || filtered[0] == "internal-slot-shell" {
 		socket := coordinator.InternalSocketPath(mustOperatorSocket(paths))
 		if value := env["WI_DAEMON_SOCKET"]; value != "" {
 			socket = value
 		}
-		err := daemonapp.ExecHost(ctx, filtered[2:], &coordinator.Client{SocketPath: socket}, paths, cfgFile, host, self, env)
+		var err error
+		if agentHost {
+			err = daemonapp.ExecHost(ctx, filtered[2:], &coordinator.Client{SocketPath: socket}, paths, cfgFile, host, self, env)
+		} else {
+			err = daemonapp.ExecShellHost(ctx, filtered[1:], &coordinator.Client{SocketPath: socket}, paths, cfgFile, host, self, env)
+		}
 		if err != nil {
+			// A terminal helper is the shell's parent: preserve its exit status
+			// without adding a diagnostic that an ordinary shell would not print.
+			var exited interface{ ExitCode() int }
+			if !agentHost && errors.As(err, &exited) && exited.ExitCode() >= 0 {
+				return exited.ExitCode()
+			}
 			fmt.Fprintln(os.Stderr, err)
 			return ExitError
 		}

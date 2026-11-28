@@ -40,6 +40,8 @@ type Service struct {
 	ensureWorkspace WorkspaceEnsurer
 	ownership       OwnershipObserver
 	now             func() time.Time
+	CheckoutPath    func(model.Manifest) string
+	ShellCommand    func(model.Manifest) []string
 }
 
 func New(st Store, t Tmux, r Resolver, ensure WorkspaceEnsurer, ownership OwnershipObserver, now func() time.Time) *Service {
@@ -204,8 +206,14 @@ func (s *Service) spec(m model.Manifest, environment map[string]string) tmuxpkg.
 		env["WI_REPOSITORY"] = repositoryRoot
 	}
 	cwd := repositoryRoot
-	if m.Checkout.Claim != nil && m.Checkout.Claim.Path != "" {
-		env["WI_WORKTREE"], cwd = m.Checkout.Claim.Path, m.Checkout.Claim.Path
+	if s.CheckoutPath != nil {
+		if path := s.CheckoutPath(m); path != "" {
+			env["WI_WORKTREE"], cwd = path, path
+		}
 	}
-	return tmuxpkg.SessionSpec{Name: m.TerminalSessionName(), CWD: cwd, Env: env}
+	spec := tmuxpkg.SessionSpec{Name: m.TerminalSessionName(), CWD: cwd, Env: env}
+	if s.ShellCommand != nil {
+		spec.ShellCommand = s.ShellCommand(m)
+	}
+	return spec
 }

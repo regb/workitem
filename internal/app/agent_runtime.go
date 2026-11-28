@@ -151,7 +151,7 @@ func (a *App) EnsureAgentRuntime(ctx context.Context, opts ResolveOptions, mode 
 	if self == "" {
 		self = "wi"
 	}
-	cwd := agentcore.ExecutionCWD(m, session)
+	cwd := agentcore.ExecutionCWD(m, a.checkoutPath(m))
 	pid, err := a.AgentRuntimeLauncher.Start(agent.LaunchSpec{
 		Path:    self,
 		Args:    []string{"agent", "exec", "--item", m.ID, "--conversation", session.ID, "--runtime", runtime.ID, "--mode", string(mode)},
@@ -197,7 +197,8 @@ func (a *App) validateRuntimeCheckout(ctx context.Context, m model.Manifest, run
 			return nil, fmt.Errorf("agent runtime %s belongs to a superseded workspace claim", runtime.ID)
 		}
 	}
-	if runtime.Mode != string(agent.ModeTUI) || a.Tmux == nil || m.Checkout.Claim == nil || strings.TrimSpace(m.Checkout.Claim.Path) == "" {
+	checkoutPath := strings.TrimSpace(a.checkoutPath(m))
+	if runtime.Mode != string(agent.ModeTUI) || a.Tmux == nil || checkoutPath == "" {
 		return nil, nil
 	}
 	window := "agent"
@@ -225,7 +226,6 @@ func (a *App) validateRuntimeCheckout(ctx context.Context, m model.Manifest, run
 	if panePath == "" {
 		return []string{"could not verify active agent pane checkout: tmux reported an empty pane path"}, nil
 	}
-	checkoutPath := strings.TrimSpace(m.Checkout.Claim.Path)
 	if !agentcore.CheckoutContainsPath(checkoutPath, panePath) {
 		return nil, fmt.Errorf("agent runtime %s is running in %s, but work item %s now owns checkout %s; stop the runtime and start or switch the item again", runtime.ID, panePath, m.ID, checkoutPath)
 	}

@@ -12,7 +12,9 @@ import (
 
 	driverprotocol "github.com/regb/workitem/agentdriver/protocol"
 	"github.com/regb/workitem/internal/agent"
+	"github.com/regb/workitem/internal/agentdriver"
 	agentcore "github.com/regb/workitem/internal/app/core/primaryagent"
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/skills"
@@ -87,7 +89,27 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 			format = manifest.PrimaryConversation.Format
 		}
 		request := driverprotocol.LaunchRequest{ProtocolVersion: driverprotocol.Version, Driver: definition.Driver, Agent: agentName, Config: configJSON, Skills: a.agentSkills(ctx, manifest.Repository.ID), AppendSystemPrompt: appendSystemPrompt(a.AgentConfig.AppendSystemPrompt, manifest), ProjectTrusted: projectTrusted, Runtime: driverprotocol.Runtime{ID: spec.RuntimeID, WorkItemID: spec.WorkItemID, Mode: driverprotocol.Mode(spec.Mode), CWD: spec.CWD, ControlSocketPath: spec.ControlSocketPath, EventSocketPath: spec.EventSocketPath, LogPath: spec.LogPath}, Conversation: driverprotocol.Conversation{ID: conversationID, Locator: spec.ConversationLocator, Format: format}, Environment: environment}
-		runErr := a.RunAgentDriver(ctx, driverPath, driverArgs, request, driverProcessEnvironment(os.Environ()), func(ready driverprotocol.Ready) error {
+		slot, err := a.workspaceSlots().Slot(ctx, manifest)
+		if err != nil {
+			_ = events.Close()
+			<-relayDone
+			return err
+		}
+		driverCtx := agentdriver.WithExecutor(ctx, func(ctx context.Context, path string, args, env []string) error {
+			code, err := slot.Exec(ctx, workspacecore.ExecRequest{
+				Argv: append([]string{path}, args...), Environment: env,
+				Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
+				InheritProcessGroup: true,
+			})
+			if err != nil {
+				return err
+			}
+			if code != 0 {
+				return fmt.Errorf("agent driver exited with code %d", code)
+			}
+			return ctx.Err()
+		})
+		runErr := a.RunAgentDriver(driverCtx, driverPath, driverArgs, request, driverProcessEnvironment(os.Environ()), func(ready driverprotocol.Ready) error {
 			runtime, err := a.Store.LoadAgentRuntime(spec.WorkItemID)
 			if err != nil {
 				return err

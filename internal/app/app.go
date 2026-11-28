@@ -219,6 +219,8 @@ func (a *App) primaryAgentService() *agentcore.Service {
 		status, err := a.AgentStatus(ctx, AgentStatusOptions{ResolveOptions: ResolveOptions{Selector: itemID}})
 		return status.Status == "busy", err
 	})
+	service.CheckoutPath = a.checkoutPath
+	service.CheckoutSnapshot = a.checkoutSnapshot
 	service.ConversationObserver = a.ConversationProjectionObserver
 	if service.ConversationObserver == nil {
 		service.ConversationObserver = a.observeConversation
@@ -235,10 +237,15 @@ func (a *App) attentionService() *attentioncore.Service {
 }
 func (a *App) viewService() *viewapp.Service { return viewapp.New(a.Store) }
 func (a *App) terminalService() *terminaladapter.Service {
-	return terminaladapter.New(a.Store, a.Tmux, a.ResolveItem, a.ensureWorkspaceCheckout, func(runtime *model.AgentRuntime) (bool, string) {
+	service := terminaladapter.New(a.Store, a.Tmux, a.ResolveItem, a.ensureWorkspaceCheckout, func(runtime *model.AgentRuntime) (bool, string) {
 		ownership := a.primaryAgentService().ObserveOwnership(runtime)
 		return ownership.ProcessAlive, ownership.Mode
 	}, a.now)
+	service.CheckoutPath = a.checkoutPath
+	// Host shells are launched directly by tmux. Only their cwd comes from
+	// the slot; shell settings must not depend on a daemon or claim fence.
+	// ShellCommand remains available for future enclosed-slot composition.
+	return service
 }
 func (a *App) now() time.Time {
 	if a.Clock == nil {

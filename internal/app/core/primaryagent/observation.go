@@ -3,7 +3,6 @@ package primaryagent
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -159,10 +158,11 @@ func (s *Service) AgentStatus(ctx context.Context, opts AgentStatusOptions) (Age
 			return res, nil
 		}
 	}
-	if res.Process.Online && res.Process.RuntimeMode == string(agent.ModeTUI) && m.Checkout.Claim != nil && strings.TrimSpace(res.Process.TmuxPanePath) != "" && !CheckoutContainsPath(m.Checkout.Claim.Path, res.Process.TmuxPanePath) {
+	checkoutPath := s.checkoutPath(m)
+	if res.Process.Online && res.Process.RuntimeMode == string(agent.ModeTUI) && checkoutPath != "" && strings.TrimSpace(res.Process.TmuxPanePath) != "" && !CheckoutContainsPath(checkoutPath, res.Process.TmuxPanePath) {
 		res.Status = "problem"
 		res.Reason = "active agent pane is outside the current work-item checkout"
-		res.Warnings = append(res.Warnings, fmt.Sprintf("agent pane path %s does not belong to current checkout %s", res.Process.TmuxPanePath, m.Checkout.Claim.Path))
+		res.Warnings = append(res.Warnings, fmt.Sprintf("agent pane path %s does not belong to current checkout %s", res.Process.TmuxPanePath, checkoutPath))
 		return res, nil
 	}
 	res.Status, res.Reason = deriveAgentStatus(res.Process, res.Conversation, now, staleAfter)
@@ -275,51 +275,31 @@ func (s *Service) inspectPrimaryAgentProcess(ctx context.Context, m model.Manife
 func (s *Service) inspectWorktree(ctx context.Context, m model.Manifest) (*WorktreeStatus, []string) {
 	warnings := []string{}
 	wt := &WorktreeStatus{Status: "absent", ExpectedBranch: expectedBranch(m), Reason: "checkout is absent"}
-	if !m.Checkout.Present() || m.Checkout.Claim == nil || m.Checkout.Claim.Path == "" {
+	if !m.Checkout.Present() || s.checkoutPath(m) == "" {
 		return wt, warnings
 	}
-	wt.CheckoutPath = m.Checkout.Claim.Path
+	wt.CheckoutPath = s.checkoutPath(m)
 	wt.Status = "problem"
 	wt.Reason = ""
-	if s.git == nil {
-		wt.Reason = "git adapter is not configured"
+	if s.CheckoutSnapshot == nil {
+		wt.Reason = "checkout observer is not configured"
 		return wt, []string{wt.Reason}
 	}
-	if _, err := os.Stat(wt.CheckoutPath); err != nil {
-		wt.Reason = "checkout path is unavailable: " + err.Error()
+	snapshot, err := s.CheckoutSnapshot(ctx, m)
+	if err != nil {
+		wt.Reason = "could not inspect checkout: " + err.Error()
 		return wt, []string{wt.Reason}
 	}
-	inspectionProblem := false
-	branch, head, porcelain := "", "", ""
-	if combined, ok := s.git.(interface {
-		WorktreeSnapshot(context.Context, string) (string, string, string, error)
-	}); ok {
-		var err error
-		head, branch, porcelain, err = combined.WorktreeSnapshot(ctx, wt.CheckoutPath)
-		if err != nil {
-			inspectionProblem = true
-			wt.Reason = "could not inspect checkout: " + err.Error()
-			warnings = append(warnings, wt.Reason)
-		}
-	} else {
-		var branchErr, headErr, statusErr error
-		branch, branchErr = s.git.CurrentBranch(ctx, wt.CheckoutPath)
-		head, headErr = s.git.Head(ctx, wt.CheckoutPath)
-		porcelain, statusErr = s.git.StatusPorcelain(ctx, wt.CheckoutPath)
-		for _, failure := range []struct {
-			label string
-			err   error
-		}{{"branch", branchErr}, {"HEAD", headErr}, {"status", statusErr}} {
-			if failure.err != nil {
-				inspectionProblem = true
-				warning := fmt.Sprintf("could not read checkout %s: %s", failure.label, failure.err)
-				warnings = append(warnings, warning)
-				if wt.Reason == "" {
-					wt.Reason = warning
-				}
-			}
-		}
+	if snapshot.Unavailable != "" {
+		wt.Reason = snapshot.Unavailable
+		return wt, []string{wt.Reason}
 	}
+	warnings = append(warnings, snapshot.Warnings...)
+	if len(snapshot.Warnings) > 0 {
+		wt.Reason = snapshot.Warnings[0]
+	}
+	inspectionProblem := snapshot.InspectionProblem
+	branch, head, porcelain := snapshot.Branch, snapshot.Head, snapshot.Porcelain
 	wt.CurrentBranch = branch
 	wt.BranchMatches = wt.ExpectedBranch != "" && branch == wt.ExpectedBranch
 	wt.BranchMismatch = wt.ExpectedBranch != "" && branch != wt.ExpectedBranch

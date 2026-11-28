@@ -70,7 +70,7 @@ func (s *Service) Execute(ctx context.Context, itemID, sessionID, runtimeID stri
 		return err
 	}
 	defer lock.Release()
-	cwd := ExecutionCWD(m, session)
+	cwd := ExecutionCWD(m, s.checkoutPath(m))
 	now := s.now()
 	runtime.State = model.AgentRuntimeRunning
 	runtime.HostPID = os.Getpid()

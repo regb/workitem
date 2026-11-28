@@ -8,13 +8,18 @@ import (
 )
 
 // ExecutionCWD keeps a runtime anchored to the item's current checkout.
-func ExecutionCWD(m model.Manifest, _ model.Conversation) string {
-	if m.Checkout.Present() && m.Checkout.Claim != nil {
-		if path := strings.TrimSpace(m.Checkout.Claim.Path); path != "" {
-			return path
-		}
+func ExecutionCWD(m model.Manifest, checkoutPath string) string {
+	if path := strings.TrimSpace(checkoutPath); m.Checkout.Present() && path != "" {
+		return path
 	}
 	return m.Repository.OperationalRoot()
+}
+
+func (s *Service) checkoutPath(m model.Manifest) string {
+	if s.CheckoutPath == nil {
+		return ""
+	}
+	return s.CheckoutPath(m)
 }
 
 func CheckoutContainsPath(checkoutPath, candidate string) bool {

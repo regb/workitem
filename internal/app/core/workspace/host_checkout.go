@@ -245,13 +245,16 @@ func (s *hostSlot) CopyRepositoryFiles(ctx context.Context, source string, skip 
 }
 
 func (s *hostSlot) Snapshot(ctx context.Context) (head, branch, status string, err error) {
-	g, ok := s.slots.git.(interface {
+	if combined, ok := s.slots.git.(interface {
 		WorktreeSnapshot(context.Context, string) (string, string, string, error)
-	})
-	if !ok {
-		return "", "", "", fmt.Errorf("Git adapter does not support checkout snapshots")
+	}); ok {
+		return combined.WorktreeSnapshot(ctx, s.Path())
 	}
-	return g.WorktreeSnapshot(ctx, s.Path())
+	var branchErr, headErr, statusErr error
+	branch, branchErr = s.slots.git.CurrentBranch(ctx, s.Path())
+	head, headErr = s.slots.git.Head(ctx, s.Path())
+	status, statusErr = s.slots.git.StatusPorcelain(ctx, s.Path())
+	return head, branch, status, errors.Join(branchErr, headErr, statusErr)
 }
 
 func (s *hostSlot) ReviewResolve(ctx context.Context, ref string) (string, error) {

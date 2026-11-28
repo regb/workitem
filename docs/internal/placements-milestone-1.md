@@ -16,34 +16,11 @@ File helpers retain their existing safety and content-fencing rules. Search rank
 
 The API and CLI contracts are unchanged. Setup, materialization, release, reviews, integration, observation, and agent/terminal startup have not been migrated.
 
-## Remaining path exceptions
+## Claim-path exceptions
 
-`internal/app/slot_boundary_test.go` loads production packages with type information and checks the selected field's identity. It catches pointer, alias, and promoted selections, not just expressions spelled `Claim.Path`. It rejects new files and stale exception entries. Test fixtures are not loaded.
+At milestone 1, twenty production files still selected the claim's path directly. Milestone 2 migrated all operational readers. The current exception list in `internal/app/slot_boundary_test.go` contains only the record's storage code in `internal/model/manifest.go` and `internal/store/store.go`. See [milestone 2](placements-milestone-2.md) for the migration and storage rationale.
 
-The remaining 20 production files are:
-
-```
-internal/app/adapter/tmux/terminal/service.go
-internal/app/agent_conversation.go
-internal/app/agent_environment.go
-internal/app/agent_project_trust.go
-internal/app/agent_runtime.go
-internal/app/attached_copies.go
-internal/app/core/primaryagent/conversation.go
-internal/app/core/primaryagent/execution_path.go
-internal/app/core/primaryagent/observation.go
-internal/app/integration_merge.go
-internal/app/repository_files.go
-internal/app/review.go
-internal/app/review_records.go
-internal/app/usecase_shelve_archive.go
-internal/app/workspace_setup.go
-internal/coordinator/external_observer.go
-internal/coordinator/notes.go
-internal/daemonapi/server.go
-internal/model/manifest.go
-internal/store/store.go
-```
+The boundary test loads production packages with type information and checks the selected field's identity. It catches pointer, alias, and promoted selections, not just expressions spelled `Claim.Path`. It rejects new files and stale exception entries. Test fixtures are not loaded.
 
 ## Differences from the design's main snapshot
 

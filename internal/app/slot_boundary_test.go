@@ -10,19 +10,11 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-// These callers are migrated in milestone 2. Files routed in milestone 1
-// must not return here. Tests are not loaded: fixture paths are not adapters.
+// Only record storage remains exempt. Operational readers must use slots.
+// Tests are not loaded: fixture paths are not adapters.
 var claimPathExceptions = map[string]bool{
-	"internal/app/adapter/tmux/terminal/service.go":    true,
-	"internal/app/agent_conversation.go":               true,
-	"internal/app/agent_environment.go":                true,
-	"internal/app/agent_project_trust.go":              true,
-	"internal/app/agent_runtime.go":                    true,
-	"internal/app/core/primaryagent/conversation.go":   true,
-	"internal/app/core/primaryagent/execution_path.go": true,
-	"internal/app/core/primaryagent/observation.go":    true,
-	"internal/model/manifest.go":                       true,
-	"internal/store/store.go":                          true,
+	"internal/model/manifest.go": true, // Record representation and presence.
+	"internal/store/store.go":    true, // Persistence validation and path lookup.
 }
 
 func TestWorkspaceClaimPathBoundary(t *testing.T) {

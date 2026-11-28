@@ -49,9 +49,13 @@ func TestEnsureForManifestAppliesEnvironmentBeforeSessionCreation(t *testing.T) 
 	var captured tmuxpkg.SessionSpec
 	var saved *model.TerminalRuntime
 	service := New(fakeStore{saved: &saved}, fakeTmux{specSink: &captured}, nil, workspace, nil, nil)
+	service.CheckoutPath = func(model.Manifest) string { return "/slot-identity" }
 	_, err := service.EnsureForManifest(context.Background(), contract.ResolveOptions{}, manifest, true, map[string]string{"PROJECT_TOKEN": "loaded", "PATH": "/project/bin"}, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if captured.CWD != "/slot-identity" || captured.Env["WI_WORKTREE"] != "/slot-identity" {
+		t.Fatalf("terminal ignored slot identity: %+v", captured)
 	}
 	if saved == nil || saved.WorkspaceClaimID != "test-claim" || saved.WorkspaceClaimGeneration != 1 {
 		t.Fatalf("terminal handle cache=%+v", saved)

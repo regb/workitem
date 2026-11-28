@@ -41,7 +41,11 @@ func (a *App) agentProjectTrusted(ctx context.Context, itemID, cwd string) (bool
 	if err != nil {
 		return false, err
 	}
-	path, err := filepath.EvalSymlinks(claim.Path)
+	slot, err := a.workspaceSlots().Slot(ctx, m)
+	if err != nil {
+		return false, err
+	}
+	path, err := filepath.EvalSymlinks(slot.HostPath())
 	if err != nil {
 		return false, err
 	}

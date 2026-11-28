@@ -17,6 +17,9 @@ type SessionSpec struct {
 	CWD   string
 	Env   map[string]string
 	Scrub []string
+	// ShellCommand is the daemon-owned slot shell host prefix. It becomes the
+	// session default-command so new windows and splits also enter the slot.
+	ShellCommand []string
 }
 
 type LaunchSpec struct {
@@ -85,23 +88,74 @@ func (c Client) EnsureSession(ctx context.Context, spec SessionSpec) (bool, erro
 		if err := c.applySessionEnvironment(ctx, spec.Name, spec.Env, spec.Scrub); err != nil {
 			return false, err
 		}
-		return false, nil
+		return false, c.configureSlotShell(ctx, spec.Name, spec.ShellCommand)
 	}
 
 	cmdEnv := mergeEnv(envWithoutKeys(os.Environ(), scrubSet(spec.Scrub)), spec.Env)
-	if _, err := c.run(ctx, []string{"new-session", "-d", "-s", spec.Name, "-c", spec.CWD, "-n", "agent"}, cmdEnv); err != nil {
+	// No option query before new-session: there may not be a server yet.
+	// The shell host reads effective settings after tmux creates its pane.
+	newSession := append([]string{"new-session", "-d", "-s", spec.Name, "-c", spec.CWD, "-n", "agent"}, spec.ShellCommand...)
+	if _, err := c.run(ctx, newSession, cmdEnv); err != nil {
 		return false, err
 	}
 	if err := c.applySessionEnvironment(ctx, spec.Name, spec.Env, spec.Scrub); err != nil {
 		return true, err
 	}
-	if _, err := c.run(ctx, []string{"new-window", "-t", spec.Name + ":", "-n", "shell", "-c", spec.CWD}, nil); err != nil {
+	if err := c.configureSlotShell(ctx, spec.Name, spec.ShellCommand); err != nil {
+		return true, err
+	}
+	newWindow := []string{"new-window", "-t", spec.Name + ":", "-n", "shell", "-c", spec.CWD}
+	if _, err := c.run(ctx, newWindow, nil); err != nil {
 		return true, err
 	}
 	if _, err := c.run(ctx, []string{"select-window", "-t", spec.Name + ":agent"}, nil); err != nil {
 		return true, err
 	}
 	return true, nil
+}
+
+// configureSlotShell retains the user's original default-command separately.
+// The helper is also the session default, so tmux-created windows and splits
+// enter the same slot. Re-ensuring never captures the wrapper as its own input.
+func (c Client) configureSlotShell(ctx context.Context, session string, prefix []string) error {
+	if len(prefix) == 0 {
+		return nil
+	}
+	wrapper, err := ShellCommand(prefix)
+	if err != nil {
+		return err
+	}
+	wrapper = "exec " + wrapper
+	marker, err := c.run(ctx, []string{"display-message", "-p", "-t", session, "#{@wi-slot-shell}"}, nil)
+	if err != nil {
+		return err
+	}
+	current, err := c.run(ctx, []string{"show-options", "-Av", "-t", session, "default-command"}, nil)
+	if err != nil {
+		return err
+	}
+	if previous := strings.TrimSuffix(string(marker), "\n"); previous == "" || previous != strings.TrimSuffix(string(current), "\n") {
+		if _, err := c.run(ctx, []string{"set-option", "-t", session, "@wi-original-default-command", strings.TrimSuffix(string(current), "\n")}, nil); err != nil {
+			return err
+		}
+	}
+	if _, err := c.run(ctx, []string{"set-option", "-t", session, "@wi-slot-shell", wrapper}, nil); err != nil {
+		return err
+	}
+	_, err = c.run(ctx, []string{"set-option", "-t", session, "default-command", wrapper}, nil)
+	return err
+}
+
+// ShellSettings is queried inside a pane, including the first pane of a newly
+// started tmux server. The conditional is evaluated atomically by tmux, so the
+// helper never mistakes its wrapper for the user's original default-command.
+func (c Client) ShellSettings(ctx context.Context, target string) (string, string, error) {
+	shell, err := c.run(ctx, []string{"display-message", "-p", "-t", target, "#{default-shell}"}, nil)
+	if err != nil {
+		return "", "", err
+	}
+	command, err := c.run(ctx, []string{"display-message", "-p", "-t", target, "#{?@wi-slot-shell,#{@wi-original-default-command},#{default-command}}"}, nil)
+	return strings.TrimSuffix(string(shell), "\n"), strings.TrimSuffix(string(command), "\n"), err
 }
 
 // applySessionEnvironment sets the requested environment on a session and marks

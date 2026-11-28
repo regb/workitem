@@ -50,8 +50,12 @@ type Service struct {
 	now                  func() time.Time
 	busy                 func(context.Context, string) (bool, error)
 	ConversationObserver ConversationObserver
-	RuntimeStateRoot     string
-	RuntimeSocketRoot    string
+	// CheckoutPath and CheckoutSnapshot are supplied by composition. The agent
+	// core does not inspect workspace claims or run checkout-side Git itself.
+	CheckoutPath      func(model.Manifest) string
+	CheckoutSnapshot  func(context.Context, model.Manifest) (contract.WorktreeSnapshot, error)
+	RuntimeStateRoot  string
+	RuntimeSocketRoot string
 	// Credentials records the hash of the credential each runtime is given.
 	// Without it runtimes get no credential, as in tests without a daemon.
 	Credentials Credentials
