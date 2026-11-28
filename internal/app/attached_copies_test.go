@@ -27,7 +27,10 @@ func TestReleaseRemovesOnlyUnchangedAttachedCopies(t *testing.T) {
 	}
 	run("init", "-q")
 	run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
-	m.Checkout.Claim = &model.WorkspaceClaim{Path: checkout}
+	m.Checkout.Claim.Path = checkout
+	if err := st.SaveManifest(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
 	write := func(p, content string) {
 		t.Helper()
 		full := filepath.Join(checkout, filepath.FromSlash(p))

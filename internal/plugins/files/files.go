@@ -5,6 +5,7 @@ package files
 
 import (
 	"context"
+	"io"
 	"slices"
 
 	"github.com/regb/workitem/internal/options"
@@ -34,7 +35,13 @@ func setup(ctx context.Context, request plugin.SetupRequest, settings map[string
 	for _, p := range stringsSetting(settings["skip"]) {
 		skip[p] = true
 	}
-	warnings, err := repofiles.CopyInto(ctx, request.Subject.CheckoutPath, request.FilesDir, request.Subject.ClaimID, skip, request.Log)
+	copyFiles := request.CopyFiles
+	if copyFiles == nil {
+		copyFiles = func(ctx context.Context, source string, skip map[string]bool, log io.Writer) ([]string, error) {
+			return repofiles.CopyInto(ctx, request.Subject.CheckoutPath, source, request.Subject.ClaimID, skip, log)
+		}
+	}
+	warnings, err := copyFiles(ctx, request.FilesDir, skip, request.Log)
 	if err != nil {
 		return warnings, err
 	}

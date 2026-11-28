@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/regb/workitem/internal/app/contract"
 	"github.com/regb/workitem/internal/workspacefiles"
 )
 
@@ -25,18 +26,8 @@ const SnapshotPathLimit = 20000
 
 var ErrSnapshotChanged = errors.New("workspace changed during checkpoint capture; retry with a new capture identity")
 
-type SnapshotExclusion struct {
-	Path   string `json:"path"`
-	Reason string `json:"reason"`
-}
-type ReviewSnapshot struct {
-	Commit   string `json:"commit"`
-	Tree     string `json:"tree"`
-	Head     string `json:"head"`
-	Detached bool
-	Branch   string              `json:"branch"`
-	Excluded []SnapshotExclusion `json:"excluded,omitempty"`
-}
+type SnapshotExclusion = contract.SnapshotExclusion
+type ReviewSnapshot = contract.CheckoutSnapshot
 type snapshotEntry struct {
 	mode, oid string
 	data      []byte

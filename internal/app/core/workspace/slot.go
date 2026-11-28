@@ -24,26 +24,39 @@ import (
 type Slot interface {
 	Path() string
 	HostPath() string
+	Ensure(context.Context) error
 	List(context.Context) ([]string, bool, error)
 	Read(context.Context, string) (workspacefiles.File, error)
 	ReadDocument(context.Context, string) ([]byte, string, error)
 	Save(context.Context, string, string, string) (workspacefiles.File, error)
 	Search(context.Context, string) ([]string, error)
 	Status(context.Context) (StatusResult, error)
+	Snapshot(context.Context) (head, branch, status string, err error)
 	CommitAll(context.Context, string) (string, error)
 	Exec(context.Context, ExecRequest) (int, error)
+	Export(context.Context) error
+	Import(context.Context) error
+	CurrentBranch(context.Context) (string, error)
+	Head(context.Context) (string, error)
+	StatusPorcelain(context.Context) (string, error)
+	EnsureClean(context.Context) error
+	EnsureNoOperationInProgress(context.Context, string) error
+	EnsureNoUnmerged(context.Context) error
+	Rebase(context.Context, string) error
+	IgnoredPaths(context.Context) ([]string, error)
+	UntrackedFiles(context.Context) ([]string, error)
+	CaptureReviewSnapshot(context.Context) (contract.CheckoutSnapshot, error)
+	ReviewResolve(context.Context, string) (string, error)
+	ReviewFiles(context.Context, string, string) ([]contract.ReviewPath, bool, error)
+	AttachedCopyMatches(context.Context, string, int64, string) (bool, error)
+	RemoveAttachedCopy(context.Context, string) error
+	SetupClaim(context.Context) (string, error)
+	MarkSetup(context.Context) error
+	CopyRepositoryFiles(context.Context, string, map[string]bool, io.Writer) ([]string, error)
 }
 
-type TerminalSize struct{ Rows, Columns uint16 }
-type ExecRequest struct {
-	Argv        []string
-	Environment []string
-	// Directory is relative to the checkout. Empty means the checkout root.
-	Directory      string
-	Stdin          io.Reader
-	Stdout, Stderr io.Writer
-	Terminal       *TerminalSize
-}
+type TerminalSize = contract.TerminalSize
+type ExecRequest = contract.ExecRequest
 
 type SlotGit interface {
 	Git
@@ -51,8 +64,10 @@ type SlotGit interface {
 }
 
 type Slots struct {
-	git     SlotGit
-	resolve Resolver
+	git       Git
+	resolve   Resolver
+	snapshot  SnapshotGit
+	copyFiles RepositoryFileCopier
 }
 
 func NewSlots(git SlotGit, resolve Resolver) *Slots {
@@ -61,6 +76,16 @@ func NewSlots(git SlotGit, resolve Resolver) *Slots {
 
 // Slot uses the caller's resolved manifest without reading other items.
 // Mutations re-resolve this item before acting on the captured claim.
+// WithSnapshotGit supplies the host checkout snapshot adapter.
+func (s *Slots) WithSnapshotGit(g SnapshotGit) *Slots { s.snapshot = g; return s }
+
+type RepositoryFileCopier func(context.Context, string, string, string, map[string]bool, io.Writer) ([]string, error)
+
+func (s *Slots) WithRepositoryFiles(copyFiles RepositoryFileCopier) *Slots {
+	s.copyFiles = copyFiles
+	return s
+}
+
 func (s *Slots) Slot(ctx context.Context, m model.Manifest) (Slot, error) {
 	if m.Checkout.Claim == nil {
 		return nil, fmt.Errorf("item has no workspace claim")
@@ -90,7 +115,11 @@ func (s *hostSlot) current(ctx context.Context) (model.Manifest, error) {
 func (s *hostSlot) List(ctx context.Context) ([]string, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	listed, err := s.slots.git.ListFiles(ctx, s.Path())
+	git, ok := s.slots.git.(SlotGit)
+	if !ok {
+		return nil, false, fmt.Errorf("Git adapter does not support file listing")
+	}
+	listed, err := git.ListFiles(ctx, s.Path())
 	if err != nil {
 		return nil, false, err
 	}
@@ -110,7 +139,11 @@ func (s *hostSlot) Save(ctx context.Context, path, content, digest string) (work
 	return workspacefiles.Save(s.Path(), path, content, digest)
 }
 func (s *hostSlot) Search(ctx context.Context, query string) ([]string, error) {
-	return workspacefiles.Search(ctx, s.slots.git.ListFiles, s.Path(), query)
+	git, ok := s.slots.git.(SlotGit)
+	if !ok {
+		return nil, fmt.Errorf("Git adapter does not support file listing")
+	}
+	return workspacefiles.Search(ctx, git.ListFiles, s.Path(), query)
 }
 func (s *hostSlot) Status(ctx context.Context) (StatusResult, error) {
 	return inspectStatus(ctx, s.slots.git, s.manifest)

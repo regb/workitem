@@ -14,12 +14,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/regb/workitem/internal/app/contract"
 	"github.com/regb/workitem/internal/config"
 	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/options"
 	"github.com/regb/workitem/internal/plugin"
 	"github.com/regb/workitem/internal/plugins/files"
 	"github.com/regb/workitem/internal/repofiles"
+	"sort"
 )
 
 // Order runs setup after the files plugin copied the repository's files.
@@ -68,7 +70,22 @@ func run(ctx context.Context, request plugin.SetupRequest, settings map[string]a
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	fmt.Fprintf(request.Log, "$ %s\n", command)
-	if err := plugin.RunShell(runCtx, "setup", request.Subject.CheckoutPath, command, env, request.Log); err != nil {
+	var runErr error
+	if request.Exec == nil {
+		runErr = plugin.RunShell(runCtx, "setup", request.Subject.CheckoutPath, command, env, request.Log)
+	} else {
+		entries := make([]string, 0, len(env))
+		for key, value := range env {
+			entries = append(entries, key+"="+value)
+		}
+		sort.Strings(entries)
+		var code int
+		code, runErr = request.Exec(runCtx, contract.ExecRequest{Argv: []string{"/bin/sh", "-c", command}, Environment: entries, Stdout: request.Log, Stderr: request.Log})
+		if runErr == nil && code != 0 {
+			runErr = fmt.Errorf("exit status %d", code)
+		}
+	}
+	if err := runErr; err != nil {
 		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 			return nil, fmt.Errorf("command did not finish within %s", timeout)
 		}

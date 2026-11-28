@@ -284,7 +284,7 @@ func (a *App) closeWorkspace(ctx context.Context, m model.Manifest, force bool, 
 		return m, warnings, changed, nil
 	}
 
-	hadCheckout := m.Checkout.Present() && m.Checkout.Claim != nil && m.Checkout.Claim.Path != ""
+	hadCheckout := m.Checkout.Present() && m.Checkout.Claim != nil
 	released, err := a.releaseCheckout(ctx, m)
 	if err != nil {
 		return m, warnings, changed, err

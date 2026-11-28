@@ -46,8 +46,8 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 		return CheckoutCreateResult{}, fmt.Errorf("work item %s is closed; run `wi state set backlog --item %s` before creating workspace resources", m.ID, m.ID)
 	}
 	warnings := []string{}
-	if m.Checkout.Present() && m.Checkout.Claim != nil && m.Checkout.Claim.Path != "" {
-		if _, err := os.Stat(m.Checkout.Claim.Path); err == nil {
+	if m.Checkout.Present() && m.Checkout.Claim != nil {
+		if err := s.slot(m).Ensure(ctx); err == nil {
 			if err := s.ensureCheckoutBranch(ctx, m); err != nil {
 				warnings = append(warnings, err.Error())
 			}
@@ -59,7 +59,7 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 			m.Checkout.ClearClaim()
 		}
 	}
-	assigned, err := s.assignSlot(ctx, m)
+	assigned, err := s.hostPool().assignSlot(ctx, m)
 	if err != nil {
 		return CheckoutCreateResult{}, err
 	}
@@ -69,7 +69,7 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 	if err := s.store.SaveManifest(ctx, m); err != nil {
 		return CheckoutCreateResult{}, err
 	}
-	if err := s.store.AppendEvent(ctx, m.ID, model.NewEvent(now, "checkout.assigned", "wi", map[string]any{"claim_id": m.Checkout.Claim.ID, "claim_generation": m.Checkout.Claim.Generation, "executor": m.Checkout.Claim.Executor, "path": m.Checkout.Claim.Path, "source": assigned.Source, "branch": m.Checkout.Specification.Branch})); err != nil {
+	if err := s.store.AppendEvent(ctx, m.ID, model.NewEvent(now, "checkout.assigned", "wi", map[string]any{"claim_id": m.Checkout.Claim.ID, "claim_generation": m.Checkout.Claim.Generation, "executor": m.Checkout.Claim.Executor, "path": s.slot(m).Path(), "source": assigned.Source, "branch": m.Checkout.Specification.Branch})); err != nil {
 		warnings = append(warnings, "could not append checkout.assigned event: "+err.Error())
 	}
 	return CheckoutCreateResult{WorkItemID: m.ID, Checkout: m.Checkout, Source: assigned.Source, Manifest: m, Warnings: warnings}, nil
@@ -95,7 +95,7 @@ func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptio
 		return model.Manifest{}, nil, fmt.Errorf("checkout executor %q is not supported by this local build", executor)
 	}
 	warnings := []string{}
-	if !m.Checkout.Present() || m.Checkout.Claim == nil || m.Checkout.Claim.Path == "" {
+	if !m.Checkout.Present() || m.Checkout.Claim == nil {
 		if !create {
 			return model.Manifest{}, warnings, fmt.Errorf("checkout is absent; run `wi workspace ensure` first")
 		}
@@ -104,7 +104,7 @@ func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptio
 			return model.Manifest{}, warnings, err
 		}
 		m, warnings = created.Manifest, append(warnings, created.Warnings...)
-	} else if _, err := os.Stat(m.Checkout.Claim.Path); err != nil {
+	} else if err := s.slot(m).Ensure(ctx); err != nil {
 		if !os.IsNotExist(err) {
 			return model.Manifest{}, warnings, fmt.Errorf("checkout path is unavailable: %w", err)
 		}
@@ -145,13 +145,13 @@ func (s *Service) Release(ctx context.Context, opts contract.ResolveOptions) (Re
 	if err := s.EnsureReleasable(ctx, m); err != nil {
 		return ReleaseResult{}, err
 	}
-	hadCheckout := m.Checkout.Present() && m.Checkout.Claim != nil && m.Checkout.Claim.Path != ""
+	hadCheckout := m.Checkout.Present() && m.Checkout.Claim != nil
 	var previousClaim *model.WorkspaceClaim
 	if hadCheckout {
 		claim := *m.Checkout.Claim
 		previousClaim = &claim
 	}
-	released, err := s.releaseCheckout(ctx, m)
+	released, err := s.ReleaseCheckout(ctx, m)
 	if err != nil {
 		return ReleaseResult{}, err
 	}
@@ -168,58 +168,19 @@ func (s *Service) Release(ctx context.Context, opts contract.ResolveOptions) (Re
 }
 
 func (s *Service) EnsureReleasable(ctx context.Context, m model.Manifest) error {
-	if !m.Checkout.Present() || m.Checkout.Claim == nil || m.Checkout.Claim.Path == "" {
-		return nil
-	}
-	if err := validateCheckoutKind(m.Checkout); err != nil {
-		return err
-	}
-	path := m.Checkout.Claim.Path
-	if err := s.validateManagedCheckoutPath(path); err != nil {
-		return err
-	}
-	if err := s.ensureCheckoutBranch(ctx, m); err != nil {
-		return err
-	}
-	status, err := s.git.StatusPorcelain(ctx, path)
-	if err != nil {
-		return fmt.Errorf("could not inspect checkout status: %w", err)
-	}
-	if strings.TrimSpace(status) != "" {
-		return fmt.Errorf("checkout has uncommitted changes; commit, stash, or clean before closing the workspace")
-	}
-	return nil
+	return s.hostPool().ensureReleasable(ctx, m)
 }
 
-// CommitChanges commits the checkout's uncommitted changes to the item's
-// branch, so releasing the checkout keeps them. It returns the new commit, or
-// "" when there was nothing to commit.
+// CommitChanges retains uncommitted work before releasing a claim.
 func (s *Service) CommitChanges(ctx context.Context, m model.Manifest, message string) (string, error) {
-	if !m.Checkout.Present() || m.Checkout.Claim == nil || m.Checkout.Claim.Path == "" {
+	if !m.Checkout.Present() || m.Checkout.Claim == nil {
 		return "", nil
 	}
-	if err := validateCheckoutKind(m.Checkout); err != nil {
+	slot := s.slot(m)
+	if _, err := slot.current(ctx); err != nil {
 		return "", err
 	}
-	path := m.Checkout.Claim.Path
-	if err := s.validateManagedCheckoutPath(path); err != nil {
-		return "", err
-	}
-	if err := s.ensureCheckoutBranch(ctx, m); err != nil {
-		return "", err
-	}
-	status, err := s.git.StatusPorcelain(ctx, path)
-	if err != nil {
-		return "", fmt.Errorf("could not inspect checkout status: %w", err)
-	}
-	if strings.TrimSpace(status) == "" {
-		return "", nil
-	}
-	commit, err := s.git.CommitAll(ctx, path, message)
-	if err != nil {
-		return "", fmt.Errorf("could not commit uncommitted changes: %w", err)
-	}
-	return commit, nil
+	return s.hostPool().commitChanges(ctx, m, message)
 }
 
 func validateCheckoutKind(checkout model.Checkout) error {
@@ -230,5 +191,10 @@ func validateCheckoutKind(checkout model.Checkout) error {
 }
 
 func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest) (CheckoutRelease, error) {
-	return s.releaseCheckout(ctx, m)
+	if m.Checkout.Present() && m.Checkout.Claim != nil {
+		if err := s.slot(m).Export(ctx); err != nil {
+			return CheckoutRelease{}, err
+		}
+	}
+	return s.hostPool().releaseCheckout(ctx, m)
 }

@@ -13,6 +13,20 @@ import (
 	"github.com/regb/workitem/internal/model"
 )
 
+// hostPool owns allocation, preparation and reuse of local worktrees.
+type hostPool struct {
+	store   Store
+	git     Git
+	prepare PrepareCheckout
+}
+
+func (s *Service) hostPool() *hostPool {
+	return &hostPool{store: s.store, git: s.git, prepare: s.prepare}
+}
+func (s *Service) ensureCheckoutBranch(ctx context.Context, m model.Manifest) error {
+	return s.hostPool().ensureCheckoutBranch(ctx, m)
+}
+
 type slotAssignment struct {
 	Manifest model.Manifest
 	Source   string
@@ -27,7 +41,7 @@ type CheckoutRelease struct {
 	Warnings []string
 }
 
-func (s *Service) assignSlot(ctx context.Context, m model.Manifest) (slotAssignment, error) {
+func (s *hostPool) assignSlot(ctx context.Context, m model.Manifest) (slotAssignment, error) {
 	branch := strings.TrimSpace(m.Checkout.Specification.Branch)
 	if branch == "" {
 		return slotAssignment{}, fmt.Errorf("cannot assign checkout: implementation branch is missing")
@@ -79,7 +93,7 @@ func (s *Service) assignSlot(ctx context.Context, m model.Manifest) (slotAssignm
 	return s.finishSlotAssignment(ctx, m, path, branch, source, warnings, false)
 }
 
-func (s *Service) finishSlotAssignment(ctx context.Context, m model.Manifest, path, branch, source string, warnings []string, reused bool) (slotAssignment, error) {
+func (s *hostPool) finishSlotAssignment(ctx context.Context, m model.Manifest, path, branch, source string, warnings []string, reused bool) (slotAssignment, error) {
 	if m.Checkout.Claim != nil || m.Checkout.ClaimGeneration == ^uint64(0) {
 		return slotAssignment{}, fmt.Errorf("cannot prepare an occupied or exhausted checkout claim")
 	}
@@ -99,7 +113,7 @@ func (s *Service) finishSlotAssignment(ctx context.Context, m model.Manifest, pa
 	return slotAssignment{Manifest: m, Source: source, Warnings: warnings}, nil
 }
 
-func (s *Service) switchExistingSlot(ctx context.Context, m model.Manifest, path, branch, startPoint string) (string, error) {
+func (s *hostPool) switchExistingSlot(ctx context.Context, m model.Manifest, path, branch, startPoint string) (string, error) {
 	exists, err := s.git.BranchExists(ctx, m.Repository.OperationalRoot(), branch)
 	if err != nil {
 		return "", err
@@ -116,7 +130,7 @@ func (s *Service) switchExistingSlot(ctx context.Context, m model.Manifest, path
 	return filepath.Base(path) + " new branch " + branch + " from " + startPoint, nil
 }
 
-func (s *Service) createSlot(ctx context.Context, m model.Manifest, path, branch, startPoint string) (string, error) {
+func (s *hostPool) createSlot(ctx context.Context, m model.Manifest, path, branch, startPoint string) (string, error) {
 	exists, err := s.git.BranchExists(ctx, m.Repository.OperationalRoot(), branch)
 	if err != nil {
 		return "", err
@@ -133,7 +147,7 @@ func (s *Service) createSlot(ctx context.Context, m model.Manifest, path, branch
 	return filepath.Base(path) + " new branch " + branch + " from " + startPoint, nil
 }
 
-func (s *Service) assignedCheckoutPaths(excludeID string) (map[string]bool, error) {
+func (s *hostPool) assignedCheckoutPaths(excludeID string) (map[string]bool, error) {
 	items, errs := s.store.ListManifests()
 	if len(errs) > 0 {
 		return nil, errs[0]
@@ -190,7 +204,7 @@ func expectedCheckoutBranch(m model.Manifest) string {
 	return ExpectedBranch(m)
 }
 
-func (s *Service) ensureCheckoutBranch(ctx context.Context, m model.Manifest) error {
+func (s *hostPool) ensureCheckoutBranch(ctx context.Context, m model.Manifest) error {
 	if !m.Checkout.Present() || m.Checkout.Claim == nil || m.Checkout.Claim.Path == "" {
 		return nil
 	}
@@ -212,7 +226,7 @@ func (s *Service) ensureCheckoutBranch(ctx context.Context, m model.Manifest) er
 	return nil
 }
 
-func (s *Service) releaseCheckout(ctx context.Context, m model.Manifest) (CheckoutRelease, error) {
+func (s *hostPool) releaseCheckout(ctx context.Context, m model.Manifest) (CheckoutRelease, error) {
 	if !m.Checkout.Present() || m.Checkout.Claim == nil || m.Checkout.Claim.Path == "" {
 		return CheckoutRelease{Manifest: m}, nil
 	}
@@ -249,7 +263,7 @@ func (s *Service) releaseCheckout(ctx context.Context, m model.Manifest) (Checko
 	return CheckoutRelease{Manifest: m, LastHead: lastHead, Dirty: dirty, Slot: slot, Warnings: warnings}, nil
 }
 
-func (s *Service) validateManagedCheckoutPath(path string) error {
+func (s *hostPool) validateManagedCheckoutPath(path string) error {
 	root, err := filepath.Abs(s.store.WorktreesDir())
 	if err != nil {
 		return err
@@ -266,6 +280,61 @@ func (s *Service) validateManagedCheckoutPath(path string) error {
 
 func IsSlotPathName(path string) bool { return model.IsManagedSlotName(filepath.Base(path)) }
 
-func (s *Service) isSlotPath(repo model.Repository, path string) bool {
+func (s *hostPool) isSlotPath(repo model.Repository, path string) bool {
 	return model.IsManagedSlotPath(s.store.WorktreesDir(), repositoryKey(repo), path)
+}
+
+func (s *hostPool) ensureReleasable(ctx context.Context, m model.Manifest) error {
+	if !m.Checkout.Present() || m.Checkout.Claim == nil || m.Checkout.Claim.Path == "" {
+		return nil
+	}
+	if err := validateCheckoutKind(m.Checkout); err != nil {
+		return err
+	}
+	path := m.Checkout.Claim.Path
+	if err := s.validateManagedCheckoutPath(path); err != nil {
+		return err
+	}
+	if err := s.ensureCheckoutBranch(ctx, m); err != nil {
+		return err
+	}
+	status, err := s.git.StatusPorcelain(ctx, path)
+	if err != nil {
+		return fmt.Errorf("could not inspect checkout status: %w", err)
+	}
+	if strings.TrimSpace(status) != "" {
+		return fmt.Errorf("checkout has uncommitted changes; commit, stash, or clean before closing the workspace")
+	}
+	return nil
+}
+
+// CommitChanges commits the checkout's uncommitted changes to the item's
+// branch, so releasing the checkout keeps them. It returns the new commit, or
+// "" when there was nothing to commit.
+func (s *hostPool) commitChanges(ctx context.Context, m model.Manifest, message string) (string, error) {
+	if !m.Checkout.Present() || m.Checkout.Claim == nil || m.Checkout.Claim.Path == "" {
+		return "", nil
+	}
+	if err := validateCheckoutKind(m.Checkout); err != nil {
+		return "", err
+	}
+	path := m.Checkout.Claim.Path
+	if err := s.validateManagedCheckoutPath(path); err != nil {
+		return "", err
+	}
+	if err := s.ensureCheckoutBranch(ctx, m); err != nil {
+		return "", err
+	}
+	status, err := s.git.StatusPorcelain(ctx, path)
+	if err != nil {
+		return "", fmt.Errorf("could not inspect checkout status: %w", err)
+	}
+	if strings.TrimSpace(status) == "" {
+		return "", nil
+	}
+	commit, err := s.git.CommitAll(ctx, path, message)
+	if err != nil {
+		return "", fmt.Errorf("could not commit uncommitted changes: %w", err)
+	}
+	return commit, nil
 }

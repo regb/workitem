@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/regb/workitem/internal/app/contract"
 	"github.com/regb/workitem/internal/workspacefiles"
 )
 
@@ -81,10 +82,7 @@ func (c Client) ReviewContains(ctx context.Context, dir, commit, head string) (b
 	return err == nil, err
 }
 
-type ReviewPath struct {
-	Path   string
-	Change string
-}
+type ReviewPath = contract.ReviewPath
 
 func (c Client) ReviewFiles(ctx context.Context, dir, base, head string, working bool) ([]ReviewPath, bool, error) {
 	args := []string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status", "-z", base}

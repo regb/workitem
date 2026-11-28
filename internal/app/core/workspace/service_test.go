@@ -49,7 +49,7 @@ func TestCheckoutPreparationCanStopClaimPublication(t *testing.T) {
 		return nil, fmt.Errorf("preparation failed")
 	}, nil, nil, nil)
 	m := model.Manifest{Checkout: model.Checkout{ClaimGeneration: 3}}
-	result, err := s.finishSlotAssignment(context.Background(), m, "/slot", "branch", "source", nil, true)
+	result, err := s.hostPool().finishSlotAssignment(context.Background(), m, "/slot", "branch", "source", nil, true)
 	if err == nil || !called || result.Manifest.Checkout.Claim != nil {
 		t.Fatalf("result=%+v error=%v", result, err)
 	}

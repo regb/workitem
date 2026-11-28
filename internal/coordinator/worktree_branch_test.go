@@ -27,6 +27,7 @@ func TestProjectedWorktreeBranchPolicy(t *testing.T) {
 	git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "initial")
 	base := git("rev-parse", "HEAD")
 	observer := NewExternalObserver(nil, t.TempDir())
+	observer.slots.resolve = testObservationSlots
 	for _, detached := range []bool{false, true} {
 		if detached {
 			git("checkout", "--detach", base)
@@ -51,6 +52,7 @@ func TestWorktreeInspectionAppliesOnlyToTheSameCheckout(t *testing.T) {
 	manifest.State = model.StateActive
 	db, root := itemDatabase(t, manifest)
 	observer := NewExternalObserver(db, root)
+	observer.slots.resolve = testObservationSlots
 	observed := func() *ProjectedWorktree {
 		t.Helper()
 		var observation AgentObservation
@@ -120,6 +122,7 @@ func TestAFailedSetupMakesTheCheckoutAProblem(t *testing.T) {
 		t.Fatalf("%s %v", out, err)
 	}
 	observer := NewExternalObserver(nil, t.TempDir())
+	observer.slots.resolve = testObservationSlots
 	observer.setupRuns = store.SetupRuns{Dir: t.TempDir()}
 	m := model.Manifest{ID: "item", Checkout: model.Checkout{Specification: model.CheckoutSpecification{Kind: model.WorkspaceKindManagedSlot, Branch: "main"}, ClaimGeneration: 1, Claim: &model.WorkspaceClaim{ID: "claim", Generation: 1, Executor: model.ExecutorLocal, Path: path}}}
 	if got := observer.observeWorktree(context.Background(), m); got.Status == "problem" {

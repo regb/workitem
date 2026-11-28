@@ -108,15 +108,18 @@ func (a *App) reviewRevision(ctx context.Context, m model.Manifest, g reviewGit,
 		claim := m.Checkout.Claim
 		r.ClaimID = claim.ID
 		r.ClaimGeneration = uint32(claim.Generation)
-		dir = claim.Path
-		branch, err := a.Git.CurrentBranch(ctx, dir)
+		slot, err := a.workspaceSlots().Slot(ctx, m)
+		if err != nil {
+			return r, "", err
+		}
+		branch, err := slot.CurrentBranch(ctx)
 		if err != nil {
 			return r, "", err
 		}
 		if branch != expectedCheckoutBranch(m) {
 			return r, "", errors.New("checkout branch does not match its claim")
 		}
-		actual, err := g.ReviewResolve(ctx, dir, "HEAD")
+		actual, err := slot.ReviewResolve(ctx, "HEAD")
 		if err != nil {
 			return r, "", err
 		}
@@ -174,7 +177,17 @@ func (a *App) GetItemReview(ctx context.Context, opts ResolveOptions, comparison
 	if err != nil {
 		return Review{}, err
 	}
-	files, truncated, err := g.ReviewFiles(ctx, dir, r.BaseCommit, r.HeadCommit, r.WorkingTree)
+	var files []gitpkg.ReviewPath
+	var truncated bool
+	if r.WorkingTree {
+		slot, slotErr := a.workspaceSlots().Slot(ctx, m)
+		if slotErr != nil {
+			return Review{}, slotErr
+		}
+		files, truncated, err = slot.ReviewFiles(ctx, r.BaseCommit, r.HeadCommit)
+	} else {
+		files, truncated, err = g.ReviewFiles(ctx, dir, r.BaseCommit, r.HeadCommit, false)
+	}
 	return Review{r, files, truncated, expectedCheckoutBranch(m), m.Repository.IntegrationBranch}, err
 }
 
@@ -205,7 +218,11 @@ func (a *App) GetItemReviewFile(ctx context.Context, opts ResolveOptions, compar
 	}
 	var next workspacefiles.File
 	if r.WorkingTree {
-		next, err = workspacefiles.Read(dir, p)
+		slot, slotErr := a.workspaceSlots().Slot(ctx, m)
+		if slotErr != nil {
+			return r, old, empty, slotErr
+		}
+		next, err = slot.Read(ctx, p)
 	} else {
 		next, err = g.ReviewSource(ctx, dir, r.HeadCommit, p)
 	}

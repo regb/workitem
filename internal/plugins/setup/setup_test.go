@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/regb/workitem/internal/app/contract"
 	"github.com/regb/workitem/internal/plugin"
 	"github.com/regb/workitem/internal/plugins/setup"
 	"github.com/regb/workitem/internal/repofiles"
@@ -85,5 +86,37 @@ func TestADeclaredCommandRunsOnlyWhenTrusted(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(worktree, "from-feature")); !os.IsNotExist(err) {
 		t.Fatal("the branch's declaration ran")
+	}
+}
+
+func TestSetupUsesSlotExecution(t *testing.T) {
+	var log bytes.Buffer
+	calls := 0
+	request := plugin.SetupRequest{
+		FilesDir: t.TempDir(), Log: &log,
+		Environment: map[string]string{"WI_ID": "item"},
+		Exec: func(ctx context.Context, req contract.ExecRequest) (int, error) {
+			calls++
+			if len(req.Argv) != 3 || req.Argv[0] != "/bin/sh" || req.Argv[2] != "echo slot" || req.Stdout != &log || req.Stderr != &log {
+				t.Fatalf("exec request: %+v", req)
+			}
+			found := false
+			for _, entry := range req.Environment {
+				if strings.HasPrefix(entry, "WI_FILES=") {
+					found = true
+					if _, err := os.Stat(strings.TrimPrefix(entry, "WI_FILES=")); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if !found {
+				t.Fatal("missing staged files")
+			}
+			return 3, nil
+		},
+	}
+	_, err := setup.New().SetupCheckout(t.Context(), request, map[string]any{"run": "echo slot"})
+	if calls != 1 || err == nil || !strings.Contains(err.Error(), "exit status 3") {
+		t.Fatal(calls, err)
 	}
 }

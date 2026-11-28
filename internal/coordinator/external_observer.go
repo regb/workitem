@@ -13,7 +13,6 @@ import (
 
 	driverprotocol "github.com/regb/workitem/agentdriver/protocol"
 	"github.com/regb/workitem/internal/dataroot"
-	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/model"
 	processpkg "github.com/regb/workitem/internal/process"
 	"github.com/regb/workitem/internal/runtimepath"
@@ -90,7 +89,7 @@ type AgentObservationResult struct {
 type ExternalObserver struct {
 	database          *Database
 	process           processpkg.Inspector
-	git               gitpkg.Client
+	slots             observationSlots
 	tmux              tmuxpkg.Client
 	runtimeSocketRoot string
 	// setupRuns are the records of checkout setups, which can make a
@@ -120,7 +119,7 @@ func environmentRoots(dataRoot string) (runtimeRoot, stateRoot string) {
 // setup records under stateRoot, a data root's DataRuntimeRoot and
 // DataStateRoot.
 func newExternalObserver(database *Database, runtimeRoot, stateRoot string) *ExternalObserver {
-	observer := &ExternalObserver{database: database, process: processpkg.New(), git: gitpkg.New("git"), tmux: tmuxpkg.New("tmux")}
+	observer := &ExternalObserver{database: database, process: processpkg.New(), tmux: tmuxpkg.New("tmux")}
 	if runtimeRoot != "" && stateRoot != "" {
 		observer.runtimeSocketRoot = runtimeRoot
 		observer.setupRuns = store.SetupRuns{Dir: filepath.Join(stateRoot, "setup")}
@@ -183,6 +182,9 @@ func (o *ExternalObserver) Inspect(ctx context.Context, worktrees bool) (*Inspec
 	if err != nil {
 		return nil, err
 	}
+	o.slots.RLock()
+	configured := o.slots.resolve != nil
+	o.slots.RUnlock()
 	result.checkouts = map[string]inspectedWorktree{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -191,12 +193,15 @@ func (o *ExternalObserver) Inspect(ctx context.Context, worktrees bool) (*Inspec
 		if manifest.State != model.StateActive {
 			continue
 		}
+		if manifest.Checkout.Claim != nil && !configured {
+			continue
+		}
 		wg.Add(1)
 		slots <- struct{}{}
 		go func(manifest model.Manifest) {
 			defer wg.Done()
 			defer func() { <-slots }()
-			path, branch := checkoutKey(manifest)
+			path, branch := o.checkoutKey(ctx, manifest)
 			worktree := o.observeWorktree(ctx, manifest)
 			mu.Lock()
 			result.checkouts[manifest.ID] = inspectedWorktree{path: path, branch: branch, worktree: worktree}
@@ -207,9 +212,11 @@ func (o *ExternalObserver) Inspect(ctx context.Context, worktrees bool) (*Inspec
 	return result, ctx.Err()
 }
 
-func checkoutKey(manifest model.Manifest) (path, branch string) {
-	if manifest.Checkout.Present() && manifest.Checkout.Claim != nil {
-		path = manifest.Checkout.Claim.Path
+func (o *ExternalObserver) checkoutKey(ctx context.Context, manifest model.Manifest) (path, branch string) {
+	if manifest.Checkout.Present() {
+		if slot, err := o.slots.get(ctx, manifest); err == nil && slot != nil {
+			path = slot.Path()
+		}
 	}
 	return path, manifest.Checkout.Specification.Branch
 }
@@ -627,7 +634,7 @@ func (o *ExternalObserver) observe(ctx context.Context, manifest model.Manifest,
 	if err := o.applyActionability(manifest.ID, &observation); err != nil {
 		observation.Warnings = append(observation.Warnings, err.Error())
 	}
-	path, branch := checkoutKey(manifest)
+	path, branch := o.checkoutKey(ctx, manifest)
 	if inspected, ok := inspection.worktree(manifest.ID); ok && inspected.path == path && inspected.branch == branch {
 		observation.Worktree = inspected.worktree
 		observation.WorktreeObservedAt = inspection.at
@@ -649,16 +656,25 @@ func (i *Inspection) worktree(itemID string) (inspectedWorktree, bool) {
 func (o *ExternalObserver) observeWorktree(ctx context.Context, manifest model.Manifest) *ProjectedWorktree {
 	expected := strings.TrimSpace(manifest.Checkout.Specification.Branch)
 	result := &ProjectedWorktree{Status: "absent", Reason: "checkout is absent", ExpectedBranch: expected}
-	if !manifest.Checkout.Present() || manifest.Checkout.Claim == nil || strings.TrimSpace(manifest.Checkout.Claim.Path) == "" {
+	if !manifest.Checkout.Present() {
 		return result
 	}
-	result.CheckoutPath = manifest.Checkout.Claim.Path
-	if _, err := os.Stat(result.CheckoutPath); err != nil {
+	slot, err := o.slots.get(ctx, manifest)
+	if err != nil {
+		result.Status = "problem"
+		result.Reason = "could not inspect checkout: " + err.Error()
+		return result
+	}
+	if slot == nil || strings.TrimSpace(slot.Path()) == "" {
+		return result
+	}
+	result.CheckoutPath = slot.Path()
+	if err := slot.Ensure(ctx); err != nil {
 		result.Status = "problem"
 		result.Reason = "checkout path is unavailable: " + err.Error()
 		return result
 	}
-	head, branch, status, err := o.git.WorktreeSnapshot(ctx, result.CheckoutPath)
+	head, branch, status, err := slot.Snapshot(ctx)
 	if err != nil {
 		result.Status = "problem"
 		result.Reason = "could not inspect checkout: " + err.Error()

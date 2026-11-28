@@ -17,7 +17,6 @@ import (
 	itemlock "github.com/regb/workitem/internal/lock"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/plugin"
-	"github.com/regb/workitem/internal/repofiles"
 	"github.com/regb/workitem/internal/store"
 )
 
@@ -105,8 +104,12 @@ func (a *App) ensureWorkspaceSetup(ctx context.Context, m model.Manifest) ([]str
 func (a *App) setupClaim(ctx context.Context, m model.Manifest, rerun bool) (SetupResult, error) {
 	result := SetupResult{WorkItemID: m.ID, Warnings: []string{}}
 	claim := m.Checkout.Claim
-	if claim == nil || claim.Path == "" {
+	if !m.Checkout.Present() || claim == nil {
 		return result, fmt.Errorf("work item %s has no checkout to set up", m.ID)
+	}
+	slot, err := a.workspaceSlots().Slot(ctx, m)
+	if err != nil {
+		return result, err
 	}
 	if a.setupDir() == "" {
 		return result, nil
@@ -138,7 +141,7 @@ func (a *App) setupClaim(ctx context.Context, m model.Manifest, rerun bool) (Set
 		return result, fmt.Errorf("open setup log: %w", err)
 	}
 	defer log.Close()
-	fmt.Fprintf(log, "== setup of %s in %s at %s\n", m.ID, claim.Path, now.Format(time.RFC3339))
+	fmt.Fprintf(log, "== setup of %s in %s at %s\n", m.ID, slot.Path(), now.Format(time.RFC3339))
 	warnings, setupErr := a.runSetupHooks(ctx, m, *claim, io.Writer(log))
 	finished := a.Clock.Now().UTC()
 	run.FinishedAt, run.Warnings, run.Status = &finished, warnings, SetupSucceeded
@@ -163,18 +166,16 @@ func (a *App) setupClaim(ctx context.Context, m model.Manifest, rerun bool) (Set
 	if current, err := a.Store.LoadManifest(m.ID); err == nil && (current.Checkout.Claim == nil || current.Checkout.Claim.ID != claim.ID) {
 		return result, fmt.Errorf("the checkout of %s changed while it was being set up; the result applies to the earlier checkout only", m.ID)
 	}
-	if gitDir, err := worktreeGitDir(claim.Path); err == nil {
-		_ = repofiles.WriteFile(filepath.Join(gitDir, setupMarker), []byte(claim.ID))
-	}
+	_ = slot.MarkSetup(ctx)
 	return result, nil
 }
 
-// setupMarker names, in a slot's own Git directory, the claim last set up
-// there, so the next claim knows it reuses a slot.
-const setupMarker = "wi-setup-claim"
-
 func (a *App) runSetupHooks(ctx context.Context, m model.Manifest, claim model.WorkspaceClaim, log io.Writer) ([]string, error) {
-	subject := plugin.Subject{ItemID: m.ID, RepositoryID: m.Repository.ID, CheckoutPath: claim.Path, BoundaryPath: claim.Path, ClaimID: claim.ID, Generation: claim.Generation, Mode: string(agent.ModeHeadless)}
+	slot, err := a.workspaceSlots().Slot(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	subject := plugin.Subject{ItemID: m.ID, RepositoryID: m.Repository.ID, CheckoutPath: slot.Path(), BoundaryPath: slot.Path(), ClaimID: claim.ID, Generation: claim.Generation, Mode: string(agent.ModeHeadless)}
 	env, _, warnings, err := a.baseRuntimeEnvironment(ctx, agent.ModeHeadless, subject)
 	if err != nil {
 		return warnings, err
@@ -183,18 +184,17 @@ func (a *App) runSetupHooks(ctx context.Context, m model.Manifest, claim model.W
 		return warnings, err
 	}
 	reused := false
-	if gitDir, err := worktreeGitDir(claim.Path); err == nil {
-		if previous, err := os.ReadFile(filepath.Join(gitDir, setupMarker)); err == nil && strings.TrimSpace(string(previous)) != claim.ID {
-			reused = true
-		}
+	if previous, err := slot.SetupClaim(ctx); err == nil && previous != claim.ID {
+		reused = true
 	}
 	root := m.Repository.OperationalRoot()
-	env["WI_ID"], env["WI_WORKTREE"], env["WI_REPOSITORY_ID"] = m.ID, claim.Path, m.Repository.ID
-	env["WI_SLOT"], env["WI_SLOT_REUSED"] = filepath.Base(claim.Path), map[bool]string{true: "1", false: "0"}[reused]
+	env["WI_ID"], env["WI_WORKTREE"], env["WI_REPOSITORY_ID"] = m.ID, slot.Path(), m.Repository.ID
+	env["WI_SLOT"], env["WI_SLOT_REUSED"] = filepath.Base(slot.Path()), map[bool]string{true: "1", false: "0"}[reused]
 	request := plugin.SetupRequest{
-		Subject: subject, Slot: filepath.Base(claim.Path), Reused: reused,
+		Subject: subject, Slot: filepath.Base(slot.Path()), Reused: reused,
 		RepositoryRoot: root, DefaultBranch: defaultBranch(ctx, m.Repository),
 		FilesDir: a.Store.RepositoryFilesDir(m.Repository.ID), Environment: env, Log: log,
+		Exec: slot.Exec, CopyFiles: slot.CopyRepositoryFiles,
 	}
 	hookWarnings, err := a.Preparation.SetupCheckout(ctx, request)
 	for _, warning := range hookWarnings {
@@ -282,20 +282,4 @@ func tailFile(path string, limit int64) string {
 		}
 	}
 	return text
-}
-
-// worktreeGitDir is a linked worktree's own Git directory.
-func worktreeGitDir(checkout string) (string, error) {
-	content, err := os.ReadFile(filepath.Join(checkout, ".git"))
-	if err != nil {
-		return "", err
-	}
-	dir, ok := strings.CutPrefix(strings.TrimSpace(string(content)), "gitdir: ")
-	if !ok {
-		return "", errors.New("not a linked worktree")
-	}
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(checkout, dir)
-	}
-	return dir, nil
 }

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/itemnotes"
 	"github.com/regb/workitem/internal/model"
 )
@@ -86,7 +85,7 @@ func (s *Server) appendNote(ctx context.Context, itemID string, note itemnotes.N
 	if err != nil {
 		return itemnotes.Note{}, err
 	}
-	note.Head = worktreeHead(ctx, item.Manifest)
+	note.Head = s.worktreeHead(ctx, item.Manifest)
 	s.domainMu.Lock()
 	defer s.domainMu.Unlock()
 	// The item may have been deleted while its worktree was read.
@@ -109,13 +108,14 @@ func (s *Server) appendNote(ctx context.Context, itemID string, note itemnotes.N
 
 // worktreeHead is the commit checked out in the item's worktree, if it has
 // one that Git can read.
-func worktreeHead(ctx context.Context, manifest model.Manifest) string {
-	if manifest.Checkout.Claim == nil || strings.TrimSpace(manifest.Checkout.Claim.Path) == "" {
-		return ""
-	}
+func (s *Server) worktreeHead(ctx context.Context, manifest model.Manifest) string {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	head, err := gitpkg.New("git").RevParse(ctx, manifest.Checkout.Claim.Path, "HEAD")
+	slot, err := s.observer.slots.get(ctx, manifest)
+	if err != nil || slot == nil || strings.TrimSpace(slot.Path()) == "" {
+		return ""
+	}
+	head, err := slot.Head(ctx)
 	if err != nil {
 		return ""
 	}

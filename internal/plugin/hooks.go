@@ -48,6 +48,9 @@ type SetupRequest struct {
 	Environment map[string]string
 	// Log receives what hooks and their processes print.
 	Log io.Writer
+	// Exec and CopyFiles route checkout work through the current claim's slot.
+	Exec      func(context.Context, contract.ExecRequest) (int, error)
+	CopyFiles func(context.Context, string, map[string]bool, io.Writer) ([]string, error)
 }
 
 type Hooks struct {

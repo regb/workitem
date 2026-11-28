@@ -6,7 +6,9 @@ import (
 
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/apperr"
+	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/repofiles"
 	"github.com/regb/workitem/internal/workspacefiles"
 )
 
@@ -24,7 +26,7 @@ var (
 )
 
 func (a *App) workspaceSlots() *workspacecore.Slots {
-	return workspacecore.NewSlots(a.Git, a.ResolveItem)
+	return workspacecore.NewSlots(a.Git, a.ResolveItem).WithSnapshotGit(gitpkg.New("git")).WithRepositoryFiles(repofiles.CopyInto)
 }
 
 func (a *App) SearchWorkspaceFiles(ctx context.Context, opts ResolveOptions, query string) ([]string, error) {

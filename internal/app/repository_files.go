@@ -21,8 +21,12 @@ func (a *App) SyncRepositoryFiles(ctx context.Context, repositoryID string) ([]s
 	manifests, _ := a.Store.ListManifests()
 	inUse := map[string]bool{}
 	for _, m := range manifests {
-		if m.Repository.ID == repositoryID && m.Checkout.Claim != nil && m.Checkout.Claim.Path != "" {
-			inUse[m.Checkout.Claim.Path] = true
+		if m.Repository.ID == repositoryID && m.Checkout.Present() && m.Checkout.Claim != nil {
+			slot, err := a.workspaceSlots().Slot(ctx, m)
+			if err != nil {
+				return nil, err
+			}
+			inUse[slot.HostPath()] = true
 		}
 	}
 	return repofiles.Sync(ctx, root, a.Store.RepositoryFilesDir(repositoryID), inUse)

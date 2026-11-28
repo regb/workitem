@@ -213,26 +213,15 @@ func (a *App) reviewSnapshot(ctx context.Context, m model.Manifest, operation, t
 	if m.State != model.StateActive || claim == nil || claim.ID != claimID || claim.Generation != generation {
 		return reviewcore.Revision{}, ErrReviewChanged
 	}
+	slot, err := a.workspaceSlots().Slot(ctx, m)
+	if err != nil {
+		return reviewcore.Revision{}, err
+	}
+	snapshot, err := slot.CaptureReviewSnapshot(ctx)
+	if err != nil {
+		return reviewcore.Revision{}, err
+	}
 	g := gitpkg.New("git")
-	path := claim.Path
-	if err := g.ValidateReviewCheckout(ctx, m.Repository.OperationalRoot(), path); err != nil {
-		return reviewcore.Revision{}, err
-	}
-	head, err := g.ReviewResolve(ctx, path, "HEAD")
-	if err != nil {
-		return reviewcore.Revision{}, err
-	}
-	branch, err := g.CurrentBranch(ctx, path)
-	if err != nil {
-		return reviewcore.Revision{}, err
-	}
-	snapshot, err := g.CaptureReviewSnapshot(ctx, path, head, branch)
-	if err != nil {
-		return reviewcore.Revision{}, err
-	}
-	if err := g.ValidateReviewCheckout(ctx, m.Repository.OperationalRoot(), path); err != nil {
-		return reviewcore.Revision{}, err
-	}
 	id, err := model.NewID()
 	if err != nil {
 		return reviewcore.Revision{}, err

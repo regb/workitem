@@ -79,6 +79,10 @@ func New(ctx context.Context, core *coordinator.Server, a *app.App, cfg config.C
 		return nil, err
 	}
 	a.ItemCredentials = core.Database()
+	if err := core.SetObservationSlots(ctx, observationSlots(a)); err != nil {
+		cancel()
+		return nil, fmt.Errorf("build checkout observations: %w", err)
+	}
 	s.jobs, err = newPersistentJobRegistry(ctx, core.Database())
 	if err != nil {
 		cancel()
@@ -391,7 +395,7 @@ func (s *Server) item(ctx context.Context, itemID string) (*v1.Item, error) {
 func checkout(m model.Checkout) *v1.Checkout {
 	result := &v1.Checkout{Branch: m.Specification.Branch, Kind: m.Specification.Kind, Executor: m.Specification.Executor}
 	if c := m.Claim; c != nil {
-		result.Claim = &v1.WorkspaceClaim{Id: c.ID, Generation: uint32(c.Generation), Path: c.Path, Slot: c.Slot}
+		result.Claim = &v1.WorkspaceClaim{Id: c.ID, Generation: uint32(c.Generation), Path: checkoutPath(m), Slot: c.Slot}
 	}
 	return result
 }

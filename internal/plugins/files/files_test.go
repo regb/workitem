@@ -3,6 +3,7 @@ package files_test
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,5 +124,26 @@ func TestACopyNeverFollowsASymlink(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(outside, "secret")); !os.IsNotExist(err) {
 		t.Fatalf("wrote outside the checkout: %v", err)
+	}
+}
+
+func TestFilesUseSlotCopy(t *testing.T) {
+	store, _ := checkout(t)
+	source := t.TempDir()
+	calls := 0
+	var log bytes.Buffer
+	request := plugin.SetupRequest{
+		RepositoryRoot: store, FilesDir: source, Log: &log,
+		CopyFiles: func(ctx context.Context, dir string, skip map[string]bool, output io.Writer) ([]string, error) {
+			calls++
+			if dir != source || !skip["skip.env"] || output != &log {
+				t.Fatal(dir, skip, output)
+			}
+			return []string{"slot warning"}, nil
+		},
+	}
+	warnings, err := files.New().SetupCheckout(t.Context(), request, map[string]any{"skip": []string{"skip.env"}})
+	if err != nil || calls != 1 || len(warnings) != 1 || warnings[0] != "slot warning" {
+		t.Fatal(calls, warnings, err)
 	}
 }
