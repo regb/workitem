@@ -40,7 +40,7 @@ func rpcRepo(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	case "env":
 		return rpcRepoEnv(ctx, args[1:], cfg, jsonOut)
 	case "remote", "upstream":
-		return rpcRepoUpstream(ctx, action, args[1:], cfg, jsonOut)
+		return rpcRepoUpstream(ctx, args[1:], cfg, jsonOut)
 	}
 	// Run prints usage errors using the same help topic as -h.
 	fs := newFlagSet("repo "+action, io.Discard)
@@ -185,7 +185,7 @@ func rpcRepo(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	}
 	return usageErr{fmt.Errorf("unknown repository action %q", action)}
 }
-func rpcRepoUpstream(ctx context.Context, command string, args []string, cfg Config, jsonOut bool) error {
+func rpcRepoUpstream(ctx context.Context, args []string, cfg Config, jsonOut bool) error {
 	fs := newFlagSet("repo upstream", io.Discard)
 	selected := fs.String("repo", "", "repository")
 	branch := fs.String("branch", "", "upstream branch")
@@ -195,16 +195,17 @@ func rpcRepoUpstream(ctx context.Context, command string, args []string, cfg Con
 	}
 	pos := fs.Args()
 	show := false
-	// Preserve action-style forms under remote. With upstream, `set URL`
-	// is the documented positional form for a repository named "set".
-	if len(pos) > 0 && !*clear {
-		switch {
-		case pos[0] == "set" && (command == "remote" || *selected != ""):
+	// The action words predate positional selectors. Keep them reserved
+	// so registering a repository named "set" cannot redirect old commands.
+	if len(pos) > 0 {
+		switch pos[0] {
+		case "set", "show", "clear", "unset":
+			if *clear {
+				return usageErr{errors.New("use --clear without an action; select a repository with a reserved name using --repo")}
+			}
+			show = pos[0] == "show"
+			*clear = pos[0] == "clear" || pos[0] == "unset"
 			pos = pos[1:]
-		case (command == "remote" || len(pos) == 1) && pos[0] == "show":
-			show, pos = true, pos[1:]
-		case (command == "remote" || len(pos) == 1) && (pos[0] == "clear" || pos[0] == "unset"):
-			*clear, pos = true, pos[1:]
 		}
 	}
 	operands := 1

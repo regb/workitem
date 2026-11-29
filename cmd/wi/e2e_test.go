@@ -213,6 +213,24 @@ func TestCLIRepositoryCommands(t *testing.T) {
 	if upstream.Repository.GetUpstream() != nil {
 		t.Fatalf("clear left upstream tracking: %v", upstream.Repository.GetUpstream())
 	}
+	// The original action forms still work even if a repository is named "set".
+	f.run("repo", "add", "set", "--from", f.source, "--local")
+	for _, tc := range []struct {
+		name     string
+		selector []string
+	}{{"current", nil}, {"set", []string{"--repo", "set"}}} {
+		f.run(append([]string{"repo", "upstream", "set", f.source}, tc.selector...)...)
+		var shown v1.GetRepositoryResponse
+		f.json(&shown, append([]string{"repo", "upstream", "show"}, tc.selector...)...)
+		if got := shown.GetRepository(); got.GetName() != tc.name || got.GetUpstream().GetUrl() != f.source {
+			t.Fatalf("upstream show for %s: %v", tc.name, got)
+		}
+		var cleared v1.SetUpstreamResponse
+		f.json(&cleared, append([]string{"repo", "upstream", "clear"}, tc.selector...)...)
+		if got := cleared.GetRepository(); got.GetName() != tc.name || got.GetUpstream() != nil {
+			t.Fatalf("upstream clear for %s: %v", tc.name, got)
+		}
+	}
 	f.run("repo", "rename", "current-renamed")
 	contains("current-renamed", "repo", "show", "current-renamed")
 	f.run("repo", "rename", "current-renamed", "current")

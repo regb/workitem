@@ -80,9 +80,9 @@ var helpDocs = map[string]helpDoc{
 	"repo settings unset": {Summary: "Remove an override and restore inheritance", Usage: []string{"wi repo settings unset [NAME] plugins.PLUGIN.OPTION"}, Description: []string{"Removes the stored override and falls back to global user settings or plugin defaults. Also permits cleanup of preserved settings for unavailable plugins. Existing runtimes remain unchanged."}, SeeAlso: []string{"repo settings"}},
 	"repo upstream": {
 		Summary:     "Configure an optional remote integration upstream",
-		Usage:       []string{"wi repo upstream [NAME] URL [--branch BRANCH]", "wi repo upstream [NAME] --clear"},
+		Usage:       []string{"wi repo upstream [NAME] URL [--branch BRANCH]", "wi repo upstream [NAME] --clear", "wi repo upstream set URL [--repo NAME] [--branch BRANCH]", "wi repo upstream show [--repo NAME]", "wi repo upstream clear [--repo NAME]"},
 		Description: []string{"Atomically updates the owned Git store’s origin URL, remote-tracking fetch refspec, and integration branch tracking. Git is the source of truth. --clear removes branch tracking without deleting origin; no tracking means local-only operation. Branch defaults to the integration branch. No fetch, branch advancement, push, or original-checkout modification is performed. Finish or abort pending reconciliation before changing it."},
-		Options:     []helpOption{{"--branch BRANCH", "Remote branch; defaults to the integration branch."}, {"--clear", "Make the integration branch local-only."}},
+		Options:     []helpOption{{"--branch BRANCH", "Remote branch; defaults to the integration branch."}, {"--clear", "Make the integration branch local-only."}, {"--repo NAME", "Select the repository. Use this for repositories named set, show, clear, or unset."}},
 		SeeAlso:     []string{"repo status", "repo sync"},
 	},
 	"repo status": {
