@@ -65,10 +65,12 @@ func rpcParse(fs *flag.FlagSet, args []string) error {
 			if f != nil && !strings.Contains(arg, "=") {
 				b, ok := f.Value.(interface{ IsBoolFlag() bool })
 				if !ok || !b.IsBoolFlag() {
-					if i+1 < len(args) {
-						i++
-						flags = append(flags, args[i])
+					if i+1 == len(args) {
+						// Do not let Parse consume the synthetic -- as a value.
+						return usageErr{fs.Parse(flags)}
 					}
+					i++
+					flags = append(flags, args[i])
 				}
 			}
 		} else {
@@ -312,6 +314,10 @@ func Run(ctx context.Context, args []string, cfg Config) int {
 	}
 	if err != nil {
 		fmt.Fprintln(cfg.Stderr, err)
+		var usage usageErr
+		if args[0] == "repo" && errors.As(err, &usage) {
+			printHelpUsage(cfg.Stderr, helpTopic(args))
+		}
 		var rpcError *connect.Error
 		if errors.As(err, &rpcError) {
 			if rpcError.Meta().Get("Wi-Error-Reason") == "ambiguous" {

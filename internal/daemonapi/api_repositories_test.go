@@ -179,6 +179,37 @@ func TestRepositoriesRegistryAndConfiguration(t *testing.T) {
 	})
 }
 
+// readRepo identifies the repository named by the request. Authorization
+// separately allows agents to list file metadata, but not to read stored
+// content, even for the item's own repository.
+func TestRepositoriesRestrictStoredFileContentsToOperator(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t)
+	own := f.Repository(t, "own")
+	other := f.Repository(t, "other")
+	item := newItem(t, f, own, "repository file access").Id
+	agent, _ := f.AgentClients(t, item)
+
+	for _, tc := range []struct {
+		name string
+		id   string
+	}{{"own repository", own}, {"another repository", other}} {
+		t.Run(tc.name, func(t *testing.T) {
+			const path = "fixtures/config.txt"
+			content := []byte("fixture data")
+			call(t, f.Clients.Repositories.PutRepositoryFile, &v1.PutRepositoryFileRequest{RepositoryId: tc.id, Path: path, Content: content})
+			request := &v1.ReadRepositoryFileRequest{RepositoryId: tc.id, Path: path}
+			if read := call(t, f.Clients.Repositories.ReadRepositoryFile, request); string(read.Content) != string(content) {
+				t.Fatalf("operator read %q, want %q", read.Content, content)
+			}
+			refused(t, connect.CodePermissionDenied, agent.Repositories.ReadRepositoryFile, request)
+			if listed := call(t, agent.Repositories.ListRepositoryFiles, &v1.ListRepositoryFilesRequest{RepositoryId: tc.id}).Files; len(listed) != 1 || listed[0].Path != path {
+				t.Fatalf("agent file metadata: %v", listed)
+			}
+		})
+	}
+}
+
 func reposSetting(settings *v1.GetRepositorySettingsResponse, key string) *v1.RepositorySetting {
 	for _, row := range settings.Settings {
 		if row.Key == key {

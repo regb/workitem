@@ -50,6 +50,8 @@ wi repo files list
 
 `wi repo files add` reads the file on the client and sends its content to the daemon. Adding or removing a file updates the repository's checkouts at once where it can: `wi repo files remove` deletes unedited copies from checkouts that no item claims, while a claimed checkout keeps its copy until its next claim, still ignored by Git. A copy edited since it was placed is never deleted; Wi reports it instead.
 
+An item's agent can list repository file metadata, but `wi repo files cat` is operator-only even for the agent's own repository. This restriction applies to the stored copies in the daemon, not to files Wi has placed in the item's checkout.
+
 Every new checkout claim is set up before an agent starts in it:
 
 1. The repository files are copied to their paths, replacing what a reused slot held there. A file the branch tracks at the same path wins: the copy is skipped with a warning. Copies of files since removed are deleted unless they were edited. Wi lists the files in the owned store's `info/exclude`, which every worktree reads, so Git ignores them without any `.gitignore` change.

@@ -136,6 +136,110 @@ func (f *binaryFixture) historyReady(item string, count int) {
 	apitest.WaitHistory(f.t, f.clients, item, count)
 }
 
+func TestCLIRepositoryCommands(t *testing.T) {
+	f := newBinaryFixture(t)
+	f.run("repo", "add", "biskoui", "--from", f.source, "--local")
+	f.run("repo", "add", "current", "--from", f.source, "--local")
+	var item v1.CreateItemResponse
+	f.json(&item, "new", "--repo", "current", "--title", "Repository context")
+	f.env = append(f.env, "WI_ID="+item.Item.Id)
+
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	contains := func(want string, args ...string) {
+		t.Helper()
+		if out := string(f.run(args...)); !strings.Contains(out, want) {
+			t.Fatalf("wi %v: want %q in %q", args, want, out)
+		}
+	}
+
+	contains("no repository files", "repo", "files", "list", "biskoui")
+	write(filepath.Join(f.root, ".env"), "PORT=8080\n")
+	f.run("repo", "files", "add", ".env")
+	contains(".env", "repo", "files", "list")
+	cert := filepath.Join(f.root, "home", "certs", "biskoui.pem") // shell-expanded ~/certs/biskoui.pem
+	write(cert, "test cert\n")
+	f.run("repo", "files", "add", "biskoui", "certs/dev.pem", "--from", cert)
+	contains("certs/dev.pem", "repo", "files", "list", "biskoui")
+	if out := string(f.run("repo", "files", "list")); strings.Contains(out, "certs/dev.pem") {
+		t.Fatalf("explicit selector wrote to the current repository: %s", out)
+	}
+	if got := string(f.run("repo", "files", "cat", "biskoui", "certs/dev.pem")); got != "test cert\n" {
+		t.Fatalf("stored file contents: %q", got)
+	}
+	f.run("repo", "files", "remove", "biskoui", "certs/dev.pem")
+	contains("no repository files", "repo", "files", "list", "biskoui")
+
+	f.run("repo", "files", "add", "--repo", "biskoui", "--as", "certs/legacy.pem", cert)
+	contains("test cert", "repo", "files", "cat", "--repo", "biskoui", "certs/legacy.pem")
+	stdin := exec.CommandContext(t.Context(), f.wi, "repo", "files", "add", "biskoui", "certs/stdin.pem", "--from", "-")
+	stdin.Env, stdin.Dir, stdin.Stdin = f.env, f.root, strings.NewReader("from stdin\n")
+	if out, err := stdin.CombinedOutput(); err != nil {
+		t.Fatalf("repo files add from stdin: %v\n%s", err, out)
+	}
+	contains("from stdin", "repo", "files", "cat", "biskoui", "certs/stdin.pem")
+
+	f.run("repo", "env", "set", "DATABASE_URL=postgres://localhost/app", "PORT=8080")
+	contains("DATABASE_URL=postgres://localhost/app", "repo", "env", "list", "--show-values")
+	f.run("repo", "env", "unset", "PORT")
+	if out := string(f.run("repo", "env", "list")); strings.Contains(out, "PORT=") {
+		t.Fatalf("unset left PORT in the list: %s", out)
+	}
+	f.run("repo", "env", "set", "biskoui", "PORT=8081", "EXTRA=a=b")
+	contains("PORT=[redacted]", "repo", "env", "list", "biskoui")
+	contains("EXTRA=a=b", "repo", "env", "list", "biskoui", "--show-values")
+	f.run("repo", "env", "unset", "biskoui", "PORT")
+	f.run("repo", "env", "set", "--repo", "biskoui", "PORT=8082")
+	contains("PORT=8082", "repo", "env", "list", "biskoui", "--show-values")
+
+	f.run("repo", "settings", "set", "biskoui", "plugins.direnv.load", "false")
+	contains("plugins.direnv.load = false", "repo", "settings", "show", "biskoui")
+	f.run("repo", "settings", "unset", "biskoui", "plugins.direnv.load")
+	var upstream v1.SetUpstreamResponse
+	f.json(&upstream, "repo", "upstream", "biskoui", f.source)
+	if got := upstream.Repository.GetUpstream(); got.GetUrl() != f.source || got.GetBranch() != "main" {
+		t.Fatalf("expected upstream %s (main), got %v", f.source, got)
+	}
+	f.run("repo", "status", "biskoui", "--fetch")
+	f.run("repo", "sync", "biskoui")
+	f.json(&upstream, "repo", "upstream", "biskoui", "--clear")
+	if upstream.Repository.GetUpstream() != nil {
+		t.Fatalf("clear left upstream tracking: %v", upstream.Repository.GetUpstream())
+	}
+	// The original action forms still work even if a repository is named "set".
+	f.run("repo", "add", "set", "--from", f.source, "--local")
+	for _, tc := range []struct {
+		name     string
+		selector []string
+	}{{"current", nil}, {"set", []string{"--repo", "set"}}} {
+		f.run(append([]string{"repo", "upstream", "set", f.source}, tc.selector...)...)
+		var shown v1.GetRepositoryResponse
+		f.json(&shown, append([]string{"repo", "upstream", "show"}, tc.selector...)...)
+		if got := shown.GetRepository(); got.GetName() != tc.name || got.GetUpstream().GetUrl() != f.source {
+			t.Fatalf("upstream show for %s: %v", tc.name, got)
+		}
+		var cleared v1.SetUpstreamResponse
+		f.json(&cleared, append([]string{"repo", "upstream", "clear"}, tc.selector...)...)
+		if got := cleared.GetRepository(); got.GetName() != tc.name || got.GetUpstream() != nil {
+			t.Fatalf("upstream clear for %s: %v", tc.name, got)
+		}
+	}
+	f.run("repo", "rename", "current-renamed")
+	contains("current-renamed", "repo", "show", "current-renamed")
+	f.run("repo", "rename", "current-renamed", "current")
+	f.run("repo", "archive", "biskoui")
+	contains("biskoui", "repo", "list", "--all")
+	f.run("repo", "restore", "biskoui")
+	contains("biskoui", "repo", "list")
+}
+
 // TestCLIAPIEndToEnd proves what only the real binary can: daemon autostart,
 // one CLI walk that starts an agent and sends to it, the agent credential
 // files, the socket speaking Connect to curl, TUI agents in tmux, and a

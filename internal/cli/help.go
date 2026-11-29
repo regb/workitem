@@ -50,10 +50,13 @@ var helpDocs = map[string]helpDoc{
 		Usage:   []string{"wi repo env list [NAME] [--show-values]", "wi repo env set [NAME] KEY=VALUE...", "wi repo env unset [NAME] KEY"},
 		Description: []string{
 			"Environment variables belong to a registered repository and are kept by the daemon, not in a file. Wi sets them for every agent runtime (TUI and headless, including the item's tmux session) and setup command it starts in the repository's checkouts, wherever the checkout runs. A repository's .envrc, when direnv loads it, applies after them. Changes apply to agents and setup started afterwards; a running agent keeps the environment it started with. Wi never writes a .env file: a project that needs one can write it in its setup command.",
-			"Values may be secrets: list hides them unless --show-values is given, and history records which keys changed, never values. WI_* names, TMUX and TMUX_PANE are reserved. Settings → Environment variables in wi web edits the same list. These commands are operator-only.",
+			"Values may be secrets: list hides them unless --show-values is given, and history records which keys changed, never values. WI_* names, TMUX and TMUX_PANE are reserved. Settings → Environment variables in wi web edits the same list. Only the operator can set or unset variables. An item's agent can list its own repository's variables.",
 		},
-		Options:  []helpOption{{"--show-values", "Print values with list."}},
-		Examples: []string{"wi repo env set DATABASE_URL=postgres://localhost/app PORT=8080", "wi repo env list biskoui", "wi repo env unset PORT"},
+		Options: []helpOption{
+			{"--show-values", "Print values with list."},
+			{"--repo NAME", "Select the repository instead of passing NAME positionally."},
+		},
+		Examples: []string{"wi repo env set DATABASE_URL=postgres://localhost/app PORT=8080", "wi repo env set biskoui PORT=8081 EXTRA=a=b", "wi repo env list biskoui", "wi repo env unset PORT"},
 		SeeAlso:  []string{"repo files", "workspace setup"},
 	},
 	"repo files": {
@@ -61,9 +64,13 @@ var helpDocs = map[string]helpDoc{
 		Usage:   []string{"wi repo files list [NAME]", "wi repo files add [NAME] PATH [--from FILE|-]", "wi repo files cat [NAME] PATH", "wi repo files remove [NAME] PATH"},
 		Description: []string{
 			"Repository files are untracked files a checkout needs, such as a .env, kept by wi instead of Git. Each is stored at the path it takes in a checkout, and copied there on every new claim, before the setup command runs. wi lists them in the owned store's info/exclude, so Git ignores them in every worktree. A file the branch tracks at the same path wins: the copy is skipped with a warning. plugins.files.skip lists files not copied; setup still reads every file from $WI_FILES.",
-			"add reads PATH from the current directory unless --from names another file, or - for standard input, and replaces a stored file. remove deletes the stored file: checkouts that no item claims lose their unedited copy at once, claimed ones at their next claim, and Git keeps ignoring a copy until it is gone. A copy edited since it was placed is left, with a warning. Content is private: list shows paths and sizes, and only cat prints content. These commands are operator-only.",
+			"add reads PATH from the current directory unless --from names another file, or - for standard input, and replaces a stored file. remove deletes the stored file: checkouts that no item claims lose their unedited copy at once, claimed ones at their next claim, and Git keeps ignoring a copy until it is gone. A copy edited since it was placed is left, with a warning. Agents can list paths and sizes. Only the operator can add, remove or read file contents.",
 		},
-		Options:  []helpOption{{"--from FILE|-", "Read the content from FILE or standard input instead of PATH."}},
+		Options: []helpOption{
+			{"--from FILE|-", "Read the content from FILE or standard input instead of PATH."},
+			{"--repo NAME", "Select the repository instead of passing NAME positionally."},
+			{"--as PATH", "Legacy add option: store the positional source file at PATH. Cannot be combined with --from."},
+		},
 		Examples: []string{"wi repo files add .env", "wi repo files add biskoui certs/dev.pem --from ~/certs/biskoui.pem", "wi repo files list"},
 		SeeAlso:  []string{"workspace setup", "repo settings"},
 	},
@@ -73,9 +80,9 @@ var helpDocs = map[string]helpDoc{
 	"repo settings unset": {Summary: "Remove an override and restore inheritance", Usage: []string{"wi repo settings unset [NAME] plugins.PLUGIN.OPTION"}, Description: []string{"Removes the stored override and falls back to global user settings or plugin defaults. Also permits cleanup of preserved settings for unavailable plugins. Existing runtimes remain unchanged."}, SeeAlso: []string{"repo settings"}},
 	"repo upstream": {
 		Summary:     "Configure an optional remote integration upstream",
-		Usage:       []string{"wi repo upstream [NAME] URL [--branch BRANCH]", "wi repo upstream [NAME] --clear"},
+		Usage:       []string{"wi repo upstream [NAME] URL [--branch BRANCH]", "wi repo upstream [NAME] --clear", "wi repo upstream set URL [--repo NAME] [--branch BRANCH]", "wi repo upstream show [--repo NAME]", "wi repo upstream clear [--repo NAME]"},
 		Description: []string{"Atomically updates the owned Git store’s origin URL, remote-tracking fetch refspec, and integration branch tracking. Git is the source of truth. --clear removes branch tracking without deleting origin; no tracking means local-only operation. Branch defaults to the integration branch. No fetch, branch advancement, push, or original-checkout modification is performed. Finish or abort pending reconciliation before changing it."},
-		Options:     []helpOption{{"--branch BRANCH", "Remote branch; defaults to the integration branch."}, {"--clear", "Make the integration branch local-only."}},
+		Options:     []helpOption{{"--branch BRANCH", "Remote branch; defaults to the integration branch."}, {"--clear", "Make the integration branch local-only."}, {"--repo NAME", "Select the repository. Use this for repositories named set, show, clear, or unset."}},
 		SeeAlso:     []string{"repo status", "repo sync"},
 	},
 	"repo status": {
@@ -878,13 +885,7 @@ func printHelp(w io.Writer, topic string) bool {
 		return false
 	}
 	fmt.Fprintf(w, "wi %s - %s\n", topic, doc.Summary)
-	if len(doc.Usage) > 0 {
-		fmt.Fprintln(w)
-		fmt.Fprintln(w, "Usage:")
-		for _, usage := range doc.Usage {
-			fmt.Fprintf(w, "  %s\n", usage)
-		}
-	}
+	printHelpUsage(w, topic)
 	if len(doc.Description) > 0 {
 		fmt.Fprintln(w)
 		for i, paragraph := range doc.Description {
@@ -924,6 +925,15 @@ func printHelp(w io.Writer, topic string) bool {
 	return true
 }
 
+func printHelpUsage(w io.Writer, topic string) {
+	if usage := helpDocs[topic].Usage; len(usage) > 0 {
+		fmt.Fprintln(w, "\nUsage:")
+		for _, line := range usage {
+			fmt.Fprintf(w, "  %s\n", line)
+		}
+	}
+}
+
 func printOptions(w io.Writer, options []helpOption) {
 	width := 0
 	for _, option := range options {
@@ -955,18 +965,25 @@ func requestedHelpTopic(args []string) (string, bool) {
 	if !help {
 		return "", false
 	}
-	if len(filtered) == 0 {
-		return "", true
+	return helpTopic(filtered), true
+}
+
+func helpTopic(args []string) string {
+	if len(args) == 0 {
+		return ""
 	}
-	topic := filtered[0]
-	for i := 2; i <= len(filtered); i++ {
-		if filtered[i-1] == "--" {
+	if len(args) > 1 && args[0] == "repo" && args[1] == "remote" {
+		return "repo upstream"
+	}
+	topic := args[0]
+	for i := 2; i <= len(args); i++ {
+		if args[i-1] == "--" {
 			break
 		}
-		candidate := strings.Join(filtered[:i], " ")
+		candidate := strings.Join(args[:i], " ")
 		if _, ok := helpDocs[candidate]; ok {
 			topic = candidate
 		}
 	}
-	return topic, true
+	return topic
 }
