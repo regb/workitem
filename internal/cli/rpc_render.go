@@ -84,6 +84,16 @@ func renderRPC(w io.Writer, message proto.Message) error {
 			fmt.Fprintf(table, "%s	%s	%s	%s	%s\n", repo.Name, repo.Id, repo.IntegrationBranch, upstream, status)
 		}
 		return table.Flush()
+	case *v1.ListRepositoryFilesResponse:
+		if len(value.Files) == 0 {
+			_, err := fmt.Fprintln(w, "no repository files")
+			return err
+		}
+		table := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+		for _, file := range value.Files {
+			fmt.Fprintf(table, "%s\t%d bytes\n", file.Path, file.Size)
+		}
+		return table.Flush()
 	case *v1.GetEnvironmentResponse:
 		for _, variable := range value.Variables {
 			fmt.Fprintf(w, "%s=%s\n", variable.Key, variable.Value)

@@ -108,7 +108,11 @@ func (s *Server) SetUpstream(ctx context.Context, req *connect.Request[v1.SetUps
 	}
 	var upstream *model.RepositoryUpstream
 	if req.Msg.Url != "" {
-		upstream, err = model.ParseRepositoryUpstream(req.Msg.Url, req.Msg.Branch)
+		branch := req.Msg.Branch
+		if branch == "" {
+			branch = source.Repository.IntegrationBranch
+		}
+		upstream, err = model.ParseRepositoryUpstream(req.Msg.Url, branch)
 		if err != nil {
 			return nil, invalid(err.Error())
 		}
