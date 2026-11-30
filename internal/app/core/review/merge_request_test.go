@@ -82,6 +82,27 @@ func TestMergeConsumesOnlyMatchingRequestAndRecordsApproval(t *testing.T) {
 	}
 }
 
+func TestManagerWithdrawsRequestWithoutImpersonatingRequester(t *testing.T) {
+	s := requestedState(t)
+	if _, err := s.Apply(Mutation{Kind: "intent", Intent: "withdraw_request", Actor: "manager", ManageRequest: true}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if s.OutstandingRequest() != nil || s.Approvals[len(s.Approvals)-1].Actor != "manager" {
+		t.Fatalf("withdrawal: %+v", s.Approvals)
+	}
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored State
+	if err := json.Unmarshal(b, &restored); err != nil {
+		t.Fatal(err)
+	}
+	if restored.OutstandingRequest() != nil {
+		t.Fatal("withdrawn request reappeared after reload")
+	}
+}
+
 func TestRequestWithdrawalIdentityAndConflictPersistence(t *testing.T) {
 	s := requestedState(t)
 	s.OutstandingRequest().Conflicting = true

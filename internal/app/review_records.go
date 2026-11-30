@@ -248,7 +248,15 @@ func (a *App) reviewSnapshot(ctx context.Context, m model.Manifest, operation, t
 	if err != nil {
 		return reviewcore.Revision{}, err
 	}
-	snapshot, err := slot.CaptureReviewSnapshot(ctx)
+	copies, _, err := a.attachedCopies(ctx, m)
+	if err != nil {
+		return reviewcore.Revision{}, err
+	}
+	var excluded []string
+	for _, copy := range copies {
+		excluded = append(excluded, copy.File)
+	}
+	snapshot, err := slot.CaptureReviewSnapshot(ctx, excluded...)
 	if err != nil {
 		return reviewcore.Revision{}, err
 	}

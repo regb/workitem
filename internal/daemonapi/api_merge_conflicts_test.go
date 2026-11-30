@@ -1,10 +1,12 @@
 package daemonapi_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/internal/apitest"
@@ -29,8 +31,20 @@ func TestUpstreamMoveConflictsOnlyOutstandingRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	git(t, targetCheckout.Claim.Path, "add", ".")
-	git(t, targetCheckout.Claim.Path, "commit", "-m", "target moved")
+	git(t, targetCheckout.Claim.Path, "commit", "-m", "oldest target move")
+	for i := 1; i <= 12; i++ {
+		git(t, targetCheckout.Claim.Path, "commit", "--allow-empty", "-m", fmt.Sprintf("target moved %02d", i))
+	}
 	targetSHA := git(t, targetCheckout.Claim.Path, "rev-parse", "HEAD")
+	// External Git moves are not polled, nor does showing an item trial-merge.
+	time.Sleep(5500 * time.Millisecond)
+	if got := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: source.Id}).Item.MergeRequest; got == nil || got.Conflicting {
+		t.Fatalf("external move was polled: %v", got)
+	}
+	job := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: source.Id, Local: true}).Job)
+	if job.State != v1.JobState_JOB_STATE_FAILED || !strings.Contains(job.Error, "conflict") {
+		t.Fatal(job)
+	}
 	eventually(t, "conflict observation", func() bool {
 		got := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: source.Id}).Item
 		return got.MergeRequest != nil && got.MergeRequest.Conflicting
@@ -39,7 +53,7 @@ func TestUpstreamMoveConflictsOnlyOutstandingRequests(t *testing.T) {
 		history := call(t, f.Clients.Agents.GetHistory, &v1.GetHistoryRequest{ItemId: source.Id})
 		for _, message := range history.Messages {
 			text := messageText(message)
-			if strings.Contains(text, "Rebase onto") && strings.Contains(text, "conflict.txt") && strings.Contains(text, "target moved") {
+			if strings.Contains(text, "Rebase onto") && strings.Contains(text, "conflict.txt") && strings.Contains(text, "target moved 12") && strings.Contains(text, "3 more target commits") && !strings.Contains(text, "oldest target move") {
 				return true
 			}
 		}

@@ -32,7 +32,7 @@ type Slot interface {
 	Search(context.Context, string) ([]string, error)
 	Status(context.Context) (StatusResult, error)
 	Snapshot(context.Context) (head, branch, status string, err error)
-	CommitAll(context.Context, string) (string, error)
+	CommitAll(context.Context, string, ...string) (string, error)
 	Exec(context.Context, ExecRequest) (int, error)
 	Export(context.Context) error
 	Import(context.Context) error
@@ -45,7 +45,7 @@ type Slot interface {
 	Rebase(context.Context, string) error
 	IgnoredPaths(context.Context) ([]string, error)
 	UntrackedFiles(context.Context) ([]string, error)
-	CaptureReviewSnapshot(context.Context) (contract.CheckoutSnapshot, error)
+	CaptureReviewSnapshot(context.Context, ...string) (contract.CheckoutSnapshot, error)
 	ReviewResolve(context.Context, string) (string, error)
 	ReviewFiles(context.Context, string, string) ([]contract.ReviewPath, bool, error)
 	AttachedCopyMatches(context.Context, string, int64, string) (bool, error)
@@ -148,9 +148,18 @@ func (s *hostSlot) Search(ctx context.Context, query string) ([]string, error) {
 func (s *hostSlot) Status(ctx context.Context) (StatusResult, error) {
 	return inspectStatus(ctx, s.slots.git, s.manifest)
 }
-func (s *hostSlot) CommitAll(ctx context.Context, message string) (string, error) {
+func (s *hostSlot) CommitAll(ctx context.Context, message string, excluded ...string) (string, error) {
 	if _, err := s.current(ctx); err != nil {
 		return "", err
+	}
+	if len(excluded) > 0 {
+		g, ok := s.slots.git.(interface {
+			CommitAllExcept(context.Context, string, string, []string) (string, error)
+		})
+		if !ok {
+			return "", fmt.Errorf("Git adapter does not support commit exclusions")
+		}
+		return g.CommitAllExcept(ctx, s.Path(), message, excluded)
 	}
 	return s.slots.git.CommitAll(ctx, s.Path(), message)
 }

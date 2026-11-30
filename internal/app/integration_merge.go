@@ -308,6 +308,19 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if overlap := overlappingPaths(ignored, incoming); len(overlap) > 0 {
 		return res, fmt.Errorf("source ignored files overlap integration: %s; target unchanged", strings.Join(overlap, ", "))
 	}
+	copies, _, err := a.attachedCopies(ctx, m)
+	if err != nil {
+		return res, err
+	}
+	attached := map[string]bool{}
+	var attachedPaths []string
+	for _, copy := range copies {
+		attached[copy.File] = true
+		attachedPaths = append(attachedPaths, copy.File)
+	}
+	if overlap := overlappingPaths(attachedPaths, incoming); len(overlap) > 0 {
+		return res, fmt.Errorf("source attached files overlap integration: %s; target unchanged", strings.Join(overlap, ", "))
+	}
 	if len(input.Excluded) > 0 {
 		dirty, err := mg.StatusPaths(ctx, res.SourcePath)
 		if err != nil {
@@ -315,22 +328,21 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		}
 		var excluded []string
 		for _, e := range input.Excluded {
+			if e.Reason == "item attachment" && attached[e.Path] {
+				continue
+			}
 			excluded = append(excluded, e.Path)
 		}
 		if overlap := overlappingPaths(dirty, excluded); len(overlap) > 0 {
 			return res, fmt.Errorf("checkout contains changes excluded from the reviewed snapshot: %s; target unchanged", strings.Join(overlap, ", "))
 		}
 	}
-	removed, err := a.removeAttachedCopies(ctx, m)
+	changes, err := a.uncommittedChanges(ctx, m)
 	if err != nil {
 		return res, err
 	}
-	status, err := slot.StatusPorcelain(ctx)
-	if err != nil {
-		return res, err
-	}
-	if strings.TrimSpace(status) != "" {
-		if _, err := slot.CommitAll(ctx, "wi: uncommitted changes at merge"); err != nil {
+	if len(changes.Files) > 0 {
+		if _, err := slot.CommitAll(ctx, "wi: uncommitted changes at merge", attachedPaths...); err != nil {
 			return res, fmt.Errorf("commit merge input: %w", err)
 		}
 		res.SourceCommitted = true
@@ -346,16 +358,10 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if err != nil {
 		return res, err
 	}
-	allowed := map[string]bool{}
-	for _, p := range removed {
-		allowed[p] = true
+	if len(delta) > 0 {
+		return res, fmt.Errorf("checkout changed after merge-input capture at %s; work retained in source, target unchanged", delta[0])
 	}
-	for _, p := range delta {
-		if !allowed[p] {
-			return res, fmt.Errorf("checkout changed after merge-input capture at %s; work retained in source, target unchanged", p)
-		}
-	}
-	if err := slot.EnsureClean(ctx); err != nil {
+	if err := a.ensureMergeClean(ctx, m); err != nil {
 		return res, err
 	}
 	res.Commit, res.Tree, res.SourceNewSHA = final, tree, final
@@ -377,7 +383,7 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 			return res, fmt.Errorf("target checkout has changes overlapping incoming update: %s; target unchanged", strings.Join(overlap, ", "))
 		}
 	}
-	if err := slot.EnsureClean(ctx); err != nil {
+	if err := a.ensureMergeClean(ctx, m); err != nil {
 		return res, err
 	}
 	currentBranch, branchErr := slot.CurrentBranch(ctx)
@@ -450,6 +456,17 @@ type mergeInput struct {
 	ClaimGeneration uint64
 }
 
+func (a *App) ensureMergeClean(ctx context.Context, m model.Manifest) error {
+	changes, err := a.uncommittedChanges(ctx, m)
+	if err != nil {
+		return err
+	}
+	if len(changes.Files) > 0 {
+		return fmt.Errorf("checkout changed during merge; target unchanged")
+	}
+	return nil
+}
+
 func (a *App) ensureMergeIdle(ctx context.Context, item string, byOwnAgent bool) error {
 	if a.ReviewCaptures != nil && a.ReviewCaptures.Capturing(item) {
 		return fmt.Errorf("code capture is in progress; wait for capture to finish before merging")
@@ -462,7 +479,7 @@ func (a *App) ensureMergeIdle(ctx context.Context, item string, byOwnAgent bool)
 		return err
 	}
 	if runtime.Online && a.AgentBusy(ctx, item) {
-		return fmt.Errorf("agent is busy running a turn; wait for it to finish before merging, or have the agent run wi merge itself")
+		return fmt.Errorf("agent is busy running a turn; wait for it to finish before merging, or have the agent request the merge with wi merge --request")
 	}
 	return nil
 }

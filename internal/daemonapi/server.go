@@ -104,8 +104,6 @@ func New(ctx context.Context, core *coordinator.Server, a *app.App, cfg config.C
 	a.ReviewCaptures = app.NewReviewCaptureQueue(ctx, a.CaptureAfterSettlement)
 	a.ReviewCaptures.Changed = core.Database().NotifyAll
 	core.SetRuntimeSettlementObserver(a.ReviewCaptures.Trigger)
-	s.callbacks.Add(1)
-	go s.mergeRequestConflictLoop()
 	return s, nil
 }
 func (s *Server) Close() {

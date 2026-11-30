@@ -11,8 +11,7 @@ import (
 	"github.com/regb/workitem/internal/model"
 )
 
-// refreshMergeRequestConflicts is also called after daemon-owned branch moves,
-// so their resulting conflict notices need not wait for the observation sweep.
+// refreshMergeRequestConflicts checks requests after daemon-owned branch moves.
 func (s *Server) refreshMergeRequestConflicts(ctx context.Context, repositoryID, branch string) {
 	items, _ := s.App.Store.ListManifests()
 	for _, m := range items {
@@ -41,23 +40,5 @@ func (s *Server) refreshMergeRequestConflicts(ctx context.Context, repositoryID,
 			continue
 		}
 		s.deliverHeld(ctx, m.ID)
-	}
-}
-
-// Git can move refs outside the public API on host placements. Recheck pending
-// requests as well as after API moves, including after a daemon restart.
-func (s *Server) mergeRequestConflictLoop() {
-	defer s.callbacks.Done()
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-s.ctx.Done():
-			return
-		case <-ticker.C:
-			ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
-			s.refreshMergeRequestConflicts(ctx, "", "")
-			cancel()
-		}
 	}
 }

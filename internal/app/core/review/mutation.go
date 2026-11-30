@@ -13,6 +13,8 @@ type Reply struct {
 	Addressed bool   `json:"addressed"`
 }
 type Mutation struct {
+	// ManageRequest is set only by an authorized item manager.
+	ManageRequest                                              bool `json:"manage_request,omitempty"`
 	OperationID, Kind, Revision, FromRevision, Intent, Message string
 	Actor                                                      string
 	Target                                                     Target
@@ -182,8 +184,8 @@ func (s *State) Apply(r Mutation, now time.Time) (Receipt, error) {
 		}
 		if r.Intent == "withdraw_request" {
 			request := s.OutstandingRequest()
-			if request == nil || request.Actor != r.Actor {
-				return result, errors.New("only the requester may withdraw an outstanding request")
+			if request == nil || request.Actor != r.Actor && !r.ManageRequest {
+				return result, errors.New("only the requester or an item manager may withdraw an outstanding request")
 			}
 			if r.Revision != "" && r.Revision != request.Revision {
 				return result, errors.New("withdrawal revision differs from request")

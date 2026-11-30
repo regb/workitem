@@ -250,7 +250,7 @@ func (s State) OutstandingRequest() *Approval {
 				request = a
 			}
 		case "withdraw_request":
-			if request != nil && a.Actor == request.Actor && a.Revision == request.Revision {
+			if request != nil && a.Revision == request.Revision {
 				request = nil
 			}
 		}

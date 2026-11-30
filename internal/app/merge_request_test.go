@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	"github.com/regb/workitem/internal/app"
@@ -40,6 +41,17 @@ func TestMergeRequestCapturesNowAndComparesCheckoutContent(t *testing.T) {
 	if err != nil || request == nil || request.Outdated || request.Revision != "r1" {
 		t.Fatal("identical newer revision outdated request", request, err)
 	}
+	// A display lookup succeeds even when the checkout cannot be read.
+	if err := os.Rename(source, source+".hidden"); err != nil {
+		t.Fatal(err)
+	}
+	request, lookupErr := a.OutstandingMergeRequest(ctx, opts.ResolveOptions)
+	if err := os.Rename(source+".hidden", source); err != nil {
+		t.Fatal(err)
+	}
+	if lookupErr != nil || request == nil || request.Outdated {
+		t.Fatal("display accessed checkout", request, lookupErr)
+	}
 	// Committing the same bytes changes HEAD, not content or consent.
 	runMergeGit(t, source, "add", ".")
 	runMergeGit(t, source, "commit", "-m", "same bytes")
@@ -48,18 +60,27 @@ func TestMergeRequestCapturesNowAndComparesCheckoutContent(t *testing.T) {
 		t.Fatal("commit identity outdated request", request, err)
 	}
 	writeMergeFile(t, source, "work.txt", "different\n")
+	// Display reads only the last capture, even while the checkout changes.
 	request, err = a.OutstandingMergeRequest(ctx, opts.ResolveOptions)
+	if err != nil || request.Outdated {
+		t.Fatal("display inspected uncaptured checkout", request, err)
+	}
+	request, err = a.CurrentMergeRequest(ctx, opts.ResolveOptions)
 	if err != nil || !request.Outdated {
 		t.Fatal("dirty checkout not outdated", request, err)
 	}
 	runMergeGit(t, source, "add", ".")
 	runMergeGit(t, source, "commit", "-m", "different bytes")
+	_, err = a.CaptureCheckpoint(ctx, app.CheckpointOptions{ResolveOptions: opts.ResolveOptions, CaptureID: "changed-settlement", ClaimID: m.Checkout.Claim.ID, ClaimGeneration: m.Checkout.Claim.Generation, Trigger: "settled"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	request, err = a.OutstandingMergeRequest(ctx, opts.ResolveOptions)
 	if err != nil || !request.Outdated {
 		t.Fatal("committed checkout not outdated", request, err)
 	}
 	writeMergeFile(t, source, "work.txt", "requested\n")
-	request, err = a.OutstandingMergeRequest(ctx, opts.ResolveOptions)
+	request, err = a.CurrentMergeRequest(ctx, opts.ResolveOptions)
 	if err != nil || request.Outdated {
 		t.Fatal("restored content still outdated", request, err)
 	}

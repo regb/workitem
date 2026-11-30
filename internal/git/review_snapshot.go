@@ -129,7 +129,7 @@ func (c Client) snapshotPaths(ctx context.Context, dir, head string) (map[string
 	sort.Strings(ordered)
 	return base, sparse, ordered, nil
 }
-func (c Client) snapshotScan(ctx context.Context, dir, head string, write bool, index string) (string, []SnapshotExclusion, error) {
+func (c Client) snapshotScan(ctx context.Context, dir, head string, write bool, index string, omitted map[string]bool) (string, []SnapshotExclusion, error) {
 	base, sparse, paths, err := c.snapshotPaths(ctx, dir, head)
 	if err != nil {
 		return "", nil, err
@@ -143,6 +143,10 @@ func (c Client) snapshotScan(ctx context.Context, dir, head string, write bool, 
 			return "", nil, err
 		}
 		old := base[p]
+		if omitted[p] && !old.exists {
+			excluded = append(excluded, SnapshotExclusion{p, "item attachment"})
+			continue
+		}
 		data, mode, exists, readErr := workspacefiles.SnapshotFile(dir, p, SnapshotFileLimit)
 		entry := snapshotEntry{mode: mode, exists: exists, data: data}
 		if readErr != nil {
@@ -200,6 +204,17 @@ func (c Client) snapshotScan(ctx context.Context, dir, head string, write bool, 
 // the coordinator, after it revalidates claim/runtime ownership. No real index,
 // user branch, filters, hooks, or stash are changed.
 func (c Client) CaptureReviewSnapshot(ctx context.Context, dir, expectedHead, expectedBranch string) (ReviewSnapshot, error) {
+	return c.CaptureReviewSnapshotExcluding(ctx, dir, expectedHead, expectedBranch, nil)
+}
+
+func (c Client) CaptureReviewSnapshotExcluding(ctx context.Context, dir, expectedHead, expectedBranch string, paths []string) (ReviewSnapshot, error) {
+	omitted := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		if err := workspacefiles.ValidPath(p); err != nil {
+			return ReviewSnapshot{}, err
+		}
+		omitted[p] = true
+	}
 	if err := c.EnsureNoOperationInProgress(ctx, dir, "capture checkpoint"); err != nil {
 		return ReviewSnapshot{}, err
 	}
@@ -223,7 +238,7 @@ func (c Client) CaptureReviewSnapshot(ctx context.Context, dir, expectedHead, ex
 	if _, err := c.snapshotCommand(ctx, dir, index, nil, "read-tree", head); err != nil {
 		return ReviewSnapshot{}, err
 	}
-	before, excluded, err := c.snapshotScan(ctx, dir, head, true, index)
+	before, excluded, err := c.snapshotScan(ctx, dir, head, true, index, omitted)
 	if err != nil {
 		return ReviewSnapshot{}, err
 	}
@@ -231,7 +246,7 @@ func (c Client) CaptureReviewSnapshot(ctx context.Context, dir, expectedHead, ex
 	if err != nil {
 		return ReviewSnapshot{}, err
 	}
-	after, _, err := c.snapshotScan(ctx, dir, head, false, index)
+	after, _, err := c.snapshotScan(ctx, dir, head, false, index, omitted)
 	if err != nil {
 		return ReviewSnapshot{}, err
 	}

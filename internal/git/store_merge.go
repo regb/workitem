@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -18,6 +19,32 @@ func (e *MergeConflictError) Error() string {
 }
 
 type StoreMergeResult struct{ Commit, Tree string }
+
+const mergeConflictCommitLimit = 10
+
+func (c Client) mergeConflict(ctx context.Context, dir, base, target string, files []string) error {
+	rangeSpec := base + ".." + target
+	log, err := c.output(ctx, dir, "log", "--date-order", "--max-count="+strconv.Itoa(mergeConflictCommitLimit), "--format=%h %s", rangeSpec)
+	if err != nil {
+		return err
+	}
+	countText, err := c.output(ctx, dir, "rev-list", "--count", rangeSpec)
+	if err != nil {
+		return err
+	}
+	count, err := strconv.Atoi(strings.TrimSpace(countText))
+	if err != nil {
+		return err
+	}
+	var commits []string
+	if strings.TrimSpace(log) != "" {
+		commits = strings.Split(strings.TrimSpace(log), "\n")
+	}
+	if more := count - len(commits); more > 0 {
+		commits = append(commits, fmt.Sprintf("... %d more target commits", more))
+	}
+	return &MergeConflictError{Files: files, Commits: commits}
+}
 
 // mergeTree uses a config-free bare repository with the store's object directory.
 // Attributes come from the fenced target, not the bare repository's HEAD. No
@@ -87,11 +114,7 @@ func (c Client) TrialMerge(ctx context.Context, dir, base, input, target string)
 	if len(files) == 0 {
 		return nil
 	}
-	log, err := c.output(ctx, dir, "log", "--format=%h %s", base+".."+target)
-	if err != nil {
-		return err
-	}
-	return &MergeConflictError{Files: files, Commits: strings.Split(strings.TrimSpace(log), "\n")}
+	return c.mergeConflict(ctx, dir, base, target, files)
 }
 
 // TrialMergeMode follows the same replay policy as publication. Any created
@@ -112,8 +135,7 @@ func (c Client) TrialMergeMode(ctx context.Context, dir, base, input, target str
 // never used as an ordinary parent. Keep mode refuses all non-linear history.
 func (c Client) StoreMerge(ctx context.Context, dir, base, input, head, target string, keep bool, message string) (StoreMergeResult, error) {
 	conflict := func(files []string) error {
-		log, _ := c.output(ctx, dir, "log", "--format=%h %s", base+".."+target)
-		return &MergeConflictError{Files: files, Commits: strings.Split(strings.TrimSpace(log), "\n")}
+		return c.mergeConflict(ctx, dir, base, target, files)
 	}
 	targetTree, err := c.ReviewTree(ctx, dir, target)
 	if err != nil {

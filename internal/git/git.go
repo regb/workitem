@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/workspacefiles"
 )
 
 var ErrNotRepository = errors.New("not inside a git repository")
@@ -337,10 +338,21 @@ func (c Client) EnsureNoOperationInProgress(ctx context.Context, dir, action str
 // to its current branch and returns the new commit. It skips hooks and signing:
 // the commit preserves work as it is, without anyone there to answer a prompt.
 func (c Client) CommitAll(ctx context.Context, dir, message string) (string, error) {
+	return c.CommitAllExcept(ctx, dir, message, nil)
+}
+
+func (c Client) CommitAllExcept(ctx context.Context, dir, message string, excluded []string) (string, error) {
 	if err := c.EnsureNoOperationInProgress(ctx, dir, "commit uncommitted changes"); err != nil {
 		return "", err
 	}
-	if _, err := c.output(ctx, dir, "add", "--all"); err != nil {
+	args := []string{"add", "--all", "--", "."}
+	for _, p := range excluded {
+		if err := workspacefiles.ValidPath(p); err != nil {
+			return "", err
+		}
+		args = append(args, ":(exclude,literal)"+p)
+	}
+	if _, err := c.output(ctx, dir, args...); err != nil {
 		return "", err
 	}
 	if _, err := c.output(ctx, dir, "-c", "commit.gpgsign=false", "commit", "--no-verify", "--quiet", "-m", message); err != nil {

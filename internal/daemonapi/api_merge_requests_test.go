@@ -87,6 +87,10 @@ func TestMergeRequestNoticeWaitsForRequestingTurn(t *testing.T) {
 		return false
 	}
 	call(t, asChild.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: child.Id, OperationId: "held-request", Kind: v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW})
+	busyMerge := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: child.Id, Local: true}).Job)
+	if busyMerge.State != v1.JobState_JOB_STATE_FAILED || !strings.Contains(busyMerge.Error, "wait for it to finish") || !strings.Contains(busyMerge.Error, "wi merge --request") || strings.Contains(busyMerge.Error, "run wi merge itself") {
+		t.Fatalf("busy merge advice: %v", busyMerge)
+	}
 	if noticed() {
 		t.Fatal("merge request reached owner during requesting turn")
 	}
@@ -122,8 +126,10 @@ func TestMergeRequestReadyOutdatedAndWithdrawal(t *testing.T) {
 	reviewsCapture(t, f, item.Id, checkout.Claim, "same-content")
 	check(true, false)
 	workspacesWrite(t, checkout, "ready.txt", "changed\n")
+	check(true, false) // No checkout scan on show or list.
+	reviewsCapture(t, f, item.Id, checkout.Claim, "changed-content")
 	check(false, true)
-	job := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item.Id, Local: true}).Job)
+	job := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item.Id, RevisionId: "r1", Local: true}).Job)
 	if job.State != v1.JobState_JOB_STATE_FAILED || !strings.Contains(job.Error, "revision") {
 		t.Fatalf("outdated merge: %v", job)
 	}
@@ -136,5 +142,19 @@ func TestMergeRequestReadyOutdatedAndWithdrawal(t *testing.T) {
 	shown := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item.Id})
 	if shown.Item.MergeRequest != nil || shown.Observation.ReadyToMerge {
 		t.Fatal(shown)
+	}
+	// Manage permits withdrawing another principal\'s request, preserving actor identity.
+	call(t, other.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: item.Id, OperationId: "agent-request", Kind: v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW})
+	call(t, f.Clients.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: item.Id, OperationId: "manager-withdraw", Kind: v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_REQUEST})
+	if got := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item.Id}).Item.MergeRequest; got != nil {
+		t.Fatal(got)
+	}
+	request("stale-request")
+	workspacesWrite(t, checkout, "ready.txt", "new owner merge\n")
+	// Even before another automatic capture, a plain merge checks exact content
+	// and falls back to merging the owner\'s current work.
+	merged := apitest.Wait(t, f.Clients, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item.Id, Local: true}).Job)
+	if merged.GetIntegration() == nil {
+		t.Fatal(merged)
 	}
 }

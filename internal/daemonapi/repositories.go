@@ -172,12 +172,12 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 		return nil, rpcError(err)
 	}
 	r := req.Msg
-	requested, err := s.App.OutstandingMergeRequest(ctx, resolve(r.ItemId))
+	requested, err := s.App.CurrentMergeRequest(ctx, resolve(r.ItemId))
 	if err != nil {
 		return nil, rpcError(err)
 	}
 	revision, targetName, message, rebase := r.RevisionId, r.TargetBranch, r.Message, r.Rebase
-	if requested != nil && (revision == "" || revision == requested.Revision) {
+	if requested != nil && (revision == "" && !requested.Outdated || revision != "" && revision == requested.Revision) {
 		if revision == "" {
 			revision = requested.Revision
 		}

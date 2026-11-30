@@ -119,7 +119,7 @@ type SnapshotGit interface {
 	CaptureReviewSnapshot(context.Context, string, string, string) (contract.CheckoutSnapshot, error)
 }
 
-func (s *hostSlot) CaptureReviewSnapshot(ctx context.Context) (contract.CheckoutSnapshot, error) {
+func (s *hostSlot) CaptureReviewSnapshot(ctx context.Context, excluded ...string) (contract.CheckoutSnapshot, error) {
 	if err := s.Export(ctx); err != nil {
 		return contract.CheckoutSnapshot{}, err
 	}
@@ -139,7 +139,18 @@ func (s *hostSlot) CaptureReviewSnapshot(ctx context.Context) (contract.Checkout
 	if err != nil {
 		return contract.CheckoutSnapshot{}, err
 	}
-	snapshot, err := g.CaptureReviewSnapshot(ctx, s.Path(), head, branch)
+	var snapshot contract.CheckoutSnapshot
+	if len(excluded) > 0 {
+		x, ok := g.(interface {
+			CaptureReviewSnapshotExcluding(context.Context, string, string, string, []string) (contract.CheckoutSnapshot, error)
+		})
+		if !ok {
+			return snapshot, fmt.Errorf("snapshot adapter does not support exclusions")
+		}
+		snapshot, err = x.CaptureReviewSnapshotExcluding(ctx, s.Path(), head, branch, excluded)
+	} else {
+		snapshot, err = g.CaptureReviewSnapshot(ctx, s.Path(), head, branch)
+	}
 	if err != nil {
 		return snapshot, err
 	}
