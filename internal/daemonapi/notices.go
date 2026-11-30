@@ -152,14 +152,31 @@ func (s *Server) noticeOwner(ctx context.Context, event coordinator.RuntimeSeman
 const noticePrefix = "notice-"
 
 // turnAsker is the item whose message the agent's latest turn answers: the
-// sender of the last prompt in its conversation, if an item's agent sent it
-// and it was not a notice. Completions of background work are not prompts:
-// they continue the turn that started the work.
+// sender of the last prompt in its conversation, if an item's agent sent it.
+// Completions of background work are not prompts: they continue the turn
+// that started the work. Nor are notices: a turn answering one continues
+// the work asked before it, but is reported only to the item's owner, up the
+// ownership tree, which has no cycles: agents never notify each other back
+// and forth.
 func (s *Server) turnAsker(ctx context.Context, itemID string) string {
+	asker, throughNotice := s.lastAsker(ctx, itemID)
+	if !throughNotice || asker == "" {
+		return asker
+	}
+	if item, err := s.canonical(ctx, itemID, 0); err == nil && item.Manifest.Owner == model.ItemPrincipal(asker) {
+		return asker
+	}
+	return ""
+}
+
+// lastAsker is the item that sent the last prompt that was not a notice, and
+// whether notices came after it.
+func (s *Server) lastAsker(ctx context.Context, itemID string) (string, bool) {
 	history, err := s.GetHistory(ctx, connect.NewRequest(&v1.GetHistoryRequest{ItemId: itemID}))
 	if err != nil {
-		return ""
+		return "", false
 	}
+	throughNotice := false
 	messages := history.Msg.Messages
 	for i := len(messages) - 1; i >= 0; i-- {
 		m := messages[i]
@@ -174,11 +191,12 @@ func (s *Server) turnAsker(ctx context.Context, itemID string) string {
 			continue
 		}
 		if strings.HasPrefix(m.ClientMessageId, noticePrefix) {
-			return ""
+			throughNotice = true
+			continue
 		}
-		return model.PrincipalItem(m.Sender)
+		return model.PrincipalItem(m.Sender), throughNotice
 	}
-	return ""
+	return "", throughNotice
 }
 
 // noticeText says what the delegation did, quoting its reply or question.

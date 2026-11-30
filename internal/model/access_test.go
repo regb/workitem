@@ -52,7 +52,9 @@ func TestItemAccess(t *testing.T) {
 		{"direct delegate", model.ItemPrincipal(root), child, nil, nil, model.AccessManage},
 		{"transitive delegate", model.ItemPrincipal(root), grand, nil, lookup, model.AccessManage},
 		{"transitive without lookup", model.ItemPrincipal(root), grand, nil, nil, model.AccessNone},
-		{"delegate on its owner", model.ItemPrincipal(child), root, nil, lookup, model.AccessNone},
+		// A delegation messages its owner, its user, and does no more there.
+		{"delegate on its owner", model.ItemPrincipal(child), root, nil, lookup, model.AccessMessage},
+		{"delegate on its owner's owner", model.ItemPrincipal(grand), root, nil, lookup, model.AccessNone},
 		{"highest matching grant", model.ItemPrincipal(stranger), root, grants, lookup, model.AccessControl},
 		{"grant to every item", model.ItemPrincipal(stranger), child, grants, lookup, model.AccessMessage},
 		{"grant on every item", model.ItemPrincipal(child), root, grants, lookup, model.AccessIntegrate},
