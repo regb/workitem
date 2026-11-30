@@ -14,6 +14,9 @@ type Reply struct {
 }
 type Mutation struct {
 	OperationID, Kind, Revision, FromRevision, Intent, Message string
+	Actor                                                      string
+	Target                                                     Target
+	Rebase                                                     bool
 	Draft                                                      Draft
 	DraftIDs                                                   []string
 	Replies                                                    []Reply
@@ -177,12 +180,26 @@ func (s *State) Apply(r Mutation, now time.Time) (Receipt, error) {
 		if !ValidDecision(r.Intent) || !ValidBody(r.Message) {
 			return result, errors.New("invalid approval or review intent")
 		}
+		if r.Intent == "withdraw_request" {
+			request := s.OutstandingRequest()
+			if request == nil || request.Actor != r.Actor {
+				return result, errors.New("only the requester may withdraw an outstanding request")
+			}
+			if r.Revision != "" && r.Revision != request.Revision {
+				return result, errors.New("withdrawal revision differs from request")
+			}
+			r.Revision = request.Revision
+		}
 		if _, err := s.Find(r.Revision); err != nil {
 			return result, err
 		}
-		a := Approval{ID: fmt.Sprintf("a%d", len(s.Approvals)+1), Revision: r.Revision, Kind: r.Intent, Message: r.Message, CreatedAt: now}
+		if r.Intent == "request_review" && (r.Actor == "" || r.Target.Branch == "" || r.Target.RepositoryID != s.RepositoryID) {
+			return result, errors.New("merge request needs requester and resolved target")
+		}
+		a := Approval{Actor: r.Actor, Target: r.Target, Rebase: r.Rebase, ID: fmt.Sprintf("a%d", len(s.Approvals)+1), Revision: r.Revision, Kind: r.Intent, Message: r.Message, CreatedAt: now}
 		s.Approvals = append(s.Approvals, a)
 		result.Approval = a.ID
+		result.Revision = a.Revision
 	default:
 		return result, errors.New("invalid review operation")
 	}

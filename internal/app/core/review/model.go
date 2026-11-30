@@ -81,21 +81,36 @@ type Round struct {
 	NotifiedAt   *time.Time `json:"notified_at,omitempty"`
 	CommandID    string     `json:"command_id,omitempty"`
 }
+
+// Target is resolved once when a merge is requested.
+type Target struct {
+	Branch       string `json:"branch"`
+	ItemID       string `json:"item_id,omitempty"`
+	RepositoryID string `json:"repository_id"`
+}
+
 type Approval struct {
-	ID        string    `json:"id"`
-	Revision  string    `json:"revision"`
-	Kind      string    `json:"kind"`
-	Message   string    `json:"message,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	Actor       string    `json:"actor,omitempty"`
+	Target      Target    `json:"target,omitempty"`
+	Rebase      bool      `json:"rebase,omitempty"`
+	Conflicting bool      `json:"conflicting,omitempty"`
+	ID          string    `json:"id"`
+	Revision    string    `json:"revision"`
+	Kind        string    `json:"kind"`
+	Message     string    `json:"message,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 type Merge struct {
-	Revision  string    `json:"revision"`
-	Commit    string    `json:"commit"`
-	Tree      string    `json:"tree"`
-	Target    string    `json:"target"`
-	Before    string    `json:"before"`
-	After     string    `json:"after"`
-	CreatedAt time.Time `json:"created_at"`
+	Actor              string    `json:"actor,omitempty"`
+	NotWhatWasReviewed bool      `json:"not_what_was_reviewed,omitempty"`
+	RequestID          string    `json:"request_id,omitempty"`
+	Revision           string    `json:"revision"`
+	Commit             string    `json:"commit"`
+	Tree               string    `json:"tree"`
+	Target             string    `json:"target"`
+	Before             string    `json:"before"`
+	After              string    `json:"after"`
+	CreatedAt          time.Time `json:"created_at"`
 }
 type CaptureGap struct {
 	ID        string    `json:"id"`
@@ -214,8 +229,46 @@ func (s State) Approved(revision string) bool {
 	return approved
 }
 func ValidDecision(kind string) bool {
-	return kind == "approve" || kind == "withdraw_approval" || kind == "request_review" || kind == "request_changes"
+	return kind == "approve" || kind == "withdraw_approval" || kind == "request_review" || kind == "request_changes" || kind == "withdraw_request"
 }
+
+// OutstandingRequest returns the latest unwithdrawn, unmerged request.
+// The pointer refers to canonical state, allowing fenced conflict updates.
+func (s State) OutstandingRequest() *Approval {
+	var request *Approval
+	for i := range s.Approvals {
+		a := &s.Approvals[i]
+		switch a.Kind {
+		case "request_review":
+			request = a
+		case "withdraw_request":
+			if request != nil && a.Actor == request.Actor && a.Revision == request.Revision {
+				request = nil
+			}
+		}
+	}
+	if request != nil {
+		for _, m := range s.Merges {
+			if m.RequestID == request.ID {
+				return nil
+			}
+		}
+	}
+	return request
+}
+
+// RecordMerge consumes only the exact request merged, and records its approval.
+func (s *State) RecordMerge(m Merge) bool {
+	request := s.OutstandingRequest()
+	consumed := request != nil && request.Revision == m.Revision && strings.TrimPrefix(request.Target.Branch, "refs/heads/") == strings.TrimPrefix(m.Target, "refs/heads/")
+	if consumed {
+		m.RequestID = request.ID
+		s.Approvals = append(s.Approvals, Approval{ID: fmt.Sprintf("a%d", len(s.Approvals)+1), Revision: m.Revision, Kind: "approve", Actor: m.Actor, CreatedAt: m.CreatedAt})
+	}
+	s.Merges = append(s.Merges, m)
+	return consumed
+}
+
 func (s State) Validate(item, repository string) error {
 	if s.ItemID != item || s.RepositoryID != repository || len(s.Revisions) > 100000 || len(s.Threads) > 100000 || len(s.Drafts) > 512 || len(s.Operations) > MaxReceipts || len(s.OperationOrder) > MaxReceipts {
 		return errors.New("invalid review record ownership or size")
