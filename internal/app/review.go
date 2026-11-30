@@ -61,6 +61,16 @@ func (a *App) reviewRevision(ctx context.Context, m model.Manifest, g reviewGit,
 		return ReviewRevision{}, "", err
 	}
 	base := m.Repository.CreatedFromCommit
+	target, err := a.ItemUpstreamBranch(ctx, m, false)
+	if err != nil {
+		return ReviewRevision{}, "", err
+	}
+	if opts.Comparison == "" || opts.Comparison == "item" || opts.Comparison == "committed" {
+		base, err = g.ReviewMergeBase(ctx, dir, head, "refs/heads/"+target)
+		if err != nil {
+			return ReviewRevision{}, "", err
+		}
+	}
 	working := false
 	switch opts.Comparison {
 	case "", "item":
@@ -70,7 +80,7 @@ func (a *App) reviewRevision(ctx context.Context, m model.Manifest, g reviewGit,
 		base = head
 		working = true
 	case "integration":
-		integration, err := g.ReviewResolve(ctx, dir, "refs/heads/"+m.Repository.IntegrationBranch)
+		integration, err := g.ReviewResolve(ctx, dir, "refs/heads/"+target)
 		if err != nil {
 			return ReviewRevision{}, "", err
 		}
@@ -79,7 +89,7 @@ func (a *App) reviewRevision(ctx context.Context, m model.Manifest, g reviewGit,
 			return ReviewRevision{}, "", err
 		}
 	case "commit":
-		head, err = resolveReviewCommit(ctx, m, g, opts.Commit)
+		head, err = a.resolveReviewCommit(ctx, m, g, opts.Commit)
 		if err != nil {
 			return ReviewRevision{}, "", err
 		}
@@ -94,7 +104,7 @@ func (a *App) reviewRevision(ctx context.Context, m model.Manifest, g reviewGit,
 		if opts.BaseCommit == m.Repository.CreatedFromCommit {
 			base, err = g.ReviewResolve(ctx, dir, opts.BaseCommit)
 		} else {
-			base, err = resolveReviewCommit(ctx, m, g, opts.BaseCommit)
+			base, err = a.resolveReviewCommit(ctx, m, g, opts.BaseCommit)
 		}
 		if err != nil {
 			return ReviewRevision{}, "", err
@@ -132,7 +142,7 @@ func (a *App) reviewRevision(ctx context.Context, m model.Manifest, g reviewGit,
 	return r, dir, nil
 }
 
-func resolveReviewCommit(ctx context.Context, m model.Manifest, g reviewGit, sha string) (string, error) {
+func (a *App) resolveReviewCommit(ctx context.Context, m model.Manifest, g reviewGit, sha string) (string, error) {
 	if len(sha) != 40 && len(sha) != 64 {
 		return "", errors.New("invalid commit SHA")
 	}
@@ -144,7 +154,11 @@ func resolveReviewCommit(ctx context.Context, m model.Manifest, g reviewGit, sha
 	if err != nil {
 		return "", err
 	}
-	branches, _, err := g.ReviewBranches(ctx, dir, expectedCheckoutBranch(m), m.Repository.IntegrationBranch)
+	target, err := a.ItemUpstreamBranch(ctx, m, false)
+	if err != nil {
+		return "", err
+	}
+	branches, _, err := g.ReviewBranches(ctx, dir, expectedCheckoutBranch(m), target)
 	if err != nil {
 		return "", err
 	}
@@ -188,7 +202,11 @@ func (a *App) GetItemReview(ctx context.Context, opts ResolveOptions, comparison
 	} else {
 		files, truncated, err = g.ReviewFiles(ctx, dir, r.BaseCommit, r.HeadCommit, false)
 	}
-	return Review{r, files, truncated, expectedCheckoutBranch(m), m.Repository.IntegrationBranch}, err
+	target, targetErr := a.ItemUpstreamBranch(ctx, m, false)
+	if targetErr != nil {
+		return Review{}, targetErr
+	}
+	return Review{r, files, truncated, expectedCheckoutBranch(m), target}, err
 }
 
 func (a *App) GetItemReviewFile(ctx context.Context, opts ResolveOptions, comparison ReviewOptions, p, expected string) (ReviewRevision, workspacefiles.File, workspacefiles.File, error) {
@@ -255,5 +273,9 @@ func (a *App) ItemReviewGraph(ctx context.Context, opts ResolveOptions) (gitpkg.
 	if err != nil {
 		return gitpkg.ReviewGraph{}, err
 	}
-	return g.ReviewGraph(ctx, m.Repository.OperationalRoot(), expectedCheckoutBranch(m), m.Repository.IntegrationBranch)
+	target, err := a.ItemUpstreamBranch(ctx, m, false)
+	if err != nil {
+		return gitpkg.ReviewGraph{}, err
+	}
+	return g.ReviewGraph(ctx, m.Repository.OperationalRoot(), expectedCheckoutBranch(m), target)
 }

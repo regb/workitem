@@ -764,10 +764,12 @@ type GitState struct {
 	ExpectedBranch string                 `protobuf:"bytes,3,opt,name=expected_branch,json=expectedBranch,proto3" json:"expected_branch,omitempty"`
 	BranchMismatch bool                   `protobuf:"varint,4,opt,name=branch_mismatch,json=branchMismatch,proto3" json:"branch_mismatch,omitempty"`
 	Dirty          bool                   `protobuf:"varint,5,opt,name=dirty,proto3" json:"dirty,omitempty"`
-	// ahead and behind count commits relative to the integration branch's
-	// upstream, as of the last fetch.
+	// ahead and behind count commits relative to the item's upstream. When
+	// that is the integration branch, use its remote tracking ref as of the
+	// last fetch if configured.
 	Ahead         uint32 `protobuf:"varint,6,opt,name=ahead,proto3" json:"ahead,omitempty"`
 	Behind        uint32 `protobuf:"varint,7,opt,name=behind,proto3" json:"behind,omitempty"`
+	ComparisonRef string `protobuf:"bytes,8,opt,name=comparison_ref,json=comparisonRef,proto3" json:"comparison_ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -849,6 +851,13 @@ func (x *GitState) GetBehind() uint32 {
 		return x.Behind
 	}
 	return 0
+}
+
+func (x *GitState) GetComparisonRef() string {
+	if x != nil {
+		return x.ComparisonRef
+	}
+	return ""
 }
 
 type GetWorkspaceRequest struct {
@@ -1730,7 +1739,7 @@ const file_wi_core_v1_workspaces_proto_rawDesc = "" +
 	"finishedAt\x12\x14\n" +
 	"\x05error\x18\x05 \x01(\tR\x05error\x12\x1a\n" +
 	"\bwarnings\x18\x06 \x03(\tR\bwarnings\x12\x19\n" +
-	"\blog_tail\x18\a \x01(\tR\alogTail\"\xdb\x01\n" +
+	"\blog_tail\x18\a \x01(\tR\alogTail\"\x82\x02\n" +
 	"\bGitState\x12\x12\n" +
 	"\x04head\x18\x01 \x01(\tR\x04head\x12%\n" +
 	"\x0ecurrent_branch\x18\x02 \x01(\tR\rcurrentBranch\x12'\n" +
@@ -1738,7 +1747,8 @@ const file_wi_core_v1_workspaces_proto_rawDesc = "" +
 	"\x0fbranch_mismatch\x18\x04 \x01(\bR\x0ebranchMismatch\x12\x14\n" +
 	"\x05dirty\x18\x05 \x01(\bR\x05dirty\x12\x14\n" +
 	"\x05ahead\x18\x06 \x01(\rR\x05ahead\x12\x16\n" +
-	"\x06behind\x18\a \x01(\rR\x06behind\".\n" +
+	"\x06behind\x18\a \x01(\rR\x06behind\x12%\n" +
+	"\x0ecomparison_ref\x18\b \x01(\tR\rcomparisonRef\".\n" +
 	"\x13GetWorkspaceRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\"\xe8\x01\n" +
 	"\x14GetWorkspaceResponse\x120\n" +

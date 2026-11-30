@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 	"unicode"
@@ -23,16 +24,17 @@ const MaxDescriptionBytes = 4 << 20
 // MetadataEdit is a patch, never a replacement for lifecycle or resource intent.
 // Native description content is staged on disk; only hashes enter the database.
 type MetadataEdit struct {
-	Priority                  *int32     `json:"priority,omitempty"`
-	Pinned                    *bool      `json:"pinned,omitempty"`
-	SnoozedUntil              *time.Time `json:"snoozed_until,omitempty"`
-	ClearSnooze               bool       `json:"clear_snooze,omitempty"`
-	Title                     *string    `json:"title,omitempty"`
-	AddLabels                 []string   `json:"add_labels,omitempty"`
-	RemoveLabels              []string   `json:"remove_labels,omitempty"`
-	DeepWork                  *bool      `json:"deep_work,omitempty"`
-	DescriptionDigest         string     `json:"description_digest,omitempty"`
-	PreviousDescriptionDigest string     `json:"previous_description_digest,omitempty"`
+	Upstream                  *model.ItemUpstream `json:"upstream,omitempty"`
+	Priority                  *int32              `json:"priority,omitempty"`
+	Pinned                    *bool               `json:"pinned,omitempty"`
+	SnoozedUntil              *time.Time          `json:"snoozed_until,omitempty"`
+	ClearSnooze               bool                `json:"clear_snooze,omitempty"`
+	Title                     *string             `json:"title,omitempty"`
+	AddLabels                 []string            `json:"add_labels,omitempty"`
+	RemoveLabels              []string            `json:"remove_labels,omitempty"`
+	DeepWork                  *bool               `json:"deep_work,omitempty"`
+	DescriptionDigest         string              `json:"description_digest,omitempty"`
+	PreviousDescriptionDigest string              `json:"previous_description_digest,omitempty"`
 }
 type EditItemRequest struct {
 	Command     ManifestCommand `json:"command"`
@@ -60,6 +62,16 @@ func applyMetadataEdit(edit *MetadataEdit, m *model.Manifest) ([]string, error) 
 		return nil, errors.New("metadata edit is required")
 	}
 	fields := []string{}
+	if edit.Upstream != nil {
+		upstream := edit.Upstream
+		if upstream.Empty() {
+			upstream = nil
+		}
+		if !reflect.DeepEqual(m.Upstream, upstream) {
+			m.Upstream = upstream
+			fields = append(fields, "upstream")
+		}
+	}
 	if edit.Title != nil {
 		title := strings.TrimSpace(*edit.Title)
 		if err := ValidateEditTitle(title); err != nil {

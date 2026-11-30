@@ -167,10 +167,12 @@ message GitState {
   string expected_branch = 3;
   bool branch_mismatch = 4;
   bool dirty = 5;
-  // ahead and behind count commits relative to the integration branch's
-  // upstream, as of the last fetch.
+  // ahead and behind count commits relative to the item's upstream. When
+  // that is the integration branch, use its remote tracking ref as of the
+  // last fetch if configured.
   uint32 ahead = 6;
   uint32 behind = 7;
+  string comparison_ref = 8;
 }
 
 message GetWorkspaceRequest {

@@ -189,7 +189,9 @@ func (s *State) Round(id string) (*Round, error) {
 	return nil, errors.New("review round not found")
 }
 func (s *State) AddRevision(r Revision) Revision {
-	if s.Base == "" {
+	if r.Base != "" {
+		s.Base = r.Base
+	} else if s.Base == "" {
 		s.Base = r.Head
 	}
 	r.ID = fmt.Sprintf("r%d", len(s.Revisions)+1)

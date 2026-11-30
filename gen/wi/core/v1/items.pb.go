@@ -322,6 +322,90 @@ func (AccessLevel) EnumDescriptor() ([]byte, []int) {
 	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{4}
 }
 
+// ItemUpstream records where an item starts and merges back. An empty
+// message in an update clears the recorded upstream.
+type ItemUpstream struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Target:
+	//
+	//	*ItemUpstream_Branch
+	//	*ItemUpstream_ItemId
+	Target        isItemUpstream_Target `protobuf_oneof:"target"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ItemUpstream) Reset() {
+	*x = ItemUpstream{}
+	mi := &file_wi_core_v1_items_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ItemUpstream) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ItemUpstream) ProtoMessage() {}
+
+func (x *ItemUpstream) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_items_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ItemUpstream.ProtoReflect.Descriptor instead.
+func (*ItemUpstream) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ItemUpstream) GetTarget() isItemUpstream_Target {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *ItemUpstream) GetBranch() string {
+	if x != nil {
+		if x, ok := x.Target.(*ItemUpstream_Branch); ok {
+			return x.Branch
+		}
+	}
+	return ""
+}
+
+func (x *ItemUpstream) GetItemId() string {
+	if x != nil {
+		if x, ok := x.Target.(*ItemUpstream_ItemId); ok {
+			return x.ItemId
+		}
+	}
+	return ""
+}
+
+type isItemUpstream_Target interface {
+	isItemUpstream_Target()
+}
+
+type ItemUpstream_Branch struct {
+	Branch string `protobuf:"bytes,1,opt,name=branch,proto3,oneof"`
+}
+
+type ItemUpstream_ItemId struct {
+	ItemId string `protobuf:"bytes,2,opt,name=item_id,json=itemId,proto3,oneof"`
+}
+
+func (*ItemUpstream_Branch) isItemUpstream_Target() {}
+
+func (*ItemUpstream_ItemId) isItemUpstream_Target() {}
+
 // Item is a work item's durable record.
 type Item struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
@@ -359,14 +443,15 @@ type Item struct {
 	// owner is who the item is for: a user ("user:operator"), or the item
 	// whose agent created it or was handed it ("item:<id>"). The owning item's
 	// agent follows it up; it is not in its user's work list.
-	Owner         string `protobuf:"bytes,23,opt,name=owner,proto3" json:"owner,omitempty"`
+	Owner         string        `protobuf:"bytes,23,opt,name=owner,proto3" json:"owner,omitempty"`
+	Upstream      *ItemUpstream `protobuf:"bytes,24,opt,name=upstream,proto3" json:"upstream,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Item) Reset() {
 	*x = Item{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[0]
+	mi := &file_wi_core_v1_items_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -378,7 +463,7 @@ func (x *Item) String() string {
 func (*Item) ProtoMessage() {}
 
 func (x *Item) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[0]
+	mi := &file_wi_core_v1_items_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -391,7 +476,7 @@ func (x *Item) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Item.ProtoReflect.Descriptor instead.
 func (*Item) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{0}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *Item) GetId() string {
@@ -555,6 +640,13 @@ func (x *Item) GetOwner() string {
 	return ""
 }
 
+func (x *Item) GetUpstream() *ItemUpstream {
+	if x != nil {
+		return x.Upstream
+	}
+	return nil
+}
+
 // Checkout is where the item's work happens: its branch and, while active,
 // the claimed worktree.
 type Checkout struct {
@@ -572,7 +664,7 @@ type Checkout struct {
 
 func (x *Checkout) Reset() {
 	*x = Checkout{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[1]
+	mi := &file_wi_core_v1_items_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -584,7 +676,7 @@ func (x *Checkout) String() string {
 func (*Checkout) ProtoMessage() {}
 
 func (x *Checkout) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[1]
+	mi := &file_wi_core_v1_items_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -597,7 +689,7 @@ func (x *Checkout) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Checkout.ProtoReflect.Descriptor instead.
 func (*Checkout) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{1}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Checkout) GetBranch() string {
@@ -641,7 +733,7 @@ type WorkspaceClaim struct {
 
 func (x *WorkspaceClaim) Reset() {
 	*x = WorkspaceClaim{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[2]
+	mi := &file_wi_core_v1_items_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -653,7 +745,7 @@ func (x *WorkspaceClaim) String() string {
 func (*WorkspaceClaim) ProtoMessage() {}
 
 func (x *WorkspaceClaim) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[2]
+	mi := &file_wi_core_v1_items_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -666,7 +758,7 @@ func (x *WorkspaceClaim) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceClaim.ProtoReflect.Descriptor instead.
 func (*WorkspaceClaim) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{2}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *WorkspaceClaim) GetId() string {
@@ -709,7 +801,7 @@ type ConversationRef struct {
 
 func (x *ConversationRef) Reset() {
 	*x = ConversationRef{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[3]
+	mi := &file_wi_core_v1_items_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -721,7 +813,7 @@ func (x *ConversationRef) String() string {
 func (*ConversationRef) ProtoMessage() {}
 
 func (x *ConversationRef) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[3]
+	mi := &file_wi_core_v1_items_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -734,7 +826,7 @@ func (x *ConversationRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationRef.ProtoReflect.Descriptor instead.
 func (*ConversationRef) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{3}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ConversationRef) GetId() string {
@@ -778,7 +870,7 @@ type Blocker struct {
 
 func (x *Blocker) Reset() {
 	*x = Blocker{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[4]
+	mi := &file_wi_core_v1_items_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -790,7 +882,7 @@ func (x *Blocker) String() string {
 func (*Blocker) ProtoMessage() {}
 
 func (x *Blocker) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[4]
+	mi := &file_wi_core_v1_items_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -803,7 +895,7 @@ func (x *Blocker) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Blocker.ProtoReflect.Descriptor instead.
 func (*Blocker) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{4}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Blocker) GetId() string {
@@ -890,7 +982,7 @@ type FollowUp struct {
 
 func (x *FollowUp) Reset() {
 	*x = FollowUp{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[5]
+	mi := &file_wi_core_v1_items_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -902,7 +994,7 @@ func (x *FollowUp) String() string {
 func (*FollowUp) ProtoMessage() {}
 
 func (x *FollowUp) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[5]
+	mi := &file_wi_core_v1_items_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -915,7 +1007,7 @@ func (x *FollowUp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FollowUp.ProtoReflect.Descriptor instead.
 func (*FollowUp) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{5}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *FollowUp) GetId() string {
@@ -990,7 +1082,7 @@ type ItemObservation struct {
 
 func (x *ItemObservation) Reset() {
 	*x = ItemObservation{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[6]
+	mi := &file_wi_core_v1_items_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1002,7 +1094,7 @@ func (x *ItemObservation) String() string {
 func (*ItemObservation) ProtoMessage() {}
 
 func (x *ItemObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[6]
+	mi := &file_wi_core_v1_items_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1015,7 +1107,7 @@ func (x *ItemObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ItemObservation.ProtoReflect.Descriptor instead.
 func (*ItemObservation) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{6}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ItemObservation) GetAgentStatus() AgentStatus {
@@ -1137,7 +1229,7 @@ type BackgroundTask struct {
 
 func (x *BackgroundTask) Reset() {
 	*x = BackgroundTask{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[7]
+	mi := &file_wi_core_v1_items_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1149,7 +1241,7 @@ func (x *BackgroundTask) String() string {
 func (*BackgroundTask) ProtoMessage() {}
 
 func (x *BackgroundTask) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[7]
+	mi := &file_wi_core_v1_items_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1162,7 +1254,7 @@ func (x *BackgroundTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackgroundTask.ProtoReflect.Descriptor instead.
 func (*BackgroundTask) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{7}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *BackgroundTask) GetId() string {
@@ -1201,7 +1293,7 @@ type AttentionActivity struct {
 
 func (x *AttentionActivity) Reset() {
 	*x = AttentionActivity{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[8]
+	mi := &file_wi_core_v1_items_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1213,7 +1305,7 @@ func (x *AttentionActivity) String() string {
 func (*AttentionActivity) ProtoMessage() {}
 
 func (x *AttentionActivity) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[8]
+	mi := &file_wi_core_v1_items_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1226,7 +1318,7 @@ func (x *AttentionActivity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttentionActivity.ProtoReflect.Descriptor instead.
 func (*AttentionActivity) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{8}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *AttentionActivity) GetLastRequestedAt() *timestamppb.Timestamp {
@@ -1294,7 +1386,7 @@ type ItemSummary struct {
 
 func (x *ItemSummary) Reset() {
 	*x = ItemSummary{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[9]
+	mi := &file_wi_core_v1_items_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1306,7 +1398,7 @@ func (x *ItemSummary) String() string {
 func (*ItemSummary) ProtoMessage() {}
 
 func (x *ItemSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[9]
+	mi := &file_wi_core_v1_items_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1319,7 +1411,7 @@ func (x *ItemSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ItemSummary.ProtoReflect.Descriptor instead.
 func (*ItemSummary) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{9}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ItemSummary) GetId() string {
@@ -1453,10 +1545,11 @@ type CreateItemRequest struct {
 	// labels are the item's labels, exactly; clients add their own defaults.
 	Labels   []string `protobuf:"bytes,5,rep,name=labels,proto3" json:"labels,omitempty"`
 	DeepWork bool     `protobuf:"varint,6,opt,name=deep_work,json=deepWork,proto3" json:"deep_work,omitempty"`
-	// base is a branch, tag or commit in the repository's store; empty uses
-	// the integration branch, synchronized with its upstream when configured.
-	// Creation remains synchronous. If synchronization fails, creation uses the
-	// local integration branch and returns a warning.
+	// base is a branch, tag or commit in the repository's store. Empty uses
+	// the recorded item upstream's branch head, or the integration branch
+	// when none is recorded. Only the latter is synchronized with its remote
+	// upstream when configured. Creation remains synchronous. If synchronization
+	// fails, creation uses the local integration branch and returns a warning.
 	Base          string            `protobuf:"bytes,7,opt,name=base,proto3" json:"base,omitempty"`
 	AgentProfile  string            `protobuf:"bytes,8,opt,name=agent_profile,json=agentProfile,proto3" json:"agent_profile,omitempty"`
 	AgentSettings map[string]string `protobuf:"bytes,9,rep,name=agent_settings,json=agentSettings,proto3" json:"agent_settings,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -1464,14 +1557,16 @@ type CreateItemRequest struct {
 	Slug string `protobuf:"bytes,10,opt,name=slug,proto3" json:"slug,omitempty"`
 	// request_id makes creation idempotent: a retry with the same request_id
 	// returns the item the first attempt created instead of a second one.
-	RequestId     string `protobuf:"bytes,11,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	RequestId string `protobuf:"bytes,11,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// upstream supplies the default base when base is empty.
+	Upstream      *ItemUpstream `protobuf:"bytes,12,opt,name=upstream,proto3" json:"upstream,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateItemRequest) Reset() {
 	*x = CreateItemRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[10]
+	mi := &file_wi_core_v1_items_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1483,7 +1578,7 @@ func (x *CreateItemRequest) String() string {
 func (*CreateItemRequest) ProtoMessage() {}
 
 func (x *CreateItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[10]
+	mi := &file_wi_core_v1_items_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1496,7 +1591,7 @@ func (x *CreateItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateItemRequest.ProtoReflect.Descriptor instead.
 func (*CreateItemRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{10}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *CreateItemRequest) GetRepositoryId() string {
@@ -1576,6 +1671,13 @@ func (x *CreateItemRequest) GetRequestId() string {
 	return ""
 }
 
+func (x *CreateItemRequest) GetUpstream() *ItemUpstream {
+	if x != nil {
+		return x.Upstream
+	}
+	return nil
+}
+
 type CreateItemResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Item          *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
@@ -1586,7 +1688,7 @@ type CreateItemResponse struct {
 
 func (x *CreateItemResponse) Reset() {
 	*x = CreateItemResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[11]
+	mi := &file_wi_core_v1_items_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1598,7 +1700,7 @@ func (x *CreateItemResponse) String() string {
 func (*CreateItemResponse) ProtoMessage() {}
 
 func (x *CreateItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[11]
+	mi := &file_wi_core_v1_items_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1611,7 +1713,7 @@ func (x *CreateItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateItemResponse.ProtoReflect.Descriptor instead.
 func (*CreateItemResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{11}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CreateItemResponse) GetItem() *Item {
@@ -1639,7 +1741,7 @@ type GetItemRequest struct {
 
 func (x *GetItemRequest) Reset() {
 	*x = GetItemRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[12]
+	mi := &file_wi_core_v1_items_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1651,7 +1753,7 @@ func (x *GetItemRequest) String() string {
 func (*GetItemRequest) ProtoMessage() {}
 
 func (x *GetItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[12]
+	mi := &file_wi_core_v1_items_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1664,7 +1766,7 @@ func (x *GetItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetItemRequest.ProtoReflect.Descriptor instead.
 func (*GetItemRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{12}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetItemRequest) GetItemId() string {
@@ -1682,17 +1784,21 @@ func (x *GetItemRequest) GetIncludeDescription() bool {
 }
 
 type GetItemResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Item          *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
-	Description   string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
-	Observation   *ItemObservation       `protobuf:"bytes,3,opt,name=observation,proto3" json:"observation,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Item        *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
+	Description string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	Observation *ItemObservation       `protobuf:"bytes,3,opt,name=observation,proto3" json:"observation,omitempty"`
+	// Branch comparison against the item's upstream, without fetching.
+	ComparisonRef string  `protobuf:"bytes,4,opt,name=comparison_ref,json=comparisonRef,proto3" json:"comparison_ref,omitempty"`
+	Ahead         *uint32 `protobuf:"varint,5,opt,name=ahead,proto3,oneof" json:"ahead,omitempty"`
+	Behind        *uint32 `protobuf:"varint,6,opt,name=behind,proto3,oneof" json:"behind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetItemResponse) Reset() {
 	*x = GetItemResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[13]
+	mi := &file_wi_core_v1_items_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1704,7 +1810,7 @@ func (x *GetItemResponse) String() string {
 func (*GetItemResponse) ProtoMessage() {}
 
 func (x *GetItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[13]
+	mi := &file_wi_core_v1_items_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1717,7 +1823,7 @@ func (x *GetItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetItemResponse.ProtoReflect.Descriptor instead.
 func (*GetItemResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{13}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetItemResponse) GetItem() *Item {
@@ -1741,6 +1847,27 @@ func (x *GetItemResponse) GetObservation() *ItemObservation {
 	return nil
 }
 
+func (x *GetItemResponse) GetComparisonRef() string {
+	if x != nil {
+		return x.ComparisonRef
+	}
+	return ""
+}
+
+func (x *GetItemResponse) GetAhead() uint32 {
+	if x != nil && x.Ahead != nil {
+		return *x.Ahead
+	}
+	return 0
+}
+
+func (x *GetItemResponse) GetBehind() uint32 {
+	if x != nil && x.Behind != nil {
+		return *x.Behind
+	}
+	return 0
+}
+
 type ResolveItemRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// selector is an ID, ID prefix or slug. Empty resolves from path.
@@ -1753,7 +1880,7 @@ type ResolveItemRequest struct {
 
 func (x *ResolveItemRequest) Reset() {
 	*x = ResolveItemRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[14]
+	mi := &file_wi_core_v1_items_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1765,7 +1892,7 @@ func (x *ResolveItemRequest) String() string {
 func (*ResolveItemRequest) ProtoMessage() {}
 
 func (x *ResolveItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[14]
+	mi := &file_wi_core_v1_items_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1778,7 +1905,7 @@ func (x *ResolveItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveItemRequest.ProtoReflect.Descriptor instead.
 func (*ResolveItemRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{14}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ResolveItemRequest) GetSelector() string {
@@ -1804,7 +1931,7 @@ type ResolveItemResponse struct {
 
 func (x *ResolveItemResponse) Reset() {
 	*x = ResolveItemResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[15]
+	mi := &file_wi_core_v1_items_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1816,7 +1943,7 @@ func (x *ResolveItemResponse) String() string {
 func (*ResolveItemResponse) ProtoMessage() {}
 
 func (x *ResolveItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[15]
+	mi := &file_wi_core_v1_items_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1829,7 +1956,7 @@ func (x *ResolveItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveItemResponse.ProtoReflect.Descriptor instead.
 func (*ResolveItemResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{15}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ResolveItemResponse) GetItemId() string {
@@ -1854,7 +1981,7 @@ type LabelRule struct {
 
 func (x *LabelRule) Reset() {
 	*x = LabelRule{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[16]
+	mi := &file_wi_core_v1_items_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1866,7 +1993,7 @@ func (x *LabelRule) String() string {
 func (*LabelRule) ProtoMessage() {}
 
 func (x *LabelRule) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[16]
+	mi := &file_wi_core_v1_items_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1879,7 +2006,7 @@ func (x *LabelRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LabelRule.ProtoReflect.Descriptor instead.
 func (*LabelRule) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{16}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *LabelRule) GetRule() isLabelRule_Rule {
@@ -1964,7 +2091,7 @@ type ListItemsRequest struct {
 
 func (x *ListItemsRequest) Reset() {
 	*x = ListItemsRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[17]
+	mi := &file_wi_core_v1_items_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1976,7 +2103,7 @@ func (x *ListItemsRequest) String() string {
 func (*ListItemsRequest) ProtoMessage() {}
 
 func (x *ListItemsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[17]
+	mi := &file_wi_core_v1_items_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1989,7 +2116,7 @@ func (x *ListItemsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemsRequest.ProtoReflect.Descriptor instead.
 func (*ListItemsRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{17}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListItemsRequest) GetStates() []ItemState {
@@ -2066,7 +2193,7 @@ type ListItemsResponse struct {
 
 func (x *ListItemsResponse) Reset() {
 	*x = ListItemsResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[18]
+	mi := &file_wi_core_v1_items_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2078,7 +2205,7 @@ func (x *ListItemsResponse) String() string {
 func (*ListItemsResponse) ProtoMessage() {}
 
 func (x *ListItemsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[18]
+	mi := &file_wi_core_v1_items_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2091,7 +2218,7 @@ func (x *ListItemsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemsResponse.ProtoReflect.Descriptor instead.
 func (*ListItemsResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{18}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListItemsResponse) GetItems() []*ItemSummary {
@@ -2126,7 +2253,7 @@ type SearchItemsRequest struct {
 
 func (x *SearchItemsRequest) Reset() {
 	*x = SearchItemsRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[19]
+	mi := &file_wi_core_v1_items_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2138,7 +2265,7 @@ func (x *SearchItemsRequest) String() string {
 func (*SearchItemsRequest) ProtoMessage() {}
 
 func (x *SearchItemsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[19]
+	mi := &file_wi_core_v1_items_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2151,7 +2278,7 @@ func (x *SearchItemsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchItemsRequest.ProtoReflect.Descriptor instead.
 func (*SearchItemsRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{19}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SearchItemsRequest) GetQuery() string {
@@ -2188,7 +2315,7 @@ type SearchHit struct {
 
 func (x *SearchHit) Reset() {
 	*x = SearchHit{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[20]
+	mi := &file_wi_core_v1_items_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2200,7 +2327,7 @@ func (x *SearchHit) String() string {
 func (*SearchHit) ProtoMessage() {}
 
 func (x *SearchHit) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[20]
+	mi := &file_wi_core_v1_items_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2213,7 +2340,7 @@ func (x *SearchHit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchHit.ProtoReflect.Descriptor instead.
 func (*SearchHit) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{20}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SearchHit) GetItem() *ItemSummary {
@@ -2248,7 +2375,7 @@ type SearchItemsResponse struct {
 
 func (x *SearchItemsResponse) Reset() {
 	*x = SearchItemsResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[21]
+	mi := &file_wi_core_v1_items_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2260,7 +2387,7 @@ func (x *SearchItemsResponse) String() string {
 func (*SearchItemsResponse) ProtoMessage() {}
 
 func (x *SearchItemsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[21]
+	mi := &file_wi_core_v1_items_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2273,7 +2400,7 @@ func (x *SearchItemsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchItemsResponse.ProtoReflect.Descriptor instead.
 func (*SearchItemsResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{21}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SearchItemsResponse) GetHits() []*SearchHit {
@@ -2309,14 +2436,16 @@ type UpdateItemRequest struct {
 	// an item whose agent will follow it up. A person takes an item an agent
 	// delegated, or hands one to another item. Only a person may change an
 	// owner; an item cannot own itself or an item that owns it.
-	Owner         string `protobuf:"bytes,12,opt,name=owner,proto3" json:"owner,omitempty"`
+	Owner string `protobuf:"bytes,12,opt,name=owner,proto3" json:"owner,omitempty"`
+	// Present and empty clears the recorded upstream; absent leaves it alone.
+	Upstream      *ItemUpstream `protobuf:"bytes,13,opt,name=upstream,proto3" json:"upstream,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateItemRequest) Reset() {
 	*x = UpdateItemRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[22]
+	mi := &file_wi_core_v1_items_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2328,7 +2457,7 @@ func (x *UpdateItemRequest) String() string {
 func (*UpdateItemRequest) ProtoMessage() {}
 
 func (x *UpdateItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[22]
+	mi := &file_wi_core_v1_items_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2341,7 +2470,7 @@ func (x *UpdateItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateItemRequest.ProtoReflect.Descriptor instead.
 func (*UpdateItemRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{22}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *UpdateItemRequest) GetItemId() string {
@@ -2428,6 +2557,13 @@ func (x *UpdateItemRequest) GetOwner() string {
 	return ""
 }
 
+func (x *UpdateItemRequest) GetUpstream() *ItemUpstream {
+	if x != nil {
+		return x.Upstream
+	}
+	return nil
+}
+
 type UpdateItemResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Item          *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
@@ -2437,7 +2573,7 @@ type UpdateItemResponse struct {
 
 func (x *UpdateItemResponse) Reset() {
 	*x = UpdateItemResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[23]
+	mi := &file_wi_core_v1_items_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2449,7 +2585,7 @@ func (x *UpdateItemResponse) String() string {
 func (*UpdateItemResponse) ProtoMessage() {}
 
 func (x *UpdateItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[23]
+	mi := &file_wi_core_v1_items_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2462,7 +2598,7 @@ func (x *UpdateItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateItemResponse.ProtoReflect.Descriptor instead.
 func (*UpdateItemResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{23}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *UpdateItemResponse) GetItem() *Item {
@@ -2486,7 +2622,7 @@ type SetItemStateRequest struct {
 
 func (x *SetItemStateRequest) Reset() {
 	*x = SetItemStateRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[24]
+	mi := &file_wi_core_v1_items_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2498,7 +2634,7 @@ func (x *SetItemStateRequest) String() string {
 func (*SetItemStateRequest) ProtoMessage() {}
 
 func (x *SetItemStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[24]
+	mi := &file_wi_core_v1_items_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2511,7 +2647,7 @@ func (x *SetItemStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetItemStateRequest.ProtoReflect.Descriptor instead.
 func (*SetItemStateRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{24}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SetItemStateRequest) GetItemId() string {
@@ -2558,7 +2694,7 @@ type SetItemStateResponse struct {
 
 func (x *SetItemStateResponse) Reset() {
 	*x = SetItemStateResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[25]
+	mi := &file_wi_core_v1_items_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2570,7 +2706,7 @@ func (x *SetItemStateResponse) String() string {
 func (*SetItemStateResponse) ProtoMessage() {}
 
 func (x *SetItemStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[25]
+	mi := &file_wi_core_v1_items_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2583,7 +2719,7 @@ func (x *SetItemStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetItemStateResponse.ProtoReflect.Descriptor instead.
 func (*SetItemStateResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{25}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SetItemStateResponse) GetItem() *Item {
@@ -2604,7 +2740,7 @@ type DeleteItemRequest struct {
 
 func (x *DeleteItemRequest) Reset() {
 	*x = DeleteItemRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[26]
+	mi := &file_wi_core_v1_items_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2616,7 +2752,7 @@ func (x *DeleteItemRequest) String() string {
 func (*DeleteItemRequest) ProtoMessage() {}
 
 func (x *DeleteItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[26]
+	mi := &file_wi_core_v1_items_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2629,7 +2765,7 @@ func (x *DeleteItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteItemRequest.ProtoReflect.Descriptor instead.
 func (*DeleteItemRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{26}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *DeleteItemRequest) GetItemId() string {
@@ -2654,7 +2790,7 @@ type DeleteItemResponse struct {
 
 func (x *DeleteItemResponse) Reset() {
 	*x = DeleteItemResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[27]
+	mi := &file_wi_core_v1_items_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2666,7 +2802,7 @@ func (x *DeleteItemResponse) String() string {
 func (*DeleteItemResponse) ProtoMessage() {}
 
 func (x *DeleteItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[27]
+	mi := &file_wi_core_v1_items_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2679,7 +2815,7 @@ func (x *DeleteItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteItemResponse.ProtoReflect.Descriptor instead.
 func (*DeleteItemResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{27}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{28}
 }
 
 type MarkReadRequest struct {
@@ -2694,7 +2830,7 @@ type MarkReadRequest struct {
 
 func (x *MarkReadRequest) Reset() {
 	*x = MarkReadRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[28]
+	mi := &file_wi_core_v1_items_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2706,7 +2842,7 @@ func (x *MarkReadRequest) String() string {
 func (*MarkReadRequest) ProtoMessage() {}
 
 func (x *MarkReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[28]
+	mi := &file_wi_core_v1_items_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2719,7 +2855,7 @@ func (x *MarkReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkReadRequest.ProtoReflect.Descriptor instead.
 func (*MarkReadRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{28}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *MarkReadRequest) GetItemId() string {
@@ -2751,7 +2887,7 @@ type MarkReadResponse struct {
 
 func (x *MarkReadResponse) Reset() {
 	*x = MarkReadResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[29]
+	mi := &file_wi_core_v1_items_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2763,7 +2899,7 @@ func (x *MarkReadResponse) String() string {
 func (*MarkReadResponse) ProtoMessage() {}
 
 func (x *MarkReadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[29]
+	mi := &file_wi_core_v1_items_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2776,7 +2912,7 @@ func (x *MarkReadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkReadResponse.ProtoReflect.Descriptor instead.
 func (*MarkReadResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{29}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{30}
 }
 
 type DeferItemRequest struct {
@@ -2788,7 +2924,7 @@ type DeferItemRequest struct {
 
 func (x *DeferItemRequest) Reset() {
 	*x = DeferItemRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[30]
+	mi := &file_wi_core_v1_items_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2800,7 +2936,7 @@ func (x *DeferItemRequest) String() string {
 func (*DeferItemRequest) ProtoMessage() {}
 
 func (x *DeferItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[30]
+	mi := &file_wi_core_v1_items_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2813,7 +2949,7 @@ func (x *DeferItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeferItemRequest.ProtoReflect.Descriptor instead.
 func (*DeferItemRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{30}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *DeferItemRequest) GetItemId() string {
@@ -2831,7 +2967,7 @@ type DeferItemResponse struct {
 
 func (x *DeferItemResponse) Reset() {
 	*x = DeferItemResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[31]
+	mi := &file_wi_core_v1_items_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2843,7 +2979,7 @@ func (x *DeferItemResponse) String() string {
 func (*DeferItemResponse) ProtoMessage() {}
 
 func (x *DeferItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[31]
+	mi := &file_wi_core_v1_items_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2856,7 +2992,7 @@ func (x *DeferItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeferItemResponse.ProtoReflect.Descriptor instead.
 func (*DeferItemResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{31}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{32}
 }
 
 // ItemEvent is one fact of an item's append-only history.
@@ -2882,7 +3018,7 @@ type ItemEvent struct {
 
 func (x *ItemEvent) Reset() {
 	*x = ItemEvent{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[32]
+	mi := &file_wi_core_v1_items_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2894,7 +3030,7 @@ func (x *ItemEvent) String() string {
 func (*ItemEvent) ProtoMessage() {}
 
 func (x *ItemEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[32]
+	mi := &file_wi_core_v1_items_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2907,7 +3043,7 @@ func (x *ItemEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ItemEvent.ProtoReflect.Descriptor instead.
 func (*ItemEvent) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{32}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ItemEvent) GetId() string {
@@ -2971,7 +3107,7 @@ type ListItemEventsRequest struct {
 
 func (x *ListItemEventsRequest) Reset() {
 	*x = ListItemEventsRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[33]
+	mi := &file_wi_core_v1_items_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2983,7 +3119,7 @@ func (x *ListItemEventsRequest) String() string {
 func (*ListItemEventsRequest) ProtoMessage() {}
 
 func (x *ListItemEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[33]
+	mi := &file_wi_core_v1_items_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2996,7 +3132,7 @@ func (x *ListItemEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListItemEventsRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{33}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ListItemEventsRequest) GetItemId() string {
@@ -3030,7 +3166,7 @@ type ListItemEventsResponse struct {
 
 func (x *ListItemEventsResponse) Reset() {
 	*x = ListItemEventsResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[34]
+	mi := &file_wi_core_v1_items_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3042,7 +3178,7 @@ func (x *ListItemEventsResponse) String() string {
 func (*ListItemEventsResponse) ProtoMessage() {}
 
 func (x *ListItemEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[34]
+	mi := &file_wi_core_v1_items_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3055,7 +3191,7 @@ func (x *ListItemEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListItemEventsResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{34}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListItemEventsResponse) GetEvents() []*ItemEvent {
@@ -3092,7 +3228,7 @@ type AddBlockerRequest struct {
 
 func (x *AddBlockerRequest) Reset() {
 	*x = AddBlockerRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[35]
+	mi := &file_wi_core_v1_items_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3104,7 +3240,7 @@ func (x *AddBlockerRequest) String() string {
 func (*AddBlockerRequest) ProtoMessage() {}
 
 func (x *AddBlockerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[35]
+	mi := &file_wi_core_v1_items_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3117,7 +3253,7 @@ func (x *AddBlockerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddBlockerRequest.ProtoReflect.Descriptor instead.
 func (*AddBlockerRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{35}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *AddBlockerRequest) GetItemId() string {
@@ -3193,7 +3329,7 @@ type AddBlockerResponse struct {
 
 func (x *AddBlockerResponse) Reset() {
 	*x = AddBlockerResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[36]
+	mi := &file_wi_core_v1_items_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3205,7 +3341,7 @@ func (x *AddBlockerResponse) String() string {
 func (*AddBlockerResponse) ProtoMessage() {}
 
 func (x *AddBlockerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[36]
+	mi := &file_wi_core_v1_items_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3218,7 +3354,7 @@ func (x *AddBlockerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddBlockerResponse.ProtoReflect.Descriptor instead.
 func (*AddBlockerResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{36}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *AddBlockerResponse) GetItem() *Item {
@@ -3248,7 +3384,7 @@ type ClearBlockerRequest struct {
 
 func (x *ClearBlockerRequest) Reset() {
 	*x = ClearBlockerRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[37]
+	mi := &file_wi_core_v1_items_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3260,7 +3396,7 @@ func (x *ClearBlockerRequest) String() string {
 func (*ClearBlockerRequest) ProtoMessage() {}
 
 func (x *ClearBlockerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[37]
+	mi := &file_wi_core_v1_items_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3273,7 +3409,7 @@ func (x *ClearBlockerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearBlockerRequest.ProtoReflect.Descriptor instead.
 func (*ClearBlockerRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{37}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ClearBlockerRequest) GetItemId() string {
@@ -3313,7 +3449,7 @@ type ClearBlockerResponse struct {
 
 func (x *ClearBlockerResponse) Reset() {
 	*x = ClearBlockerResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[38]
+	mi := &file_wi_core_v1_items_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3325,7 +3461,7 @@ func (x *ClearBlockerResponse) String() string {
 func (*ClearBlockerResponse) ProtoMessage() {}
 
 func (x *ClearBlockerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[38]
+	mi := &file_wi_core_v1_items_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3338,7 +3474,7 @@ func (x *ClearBlockerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearBlockerResponse.ProtoReflect.Descriptor instead.
 func (*ClearBlockerResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{38}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ClearBlockerResponse) GetItem() *Item {
@@ -3365,7 +3501,7 @@ type Attachment struct {
 
 func (x *Attachment) Reset() {
 	*x = Attachment{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[39]
+	mi := &file_wi_core_v1_items_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3377,7 +3513,7 @@ func (x *Attachment) String() string {
 func (*Attachment) ProtoMessage() {}
 
 func (x *Attachment) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[39]
+	mi := &file_wi_core_v1_items_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3390,7 +3526,7 @@ func (x *Attachment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Attachment.ProtoReflect.Descriptor instead.
 func (*Attachment) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{39}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *Attachment) GetName() string {
@@ -3442,7 +3578,7 @@ type Note struct {
 
 func (x *Note) Reset() {
 	*x = Note{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[40]
+	mi := &file_wi_core_v1_items_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3454,7 +3590,7 @@ func (x *Note) String() string {
 func (*Note) ProtoMessage() {}
 
 func (x *Note) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[40]
+	mi := &file_wi_core_v1_items_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3467,7 +3603,7 @@ func (x *Note) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Note.ProtoReflect.Descriptor instead.
 func (*Note) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{40}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *Note) GetTime() *timestamppb.Timestamp {
@@ -3508,7 +3644,7 @@ type AddNoteRequest struct {
 
 func (x *AddNoteRequest) Reset() {
 	*x = AddNoteRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[41]
+	mi := &file_wi_core_v1_items_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3520,7 +3656,7 @@ func (x *AddNoteRequest) String() string {
 func (*AddNoteRequest) ProtoMessage() {}
 
 func (x *AddNoteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[41]
+	mi := &file_wi_core_v1_items_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3533,7 +3669,7 @@ func (x *AddNoteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddNoteRequest.ProtoReflect.Descriptor instead.
 func (*AddNoteRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{41}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *AddNoteRequest) GetItemId() string {
@@ -3559,7 +3695,7 @@ type AddNoteResponse struct {
 
 func (x *AddNoteResponse) Reset() {
 	*x = AddNoteResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[42]
+	mi := &file_wi_core_v1_items_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3571,7 +3707,7 @@ func (x *AddNoteResponse) String() string {
 func (*AddNoteResponse) ProtoMessage() {}
 
 func (x *AddNoteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[42]
+	mi := &file_wi_core_v1_items_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3584,7 +3720,7 @@ func (x *AddNoteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddNoteResponse.ProtoReflect.Descriptor instead.
 func (*AddNoteResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{42}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *AddNoteResponse) GetNote() *Note {
@@ -3609,7 +3745,7 @@ type AttachRequest struct {
 
 func (x *AttachRequest) Reset() {
 	*x = AttachRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[43]
+	mi := &file_wi_core_v1_items_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3621,7 +3757,7 @@ func (x *AttachRequest) String() string {
 func (*AttachRequest) ProtoMessage() {}
 
 func (x *AttachRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[43]
+	mi := &file_wi_core_v1_items_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3634,7 +3770,7 @@ func (x *AttachRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachRequest.ProtoReflect.Descriptor instead.
 func (*AttachRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{43}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *AttachRequest) GetItemId() string {
@@ -3681,7 +3817,7 @@ type AttachResponse struct {
 
 func (x *AttachResponse) Reset() {
 	*x = AttachResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[44]
+	mi := &file_wi_core_v1_items_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3693,7 +3829,7 @@ func (x *AttachResponse) String() string {
 func (*AttachResponse) ProtoMessage() {}
 
 func (x *AttachResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[44]
+	mi := &file_wi_core_v1_items_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3706,7 +3842,7 @@ func (x *AttachResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachResponse.ProtoReflect.Descriptor instead.
 func (*AttachResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{44}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *AttachResponse) GetNote() *Note {
@@ -3730,7 +3866,7 @@ type ListNotesRequest struct {
 
 func (x *ListNotesRequest) Reset() {
 	*x = ListNotesRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[45]
+	mi := &file_wi_core_v1_items_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3742,7 +3878,7 @@ func (x *ListNotesRequest) String() string {
 func (*ListNotesRequest) ProtoMessage() {}
 
 func (x *ListNotesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[45]
+	mi := &file_wi_core_v1_items_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3755,7 +3891,7 @@ func (x *ListNotesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNotesRequest.ProtoReflect.Descriptor instead.
 func (*ListNotesRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{45}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ListNotesRequest) GetItemId() string {
@@ -3790,7 +3926,7 @@ type CurrentAttachment struct {
 
 func (x *CurrentAttachment) Reset() {
 	*x = CurrentAttachment{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[46]
+	mi := &file_wi_core_v1_items_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3802,7 +3938,7 @@ func (x *CurrentAttachment) String() string {
 func (*CurrentAttachment) ProtoMessage() {}
 
 func (x *CurrentAttachment) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[46]
+	mi := &file_wi_core_v1_items_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3815,7 +3951,7 @@ func (x *CurrentAttachment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CurrentAttachment.ProtoReflect.Descriptor instead.
 func (*CurrentAttachment) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{46}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *CurrentAttachment) GetAttachment() *Attachment {
@@ -3846,7 +3982,7 @@ type ListNotesResponse struct {
 
 func (x *ListNotesResponse) Reset() {
 	*x = ListNotesResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[47]
+	mi := &file_wi_core_v1_items_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3858,7 +3994,7 @@ func (x *ListNotesResponse) String() string {
 func (*ListNotesResponse) ProtoMessage() {}
 
 func (x *ListNotesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[47]
+	mi := &file_wi_core_v1_items_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3871,7 +4007,7 @@ func (x *ListNotesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNotesResponse.ProtoReflect.Descriptor instead.
 func (*ListNotesResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{47}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ListNotesResponse) GetNotes() []*Note {
@@ -3905,7 +4041,7 @@ type ReadAttachmentRequest struct {
 
 func (x *ReadAttachmentRequest) Reset() {
 	*x = ReadAttachmentRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[48]
+	mi := &file_wi_core_v1_items_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3917,7 +4053,7 @@ func (x *ReadAttachmentRequest) String() string {
 func (*ReadAttachmentRequest) ProtoMessage() {}
 
 func (x *ReadAttachmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[48]
+	mi := &file_wi_core_v1_items_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3930,7 +4066,7 @@ func (x *ReadAttachmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadAttachmentRequest.ProtoReflect.Descriptor instead.
 func (*ReadAttachmentRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{48}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ReadAttachmentRequest) GetItemId() string {
@@ -3958,7 +4094,7 @@ type ReadAttachmentResponse struct {
 
 func (x *ReadAttachmentResponse) Reset() {
 	*x = ReadAttachmentResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[49]
+	mi := &file_wi_core_v1_items_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3970,7 +4106,7 @@ func (x *ReadAttachmentResponse) String() string {
 func (*ReadAttachmentResponse) ProtoMessage() {}
 
 func (x *ReadAttachmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[49]
+	mi := &file_wi_core_v1_items_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3983,7 +4119,7 @@ func (x *ReadAttachmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadAttachmentResponse.ProtoReflect.Descriptor instead.
 func (*ReadAttachmentResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{49}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ReadAttachmentResponse) GetAttachment() *Attachment {
@@ -4017,7 +4153,7 @@ type AccessEntry struct {
 
 func (x *AccessEntry) Reset() {
 	*x = AccessEntry{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[50]
+	mi := &file_wi_core_v1_items_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4029,7 +4165,7 @@ func (x *AccessEntry) String() string {
 func (*AccessEntry) ProtoMessage() {}
 
 func (x *AccessEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[50]
+	mi := &file_wi_core_v1_items_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4042,7 +4178,7 @@ func (x *AccessEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessEntry.ProtoReflect.Descriptor instead.
 func (*AccessEntry) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{50}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *AccessEntry) GetId() string {
@@ -4095,7 +4231,7 @@ type ListAccessRequest struct {
 
 func (x *ListAccessRequest) Reset() {
 	*x = ListAccessRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[51]
+	mi := &file_wi_core_v1_items_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4107,7 +4243,7 @@ func (x *ListAccessRequest) String() string {
 func (*ListAccessRequest) ProtoMessage() {}
 
 func (x *ListAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[51]
+	mi := &file_wi_core_v1_items_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4120,7 +4256,7 @@ func (x *ListAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccessRequest.ProtoReflect.Descriptor instead.
 func (*ListAccessRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{51}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{52}
 }
 
 type ListAccessResponse struct {
@@ -4132,7 +4268,7 @@ type ListAccessResponse struct {
 
 func (x *ListAccessResponse) Reset() {
 	*x = ListAccessResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[52]
+	mi := &file_wi_core_v1_items_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4144,7 +4280,7 @@ func (x *ListAccessResponse) String() string {
 func (*ListAccessResponse) ProtoMessage() {}
 
 func (x *ListAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[52]
+	mi := &file_wi_core_v1_items_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4157,7 +4293,7 @@ func (x *ListAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccessResponse.ProtoReflect.Descriptor instead.
 func (*ListAccessResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{52}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ListAccessResponse) GetEntries() []*AccessEntry {
@@ -4178,7 +4314,7 @@ type ListAccessRequestsRequest struct {
 
 func (x *ListAccessRequestsRequest) Reset() {
 	*x = ListAccessRequestsRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[53]
+	mi := &file_wi_core_v1_items_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4190,7 +4326,7 @@ func (x *ListAccessRequestsRequest) String() string {
 func (*ListAccessRequestsRequest) ProtoMessage() {}
 
 func (x *ListAccessRequestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[53]
+	mi := &file_wi_core_v1_items_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4203,7 +4339,7 @@ func (x *ListAccessRequestsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccessRequestsRequest.ProtoReflect.Descriptor instead.
 func (*ListAccessRequestsRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{53}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ListAccessRequestsRequest) GetSubject() string {
@@ -4222,7 +4358,7 @@ type ListAccessRequestsResponse struct {
 
 func (x *ListAccessRequestsResponse) Reset() {
 	*x = ListAccessRequestsResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[54]
+	mi := &file_wi_core_v1_items_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4234,7 +4370,7 @@ func (x *ListAccessRequestsResponse) String() string {
 func (*ListAccessRequestsResponse) ProtoMessage() {}
 
 func (x *ListAccessRequestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[54]
+	mi := &file_wi_core_v1_items_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4247,7 +4383,7 @@ func (x *ListAccessRequestsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccessRequestsResponse.ProtoReflect.Descriptor instead.
 func (*ListAccessRequestsResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{54}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ListAccessRequestsResponse) GetRequests() []*AccessRequest {
@@ -4278,7 +4414,7 @@ type AccessRequest struct {
 
 func (x *AccessRequest) Reset() {
 	*x = AccessRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[55]
+	mi := &file_wi_core_v1_items_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4290,7 +4426,7 @@ func (x *AccessRequest) String() string {
 func (*AccessRequest) ProtoMessage() {}
 
 func (x *AccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[55]
+	mi := &file_wi_core_v1_items_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4303,7 +4439,7 @@ func (x *AccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessRequest.ProtoReflect.Descriptor instead.
 func (*AccessRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{55}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *AccessRequest) GetSubject() string {
@@ -4365,7 +4501,7 @@ type DismissAccessRequestRequest struct {
 
 func (x *DismissAccessRequestRequest) Reset() {
 	*x = DismissAccessRequestRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[56]
+	mi := &file_wi_core_v1_items_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4377,7 +4513,7 @@ func (x *DismissAccessRequestRequest) String() string {
 func (*DismissAccessRequestRequest) ProtoMessage() {}
 
 func (x *DismissAccessRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[56]
+	mi := &file_wi_core_v1_items_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4390,7 +4526,7 @@ func (x *DismissAccessRequestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DismissAccessRequestRequest.ProtoReflect.Descriptor instead.
 func (*DismissAccessRequestRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{56}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *DismissAccessRequestRequest) GetSubject() string {
@@ -4415,7 +4551,7 @@ type DismissAccessRequestResponse struct {
 
 func (x *DismissAccessRequestResponse) Reset() {
 	*x = DismissAccessRequestResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[57]
+	mi := &file_wi_core_v1_items_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4427,7 +4563,7 @@ func (x *DismissAccessRequestResponse) String() string {
 func (*DismissAccessRequestResponse) ProtoMessage() {}
 
 func (x *DismissAccessRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[57]
+	mi := &file_wi_core_v1_items_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4440,7 +4576,7 @@ func (x *DismissAccessRequestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DismissAccessRequestResponse.ProtoReflect.Descriptor instead.
 func (*DismissAccessRequestResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{57}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{58}
 }
 
 type CheckAccessRequest struct {
@@ -4454,7 +4590,7 @@ type CheckAccessRequest struct {
 
 func (x *CheckAccessRequest) Reset() {
 	*x = CheckAccessRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[58]
+	mi := &file_wi_core_v1_items_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4466,7 +4602,7 @@ func (x *CheckAccessRequest) String() string {
 func (*CheckAccessRequest) ProtoMessage() {}
 
 func (x *CheckAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[58]
+	mi := &file_wi_core_v1_items_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4479,7 +4615,7 @@ func (x *CheckAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckAccessRequest.ProtoReflect.Descriptor instead.
 func (*CheckAccessRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{58}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *CheckAccessRequest) GetSubject() string {
@@ -4506,7 +4642,7 @@ type CheckAccessResponse struct {
 
 func (x *CheckAccessResponse) Reset() {
 	*x = CheckAccessResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[59]
+	mi := &file_wi_core_v1_items_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4518,7 +4654,7 @@ func (x *CheckAccessResponse) String() string {
 func (*CheckAccessResponse) ProtoMessage() {}
 
 func (x *CheckAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[59]
+	mi := &file_wi_core_v1_items_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4531,7 +4667,7 @@ func (x *CheckAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckAccessResponse.ProtoReflect.Descriptor instead.
 func (*CheckAccessResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{59}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *CheckAccessResponse) GetAccess() []*ItemAccess {
@@ -4552,7 +4688,7 @@ type ItemAccess struct {
 
 func (x *ItemAccess) Reset() {
 	*x = ItemAccess{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[60]
+	mi := &file_wi_core_v1_items_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4564,7 +4700,7 @@ func (x *ItemAccess) String() string {
 func (*ItemAccess) ProtoMessage() {}
 
 func (x *ItemAccess) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[60]
+	mi := &file_wi_core_v1_items_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4577,7 +4713,7 @@ func (x *ItemAccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ItemAccess.ProtoReflect.Descriptor instead.
 func (*ItemAccess) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{60}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ItemAccess) GetItemId() string {
@@ -4606,7 +4742,7 @@ type GrantAccessRequest struct {
 
 func (x *GrantAccessRequest) Reset() {
 	*x = GrantAccessRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[61]
+	mi := &file_wi_core_v1_items_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4618,7 +4754,7 @@ func (x *GrantAccessRequest) String() string {
 func (*GrantAccessRequest) ProtoMessage() {}
 
 func (x *GrantAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[61]
+	mi := &file_wi_core_v1_items_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4631,7 +4767,7 @@ func (x *GrantAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantAccessRequest.ProtoReflect.Descriptor instead.
 func (*GrantAccessRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{61}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *GrantAccessRequest) GetSubject() string {
@@ -4664,7 +4800,7 @@ type GrantAccessResponse struct {
 
 func (x *GrantAccessResponse) Reset() {
 	*x = GrantAccessResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[62]
+	mi := &file_wi_core_v1_items_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4676,7 +4812,7 @@ func (x *GrantAccessResponse) String() string {
 func (*GrantAccessResponse) ProtoMessage() {}
 
 func (x *GrantAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[62]
+	mi := &file_wi_core_v1_items_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4689,7 +4825,7 @@ func (x *GrantAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantAccessResponse.ProtoReflect.Descriptor instead.
 func (*GrantAccessResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{62}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *GrantAccessResponse) GetEntry() *AccessEntry {
@@ -4708,7 +4844,7 @@ type RevokeAccessRequest struct {
 
 func (x *RevokeAccessRequest) Reset() {
 	*x = RevokeAccessRequest{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[63]
+	mi := &file_wi_core_v1_items_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4720,7 +4856,7 @@ func (x *RevokeAccessRequest) String() string {
 func (*RevokeAccessRequest) ProtoMessage() {}
 
 func (x *RevokeAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[63]
+	mi := &file_wi_core_v1_items_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4733,7 +4869,7 @@ func (x *RevokeAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeAccessRequest.ProtoReflect.Descriptor instead.
 func (*RevokeAccessRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{63}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *RevokeAccessRequest) GetEntryId() string {
@@ -4751,7 +4887,7 @@ type RevokeAccessResponse struct {
 
 func (x *RevokeAccessResponse) Reset() {
 	*x = RevokeAccessResponse{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[64]
+	mi := &file_wi_core_v1_items_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4763,7 +4899,7 @@ func (x *RevokeAccessResponse) String() string {
 func (*RevokeAccessResponse) ProtoMessage() {}
 
 func (x *RevokeAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[64]
+	mi := &file_wi_core_v1_items_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4776,7 +4912,7 @@ func (x *RevokeAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeAccessResponse.ProtoReflect.Descriptor instead.
 func (*RevokeAccessResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{64}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{65}
 }
 
 // AccessDenied details a PERMISSION_DENIED for an item's agent: the level it
@@ -4793,7 +4929,7 @@ type AccessDenied struct {
 
 func (x *AccessDenied) Reset() {
 	*x = AccessDenied{}
-	mi := &file_wi_core_v1_items_proto_msgTypes[65]
+	mi := &file_wi_core_v1_items_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4805,7 +4941,7 @@ func (x *AccessDenied) String() string {
 func (*AccessDenied) ProtoMessage() {}
 
 func (x *AccessDenied) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_items_proto_msgTypes[65]
+	mi := &file_wi_core_v1_items_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4818,7 +4954,7 @@ func (x *AccessDenied) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessDenied.ProtoReflect.Descriptor instead.
 func (*AccessDenied) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{65}
+	return file_wi_core_v1_items_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *AccessDenied) GetSubject() string {
@@ -4854,7 +4990,11 @@ var File_wi_core_v1_items_proto protoreflect.FileDescriptor
 const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\n" +
 	"\x16wi/core/v1/items.proto\x12\n" +
-	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17wi/core/v1/common.proto\"\xb4\b\n" +
+	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17wi/core/v1/common.proto\"M\n" +
+	"\fItemUpstream\x12\x18\n" +
+	"\x06branch\x18\x01 \x01(\tH\x00R\x06branch\x12\x19\n" +
+	"\aitem_id\x18\x02 \x01(\tH\x00R\x06itemIdB\b\n" +
+	"\x06target\"\xea\b\n" +
 	"\x04Item\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slug\x18\x02 \x01(\tR\x04slug\x12\x14\n" +
@@ -4886,7 +5026,8 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\rsnoozed_until\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\fsnoozedUntil\x123\n" +
 	"\n" +
 	"follow_ups\x18\x16 \x03(\v2\x14.wi.core.v1.FollowUpR\tfollowUps\x12\x14\n" +
-	"\x05owner\x18\x17 \x01(\tR\x05owner\x1a@\n" +
+	"\x05owner\x18\x17 \x01(\tR\x05owner\x124\n" +
+	"\bupstream\x18\x18 \x01(\v2\x18.wi.core.v1.ItemUpstreamR\bupstream\x1a@\n" +
 	"\x12AgentSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x84\x01\n" +
@@ -4981,7 +5122,7 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"updated_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12C\n" +
 	"\x0fattention_group\x18\x0f \x01(\x0e2\x1a.wi.core.v1.AttentionGroupR\x0eattentionGroup\x121\n" +
 	"\asection\x18\x10 \x01(\x0e2\x17.wi.core.v1.ListSectionR\asection\x12\x14\n" +
-	"\x05owner\x18\x11 \x01(\tR\x05owner\"\xd3\x03\n" +
+	"\x05owner\x18\x11 \x01(\tR\x05owner\"\x89\x04\n" +
 	"\x11CreateItemRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12%\n" +
@@ -4995,7 +5136,8 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\x04slug\x18\n" +
 	" \x01(\tR\x04slug\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\v \x01(\tR\trequestId\x1a@\n" +
+	"request_id\x18\v \x01(\tR\trequestId\x124\n" +
+	"\bupstream\x18\f \x01(\v2\x18.wi.core.v1.ItemUpstreamR\bupstream\x1a@\n" +
 	"\x12AgentSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"V\n" +
@@ -5004,11 +5146,16 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"Z\n" +
 	"\x0eGetItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12/\n" +
-	"\x13include_description\x18\x02 \x01(\bR\x12includeDescription\"\x98\x01\n" +
+	"\x13include_description\x18\x02 \x01(\bR\x12includeDescription\"\x8c\x02\n" +
 	"\x0fGetItemResponse\x12$\n" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12=\n" +
-	"\vobservation\x18\x03 \x01(\v2\x1b.wi.core.v1.ItemObservationR\vobservation\"D\n" +
+	"\vobservation\x18\x03 \x01(\v2\x1b.wi.core.v1.ItemObservationR\vobservation\x12%\n" +
+	"\x0ecomparison_ref\x18\x04 \x01(\tR\rcomparisonRef\x12\x19\n" +
+	"\x05ahead\x18\x05 \x01(\rH\x00R\x05ahead\x88\x01\x01\x12\x1b\n" +
+	"\x06behind\x18\x06 \x01(\rH\x01R\x06behind\x88\x01\x01B\b\n" +
+	"\x06_aheadB\t\n" +
+	"\a_behind\"D\n" +
 	"\x12ResolveItemRequest\x12\x1a\n" +
 	"\bselector\x18\x01 \x01(\tR\bselector\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\".\n" +
@@ -5045,7 +5192,7 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\aexcerpt\x18\x03 \x01(\tR\aexcerpt\"V\n" +
 	"\x13SearchItemsResponse\x12)\n" +
 	"\x04hits\x18\x01 \x03(\v2\x15.wi.core.v1.SearchHitR\x04hits\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\rR\x05total\"\xf9\x03\n" +
+	"\x05total\x18\x02 \x01(\rR\x05total\"\xaf\x04\n" +
 	"\x11UpdateItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12+\n" +
 	"\x11expected_revision\x18\x02 \x01(\rR\x10expectedRevision\x12\x19\n" +
@@ -5060,7 +5207,8 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\rsnoozed_until\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\fsnoozedUntil\x12!\n" +
 	"\fclear_snooze\x18\v \x01(\bR\vclearSnooze\x12\x14\n" +
-	"\x05owner\x18\f \x01(\tR\x05ownerB\b\n" +
+	"\x05owner\x18\f \x01(\tR\x05owner\x124\n" +
+	"\bupstream\x18\r \x01(\v2\x18.wi.core.v1.ItemUpstreamR\bupstreamB\b\n" +
 	"\x06_titleB\x0e\n" +
 	"\f_descriptionB\f\n" +
 	"\n" +
@@ -5307,226 +5455,230 @@ func file_wi_core_v1_items_proto_rawDescGZIP() []byte {
 }
 
 var file_wi_core_v1_items_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_wi_core_v1_items_proto_msgTypes = make([]protoimpl.MessageInfo, 70)
+var file_wi_core_v1_items_proto_msgTypes = make([]protoimpl.MessageInfo, 71)
 var file_wi_core_v1_items_proto_goTypes = []any{
 	(BlockerKind)(0),                     // 0: wi.core.v1.BlockerKind
 	(AttentionGroup)(0),                  // 1: wi.core.v1.AttentionGroup
 	(ListSection)(0),                     // 2: wi.core.v1.ListSection
 	(ListOrder)(0),                       // 3: wi.core.v1.ListOrder
 	(AccessLevel)(0),                     // 4: wi.core.v1.AccessLevel
-	(*Item)(nil),                         // 5: wi.core.v1.Item
-	(*Checkout)(nil),                     // 6: wi.core.v1.Checkout
-	(*WorkspaceClaim)(nil),               // 7: wi.core.v1.WorkspaceClaim
-	(*ConversationRef)(nil),              // 8: wi.core.v1.ConversationRef
-	(*Blocker)(nil),                      // 9: wi.core.v1.Blocker
-	(*FollowUp)(nil),                     // 10: wi.core.v1.FollowUp
-	(*ItemObservation)(nil),              // 11: wi.core.v1.ItemObservation
-	(*BackgroundTask)(nil),               // 12: wi.core.v1.BackgroundTask
-	(*AttentionActivity)(nil),            // 13: wi.core.v1.AttentionActivity
-	(*ItemSummary)(nil),                  // 14: wi.core.v1.ItemSummary
-	(*CreateItemRequest)(nil),            // 15: wi.core.v1.CreateItemRequest
-	(*CreateItemResponse)(nil),           // 16: wi.core.v1.CreateItemResponse
-	(*GetItemRequest)(nil),               // 17: wi.core.v1.GetItemRequest
-	(*GetItemResponse)(nil),              // 18: wi.core.v1.GetItemResponse
-	(*ResolveItemRequest)(nil),           // 19: wi.core.v1.ResolveItemRequest
-	(*ResolveItemResponse)(nil),          // 20: wi.core.v1.ResolveItemResponse
-	(*LabelRule)(nil),                    // 21: wi.core.v1.LabelRule
-	(*ListItemsRequest)(nil),             // 22: wi.core.v1.ListItemsRequest
-	(*ListItemsResponse)(nil),            // 23: wi.core.v1.ListItemsResponse
-	(*SearchItemsRequest)(nil),           // 24: wi.core.v1.SearchItemsRequest
-	(*SearchHit)(nil),                    // 25: wi.core.v1.SearchHit
-	(*SearchItemsResponse)(nil),          // 26: wi.core.v1.SearchItemsResponse
-	(*UpdateItemRequest)(nil),            // 27: wi.core.v1.UpdateItemRequest
-	(*UpdateItemResponse)(nil),           // 28: wi.core.v1.UpdateItemResponse
-	(*SetItemStateRequest)(nil),          // 29: wi.core.v1.SetItemStateRequest
-	(*SetItemStateResponse)(nil),         // 30: wi.core.v1.SetItemStateResponse
-	(*DeleteItemRequest)(nil),            // 31: wi.core.v1.DeleteItemRequest
-	(*DeleteItemResponse)(nil),           // 32: wi.core.v1.DeleteItemResponse
-	(*MarkReadRequest)(nil),              // 33: wi.core.v1.MarkReadRequest
-	(*MarkReadResponse)(nil),             // 34: wi.core.v1.MarkReadResponse
-	(*DeferItemRequest)(nil),             // 35: wi.core.v1.DeferItemRequest
-	(*DeferItemResponse)(nil),            // 36: wi.core.v1.DeferItemResponse
-	(*ItemEvent)(nil),                    // 37: wi.core.v1.ItemEvent
-	(*ListItemEventsRequest)(nil),        // 38: wi.core.v1.ListItemEventsRequest
-	(*ListItemEventsResponse)(nil),       // 39: wi.core.v1.ListItemEventsResponse
-	(*AddBlockerRequest)(nil),            // 40: wi.core.v1.AddBlockerRequest
-	(*AddBlockerResponse)(nil),           // 41: wi.core.v1.AddBlockerResponse
-	(*ClearBlockerRequest)(nil),          // 42: wi.core.v1.ClearBlockerRequest
-	(*ClearBlockerResponse)(nil),         // 43: wi.core.v1.ClearBlockerResponse
-	(*Attachment)(nil),                   // 44: wi.core.v1.Attachment
-	(*Note)(nil),                         // 45: wi.core.v1.Note
-	(*AddNoteRequest)(nil),               // 46: wi.core.v1.AddNoteRequest
-	(*AddNoteResponse)(nil),              // 47: wi.core.v1.AddNoteResponse
-	(*AttachRequest)(nil),                // 48: wi.core.v1.AttachRequest
-	(*AttachResponse)(nil),               // 49: wi.core.v1.AttachResponse
-	(*ListNotesRequest)(nil),             // 50: wi.core.v1.ListNotesRequest
-	(*CurrentAttachment)(nil),            // 51: wi.core.v1.CurrentAttachment
-	(*ListNotesResponse)(nil),            // 52: wi.core.v1.ListNotesResponse
-	(*ReadAttachmentRequest)(nil),        // 53: wi.core.v1.ReadAttachmentRequest
-	(*ReadAttachmentResponse)(nil),       // 54: wi.core.v1.ReadAttachmentResponse
-	(*AccessEntry)(nil),                  // 55: wi.core.v1.AccessEntry
-	(*ListAccessRequest)(nil),            // 56: wi.core.v1.ListAccessRequest
-	(*ListAccessResponse)(nil),           // 57: wi.core.v1.ListAccessResponse
-	(*ListAccessRequestsRequest)(nil),    // 58: wi.core.v1.ListAccessRequestsRequest
-	(*ListAccessRequestsResponse)(nil),   // 59: wi.core.v1.ListAccessRequestsResponse
-	(*AccessRequest)(nil),                // 60: wi.core.v1.AccessRequest
-	(*DismissAccessRequestRequest)(nil),  // 61: wi.core.v1.DismissAccessRequestRequest
-	(*DismissAccessRequestResponse)(nil), // 62: wi.core.v1.DismissAccessRequestResponse
-	(*CheckAccessRequest)(nil),           // 63: wi.core.v1.CheckAccessRequest
-	(*CheckAccessResponse)(nil),          // 64: wi.core.v1.CheckAccessResponse
-	(*ItemAccess)(nil),                   // 65: wi.core.v1.ItemAccess
-	(*GrantAccessRequest)(nil),           // 66: wi.core.v1.GrantAccessRequest
-	(*GrantAccessResponse)(nil),          // 67: wi.core.v1.GrantAccessResponse
-	(*RevokeAccessRequest)(nil),          // 68: wi.core.v1.RevokeAccessRequest
-	(*RevokeAccessResponse)(nil),         // 69: wi.core.v1.RevokeAccessResponse
-	(*AccessDenied)(nil),                 // 70: wi.core.v1.AccessDenied
-	nil,                                  // 71: wi.core.v1.Item.AgentSettingsEntry
-	nil,                                  // 72: wi.core.v1.Blocker.MetaEntry
-	nil,                                  // 73: wi.core.v1.CreateItemRequest.AgentSettingsEntry
-	nil,                                  // 74: wi.core.v1.AddBlockerRequest.MetaEntry
-	(ItemState)(0),                       // 75: wi.core.v1.ItemState
-	(Resolution)(0),                      // 76: wi.core.v1.Resolution
-	(*RepositoryRef)(nil),                // 77: wi.core.v1.RepositoryRef
-	(*timestamppb.Timestamp)(nil),        // 78: google.protobuf.Timestamp
-	(AgentStatus)(0),                     // 79: wi.core.v1.AgentStatus
-	(WorktreeStatus)(0),                  // 80: wi.core.v1.WorktreeStatus
+	(*ItemUpstream)(nil),                 // 5: wi.core.v1.ItemUpstream
+	(*Item)(nil),                         // 6: wi.core.v1.Item
+	(*Checkout)(nil),                     // 7: wi.core.v1.Checkout
+	(*WorkspaceClaim)(nil),               // 8: wi.core.v1.WorkspaceClaim
+	(*ConversationRef)(nil),              // 9: wi.core.v1.ConversationRef
+	(*Blocker)(nil),                      // 10: wi.core.v1.Blocker
+	(*FollowUp)(nil),                     // 11: wi.core.v1.FollowUp
+	(*ItemObservation)(nil),              // 12: wi.core.v1.ItemObservation
+	(*BackgroundTask)(nil),               // 13: wi.core.v1.BackgroundTask
+	(*AttentionActivity)(nil),            // 14: wi.core.v1.AttentionActivity
+	(*ItemSummary)(nil),                  // 15: wi.core.v1.ItemSummary
+	(*CreateItemRequest)(nil),            // 16: wi.core.v1.CreateItemRequest
+	(*CreateItemResponse)(nil),           // 17: wi.core.v1.CreateItemResponse
+	(*GetItemRequest)(nil),               // 18: wi.core.v1.GetItemRequest
+	(*GetItemResponse)(nil),              // 19: wi.core.v1.GetItemResponse
+	(*ResolveItemRequest)(nil),           // 20: wi.core.v1.ResolveItemRequest
+	(*ResolveItemResponse)(nil),          // 21: wi.core.v1.ResolveItemResponse
+	(*LabelRule)(nil),                    // 22: wi.core.v1.LabelRule
+	(*ListItemsRequest)(nil),             // 23: wi.core.v1.ListItemsRequest
+	(*ListItemsResponse)(nil),            // 24: wi.core.v1.ListItemsResponse
+	(*SearchItemsRequest)(nil),           // 25: wi.core.v1.SearchItemsRequest
+	(*SearchHit)(nil),                    // 26: wi.core.v1.SearchHit
+	(*SearchItemsResponse)(nil),          // 27: wi.core.v1.SearchItemsResponse
+	(*UpdateItemRequest)(nil),            // 28: wi.core.v1.UpdateItemRequest
+	(*UpdateItemResponse)(nil),           // 29: wi.core.v1.UpdateItemResponse
+	(*SetItemStateRequest)(nil),          // 30: wi.core.v1.SetItemStateRequest
+	(*SetItemStateResponse)(nil),         // 31: wi.core.v1.SetItemStateResponse
+	(*DeleteItemRequest)(nil),            // 32: wi.core.v1.DeleteItemRequest
+	(*DeleteItemResponse)(nil),           // 33: wi.core.v1.DeleteItemResponse
+	(*MarkReadRequest)(nil),              // 34: wi.core.v1.MarkReadRequest
+	(*MarkReadResponse)(nil),             // 35: wi.core.v1.MarkReadResponse
+	(*DeferItemRequest)(nil),             // 36: wi.core.v1.DeferItemRequest
+	(*DeferItemResponse)(nil),            // 37: wi.core.v1.DeferItemResponse
+	(*ItemEvent)(nil),                    // 38: wi.core.v1.ItemEvent
+	(*ListItemEventsRequest)(nil),        // 39: wi.core.v1.ListItemEventsRequest
+	(*ListItemEventsResponse)(nil),       // 40: wi.core.v1.ListItemEventsResponse
+	(*AddBlockerRequest)(nil),            // 41: wi.core.v1.AddBlockerRequest
+	(*AddBlockerResponse)(nil),           // 42: wi.core.v1.AddBlockerResponse
+	(*ClearBlockerRequest)(nil),          // 43: wi.core.v1.ClearBlockerRequest
+	(*ClearBlockerResponse)(nil),         // 44: wi.core.v1.ClearBlockerResponse
+	(*Attachment)(nil),                   // 45: wi.core.v1.Attachment
+	(*Note)(nil),                         // 46: wi.core.v1.Note
+	(*AddNoteRequest)(nil),               // 47: wi.core.v1.AddNoteRequest
+	(*AddNoteResponse)(nil),              // 48: wi.core.v1.AddNoteResponse
+	(*AttachRequest)(nil),                // 49: wi.core.v1.AttachRequest
+	(*AttachResponse)(nil),               // 50: wi.core.v1.AttachResponse
+	(*ListNotesRequest)(nil),             // 51: wi.core.v1.ListNotesRequest
+	(*CurrentAttachment)(nil),            // 52: wi.core.v1.CurrentAttachment
+	(*ListNotesResponse)(nil),            // 53: wi.core.v1.ListNotesResponse
+	(*ReadAttachmentRequest)(nil),        // 54: wi.core.v1.ReadAttachmentRequest
+	(*ReadAttachmentResponse)(nil),       // 55: wi.core.v1.ReadAttachmentResponse
+	(*AccessEntry)(nil),                  // 56: wi.core.v1.AccessEntry
+	(*ListAccessRequest)(nil),            // 57: wi.core.v1.ListAccessRequest
+	(*ListAccessResponse)(nil),           // 58: wi.core.v1.ListAccessResponse
+	(*ListAccessRequestsRequest)(nil),    // 59: wi.core.v1.ListAccessRequestsRequest
+	(*ListAccessRequestsResponse)(nil),   // 60: wi.core.v1.ListAccessRequestsResponse
+	(*AccessRequest)(nil),                // 61: wi.core.v1.AccessRequest
+	(*DismissAccessRequestRequest)(nil),  // 62: wi.core.v1.DismissAccessRequestRequest
+	(*DismissAccessRequestResponse)(nil), // 63: wi.core.v1.DismissAccessRequestResponse
+	(*CheckAccessRequest)(nil),           // 64: wi.core.v1.CheckAccessRequest
+	(*CheckAccessResponse)(nil),          // 65: wi.core.v1.CheckAccessResponse
+	(*ItemAccess)(nil),                   // 66: wi.core.v1.ItemAccess
+	(*GrantAccessRequest)(nil),           // 67: wi.core.v1.GrantAccessRequest
+	(*GrantAccessResponse)(nil),          // 68: wi.core.v1.GrantAccessResponse
+	(*RevokeAccessRequest)(nil),          // 69: wi.core.v1.RevokeAccessRequest
+	(*RevokeAccessResponse)(nil),         // 70: wi.core.v1.RevokeAccessResponse
+	(*AccessDenied)(nil),                 // 71: wi.core.v1.AccessDenied
+	nil,                                  // 72: wi.core.v1.Item.AgentSettingsEntry
+	nil,                                  // 73: wi.core.v1.Blocker.MetaEntry
+	nil,                                  // 74: wi.core.v1.CreateItemRequest.AgentSettingsEntry
+	nil,                                  // 75: wi.core.v1.AddBlockerRequest.MetaEntry
+	(ItemState)(0),                       // 76: wi.core.v1.ItemState
+	(Resolution)(0),                      // 77: wi.core.v1.Resolution
+	(*RepositoryRef)(nil),                // 78: wi.core.v1.RepositoryRef
+	(*timestamppb.Timestamp)(nil),        // 79: google.protobuf.Timestamp
+	(AgentStatus)(0),                     // 80: wi.core.v1.AgentStatus
+	(WorktreeStatus)(0),                  // 81: wi.core.v1.WorktreeStatus
 }
 var file_wi_core_v1_items_proto_depIdxs = []int32{
-	75,  // 0: wi.core.v1.Item.state:type_name -> wi.core.v1.ItemState
-	76,  // 1: wi.core.v1.Item.resolution:type_name -> wi.core.v1.Resolution
-	77,  // 2: wi.core.v1.Item.repository:type_name -> wi.core.v1.RepositoryRef
-	6,   // 3: wi.core.v1.Item.checkout:type_name -> wi.core.v1.Checkout
-	8,   // 4: wi.core.v1.Item.conversation:type_name -> wi.core.v1.ConversationRef
-	71,  // 5: wi.core.v1.Item.agent_settings:type_name -> wi.core.v1.Item.AgentSettingsEntry
-	9,   // 6: wi.core.v1.Item.blockers:type_name -> wi.core.v1.Blocker
-	78,  // 7: wi.core.v1.Item.created_at:type_name -> google.protobuf.Timestamp
-	78,  // 8: wi.core.v1.Item.updated_at:type_name -> google.protobuf.Timestamp
-	78,  // 9: wi.core.v1.Item.state_changed_at:type_name -> google.protobuf.Timestamp
-	78,  // 10: wi.core.v1.Item.snoozed_until:type_name -> google.protobuf.Timestamp
-	10,  // 11: wi.core.v1.Item.follow_ups:type_name -> wi.core.v1.FollowUp
-	7,   // 12: wi.core.v1.Checkout.claim:type_name -> wi.core.v1.WorkspaceClaim
-	0,   // 13: wi.core.v1.Blocker.kind:type_name -> wi.core.v1.BlockerKind
-	78,  // 14: wi.core.v1.Blocker.until:type_name -> google.protobuf.Timestamp
-	72,  // 15: wi.core.v1.Blocker.meta:type_name -> wi.core.v1.Blocker.MetaEntry
-	78,  // 16: wi.core.v1.Blocker.created_at:type_name -> google.protobuf.Timestamp
-	78,  // 17: wi.core.v1.FollowUp.blocked_at:type_name -> google.protobuf.Timestamp
-	78,  // 18: wi.core.v1.FollowUp.cleared_at:type_name -> google.protobuf.Timestamp
-	79,  // 19: wi.core.v1.ItemObservation.agent_status:type_name -> wi.core.v1.AgentStatus
-	80,  // 20: wi.core.v1.ItemObservation.worktree_status:type_name -> wi.core.v1.WorktreeStatus
-	78,  // 21: wi.core.v1.ItemObservation.observed_at:type_name -> google.protobuf.Timestamp
-	13,  // 22: wi.core.v1.ItemObservation.activity:type_name -> wi.core.v1.AttentionActivity
-	12,  // 23: wi.core.v1.ItemObservation.background:type_name -> wi.core.v1.BackgroundTask
-	78,  // 24: wi.core.v1.BackgroundTask.started_at:type_name -> google.protobuf.Timestamp
-	78,  // 25: wi.core.v1.AttentionActivity.last_requested_at:type_name -> google.protobuf.Timestamp
-	78,  // 26: wi.core.v1.AttentionActivity.last_completed_at:type_name -> google.protobuf.Timestamp
-	78,  // 27: wi.core.v1.AttentionActivity.last_read_at:type_name -> google.protobuf.Timestamp
-	78,  // 28: wi.core.v1.AttentionActivity.last_unread_at:type_name -> google.protobuf.Timestamp
-	78,  // 29: wi.core.v1.AttentionActivity.last_deferred_at:type_name -> google.protobuf.Timestamp
-	75,  // 30: wi.core.v1.ItemSummary.state:type_name -> wi.core.v1.ItemState
-	76,  // 31: wi.core.v1.ItemSummary.resolution:type_name -> wi.core.v1.Resolution
-	9,   // 32: wi.core.v1.ItemSummary.blockers:type_name -> wi.core.v1.Blocker
-	11,  // 33: wi.core.v1.ItemSummary.observation:type_name -> wi.core.v1.ItemObservation
-	78,  // 34: wi.core.v1.ItemSummary.snoozed_until:type_name -> google.protobuf.Timestamp
-	78,  // 35: wi.core.v1.ItemSummary.updated_at:type_name -> google.protobuf.Timestamp
-	1,   // 36: wi.core.v1.ItemSummary.attention_group:type_name -> wi.core.v1.AttentionGroup
-	2,   // 37: wi.core.v1.ItemSummary.section:type_name -> wi.core.v1.ListSection
-	73,  // 38: wi.core.v1.CreateItemRequest.agent_settings:type_name -> wi.core.v1.CreateItemRequest.AgentSettingsEntry
-	5,   // 39: wi.core.v1.CreateItemResponse.item:type_name -> wi.core.v1.Item
-	5,   // 40: wi.core.v1.GetItemResponse.item:type_name -> wi.core.v1.Item
-	11,  // 41: wi.core.v1.GetItemResponse.observation:type_name -> wi.core.v1.ItemObservation
-	75,  // 42: wi.core.v1.ListItemsRequest.states:type_name -> wi.core.v1.ItemState
-	21,  // 43: wi.core.v1.ListItemsRequest.label_rules:type_name -> wi.core.v1.LabelRule
-	3,   // 44: wi.core.v1.ListItemsRequest.order:type_name -> wi.core.v1.ListOrder
-	14,  // 45: wi.core.v1.ListItemsResponse.items:type_name -> wi.core.v1.ItemSummary
-	75,  // 46: wi.core.v1.SearchItemsRequest.states:type_name -> wi.core.v1.ItemState
-	14,  // 47: wi.core.v1.SearchHit.item:type_name -> wi.core.v1.ItemSummary
-	25,  // 48: wi.core.v1.SearchItemsResponse.hits:type_name -> wi.core.v1.SearchHit
-	78,  // 49: wi.core.v1.UpdateItemRequest.snoozed_until:type_name -> google.protobuf.Timestamp
-	5,   // 50: wi.core.v1.UpdateItemResponse.item:type_name -> wi.core.v1.Item
-	75,  // 51: wi.core.v1.SetItemStateRequest.state:type_name -> wi.core.v1.ItemState
-	76,  // 52: wi.core.v1.SetItemStateRequest.resolution:type_name -> wi.core.v1.Resolution
-	5,   // 53: wi.core.v1.SetItemStateResponse.item:type_name -> wi.core.v1.Item
-	78,  // 54: wi.core.v1.ItemEvent.time:type_name -> google.protobuf.Timestamp
-	37,  // 55: wi.core.v1.ListItemEventsResponse.events:type_name -> wi.core.v1.ItemEvent
-	0,   // 56: wi.core.v1.AddBlockerRequest.kind:type_name -> wi.core.v1.BlockerKind
-	78,  // 57: wi.core.v1.AddBlockerRequest.until:type_name -> google.protobuf.Timestamp
-	74,  // 58: wi.core.v1.AddBlockerRequest.meta:type_name -> wi.core.v1.AddBlockerRequest.MetaEntry
-	5,   // 59: wi.core.v1.AddBlockerResponse.item:type_name -> wi.core.v1.Item
-	9,   // 60: wi.core.v1.AddBlockerResponse.blocker:type_name -> wi.core.v1.Blocker
-	5,   // 61: wi.core.v1.ClearBlockerResponse.item:type_name -> wi.core.v1.Item
-	78,  // 62: wi.core.v1.Note.time:type_name -> google.protobuf.Timestamp
-	44,  // 63: wi.core.v1.Note.attachment:type_name -> wi.core.v1.Attachment
-	45,  // 64: wi.core.v1.AddNoteResponse.note:type_name -> wi.core.v1.Note
-	45,  // 65: wi.core.v1.AttachResponse.note:type_name -> wi.core.v1.Note
-	44,  // 66: wi.core.v1.CurrentAttachment.attachment:type_name -> wi.core.v1.Attachment
-	78,  // 67: wi.core.v1.CurrentAttachment.time:type_name -> google.protobuf.Timestamp
-	45,  // 68: wi.core.v1.ListNotesResponse.notes:type_name -> wi.core.v1.Note
-	51,  // 69: wi.core.v1.ListNotesResponse.attachments:type_name -> wi.core.v1.CurrentAttachment
-	44,  // 70: wi.core.v1.ReadAttachmentResponse.attachment:type_name -> wi.core.v1.Attachment
-	4,   // 71: wi.core.v1.AccessEntry.level:type_name -> wi.core.v1.AccessLevel
-	78,  // 72: wi.core.v1.AccessEntry.granted_at:type_name -> google.protobuf.Timestamp
-	55,  // 73: wi.core.v1.ListAccessResponse.entries:type_name -> wi.core.v1.AccessEntry
-	60,  // 74: wi.core.v1.ListAccessRequestsResponse.requests:type_name -> wi.core.v1.AccessRequest
-	4,   // 75: wi.core.v1.AccessRequest.needed:type_name -> wi.core.v1.AccessLevel
-	4,   // 76: wi.core.v1.AccessRequest.has:type_name -> wi.core.v1.AccessLevel
-	78,  // 77: wi.core.v1.AccessRequest.last_refused_at:type_name -> google.protobuf.Timestamp
-	65,  // 78: wi.core.v1.CheckAccessResponse.access:type_name -> wi.core.v1.ItemAccess
-	4,   // 79: wi.core.v1.ItemAccess.level:type_name -> wi.core.v1.AccessLevel
-	4,   // 80: wi.core.v1.GrantAccessRequest.level:type_name -> wi.core.v1.AccessLevel
-	55,  // 81: wi.core.v1.GrantAccessResponse.entry:type_name -> wi.core.v1.AccessEntry
-	4,   // 82: wi.core.v1.AccessDenied.needed:type_name -> wi.core.v1.AccessLevel
-	4,   // 83: wi.core.v1.AccessDenied.has:type_name -> wi.core.v1.AccessLevel
-	15,  // 84: wi.core.v1.ItemService.CreateItem:input_type -> wi.core.v1.CreateItemRequest
-	17,  // 85: wi.core.v1.ItemService.GetItem:input_type -> wi.core.v1.GetItemRequest
-	19,  // 86: wi.core.v1.ItemService.ResolveItem:input_type -> wi.core.v1.ResolveItemRequest
-	22,  // 87: wi.core.v1.ItemService.ListItems:input_type -> wi.core.v1.ListItemsRequest
-	24,  // 88: wi.core.v1.ItemService.SearchItems:input_type -> wi.core.v1.SearchItemsRequest
-	27,  // 89: wi.core.v1.ItemService.UpdateItem:input_type -> wi.core.v1.UpdateItemRequest
-	29,  // 90: wi.core.v1.ItemService.SetItemState:input_type -> wi.core.v1.SetItemStateRequest
-	31,  // 91: wi.core.v1.ItemService.DeleteItem:input_type -> wi.core.v1.DeleteItemRequest
-	33,  // 92: wi.core.v1.ItemService.MarkRead:input_type -> wi.core.v1.MarkReadRequest
-	35,  // 93: wi.core.v1.ItemService.DeferItem:input_type -> wi.core.v1.DeferItemRequest
-	38,  // 94: wi.core.v1.ItemService.ListItemEvents:input_type -> wi.core.v1.ListItemEventsRequest
-	40,  // 95: wi.core.v1.ItemService.AddBlocker:input_type -> wi.core.v1.AddBlockerRequest
-	42,  // 96: wi.core.v1.ItemService.ClearBlocker:input_type -> wi.core.v1.ClearBlockerRequest
-	46,  // 97: wi.core.v1.ItemService.AddNote:input_type -> wi.core.v1.AddNoteRequest
-	48,  // 98: wi.core.v1.ItemService.Attach:input_type -> wi.core.v1.AttachRequest
-	50,  // 99: wi.core.v1.ItemService.ListNotes:input_type -> wi.core.v1.ListNotesRequest
-	53,  // 100: wi.core.v1.ItemService.ReadAttachment:input_type -> wi.core.v1.ReadAttachmentRequest
-	56,  // 101: wi.core.v1.ItemService.ListAccess:input_type -> wi.core.v1.ListAccessRequest
-	58,  // 102: wi.core.v1.ItemService.ListAccessRequests:input_type -> wi.core.v1.ListAccessRequestsRequest
-	61,  // 103: wi.core.v1.ItemService.DismissAccessRequest:input_type -> wi.core.v1.DismissAccessRequestRequest
-	63,  // 104: wi.core.v1.ItemService.CheckAccess:input_type -> wi.core.v1.CheckAccessRequest
-	66,  // 105: wi.core.v1.ItemService.GrantAccess:input_type -> wi.core.v1.GrantAccessRequest
-	68,  // 106: wi.core.v1.ItemService.RevokeAccess:input_type -> wi.core.v1.RevokeAccessRequest
-	16,  // 107: wi.core.v1.ItemService.CreateItem:output_type -> wi.core.v1.CreateItemResponse
-	18,  // 108: wi.core.v1.ItemService.GetItem:output_type -> wi.core.v1.GetItemResponse
-	20,  // 109: wi.core.v1.ItemService.ResolveItem:output_type -> wi.core.v1.ResolveItemResponse
-	23,  // 110: wi.core.v1.ItemService.ListItems:output_type -> wi.core.v1.ListItemsResponse
-	26,  // 111: wi.core.v1.ItemService.SearchItems:output_type -> wi.core.v1.SearchItemsResponse
-	28,  // 112: wi.core.v1.ItemService.UpdateItem:output_type -> wi.core.v1.UpdateItemResponse
-	30,  // 113: wi.core.v1.ItemService.SetItemState:output_type -> wi.core.v1.SetItemStateResponse
-	32,  // 114: wi.core.v1.ItemService.DeleteItem:output_type -> wi.core.v1.DeleteItemResponse
-	34,  // 115: wi.core.v1.ItemService.MarkRead:output_type -> wi.core.v1.MarkReadResponse
-	36,  // 116: wi.core.v1.ItemService.DeferItem:output_type -> wi.core.v1.DeferItemResponse
-	39,  // 117: wi.core.v1.ItemService.ListItemEvents:output_type -> wi.core.v1.ListItemEventsResponse
-	41,  // 118: wi.core.v1.ItemService.AddBlocker:output_type -> wi.core.v1.AddBlockerResponse
-	43,  // 119: wi.core.v1.ItemService.ClearBlocker:output_type -> wi.core.v1.ClearBlockerResponse
-	47,  // 120: wi.core.v1.ItemService.AddNote:output_type -> wi.core.v1.AddNoteResponse
-	49,  // 121: wi.core.v1.ItemService.Attach:output_type -> wi.core.v1.AttachResponse
-	52,  // 122: wi.core.v1.ItemService.ListNotes:output_type -> wi.core.v1.ListNotesResponse
-	54,  // 123: wi.core.v1.ItemService.ReadAttachment:output_type -> wi.core.v1.ReadAttachmentResponse
-	57,  // 124: wi.core.v1.ItemService.ListAccess:output_type -> wi.core.v1.ListAccessResponse
-	59,  // 125: wi.core.v1.ItemService.ListAccessRequests:output_type -> wi.core.v1.ListAccessRequestsResponse
-	62,  // 126: wi.core.v1.ItemService.DismissAccessRequest:output_type -> wi.core.v1.DismissAccessRequestResponse
-	64,  // 127: wi.core.v1.ItemService.CheckAccess:output_type -> wi.core.v1.CheckAccessResponse
-	67,  // 128: wi.core.v1.ItemService.GrantAccess:output_type -> wi.core.v1.GrantAccessResponse
-	69,  // 129: wi.core.v1.ItemService.RevokeAccess:output_type -> wi.core.v1.RevokeAccessResponse
-	107, // [107:130] is the sub-list for method output_type
-	84,  // [84:107] is the sub-list for method input_type
-	84,  // [84:84] is the sub-list for extension type_name
-	84,  // [84:84] is the sub-list for extension extendee
-	0,   // [0:84] is the sub-list for field type_name
+	76,  // 0: wi.core.v1.Item.state:type_name -> wi.core.v1.ItemState
+	77,  // 1: wi.core.v1.Item.resolution:type_name -> wi.core.v1.Resolution
+	78,  // 2: wi.core.v1.Item.repository:type_name -> wi.core.v1.RepositoryRef
+	7,   // 3: wi.core.v1.Item.checkout:type_name -> wi.core.v1.Checkout
+	9,   // 4: wi.core.v1.Item.conversation:type_name -> wi.core.v1.ConversationRef
+	72,  // 5: wi.core.v1.Item.agent_settings:type_name -> wi.core.v1.Item.AgentSettingsEntry
+	10,  // 6: wi.core.v1.Item.blockers:type_name -> wi.core.v1.Blocker
+	79,  // 7: wi.core.v1.Item.created_at:type_name -> google.protobuf.Timestamp
+	79,  // 8: wi.core.v1.Item.updated_at:type_name -> google.protobuf.Timestamp
+	79,  // 9: wi.core.v1.Item.state_changed_at:type_name -> google.protobuf.Timestamp
+	79,  // 10: wi.core.v1.Item.snoozed_until:type_name -> google.protobuf.Timestamp
+	11,  // 11: wi.core.v1.Item.follow_ups:type_name -> wi.core.v1.FollowUp
+	5,   // 12: wi.core.v1.Item.upstream:type_name -> wi.core.v1.ItemUpstream
+	8,   // 13: wi.core.v1.Checkout.claim:type_name -> wi.core.v1.WorkspaceClaim
+	0,   // 14: wi.core.v1.Blocker.kind:type_name -> wi.core.v1.BlockerKind
+	79,  // 15: wi.core.v1.Blocker.until:type_name -> google.protobuf.Timestamp
+	73,  // 16: wi.core.v1.Blocker.meta:type_name -> wi.core.v1.Blocker.MetaEntry
+	79,  // 17: wi.core.v1.Blocker.created_at:type_name -> google.protobuf.Timestamp
+	79,  // 18: wi.core.v1.FollowUp.blocked_at:type_name -> google.protobuf.Timestamp
+	79,  // 19: wi.core.v1.FollowUp.cleared_at:type_name -> google.protobuf.Timestamp
+	80,  // 20: wi.core.v1.ItemObservation.agent_status:type_name -> wi.core.v1.AgentStatus
+	81,  // 21: wi.core.v1.ItemObservation.worktree_status:type_name -> wi.core.v1.WorktreeStatus
+	79,  // 22: wi.core.v1.ItemObservation.observed_at:type_name -> google.protobuf.Timestamp
+	14,  // 23: wi.core.v1.ItemObservation.activity:type_name -> wi.core.v1.AttentionActivity
+	13,  // 24: wi.core.v1.ItemObservation.background:type_name -> wi.core.v1.BackgroundTask
+	79,  // 25: wi.core.v1.BackgroundTask.started_at:type_name -> google.protobuf.Timestamp
+	79,  // 26: wi.core.v1.AttentionActivity.last_requested_at:type_name -> google.protobuf.Timestamp
+	79,  // 27: wi.core.v1.AttentionActivity.last_completed_at:type_name -> google.protobuf.Timestamp
+	79,  // 28: wi.core.v1.AttentionActivity.last_read_at:type_name -> google.protobuf.Timestamp
+	79,  // 29: wi.core.v1.AttentionActivity.last_unread_at:type_name -> google.protobuf.Timestamp
+	79,  // 30: wi.core.v1.AttentionActivity.last_deferred_at:type_name -> google.protobuf.Timestamp
+	76,  // 31: wi.core.v1.ItemSummary.state:type_name -> wi.core.v1.ItemState
+	77,  // 32: wi.core.v1.ItemSummary.resolution:type_name -> wi.core.v1.Resolution
+	10,  // 33: wi.core.v1.ItemSummary.blockers:type_name -> wi.core.v1.Blocker
+	12,  // 34: wi.core.v1.ItemSummary.observation:type_name -> wi.core.v1.ItemObservation
+	79,  // 35: wi.core.v1.ItemSummary.snoozed_until:type_name -> google.protobuf.Timestamp
+	79,  // 36: wi.core.v1.ItemSummary.updated_at:type_name -> google.protobuf.Timestamp
+	1,   // 37: wi.core.v1.ItemSummary.attention_group:type_name -> wi.core.v1.AttentionGroup
+	2,   // 38: wi.core.v1.ItemSummary.section:type_name -> wi.core.v1.ListSection
+	74,  // 39: wi.core.v1.CreateItemRequest.agent_settings:type_name -> wi.core.v1.CreateItemRequest.AgentSettingsEntry
+	5,   // 40: wi.core.v1.CreateItemRequest.upstream:type_name -> wi.core.v1.ItemUpstream
+	6,   // 41: wi.core.v1.CreateItemResponse.item:type_name -> wi.core.v1.Item
+	6,   // 42: wi.core.v1.GetItemResponse.item:type_name -> wi.core.v1.Item
+	12,  // 43: wi.core.v1.GetItemResponse.observation:type_name -> wi.core.v1.ItemObservation
+	76,  // 44: wi.core.v1.ListItemsRequest.states:type_name -> wi.core.v1.ItemState
+	22,  // 45: wi.core.v1.ListItemsRequest.label_rules:type_name -> wi.core.v1.LabelRule
+	3,   // 46: wi.core.v1.ListItemsRequest.order:type_name -> wi.core.v1.ListOrder
+	15,  // 47: wi.core.v1.ListItemsResponse.items:type_name -> wi.core.v1.ItemSummary
+	76,  // 48: wi.core.v1.SearchItemsRequest.states:type_name -> wi.core.v1.ItemState
+	15,  // 49: wi.core.v1.SearchHit.item:type_name -> wi.core.v1.ItemSummary
+	26,  // 50: wi.core.v1.SearchItemsResponse.hits:type_name -> wi.core.v1.SearchHit
+	79,  // 51: wi.core.v1.UpdateItemRequest.snoozed_until:type_name -> google.protobuf.Timestamp
+	5,   // 52: wi.core.v1.UpdateItemRequest.upstream:type_name -> wi.core.v1.ItemUpstream
+	6,   // 53: wi.core.v1.UpdateItemResponse.item:type_name -> wi.core.v1.Item
+	76,  // 54: wi.core.v1.SetItemStateRequest.state:type_name -> wi.core.v1.ItemState
+	77,  // 55: wi.core.v1.SetItemStateRequest.resolution:type_name -> wi.core.v1.Resolution
+	6,   // 56: wi.core.v1.SetItemStateResponse.item:type_name -> wi.core.v1.Item
+	79,  // 57: wi.core.v1.ItemEvent.time:type_name -> google.protobuf.Timestamp
+	38,  // 58: wi.core.v1.ListItemEventsResponse.events:type_name -> wi.core.v1.ItemEvent
+	0,   // 59: wi.core.v1.AddBlockerRequest.kind:type_name -> wi.core.v1.BlockerKind
+	79,  // 60: wi.core.v1.AddBlockerRequest.until:type_name -> google.protobuf.Timestamp
+	75,  // 61: wi.core.v1.AddBlockerRequest.meta:type_name -> wi.core.v1.AddBlockerRequest.MetaEntry
+	6,   // 62: wi.core.v1.AddBlockerResponse.item:type_name -> wi.core.v1.Item
+	10,  // 63: wi.core.v1.AddBlockerResponse.blocker:type_name -> wi.core.v1.Blocker
+	6,   // 64: wi.core.v1.ClearBlockerResponse.item:type_name -> wi.core.v1.Item
+	79,  // 65: wi.core.v1.Note.time:type_name -> google.protobuf.Timestamp
+	45,  // 66: wi.core.v1.Note.attachment:type_name -> wi.core.v1.Attachment
+	46,  // 67: wi.core.v1.AddNoteResponse.note:type_name -> wi.core.v1.Note
+	46,  // 68: wi.core.v1.AttachResponse.note:type_name -> wi.core.v1.Note
+	45,  // 69: wi.core.v1.CurrentAttachment.attachment:type_name -> wi.core.v1.Attachment
+	79,  // 70: wi.core.v1.CurrentAttachment.time:type_name -> google.protobuf.Timestamp
+	46,  // 71: wi.core.v1.ListNotesResponse.notes:type_name -> wi.core.v1.Note
+	52,  // 72: wi.core.v1.ListNotesResponse.attachments:type_name -> wi.core.v1.CurrentAttachment
+	45,  // 73: wi.core.v1.ReadAttachmentResponse.attachment:type_name -> wi.core.v1.Attachment
+	4,   // 74: wi.core.v1.AccessEntry.level:type_name -> wi.core.v1.AccessLevel
+	79,  // 75: wi.core.v1.AccessEntry.granted_at:type_name -> google.protobuf.Timestamp
+	56,  // 76: wi.core.v1.ListAccessResponse.entries:type_name -> wi.core.v1.AccessEntry
+	61,  // 77: wi.core.v1.ListAccessRequestsResponse.requests:type_name -> wi.core.v1.AccessRequest
+	4,   // 78: wi.core.v1.AccessRequest.needed:type_name -> wi.core.v1.AccessLevel
+	4,   // 79: wi.core.v1.AccessRequest.has:type_name -> wi.core.v1.AccessLevel
+	79,  // 80: wi.core.v1.AccessRequest.last_refused_at:type_name -> google.protobuf.Timestamp
+	66,  // 81: wi.core.v1.CheckAccessResponse.access:type_name -> wi.core.v1.ItemAccess
+	4,   // 82: wi.core.v1.ItemAccess.level:type_name -> wi.core.v1.AccessLevel
+	4,   // 83: wi.core.v1.GrantAccessRequest.level:type_name -> wi.core.v1.AccessLevel
+	56,  // 84: wi.core.v1.GrantAccessResponse.entry:type_name -> wi.core.v1.AccessEntry
+	4,   // 85: wi.core.v1.AccessDenied.needed:type_name -> wi.core.v1.AccessLevel
+	4,   // 86: wi.core.v1.AccessDenied.has:type_name -> wi.core.v1.AccessLevel
+	16,  // 87: wi.core.v1.ItemService.CreateItem:input_type -> wi.core.v1.CreateItemRequest
+	18,  // 88: wi.core.v1.ItemService.GetItem:input_type -> wi.core.v1.GetItemRequest
+	20,  // 89: wi.core.v1.ItemService.ResolveItem:input_type -> wi.core.v1.ResolveItemRequest
+	23,  // 90: wi.core.v1.ItemService.ListItems:input_type -> wi.core.v1.ListItemsRequest
+	25,  // 91: wi.core.v1.ItemService.SearchItems:input_type -> wi.core.v1.SearchItemsRequest
+	28,  // 92: wi.core.v1.ItemService.UpdateItem:input_type -> wi.core.v1.UpdateItemRequest
+	30,  // 93: wi.core.v1.ItemService.SetItemState:input_type -> wi.core.v1.SetItemStateRequest
+	32,  // 94: wi.core.v1.ItemService.DeleteItem:input_type -> wi.core.v1.DeleteItemRequest
+	34,  // 95: wi.core.v1.ItemService.MarkRead:input_type -> wi.core.v1.MarkReadRequest
+	36,  // 96: wi.core.v1.ItemService.DeferItem:input_type -> wi.core.v1.DeferItemRequest
+	39,  // 97: wi.core.v1.ItemService.ListItemEvents:input_type -> wi.core.v1.ListItemEventsRequest
+	41,  // 98: wi.core.v1.ItemService.AddBlocker:input_type -> wi.core.v1.AddBlockerRequest
+	43,  // 99: wi.core.v1.ItemService.ClearBlocker:input_type -> wi.core.v1.ClearBlockerRequest
+	47,  // 100: wi.core.v1.ItemService.AddNote:input_type -> wi.core.v1.AddNoteRequest
+	49,  // 101: wi.core.v1.ItemService.Attach:input_type -> wi.core.v1.AttachRequest
+	51,  // 102: wi.core.v1.ItemService.ListNotes:input_type -> wi.core.v1.ListNotesRequest
+	54,  // 103: wi.core.v1.ItemService.ReadAttachment:input_type -> wi.core.v1.ReadAttachmentRequest
+	57,  // 104: wi.core.v1.ItemService.ListAccess:input_type -> wi.core.v1.ListAccessRequest
+	59,  // 105: wi.core.v1.ItemService.ListAccessRequests:input_type -> wi.core.v1.ListAccessRequestsRequest
+	62,  // 106: wi.core.v1.ItemService.DismissAccessRequest:input_type -> wi.core.v1.DismissAccessRequestRequest
+	64,  // 107: wi.core.v1.ItemService.CheckAccess:input_type -> wi.core.v1.CheckAccessRequest
+	67,  // 108: wi.core.v1.ItemService.GrantAccess:input_type -> wi.core.v1.GrantAccessRequest
+	69,  // 109: wi.core.v1.ItemService.RevokeAccess:input_type -> wi.core.v1.RevokeAccessRequest
+	17,  // 110: wi.core.v1.ItemService.CreateItem:output_type -> wi.core.v1.CreateItemResponse
+	19,  // 111: wi.core.v1.ItemService.GetItem:output_type -> wi.core.v1.GetItemResponse
+	21,  // 112: wi.core.v1.ItemService.ResolveItem:output_type -> wi.core.v1.ResolveItemResponse
+	24,  // 113: wi.core.v1.ItemService.ListItems:output_type -> wi.core.v1.ListItemsResponse
+	27,  // 114: wi.core.v1.ItemService.SearchItems:output_type -> wi.core.v1.SearchItemsResponse
+	29,  // 115: wi.core.v1.ItemService.UpdateItem:output_type -> wi.core.v1.UpdateItemResponse
+	31,  // 116: wi.core.v1.ItemService.SetItemState:output_type -> wi.core.v1.SetItemStateResponse
+	33,  // 117: wi.core.v1.ItemService.DeleteItem:output_type -> wi.core.v1.DeleteItemResponse
+	35,  // 118: wi.core.v1.ItemService.MarkRead:output_type -> wi.core.v1.MarkReadResponse
+	37,  // 119: wi.core.v1.ItemService.DeferItem:output_type -> wi.core.v1.DeferItemResponse
+	40,  // 120: wi.core.v1.ItemService.ListItemEvents:output_type -> wi.core.v1.ListItemEventsResponse
+	42,  // 121: wi.core.v1.ItemService.AddBlocker:output_type -> wi.core.v1.AddBlockerResponse
+	44,  // 122: wi.core.v1.ItemService.ClearBlocker:output_type -> wi.core.v1.ClearBlockerResponse
+	48,  // 123: wi.core.v1.ItemService.AddNote:output_type -> wi.core.v1.AddNoteResponse
+	50,  // 124: wi.core.v1.ItemService.Attach:output_type -> wi.core.v1.AttachResponse
+	53,  // 125: wi.core.v1.ItemService.ListNotes:output_type -> wi.core.v1.ListNotesResponse
+	55,  // 126: wi.core.v1.ItemService.ReadAttachment:output_type -> wi.core.v1.ReadAttachmentResponse
+	58,  // 127: wi.core.v1.ItemService.ListAccess:output_type -> wi.core.v1.ListAccessResponse
+	60,  // 128: wi.core.v1.ItemService.ListAccessRequests:output_type -> wi.core.v1.ListAccessRequestsResponse
+	63,  // 129: wi.core.v1.ItemService.DismissAccessRequest:output_type -> wi.core.v1.DismissAccessRequestResponse
+	65,  // 130: wi.core.v1.ItemService.CheckAccess:output_type -> wi.core.v1.CheckAccessResponse
+	68,  // 131: wi.core.v1.ItemService.GrantAccess:output_type -> wi.core.v1.GrantAccessResponse
+	70,  // 132: wi.core.v1.ItemService.RevokeAccess:output_type -> wi.core.v1.RevokeAccessResponse
+	110, // [110:133] is the sub-list for method output_type
+	87,  // [87:110] is the sub-list for method input_type
+	87,  // [87:87] is the sub-list for extension type_name
+	87,  // [87:87] is the sub-list for extension extendee
+	0,   // [0:87] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_items_proto_init() }
@@ -5535,19 +5687,24 @@ func file_wi_core_v1_items_proto_init() {
 		return
 	}
 	file_wi_core_v1_common_proto_init()
-	file_wi_core_v1_items_proto_msgTypes[16].OneofWrappers = []any{
+	file_wi_core_v1_items_proto_msgTypes[0].OneofWrappers = []any{
+		(*ItemUpstream_Branch)(nil),
+		(*ItemUpstream_ItemId)(nil),
+	}
+	file_wi_core_v1_items_proto_msgTypes[14].OneofWrappers = []any{}
+	file_wi_core_v1_items_proto_msgTypes[17].OneofWrappers = []any{
 		(*LabelRule_Require)(nil),
 		(*LabelRule_Exclude)(nil),
 		(*LabelRule_Unlabeled)(nil),
 	}
-	file_wi_core_v1_items_proto_msgTypes[22].OneofWrappers = []any{}
+	file_wi_core_v1_items_proto_msgTypes[23].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_items_proto_rawDesc), len(file_wi_core_v1_items_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   70,
+			NumMessages:   71,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

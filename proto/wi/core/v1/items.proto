@@ -95,6 +95,15 @@ service ItemService {
   rpc RevokeAccess(RevokeAccessRequest) returns (RevokeAccessResponse);
 }
 
+// ItemUpstream records where an item starts and merges back. An empty
+// message in an update clears the recorded upstream.
+message ItemUpstream {
+  oneof target {
+    string branch = 1;
+    string item_id = 2;
+  }
+}
+
 // Item is a work item's durable record.
 message Item {
   string id = 1;
@@ -132,6 +141,7 @@ message Item {
   // whose agent created it or was handed it ("item:<id>"). The owning item's
   // agent follows it up; it is not in its user's work list.
   string owner = 23;
+  ItemUpstream upstream = 24;
 }
 
 // Checkout is where the item's work happens: its branch and, while active,
@@ -321,10 +331,11 @@ message CreateItemRequest {
   // labels are the item's labels, exactly; clients add their own defaults.
   repeated string labels = 5;
   bool deep_work = 6;
-  // base is a branch, tag or commit in the repository's store; empty uses
-  // the integration branch, synchronized with its upstream when configured.
-  // Creation remains synchronous. If synchronization fails, creation uses the
-  // local integration branch and returns a warning.
+  // base is a branch, tag or commit in the repository's store. Empty uses
+  // the recorded item upstream's branch head, or the integration branch
+  // when none is recorded. Only the latter is synchronized with its remote
+  // upstream when configured. Creation remains synchronous. If synchronization
+  // fails, creation uses the local integration branch and returns a warning.
   string base = 7;
   string agent_profile = 8;
   map<string, string> agent_settings = 9;
@@ -333,6 +344,8 @@ message CreateItemRequest {
   // request_id makes creation idempotent: a retry with the same request_id
   // returns the item the first attempt created instead of a second one.
   string request_id = 11;
+  // upstream supplies the default base when base is empty.
+  ItemUpstream upstream = 12;
 }
 
 message CreateItemResponse {
@@ -350,6 +363,10 @@ message GetItemResponse {
   Item item = 1;
   string description = 2;
   ItemObservation observation = 3;
+  // Branch comparison against the item's upstream, without fetching.
+  string comparison_ref = 4;
+  optional uint32 ahead = 5;
+  optional uint32 behind = 6;
 }
 
 message ResolveItemRequest {
@@ -447,6 +464,8 @@ message UpdateItemRequest {
   // delegated, or hands one to another item. Only a person may change an
   // owner; an item cannot own itself or an item that owns it.
   string owner = 12;
+  // Present and empty clears the recorded upstream; absent leaves it alone.
+  ItemUpstream upstream = 13;
 }
 
 message UpdateItemResponse {

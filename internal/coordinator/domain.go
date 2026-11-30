@@ -314,6 +314,13 @@ func applyManifestCommand(command ManifestCommand, manifest *model.Manifest, all
 	}
 	switch command.Type {
 	case CommandEdit:
+		if command.Edit != nil && command.Edit.Upstream != nil {
+			candidate := *manifest
+			candidate.Upstream = command.Edit.Upstream
+			if _, err := model.UpstreamBranch(candidate, allManifests); err != nil {
+				return nil, false, err
+			}
+		}
 		fields, err := applyMetadataEdit(command.Edit, manifest)
 		if err != nil {
 			return nil, false, err
@@ -324,6 +331,8 @@ func applyManifestCommand(command ManifestCommand, manifest *model.Manifest, all
 		data := map[string]any{"fields": fields}
 		for _, field := range fields {
 			switch field {
+			case "upstream":
+				data[field] = manifest.Upstream
 			case "title":
 				data[field] = manifest.Title
 			case "labels":

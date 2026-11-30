@@ -805,6 +805,9 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, &ProtocolError{Code: "invalid_request", Message: "decode create command: " + err.Error()}
 
 		}
+		if err := s.validateUpstreamBranch(ctx, createRequest.Command.Manifest); err != nil {
+			return nil, protocolErr("invalid_request", err)
+		}
 		if ref := createRequest.Command.Manifest.Repository; ref.ID != "" {
 			source, err := s.database.RepositorySource(ctx, RepositorySourceRequest{Selector: ref.ID, Revision: ref.CreatedFromCommit, SkipLabels: true})
 			if err != nil || source.Commit != ref.CreatedFromCommit {
@@ -949,6 +952,9 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, protocolErr("invalid_request", err)
 
 		}
+		if err := s.validateUpstreamEdit(ctx, editRequest.Command); err != nil {
+			return nil, protocolErr("invalid_request", err)
+		}
 		s.domainMu.Lock()
 		editResult, err := s.editItem(editRequest)
 		s.domainMu.Unlock()
@@ -966,6 +972,9 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 		if command.Type == CommandEdit && command.Edit != nil && command.Edit.DescriptionDigest != "" {
 			return nil, &ProtocolError{Code: "invalid_request", Message: "description edits require edit_item"}
 
+		}
+		if err := s.validateUpstreamEdit(ctx, command); err != nil {
+			return nil, protocolErr("invalid_request", err)
 		}
 		s.domainMu.Lock()
 		commandResult, err := s.database.ExecuteManifestCommand(command)

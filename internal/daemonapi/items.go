@@ -50,15 +50,30 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 	if r.Title == "" && !r.GenerateTitle {
 		return nil, invalid("title is required unless generate_title is set")
 	}
-	source, err := s.Local.RepositorySource(ctx, r.RepositoryId, r.Base)
+	upstream, err := upstreamModel(r.Upstream)
+	if err != nil {
+		return nil, err
+	}
+	base := r.Base
+	source, err := s.Local.RepositorySource(ctx, r.RepositoryId, base)
 	if err != nil {
 		return nil, rpcError(err)
 	}
 	if source.Repository.Archived {
 		return nil, precondition("repository is archived")
 	}
+	if !upstream.Empty() {
+		candidate := model.Manifest{Repository: model.Repository{ID: r.RepositoryId, CurrentRoot: source.GitDir, IntegrationBranch: source.Repository.IntegrationBranch}, Upstream: upstream}
+		branch, err := s.App.ItemUpstreamBranch(ctx, candidate, false)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		if base == "" {
+			base = "refs/heads/" + branch
+		}
+	}
 	var syncWarnings []string
-	if r.Base == "" && s.Config.Repo.FollowUpstream != "off" {
+	if base == "" && s.Config.Repo.FollowUpstream != "off" {
 		view, err := s.Local.RepositoryViewSource(ctx, r.RepositoryId, "")
 		if err != nil {
 			return nil, rpcError(err)
@@ -73,10 +88,19 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 			}
 		}
 	}
+	if base != "" && base != r.Base {
+		source, err = s.Local.RepositorySource(ctx, r.RepositoryId, base)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+	}
 	repo := &model.Repository{ID: source.Repository.ID, Name: source.Repository.Name, IntegrationBranch: source.Repository.IntegrationBranch, RootAtCreation: source.GitDir, GitCommonDir: source.GitDir, CreatedFromCommit: source.Commit}
 	prepared, err := s.App.PrepareNewWorkItem(ctx, app.NewWorkItemOptions{Repository: repo, Title: r.Title, Untitled: r.GenerateTitle && r.Title == "", Slug: r.Slug, Description: r.Description, Labels: r.Labels, NoDefaultLabels: true, DeepWork: r.DeepWork, Agent: r.AgentProfile, AgentSettings: r.AgentSettings})
 	if err != nil {
 		return nil, rpcError(err)
+	}
+	if !upstream.Empty() {
+		prepared.Manifest.Upstream = upstream
 	}
 	origin := model.ActingOrigin(ctx)
 	created, err := s.Local.CreateItem(ctx, coordinator.CreateItemRequest{Command: coordinator.CreateItemCommand{ID: commandID, ProtocolVersion: coordinator.ProtocolVersion, Manifest: prepared.Manifest, DescriptionDigest: coordinator.DescriptionDigest(r.Description), Actor: origin.Actor, For: origin.For, Cause: origin.Cause, CreatedAt: prepared.Manifest.CreatedAt}, Description: r.Description})
@@ -254,6 +278,17 @@ func (s *Server) GetItem(ctx context.Context, req *connect.Request[v1.GetItemReq
 		return nil, rpcError(err)
 	}
 	out := &v1.GetItemResponse{Item: item(c.Manifest, c.Revision), Observation: s.observation(ctx, c.Manifest)}
+	if shown, showErr := s.App.ShowWorkItem(ctx, resolve(c.Manifest.ID)); showErr == nil && shown.Repository != nil {
+		out.ComparisonRef = shown.Repository.Base
+		if shown.Repository.Ahead != nil {
+			n := uint32(*shown.Repository.Ahead)
+			out.Ahead = &n
+		}
+		if shown.Repository.Behind != nil {
+			n := uint32(*shown.Repository.Behind)
+			out.Behind = &n
+		}
+	}
 	if req.Msg.IncludeDescription {
 		out.Description, err = coordinator.ReadEditDescription(s.App.Store, c.Manifest.ID)
 	}
@@ -504,7 +539,18 @@ func (s *Server) UpdateItem(ctx context.Context, req *connect.Request[v1.UpdateI
 			return nil, rpcError(err)
 		}
 	}
-	edit := &coordinator.MetadataEdit{Title: r.Title, AddLabels: r.AddLabels, RemoveLabels: r.RemoveLabels, DeepWork: r.DeepWork, Priority: r.Priority, Pinned: r.Pinned, ClearSnooze: r.ClearSnooze}
+	upstream, err := upstreamModel(r.Upstream)
+	if err != nil {
+		return nil, err
+	}
+	if upstream != nil && !upstream.Empty() {
+		candidate := c.Manifest
+		candidate.Upstream = upstream
+		if _, err := s.App.ItemUpstreamBranch(ctx, candidate, false); err != nil {
+			return nil, rpcError(err)
+		}
+	}
+	edit := &coordinator.MetadataEdit{Upstream: upstream, Title: r.Title, AddLabels: r.AddLabels, RemoveLabels: r.RemoveLabels, DeepWork: r.DeepWork, Priority: r.Priority, Pinned: r.Pinned, ClearSnooze: r.ClearSnooze}
 	if r.SnoozedUntil != nil {
 		if err := r.SnoozedUntil.CheckValid(); err != nil {
 			return nil, invalid(err.Error())
@@ -848,7 +894,7 @@ func listSection(row *v1.ItemSummary) v1.ListSection {
 
 // metadataEdited reports an update that changes more than the owner.
 func metadataEdited(r *v1.UpdateItemRequest) bool {
-	return r.Title != nil || r.Description != nil || len(r.AddLabels) > 0 || len(r.RemoveLabels) > 0 || r.DeepWork != nil || r.Priority != nil || r.Pinned != nil || r.SnoozedUntil != nil || r.ClearSnooze
+	return r.Upstream != nil || r.Title != nil || r.Description != nil || len(r.AddLabels) > 0 || len(r.RemoveLabels) > 0 || r.DeepWork != nil || r.Priority != nil || r.Pinned != nil || r.SnoozedUntil != nil || r.ClearSnooze
 }
 
 // checkOwner allows giving an item another owner: only a person decides

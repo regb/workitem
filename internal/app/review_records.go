@@ -230,7 +230,15 @@ func (a *App) reviewSnapshot(ctx context.Context, m model.Manifest, operation, t
 	if err := g.PublishReviewSnapshot(ctx, m.Repository.OperationalRoot(), ref, snapshot.Commit); err != nil {
 		return reviewcore.Revision{}, err
 	}
-	r := reviewcore.Revision{CaptureID: operation, Ref: ref, Commit: snapshot.Commit, Tree: snapshot.Tree, Head: snapshot.Head, Branch: snapshot.Branch, Detached: snapshot.Detached, Trigger: trigger, CreatedAt: time.Now().UTC()}
+	target, err := a.ItemUpstreamBranch(ctx, m, false)
+	if err != nil {
+		return reviewcore.Revision{}, err
+	}
+	base, err := g.ReviewMergeBase(ctx, m.Repository.OperationalRoot(), snapshot.Head, "refs/heads/"+target)
+	if err != nil {
+		return reviewcore.Revision{}, err
+	}
+	r := reviewcore.Revision{Base: base, CaptureID: operation, Ref: ref, Commit: snapshot.Commit, Tree: snapshot.Tree, Head: snapshot.Head, Branch: snapshot.Branch, Detached: snapshot.Detached, Trigger: trigger, CreatedAt: time.Now().UTC()}
 	for _, e := range snapshot.Excluded {
 		r.Excluded = append(r.Excluded, reviewcore.Exclusion{Path: e.Path, Reason: e.Reason})
 	}

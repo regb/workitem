@@ -64,6 +64,8 @@ type Manifest struct {
 	// it to delegate work. Empty is the operator, as for items created
 	// before owners were recorded.
 	Owner string `json:"owner,omitempty"`
+	// Upstream is merge intent, independent of ownership and provenance.
+	Upstream *ItemUpstream `json:"upstream,omitempty"`
 }
 
 // OwnerPrincipal is the item's owner, the operator when none is recorded.

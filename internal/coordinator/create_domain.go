@@ -126,6 +126,9 @@ func (d *Database) executeCreateItemCommand(command CreateItemCommand) (CreateIt
 		if err != nil {
 			return err
 		}
+		if _, err := model.UpstreamBranch(normalized, manifests); err != nil {
+			return err
+		}
 		if err := validateCanonicalCreateClaims(normalized, manifests); err != nil {
 			return err
 		}

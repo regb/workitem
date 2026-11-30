@@ -81,6 +81,7 @@ func (s *Server) GetWorkspace(ctx context.Context, req *connect.Request[v1.GetWo
 	out.Reason = strings.Join(value.Warnings, "; ")
 	shown, err := s.App.ShowWorkItem(ctx, resolve(req.Msg.ItemId))
 	if err == nil && shown.Repository != nil {
+		out.Git.ComparisonRef = shown.Repository.Base
 		if shown.Repository.Ahead != nil {
 			out.Git.Ahead = uint32(*shown.Repository.Ahead)
 		}

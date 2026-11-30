@@ -5,6 +5,15 @@ import (
 	"time"
 )
 
+func TestRevisionRetainsItsObservedUpstreamBase(t *testing.T) {
+	s := New("item", "repo")
+	s.AddRevision(Revision{Head: "head1", Base: "base1"})
+	s.AddRevision(Revision{Head: "head2", Base: "base2"})
+	if s.Base != "base2" || s.Revisions[0].Base != "base1" || s.Revisions[1].Base != "base2" {
+		t.Fatalf("bases: %+v", s)
+	}
+}
+
 func TestItemScopedReviewAndInformationalApproval(t *testing.T) {
 	s := New("item", "repo")
 	r := s.AddRevision(Revision{Head: "head", Commit: "snapshot", Tree: "tree", Ref: "private", Branch: "topic", Excluded: []Exclusion{{Path: "large", Reason: "size"}}})

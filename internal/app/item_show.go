@@ -58,14 +58,21 @@ func (a *App) showRepository(ctx context.Context, m model.Manifest) *ShowReposit
 	if !ok || dir == "" || repo.IntegrationBranch == "" {
 		return view
 	}
-	upstream, err := git.BranchUpstream(ctx, dir, repo.IntegrationBranch)
+	target, err := a.ItemUpstreamBranch(ctx, m, false)
 	if err != nil {
 		view.UpstreamError = err.Error()
+		return view
 	}
-	view.Upstream = upstream
-	base := "refs/heads/" + repo.IntegrationBranch
-	if upstream != nil {
-		base = upstream.Ref()
+	base := "refs/heads/" + target
+	if target == repo.IntegrationBranch {
+		upstream, err := git.BranchUpstream(ctx, dir, repo.IntegrationBranch)
+		if err != nil {
+			view.UpstreamError = err.Error()
+		}
+		view.Upstream = upstream
+		if upstream != nil {
+			base = upstream.Ref()
+		}
 	}
 	branch := m.Checkout.Specification.Branch
 	if branch == "" {

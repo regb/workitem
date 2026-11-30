@@ -80,6 +80,17 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if opts.Rebase && opts.Message != "" {
 		return MergeResult{}, fmt.Errorf("--message is only used by squash merge")
 	}
+	if strings.TrimSpace(opts.Target) == "" {
+		m, err := a.ResolveItem(ctx, ResolveOptions{Selector: opts.Selector, CWD: opts.CWD, Env: opts.Env})
+		if err != nil {
+			return MergeResult{}, err
+		}
+		if !m.Upstream.Empty() {
+			if _, err := a.ItemUpstreamBranch(ctx, m, true); err != nil {
+				return MergeResult{}, err
+			}
+		}
+	}
 	input, err := a.captureMergeInput(ctx, opts)
 	if err != nil {
 		return MergeResult{}, err
@@ -133,8 +144,11 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	repoRoot := m.Repository.OperationalRoot()
 	target := strings.TrimSpace(opts.Target)
 	if target == "" {
-		if m.Repository.ID != "" {
-			target = m.Repository.IntegrationBranch
+		if m.Repository.ID != "" || !m.Upstream.Empty() {
+			target, err = a.ItemUpstreamBranch(ctx, m, true)
+			if err != nil {
+				return res, err
+			}
 		} else {
 			target, err = mg.DefaultBranch(ctx, repoRoot)
 			if err != nil {
@@ -160,7 +174,7 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 			if source.PendingSync {
 				return res, fmt.Errorf("finish or abort pending repository reconciliation before merging")
 			}
-			if source.Repository.UpstreamError != "" && !opts.Local {
+			if source.Repository.UpstreamError != "" && target == source.Repository.IntegrationBranch && !opts.Local {
 				return res, fmt.Errorf("inspect Git upstream: %s", source.Repository.UpstreamError)
 			}
 			if source.Repository.Upstream != nil && target == source.Repository.IntegrationBranch && !opts.Local {
