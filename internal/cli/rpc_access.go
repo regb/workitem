@@ -10,8 +10,7 @@ import (
 	"github.com/regb/workitem/internal/model"
 )
 
-// rpcAccess lists, grants and revokes what items' agents may do to other
-// items.
+// rpcAccess lists, grants and revokes access to items, branches and profiles.
 func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) error {
 	action := "list"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -30,12 +29,12 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		if jsonOut {
 			return rpcEmit(cfg, true, value.Msg)
 		}
-		fmt.Fprintln(cfg.Stdout, "An item's agent may always manage its own item and the items it delegated.")
+		fmt.Fprintln(cfg.Stdout, "An item's agent has control on its own item, manage on its delegations, and message on its owner.")
 		if len(value.Msg.Entries) == 0 {
-			fmt.Fprintln(cfg.Stdout, "No other access: agents may not act on other items.")
+			fmt.Fprintln(cfg.Stdout, "No explicit access entries.")
 		}
 		for _, e := range value.Msg.Entries {
-			fmt.Fprintf(cfg.Stdout, "%s\t%s on %s\t%s\n", e.Id, subjectText(e.Subject), onText(e.ItemId), levelName(e.Level))
+			fmt.Fprintf(cfg.Stdout, "%s\t%s on %s\t%s\n", e.Id, subjectText(e.Subject), onText(e.Target), levelName(e.Level))
 		}
 		return nil
 	case "grant":
@@ -43,18 +42,27 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		every := fs.Bool("every-item", false, "grant every item's agent")
 		on := fs.String("on", "", "the item granted on")
 		everything := fs.Bool("everything", false, "grant on every item")
-		level := fs.String("level", "", "view, message, control, integrate or manage")
+		branch := fs.String("on-branch", "", "the branch granted on; requires --repo")
+		repo := fs.String("repo", "", "the branch's repository")
+		profile := fs.String("on-profile", "", "the agent profile granted on")
+		level := fs.String("level", "", "view, message, write, control or manage")
 		if err := rpcParse(fs, args); err != nil {
 			return err
 		}
-		if (*item == "") == !*every || (*on == "") == !*everything || *level == "" || fs.NArg() != 0 {
-			return usageErr{errors.New("usage: wi access grant (--item ITEM | --every-item) (--on ITEM | --everything) --level LEVEL")}
+		targets := 0
+		for _, selected := range []bool{*on != "", *branch != "", *profile != "", *everything} {
+			if selected {
+				targets++
+			}
+		}
+		if (*item == "") == !*every || targets != 1 || (*branch != "") != (*repo != "") || *level == "" || fs.NArg() != 0 {
+			return usageErr{errors.New("usage: wi access grant (--item ITEM | --every-item) (--on ITEM | --on-branch BRANCH --repo REPO | --on-profile NAME | --everything) --level view|message|write|control|manage")}
 		}
 		parsed, err := model.ParseAccessLevel(*level)
 		if err != nil {
 			return usageErr{err}
 		}
-		request := &v1.GrantAccessRequest{Subject: model.EveryItemPrincipal, OnItemId: model.EveryItem, Level: v1.AccessLevel(parsed)}
+		request := &v1.GrantAccessRequest{Subject: model.EveryItemPrincipal, Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM}, Level: v1.AccessLevel(parsed)}
 		if *item != "" {
 			id, err := rpcSelect(ctx, cfg, *item)
 			if err != nil {
@@ -67,7 +75,17 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 			if err != nil {
 				return err
 			}
-			request.OnItemId = id
+			request.Target = &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM, Id: id}
+		}
+		if *branch != "" {
+			repositoryID, err := rpcRepository(ctx, cfg, *repo)
+			if err != nil {
+				return err
+			}
+			request.Target = &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH, Id: *branch, RepositoryId: repositoryID}
+		}
+		if *profile != "" {
+			request.Target = &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE, Id: *profile}
 		}
 		value, err := cfg.API.Items.GrantAccess(ctx, rpcRequest(cfg, request))
 		if err != nil {
@@ -76,7 +94,7 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		if jsonOut {
 			return rpcEmit(cfg, true, value.Msg)
 		}
-		fmt.Fprintf(cfg.Stdout, "%s may %s %s\n", subjectText(value.Msg.Entry.Subject), levelName(value.Msg.Entry.Level), onText(value.Msg.Entry.ItemId))
+		fmt.Fprintf(cfg.Stdout, "%s may %s %s\n", subjectText(value.Msg.Entry.Subject), levelName(value.Msg.Entry.Level), onText(value.Msg.Entry.Target))
 		return nil
 	case "revoke":
 		if err := rpcParse(fs, args); err != nil {
@@ -105,11 +123,22 @@ func subjectText(subject string) string {
 	return subject + "'s agent"
 }
 
-func onText(itemID string) string {
-	if itemID == model.EveryItem {
-		return "every item"
+func onText(target *v1.AccessTarget) string {
+	if target == nil {
+		return "unknown target"
 	}
-	return "item " + itemID
+	switch target.Kind {
+	case v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM:
+		return "item " + target.Id
+	case v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH:
+		return "branch " + target.Id + " in repository " + target.RepositoryId
+	case v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE:
+		return "profile " + target.Id
+	case v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM:
+		return "every item"
+	default:
+		return "unknown target"
+	}
 }
 
 func levelName(level v1.AccessLevel) string {

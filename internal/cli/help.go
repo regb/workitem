@@ -298,14 +298,15 @@ var helpDocs = map[string]helpDoc{
 		SeeAlso:     []string{"agent", "access"},
 	},
 	"access": {
-		Summary: "Say what items' agents may do to other items",
-		Usage:   []string{"wi access [list]", "wi access grant (--item <selector> | --every-item) (--on <selector> | --everything) --level <level>", "wi access revoke <entry-id>"},
+		Summary: "Grant agents access to items, branches and profiles",
+		Usage:   []string{"wi access [list]", "wi access grant (--item <selector> | --every-item) (--on <selector> | --on-branch <branch> --repo <repo> | --on-profile <name> | --everything) --level <level>", "wi access revoke <entry-id>"},
 		Description: []string{
-			"An item's agent may always manage the items it delegated, do all but close or reopen its own item (integrate), which its owner does, and message the item that delegated it. To the items it delegated it is what you are to yours: they start apart, and it grants, lists and revokes access among them (wi access grant, run by its agent), on them or, up to message, on its own item; it hears of their refusals, and its grants end when the items they join close. What it may do to other items is what these entries grant: to one item's agent or every item's, on one item or every item, up to a level. Each level includes the ones before it: view (read the item, its conversation, notes, review and checkout files), message (send its agent messages; add notes, attachments, blockers and review comments), control (drive its agent and checkout, edit it, shelve it), integrate (capture and approve its revisions, merge it), manage (close and reopen it).",
-			"Agents start with no entries: grant what you mean. Granting again replaces an entry's level. Deleting items, changing who owns an item, changing access, repositories, profiles and schedules, and stopping the daemon are yours only.",
+			"Each level includes those below: view reads the item, conversation and workspace; message adds messages, notes, blockers, review captures and comments; write changes workspace files, commits and merges branches; control edits the item, drives its agent, approves reviews and shelves; manage closes, reopens and grants access. The old integrate level is refused: choose control or write instead.",
+			"An item's agent has control on itself, manage on its delegations and message on its owner. Every owner above an item has manage. A default entry gives every item's agent write on each repository's integration branch. Merging needs write on the resolved target and, unless merging its own item, write on the source item.",
+			"Manage on a target permits granting any level there. View or message may be passed down to delegations; write and control never pass down. Branch and every-item grants are the repository admin's. Granting again replaces an entry's level. An agent's grants end when the items they join close. Deleting items, changing owners and administering repositories, profiles, schedules or the daemon remain the operator's.",
 			"A refused agent is told which level it lacks and the command to grant it.",
 		},
-		Examples: []string{"wi access", "wi access grant --every-item --everything --level view", "wi access grant --item reviewer --on parser-fix --level integrate"},
+		Examples: []string{"wi access", "wi access grant --every-item --everything --level view", "wi access grant --item reviewer --on parser-fix --level control", "wi access grant --item builder --on-branch main --repo workitem --level write", "wi access grant --item builder --on-profile pi --level view"},
 		SeeAlso:  []string{"edit"},
 	},
 	"show": {

@@ -83,16 +83,31 @@ Each item's history records who did what: you (`user:operator`), an item's agent
 
 An agent's `wi` commands act as its item, not as you. Each time an agent starts, the daemon gives it a credential, in the file `WI_ITEM_CREDENTIAL_FILE` names in its environment, and every call the agent and its tools make presents it. The credential stops working when that agent stops or is replaced; `wi` then fails rather than acting as you. Your own commands, including those in an item's shell windows, act as you.
 
-What an agent may do to items other than its own and its delegations is what `wi access` grants, up to a level, and reading an item covers the items it delegated, however far down; higher levels do not pass down: view, message, control (drive its agent and checkout), integrate (approve and merge) or manage (close and reopen). Without a grant, an agent messages the item that delegated its own, its user, and reaches nothing else: grant what you mean. To the items it delegated, an agent is what you are to yours: they start apart, even from each other, and its agent grants, lists and revokes access among them with `wi access`, on them or, up to message, on its own item, never beyond them nor to every item: a delegation never gains power over the item that delegated it. When one of them is refused, its owner's agent gets a notice with the command that grants it, or, for an item outside its delegations, word that only you can. The grants an agent made end when an item they join closes; yours stay. Installations that began with an entry letting every item's agent manage every item (`default-every-item`) lose it when the daemon opens their database.
+`wi access` grants a level on an item, a branch in a named repository, an agent profile, or every item. Each level includes those below it:
+
+| Level | Adds |
+| --- | --- |
+| view | Read the record, conversation, workspace and branch |
+| message | Send messages; add notes, attachments, blockers, review captures and comments |
+| write | Save workspace files, run setup, commit and merge branches |
+| control | Edit the record; start, stop and configure the agent; approve reviews; shelve |
+| manage | Close, reopen and grant access |
+
+An item's agent has control on itself, manage on its delegations and message on its owner. Every owner above an item has manage. Reading an item also covers its descendants, but higher levels do not automatically extend to descendants. A default entry gives every item's agent write on each repository's integration branch, so agents can still merge their own work there.
+
+Manage on a target permits granting any level there. View or message may be passed down to delegations, but write and control never pass down. Thus an agent can grant a delegation at most message on itself unless it holds manage there. Branch and every-item grants are the repository admin's. An agent's grants end when an item they join closes; yours stay. Granting again replaces the entry's level. Old stored integrate grants become control. The CLI refuses `--level integrate`; choose control or write instead.
 
 ```bash
 wi access                                   # what applies
 wi access grant --every-item --everything --level view
-wi access grant --item orchestrator --on parser-fix --level integrate
+wi access grant --item orchestrator --on parser-fix --level control
+wi access grant --item builder --on-branch main --repo workitem --level write
+wi access grant --item builder --on-profile pi --level view
+wi access revoke ENTRY_ID
 ```
 
 Mentioning an item in a message you send an agent, as the web's @@ mentions write `[title](wi:ID)`, lets that agent read it: its item gains view access to the mentioned item, unless it already had view or more, and a level it has is never lowered. A message from another agent grants nothing. Above the web's message box, each item the draft mentions shows what this agent may do to it, with a choice to let it message and steer that item, or drive its agent.
 
-A refused agent is told which level it lacks and the command to grant it. Deleting items, changing who owns an item, changing access, repositories, profiles and schedules, and stopping the daemon are yours only. So are secrets: an agent may not read secret configuration or settings, another repository's environment (it runs with its own) or the settings of agent profiles, nor reset a repository to its upstream. A control lease an agent's command takes is its own: another principal cannot renew or release it, though another command line's send takes it over, as a browser tab's or a terminal's control is kept.
+A refused agent is told which level it lacks and the command to grant it, and its owner receives a refusal notice. You pass item checks through ownership, not a blanket exemption. The operator is also the repository and installation admin. Deleting items, changing owners, administering repositories, profiles and schedules, and stopping the daemon remain the operator's. Only an item's owner or an owner above it may answer its agent's questions; grants cannot authorize that. Running arbitrary commands through the API remains person-only on host slots. A control lease an agent's command takes is its own: another principal cannot renew or release it, though another command line's send takes it over, as a browser tab's or a terminal's control is kept.
 
 The credential is not isolation either: an agent that runs as your Unix user can read your own credential. A sandbox mounts the daemon's socket and the agent's credential file but not yours, and sets `WI_API_SOCKET` to where the socket is mounted. See [Endpoint and credentials](../../reference/api/#endpoint-and-credentials).
