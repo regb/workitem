@@ -46,6 +46,7 @@ func (r *mergeRecords) StoreReview(_ context.Context, s reviewcore.State, expect
 	}
 	s.Version = expected + 1
 	b, _ := json.Marshal(s)
+	r.state = reviewcore.State{}
 	return json.Unmarshal(b, &r.state)
 }
 func TestMergeSquashesDirtyAndCommittedWorkAndAdvancesContinuation(t *testing.T) {
