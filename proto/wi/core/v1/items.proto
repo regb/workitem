@@ -661,24 +661,43 @@ enum AccessLevel {
   // MESSAGE also messages its agent and adds notes, attachments, blockers and
   // review comments.
   ACCESS_LEVEL_MESSAGE = 2;
-  // CONTROL also drives its agent and checkout, edits and shelves it.
-  ACCESS_LEVEL_CONTROL = 3;
-  // INTEGRATE also captures and approves its revisions and merges it.
-  ACCESS_LEVEL_INTEGRATE = 4;
-  // MANAGE also closes and reopens it.
-  ACCESS_LEVEL_MANAGE = 5;
+  reserved 3, 4, 5;
+  reserved "ACCESS_LEVEL_INTEGRATE";
+  // WRITE works in the workspace and moves its branch.
+  ACCESS_LEVEL_WRITE = 6;
+  // CONTROL also edits the record and drives its agent.
+  ACCESS_LEVEL_CONTROL = 7;
+  // MANAGE also closes, reopens and grants access.
+  ACCESS_LEVEL_MANAGE = 8;
 }
 
-// AccessEntry grants a subject a level on an item.
+enum AccessTargetKind {
+  ACCESS_TARGET_KIND_UNSPECIFIED = 0;
+  ACCESS_TARGET_KIND_ITEM = 1;
+  ACCESS_TARGET_KIND_BRANCH = 2;
+  ACCESS_TARGET_KIND_PROFILE = 3;
+  ACCESS_TARGET_KIND_EVERY_ITEM = 4;
+}
+
+// AccessTarget names an item, a repository branch, an agent profile, or every item.
+message AccessTarget {
+  AccessTargetKind kind = 1;
+  string id = 2;
+  // Required only for a branch target.
+  string repository_id = 3;
+}
+
+// AccessEntry grants a subject a level on a target.
 message AccessEntry {
   string id = 1;
   // subject is "item:<id>", or "item:*" for every item's agent.
   string subject = 2;
-  // item_id is the item it grants on, or "*" for every item.
-  string item_id = 3;
+  reserved 3;
+  reserved "item_id";
   AccessLevel level = 4;
   string granted_by = 5;
   google.protobuf.Timestamp granted_at = 6;
+  AccessTarget target = 7;
 }
 
 message ListAccessRequest {}
@@ -723,25 +742,30 @@ message DismissAccessRequestResponse {}
 message CheckAccessRequest {
   // subject is the item's agent, "item:<id>".
   string subject = 1;
-  repeated string item_ids = 2;
+  reserved 2;
+  reserved "item_ids";
+  repeated AccessTarget targets = 3;
 }
 
 message CheckAccessResponse {
-  // access is the subject's level on each item asked about, in order.
-  repeated ItemAccess access = 1;
+  // access is the subject's level on each target asked about, in order.
+  reserved 1;
+  reserved "access";
+  repeated TargetAccess target_access = 2;
 }
 
-// ItemAccess is what an item's agent may do to one item.
-message ItemAccess {
-  string item_id = 1;
+// TargetAccess is what a principal may do to one target.
+message TargetAccess {
+  AccessTarget target = 1;
   AccessLevel level = 2;
 }
 
 message GrantAccessRequest {
   string subject = 1;
-  // on_item_id is the item, or "*" for every item.
-  string on_item_id = 2;
+  reserved 2;
+  reserved "on_item_id";
   AccessLevel level = 3;
+  AccessTarget target = 4;
 }
 
 message GrantAccessResponse {

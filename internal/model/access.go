@@ -6,129 +6,172 @@ import (
 	"time"
 )
 
-// AccessLevel is what an item's agent may do to another item. Each level
-// includes the ones before it.
+// AccessLevel is a ladder: each level includes those below it. Values mirror
+// the public API; 3, 4 and 5 are retired and must not be reused.
 type AccessLevel int
 
 const (
-	AccessNone AccessLevel = iota
-	// AccessView reads the item: its record, conversation, notes, review
-	// and checkout files.
-	AccessView
-	// AccessMessage also sends its agent messages, and adds notes,
-	// attachments, blockers and review comments.
-	AccessMessage
-	// AccessControl also drives its agent and checkout: control, abort,
-	// answers, settings, start and stop, edits and shelving.
-	AccessControl
-	// AccessIntegrate also captures and approves its revisions and merges
-	// it.
-	AccessIntegrate
-	// AccessManage also closes and reopens it. An item's agent has it on its
-	// own item and on the items it delegated.
-	AccessManage
+	AccessNone    AccessLevel = 0
+	AccessView    AccessLevel = 1
+	AccessMessage AccessLevel = 2
+	AccessWrite   AccessLevel = 6
+	AccessControl AccessLevel = 7
+	AccessManage  AccessLevel = 8
 )
 
-var accessNames = []string{"none", "view", "message", "control", "integrate", "manage"}
+var accessNames = map[AccessLevel]string{AccessNone: "none", AccessView: "view", AccessMessage: "message", AccessWrite: "write", AccessControl: "control", AccessManage: "manage"}
 
 func (l AccessLevel) String() string {
-	if l < 0 || int(l) >= len(accessNames) {
-		return fmt.Sprintf("level(%d)", int(l))
+	if n, ok := accessNames[l]; ok {
+		return n
 	}
-	return accessNames[l]
+	return fmt.Sprintf("level(%d)", l)
 }
-
-// ParseAccessLevel reads a level by name.
 func ParseAccessLevel(name string) (AccessLevel, error) {
-	for i, n := range accessNames[1:] {
-		if strings.EqualFold(strings.TrimSpace(name), n) {
-			return AccessLevel(i + 1), nil
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "integrate" {
+		return AccessNone, fmt.Errorf("integrate access became control or write; choose the level needed")
+	}
+	for l, n := range accessNames {
+		if l != AccessNone && n == name {
+			return l, nil
 		}
 	}
-	return AccessNone, fmt.Errorf("unknown access level %q: use view, message, control, integrate or manage", name)
+	return AccessNone, fmt.Errorf("unknown access level %q: use view, message, write, control or manage", name)
 }
 
-// AnyItem is the subject or object standing for every item.
 const (
 	EveryItemPrincipal = "item:*"
 	EveryItem          = "*"
 )
 
-// AccessEntry grants a subject a level on an item, or on every item.
-type AccessEntry struct {
-	ID string `json:"id"`
-	// Subject is who it grants: "item:<id>", or EveryItemPrincipal.
-	Subject string `json:"subject"`
-	// ItemID is the item it grants on, or EveryItem.
-	ItemID    string      `json:"item_id"`
-	Level     AccessLevel `json:"level"`
-	GrantedBy string      `json:"granted_by"`
-	GrantedAt time.Time   `json:"granted_at"`
+type AccessTargetKind string
+
+const (
+	AccessTargetItem      AccessTargetKind = "item"
+	AccessTargetBranch    AccessTargetKind = "branch"
+	AccessTargetProfile   AccessTargetKind = "profile"
+	AccessTargetEveryItem AccessTargetKind = "every_item"
+)
+
+// AccessTarget names a resource. Branch IDs are branch names within RepositoryID.
+// Every-item targets have neither an ID nor a repository.
+type AccessTarget struct {
+	Kind         AccessTargetKind `json:"kind"`
+	ID           string           `json:"id,omitempty"`
+	RepositoryID string           `json:"repository_id,omitempty"`
 }
 
-// Validate refuses an entry naming something other than items.
+func (t AccessTarget) Validate() error {
+	switch t.Kind {
+	case AccessTargetItem:
+		if !ValidID(t.ID) || t.RepositoryID != "" {
+			return fmt.Errorf("item target requires a valid item ID and no repository")
+		}
+	case AccessTargetBranch:
+		if !ValidID(t.RepositoryID) {
+			return fmt.Errorf("branch target requires a repository ID")
+		}
+		if err := ValidateRepositoryBranch(t.ID); err != nil {
+			return err
+		}
+	case AccessTargetProfile:
+		if t.ID == "" || strings.TrimSpace(t.ID) != t.ID || strings.ContainsAny(t.ID, "/\\\x00\n\r") || t.RepositoryID != "" {
+			return fmt.Errorf("profile target requires a profile name and no repository")
+		}
+	case AccessTargetEveryItem:
+		if t.ID != "" || t.RepositoryID != "" {
+			return fmt.Errorf("every-item target has no ID or repository")
+		}
+	default:
+		return fmt.Errorf("unknown access target kind %q", t.Kind)
+	}
+	return nil
+}
+func (t AccessTarget) String() string {
+	if t.Kind == AccessTargetEveryItem {
+		return "every_item"
+	}
+	if t.Kind == AccessTargetBranch {
+		return "branch:" + t.RepositoryID + ":" + t.ID
+	}
+	return string(t.Kind) + ":" + t.ID
+}
+
+// AccessEntry grants one subject a level on one target.
+type AccessEntry struct {
+	ID        string       `json:"id"`
+	Subject   string       `json:"subject"`
+	Target    AccessTarget `json:"target"`
+	Level     AccessLevel  `json:"level"`
+	GrantedBy string       `json:"granted_by"`
+	GrantedAt time.Time    `json:"granted_at"`
+}
+
 func (e AccessEntry) Validate() error {
 	if e.Subject != EveryItemPrincipal && PrincipalItem(e.Subject) == "" {
 		return fmt.Errorf("access is granted to an item's agent (item:<id>) or every item's (item:*), not %q", e.Subject)
 	}
-	if e.ItemID != EveryItem && !ValidID(e.ItemID) {
-		return fmt.Errorf("access is granted on an item or on every item (*), not %q", e.ItemID)
+	if err := e.Target.Validate(); err != nil {
+		return err
 	}
-	if e.Level <= AccessNone || e.Level > AccessManage {
+	if _, ok := accessNames[e.Level]; !ok || e.Level == AccessNone {
 		return fmt.Errorf("invalid access level %d", e.Level)
 	}
 	return nil
 }
-
-// Matches reports whether the entry covers subject on item.
-func (e AccessEntry) Matches(subject, itemID string) bool {
-	return (e.Subject == EveryItemPrincipal || e.Subject == subject) && (e.ItemID == EveryItem || e.ItemID == itemID)
+func (e AccessEntry) Matches(subject string, target AccessTarget) bool {
+	return (e.Subject == subject || e.Subject == EveryItemPrincipal && PrincipalItem(subject) != "") && (e.Target == target || e.Target.Kind == AccessTargetEveryItem && target.Kind == AccessTargetItem)
 }
 
-// ItemAccess is the level an item's agent (subject, "item:<id>") has on an
-// item: everything on what it delegated, directly or through items it
-// delegated; on itself, all but closing and reopening it, which are its
-// owner's, unless an entry grants more; on the item that delegated its own,
-// messaging it; otherwise the most its entries grant. Reading an item
-// covers the work it delegated: an entry on an item's owner, or on its
-// owner's owner, lets the agent read it, and no more. lookup finds items by
-// ID to walk the owner chain.
-func ItemAccess(subject string, target Manifest, entries []AccessEntry, lookup func(string) (Manifest, bool)) AccessLevel {
-	if target.Owner == subject {
-		return AccessManage
+// TargetAccess checks explicit entries on a resource. Item defaults and owner
+// inheritance are applied by ItemAccess instead.
+func TargetAccess(subject string, target AccessTarget, entries []AccessEntry) AccessLevel {
+	level := AccessNone
+	for _, e := range entries {
+		if e.Matches(subject, target) && e.Level > level {
+			level = e.Level
+		}
 	}
-	var chain []Manifest
+	return level
+}
+
+// OwnsItem is true only for an owner or an owner above, never through a grant.
+func OwnsItem(subject string, target Manifest, lookup func(string) (Manifest, bool)) bool {
+	if target.OwnerPrincipal() == subject {
+		return true
+	}
 	if lookup != nil {
-		chain = OwnerChain(target, lookup)
-		for _, owner := range chain {
-			if ItemPrincipal(owner.ID) == subject {
-				return AccessManage
+		for _, owner := range OwnerChain(target, lookup) {
+			if ItemPrincipal(owner.ID) == subject || owner.OwnerPrincipal() == subject {
+				return true
 			}
 		}
 	}
-	level := AccessNone
-	if subject == ItemPrincipal(target.ID) {
-		level = AccessIntegrate
+	return false
+}
+
+// ItemAccess combines ownership, agent defaults and entries. Reading an owner
+// also exposes its delegations, without granting writes to them.
+func ItemAccess(subject string, target Manifest, entries []AccessEntry, lookup func(string) (Manifest, bool)) AccessLevel {
+	if OwnsItem(subject, target, lookup) {
+		return AccessManage
 	}
-	// An agent may message the item that delegated its own: its user.
+	level := TargetAccess(subject, AccessTarget{Kind: AccessTargetItem, ID: target.ID}, entries)
+	if subject == ItemPrincipal(target.ID) && level < AccessControl {
+		level = AccessControl
+	}
 	if lookup != nil {
-		if own, ok := lookup(PrincipalItem(subject)); ok && own.Owner == ItemPrincipal(target.ID) {
+		if own, ok := lookup(PrincipalItem(subject)); ok && own.Owner == ItemPrincipal(target.ID) && level < AccessMessage {
 			level = AccessMessage
 		}
 	}
-	for _, entry := range entries {
-		if entry.Matches(subject, target.ID) && entry.Level > level {
-			level = entry.Level
-		}
-	}
-	if level >= AccessView {
+	if level >= AccessView || lookup == nil {
 		return level
 	}
-	for _, owner := range chain {
-		for _, entry := range entries {
-			if entry.Matches(subject, owner.ID) && entry.Level >= AccessView {
-				return AccessView
-			}
+	for _, owner := range OwnerChain(target, lookup) {
+		if TargetAccess(subject, AccessTarget{Kind: AccessTargetItem, ID: owner.ID}, entries) >= AccessView {
+			return AccessView
 		}
 	}
 	return level
