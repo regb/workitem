@@ -21,7 +21,8 @@ import (
 // item would. A person's own messages are answered where they asked, with no
 // notice. The notice is a message from the answering item, so it arrives in
 // the usual envelope; it waits for the asker's current turn rather than
-// interrupting it, and starts its agent when it is not running. No notice is
+// interrupting it, held by wi (see held_notices.go), and starts its agent
+// when it is not running. No notice is
 // sent for a turn the asker waits on with wi send --wait, the reply being
 // that command's result, for a turn that answered a notice, which would
 // bounce answers between agents, nor to a closed item.
@@ -89,6 +90,10 @@ func (s *Server) observeRuntimeEvent(event coordinator.RuntimeSemanticEvent) {
 		ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
 		defer cancel()
 		_ = s.noticeOwner(ctx, event, kind)
+		// An agent that settled may now read what was held for it.
+		if kind != "question" {
+			s.deliverHeldSoon(ctx, event.WorkItemID)
+		}
 	}()
 }
 
@@ -127,25 +132,13 @@ func (s *Server) noticeOwner(ctx context.Context, event coordinator.RuntimeSeman
 			return nil
 		}
 	}
-	text := s.noticeText(ctx, answering, askerID, kind)
-	origin := model.Origin{Actor: model.ItemPrincipal(answering.ID), Cause: "notice:" + kind}
-	ctx, done := s.actOnItself(ctx, askerID, noticeClient, "notice", origin)
-	delivery := v1.Delivery_DELIVERY_PROMPT
+	// A busy asker gets the notice once it settles, written then.
 	if s.App.AgentBusy(ctx, askerID) {
-		delivery = v1.Delivery_DELIVERY_FOLLOW_UP
+		if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(askerID)); running.Online {
+			return s.holdNotice(askerID, answering.ID, kind, event.ID)
+		}
 	}
-	unlock := s.lock(askerID)
-	if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(askerID)); !running.Online {
-		delivery = v1.Delivery_DELIVERY_UNSPECIFIED
-	}
-	sent, err := s.SendMessage(ctx, connect.NewRequest(&v1.SendMessageRequest{ItemId: askerID, Text: text, Delivery: delivery, ClientMessageId: noticePrefix + event.ID, StartMode: v1.AgentMode_AGENT_MODE_HEADLESS}))
-	unlock()
-	var job *v1.Job
-	if err == nil {
-		job = sent.Msg.Job
-	}
-	done(job)
-	return err
+	return s.sendNotice(ctx, heldNotice{Receiver: askerID, Sender: answering.ID, Kind: kind, EventID: event.ID, Turns: 1})
 }
 
 // noticePrefix begins a notice's message ID.
@@ -247,6 +240,11 @@ func (s *Server) lastReply(ctx context.Context, itemID string) string {
 	}
 	messages := history.Msg.Messages
 	for i := len(messages) - 1; i >= 0; i-- {
+		// The reply is the turn's own: an earlier turn's is not quoted.
+		// Reports of background work continue the turn.
+		if messages[i].Role == v1.MessageRole_MESSAGE_ROLE_USER && !strings.HasPrefix(strings.TrimSpace(messageTextOf(messages[i])), "<task-notification>") {
+			return ""
+		}
 		if messages[i].Role != v1.MessageRole_MESSAGE_ROLE_ASSISTANT {
 			continue
 		}
@@ -271,6 +269,15 @@ func (s *Server) lastReply(ctx context.Context, itemID string) string {
 }
 
 func utf8RuneStart(b byte) bool { return b&0xC0 != 0x80 }
+
+// messageTextOf joins a message's text parts.
+func messageTextOf(m *v1.ConversationMessage) string {
+	var b strings.Builder
+	for _, part := range m.Parts {
+		b.WriteString(part.GetText())
+	}
+	return b.String()
+}
 
 // noticeTakeover tells an item's agent that an item it owned has another
 // owner now, so that it stops following it up. Ownership was all its access

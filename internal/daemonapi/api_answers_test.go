@@ -107,3 +107,93 @@ func TestNoticesTravelUpTheOwnershipTree(t *testing.T) {
 		return len(got) > before && strings.Contains(got[len(got)-1], middle)
 	})
 }
+
+// A notice for a busy agent waits until it settles, and is then written
+// from what is true: one per answering item, the newest, saying how many
+// turns it covers, none for an item that closed meanwhile, and never an
+// earlier turn's reply for a turn that gave none.
+func TestNoticesWaitForTheAskerAndStayCurrent(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t, apitest.WithAgents())
+	repo := f.Repository(t, "test")
+	top, _ := activeItem(t, f, repo, "Top")
+	startAgent(t, f, top.Id)
+	asTop := accessRuntimeClients(t, f, top.Id)
+	start := func(title, prompt string) string {
+		t.Helper()
+		created, err := asTop.Lifecycle.CreateAndStartItem(t.Context(), accessAsCLI(&v1.CreateAndStartItemRequest{Item: &v1.CreateItemRequest{RepositoryId: repo, Title: title}, Start: &v1.StartOptions{Prompt: prompt, Mode: v1.AgentMode_AGENT_MODE_HEADLESS}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return created.Msg.Item.Id
+	}
+	notices := func() []string {
+		var out []string
+		for _, m := range call(t, f.Clients.Agents.GetHistory, &v1.GetHistoryRequest{ItemId: top.Id}).Messages {
+			if text := messageText(m); m.Role == v1.MessageRole_MESSAGE_ROLE_USER && strings.HasPrefix(text, "wi notice") {
+				out = append(out, text)
+			}
+		}
+		return out
+	}
+	child := start("Child", "first")
+	eventually(t, "the first notice", func() bool { return len(notices()) == 1 })
+	apitest.WaitIdle(t, f.Clients, top.Id)
+	apitest.WaitIdle(t, f.Clients, child)
+
+	// A turn that gives no reply says so, rather than quoting the last one.
+	accessSend(t, asTop, &v1.SendMessageRequest{ItemId: child, Text: "hold on"})
+	eventually(t, "the child at work", func() bool { return call(t, f.Clients.Agents.GetAgent, &v1.GetAgentRequest{ItemId: child}).Agent.Status == v1.AgentStatus_AGENT_STATUS_BUSY })
+	if _, err := f.Clients.Agents.AbortTurn(t.Context(), accessAsCLI(&v1.AbortTurnRequest{ItemId: child})); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the aborted turn's notice", func() bool { return len(notices()) == 2 })
+	if got := notices()[1]; !strings.Contains(got, "It did not reply") || strings.Contains(got, "Echo: first") {
+		t.Fatalf("the aborted turn's notice: %s", got)
+	}
+	apitest.WaitIdle(t, f.Clients, top.Id)
+	apitest.WaitIdle(t, f.Clients, child)
+
+	// The top is busy: notices wait.
+	other := start("Other", "second")
+	eventually(t, "the other's notice", func() bool { return len(notices()) == 3 })
+	apitest.WaitIdle(t, f.Clients, top.Id)
+	apitest.WaitIdle(t, f.Clients, other)
+	if _, err := f.Clients.Agents.SendMessage(t.Context(), accessAsCLI(&v1.SendMessageRequest{ItemId: top.Id, Text: "hold this"})); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the top at work", func() bool { return call(t, f.Clients.Agents.GetAgent, &v1.GetAgentRequest{ItemId: top.Id}).Agent.Status == v1.AgentStatus_AGENT_STATUS_BUSY })
+	replied := func(item, text string) {
+		t.Helper()
+		eventually(t, "the reply "+text, func() bool {
+			messages := call(t, f.Clients.Agents.GetHistory, &v1.GetHistoryRequest{ItemId: item}).Messages
+			return len(messages) > 0 && messageText(messages[len(messages)-1]) == "Echo: "+text
+		})
+		apitest.WaitIdle(t, f.Clients, item)
+	}
+	for _, text := range []string{"one", "two"} {
+		accessSend(t, asTop, &v1.SendMessageRequest{ItemId: child, Text: text})
+		replied(child, text)
+	}
+	accessSend(t, asTop, &v1.SendMessageRequest{ItemId: other, Text: "three"})
+	replied(other, "three")
+	call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: other, Resolution: v1.Resolution_RESOLUTION_ABANDONED})
+	eventually(t, "the other closed", func() bool {
+		return call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: other}).Item.State == v1.ItemState_ITEM_STATE_CLOSED
+	})
+	if got := notices(); len(got) != 3 {
+		t.Fatalf("notices reached a busy agent: %q", got[3:])
+	}
+
+	// It settles: one notice, the child's newest, and none from the
+	// closed item.
+	if _, err := f.Clients.Agents.AbortTurn(t.Context(), accessAsCLI(&v1.AbortTurnRequest{ItemId: top.Id})); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the held notice", func() bool { return len(notices()) == 4 })
+	time.Sleep(500 * time.Millisecond)
+	got := notices()
+	if len(got) != 4 || !strings.Contains(got[3], "the latest of 2 turns") || !strings.Contains(got[3], "Echo: two") || !strings.Contains(got[3], child) {
+		t.Fatalf("held notices: %q", got[3:])
+	}
+}
