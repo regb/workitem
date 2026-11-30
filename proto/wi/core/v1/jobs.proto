@@ -97,6 +97,8 @@ message IntegrationResult {
   string target_branch = 2;
   // revision_id is the review revision captured as the merge's input.
   string revision_id = 3;
+  // The resulting patch differs from the requested revision patch.
+  bool not_what_was_reviewed = 4;
 }
 
 // RepositorySyncResult is what synchronizing a repository did.

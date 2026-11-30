@@ -142,6 +142,30 @@ message Item {
   // agent follows it up; it is not in its user's work list.
   string owner = 23;
   ItemUpstream upstream = 24;
+  // merge_request is absent after withdrawal or consumption by a merge.
+  MergeRequest merge_request = 25;
+}
+
+// MergeRequestTarget is the branch and item identity resolved at request time.
+message MergeRequestTarget {
+  string branch = 1;
+  string item_id = 2;
+  string repository_id = 3;
+}
+
+// MergeRequest extends the request_review intent, not a separate record.
+message MergeRequest {
+  string id = 1;
+  string revision_id = 2;
+  MergeRequestTarget target = 3;
+  string message = 4;
+  // rebase preserves linear commits instead of squashing.
+  bool rebase = 5;
+  google.protobuf.Timestamp requested_at = 6;
+  // outdated compares the checkout tree with the requested revision tree.
+  bool outdated = 7;
+  bool conflicting = 8;
+  string actor = 9;
 }
 
 // Checkout is where the item's work happens: its branch and, while active,
@@ -250,6 +274,7 @@ message ItemObservation {
   // re-activate this agent, so while it is nonzero this item counts as
   // working, as it does for background work.
   uint32 working_delegations = 16;
+  bool ready_to_merge = 17;
 }
 
 // BackgroundTask is background work an idle agent waits on.
@@ -318,6 +343,7 @@ enum ListSection {
   LIST_SECTION_WAITING = 4;
   LIST_SECTION_BACKLOG = 5;
   LIST_SECTION_CLOSED = 6;
+  LIST_SECTION_READY_TO_MERGE = 7;
 }
 
 message CreateItemRequest {

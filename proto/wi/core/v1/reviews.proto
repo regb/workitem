@@ -4,6 +4,7 @@ package wi.core.v1;
 
 import "google/protobuf/timestamp.proto";
 import "wi/core/v1/workspaces.proto";
+import "wi/core/v1/items.proto";
 
 option go_package = "github.com/regb/workitem/gen/wi/core/v1;corev1";
 
@@ -148,6 +149,7 @@ enum ApprovalKind {
   APPROVAL_KIND_WITHDRAW_APPROVAL = 2;
   APPROVAL_KIND_REQUEST_REVIEW = 3;
   APPROVAL_KIND_REQUEST_CHANGES = 4;
+  APPROVAL_KIND_WITHDRAW_REQUEST = 5;
 }
 
 // FileChange is how a file differs in a comparison.
@@ -249,6 +251,10 @@ message ReviewApproval {
   ApprovalKind kind = 3;
   string message = 4;
   google.protobuf.Timestamp created_at = 5;
+  string actor = 6;
+  MergeRequestTarget target = 7;
+  bool rebase = 8;
+  bool conflicting = 9;
 }
 
 // ReviewMerge records a merge: the revision merged and the commit it made.
@@ -260,6 +266,9 @@ message ReviewMerge {
   string before = 5;
   string after = 6;
   google.protobuf.Timestamp created_at = 7;
+  string actor = 8;
+  bool not_what_was_reviewed = 9;
+  string request_id = 10;
 }
 
 message ListReviewRevisionsRequest {
@@ -450,6 +459,11 @@ message SetReviewIntentRequest {
   ApprovalKind kind = 4;
   string message = 5;
   uint32 expected_version = 6;
+  // Request target, resolved once; empty uses the item's upstream.
+  string target_branch = 7;
+  bool rebase = 8;
+  string expected_claim_id = 9;
+  uint32 expected_claim_generation = 10;
 }
 
 message SetReviewIntentResponse {

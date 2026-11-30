@@ -1252,7 +1252,9 @@ type IntegrateItemRequest struct {
 	// Preserve the rebased series instead of the default single squash commit.
 	Rebase bool `protobuf:"varint,4,opt,name=rebase,proto3" json:"rebase,omitempty"`
 	// Squash message; defaults to the item title.
-	Message       string `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	Message string `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	// Exact captured input; refuses a checkout with a differing content tree.
+	RevisionId    string `protobuf:"bytes,7,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1318,6 +1320,13 @@ func (x *IntegrateItemRequest) GetRebase() bool {
 func (x *IntegrateItemRequest) GetMessage() string {
 	if x != nil {
 		return x.Message
+	}
+	return ""
+}
+
+func (x *IntegrateItemRequest) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
 	}
 	return ""
 }
@@ -3248,13 +3257,15 @@ const file_wi_core_v1_repositories_proto_rawDesc = "" +
 	"\x04mode\x18\x02 \x01(\x0e2\x14.wi.core.v1.SyncModeR\x04mode\x12\x18\n" +
 	"\aconfirm\x18\x03 \x01(\bR\aconfirm\";\n" +
 	"\x16SyncRepositoryResponse\x12!\n" +
-	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"\xb4\x01\n" +
+	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"\xd5\x01\n" +
 	"\x14IntegrateItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12#\n" +
 	"\rtarget_branch\x18\x02 \x01(\tR\ftargetBranch\x12\x14\n" +
 	"\x05local\x18\x03 \x01(\bR\x05local\x12\x16\n" +
 	"\x06rebase\x18\x04 \x01(\bR\x06rebase\x12\x18\n" +
-	"\amessage\x18\x05 \x01(\tR\amessageJ\x04\b\x06\x10\aR\x10agent_runtime_id\":\n" +
+	"\amessage\x18\x05 \x01(\tR\amessage\x12\x1f\n" +
+	"\vrevision_id\x18\a \x01(\tR\n" +
+	"revisionIdJ\x04\b\x06\x10\aR\x10agent_runtime_id\":\n" +
 	"\x15IntegrateItemResponse\x12!\n" +
 	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"$\n" +
 	"\n" +

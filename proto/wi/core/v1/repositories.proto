@@ -220,6 +220,8 @@ message IntegrateItemRequest {
   // item credential: it is waiting on the merge, so its turn does not count.
   reserved 6;
   reserved "agent_runtime_id";
+  // Exact captured input; refuses a checkout with a differing content tree.
+  string revision_id = 7;
 }
 
 message IntegrateItemResponse {

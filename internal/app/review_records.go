@@ -63,6 +63,14 @@ func (a *App) MutateReview(ctx context.Context, opts ReviewMutationOptions) (Rev
 		return ReviewMutationResult{}, err
 	}
 	r := opts.Mutation
+	requesting := r.Kind == "intent" && r.Intent == "request_review"
+	if requesting {
+		opts.Capture = true
+		if opts.ClaimID == "" && m.Checkout.Claim != nil {
+			opts.ClaimID = m.Checkout.Claim.ID
+			opts.ClaimGeneration = m.Checkout.Claim.Generation
+		}
+	}
 	if !validReviewOperation(r.OperationID) {
 		return ReviewMutationResult{}, errors.New("bounded review operation identity required")
 	}
@@ -102,12 +110,29 @@ func (a *App) MutateReview(ctx context.Context, opts ReviewMutationOptions) (Rev
 			return result, err
 		}
 	}
-	if opts.Capture {
-		if r.Kind != "reply" || r.Revision != "" {
-			return result, errors.New("capture is only valid on replies without a revision")
+	if requesting {
+		if r.Actor == "" || !reviewcore.ValidBody(r.Message) {
+			return result, errors.New("merge request needs requester and bounded message")
 		}
-		if err := state.ValidateReplies(r.Replies); err != nil {
+		target, err := a.ResolveMergeTarget(ctx, m, r.Target.Branch)
+		if err != nil {
 			return result, err
+		}
+		r.Target = reviewcore.Target{Branch: target.Branch, ItemID: target.ItemID, RepositoryID: target.RepositoryID}
+		if r.Message == "" {
+			r.Message = m.Title
+		}
+		// A request always captures now, never silently reuses an older revision.
+		r.Revision = ""
+	}
+	if opts.Capture {
+		if !requesting && (r.Kind != "reply" || r.Revision != "") {
+			return result, errors.New("capture is only valid on requests or replies without a revision")
+		}
+		if !requesting {
+			if err := state.ValidateReplies(r.Replies); err != nil {
+				return result, err
+			}
 		}
 		guard.Release()
 		guard = nil
@@ -127,7 +152,11 @@ func (a *App) MutateReview(ctx context.Context, opts ReviewMutationOptions) (Rev
 			revision, err := state.Find(old.Revision)
 			return ReviewMutationResult{State: state, Receipt: old, Captured: &revision, Reused: true}, err
 		}
-		snapshot, err := a.reviewSnapshot(ctx, m, r.OperationID, "reply", opts.ClaimID, opts.ClaimGeneration)
+		trigger := "reply"
+		if requesting {
+			trigger = "manual"
+		}
+		snapshot, err := a.reviewSnapshot(ctx, m, r.OperationID, trigger, opts.ClaimID, opts.ClaimGeneration)
 		if err != nil {
 			return result, err
 		}
@@ -149,8 +178,10 @@ func (a *App) MutateReview(ctx context.Context, opts ReviewMutationOptions) (Rev
 		if !reviewClaimMatches(m, opts.ClaimID, opts.ClaimGeneration) || opts.ExpectedVersion != 0 && opts.ExpectedVersion != state.Version {
 			return result, ErrReviewChanged
 		}
-		if err := state.ValidateReplies(r.Replies); err != nil {
-			return result, err
+		if !requesting {
+			if err := state.ValidateReplies(r.Replies); err != nil {
+				return result, err
+			}
 		}
 		revision := state.AddRevision(snapshot)
 		result.Captured = &revision

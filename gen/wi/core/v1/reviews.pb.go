@@ -303,6 +303,7 @@ const (
 	ApprovalKind_APPROVAL_KIND_WITHDRAW_APPROVAL ApprovalKind = 2
 	ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW    ApprovalKind = 3
 	ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES   ApprovalKind = 4
+	ApprovalKind_APPROVAL_KIND_WITHDRAW_REQUEST  ApprovalKind = 5
 )
 
 // Enum value maps for ApprovalKind.
@@ -313,6 +314,7 @@ var (
 		2: "APPROVAL_KIND_WITHDRAW_APPROVAL",
 		3: "APPROVAL_KIND_REQUEST_REVIEW",
 		4: "APPROVAL_KIND_REQUEST_CHANGES",
+		5: "APPROVAL_KIND_WITHDRAW_REQUEST",
 	}
 	ApprovalKind_value = map[string]int32{
 		"APPROVAL_KIND_UNSPECIFIED":       0,
@@ -320,6 +322,7 @@ var (
 		"APPROVAL_KIND_WITHDRAW_APPROVAL": 2,
 		"APPROVAL_KIND_REQUEST_REVIEW":    3,
 		"APPROVAL_KIND_REQUEST_CHANGES":   4,
+		"APPROVAL_KIND_WITHDRAW_REQUEST":  5,
 	}
 )
 
@@ -1218,6 +1221,10 @@ type ReviewApproval struct {
 	Kind          ApprovalKind           `protobuf:"varint,3,opt,name=kind,proto3,enum=wi.core.v1.ApprovalKind" json:"kind,omitempty"`
 	Message       string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Actor         string                 `protobuf:"bytes,6,opt,name=actor,proto3" json:"actor,omitempty"`
+	Target        *MergeRequestTarget    `protobuf:"bytes,7,opt,name=target,proto3" json:"target,omitempty"`
+	Rebase        bool                   `protobuf:"varint,8,opt,name=rebase,proto3" json:"rebase,omitempty"`
+	Conflicting   bool                   `protobuf:"varint,9,opt,name=conflicting,proto3" json:"conflicting,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1287,18 +1294,49 @@ func (x *ReviewApproval) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *ReviewApproval) GetActor() string {
+	if x != nil {
+		return x.Actor
+	}
+	return ""
+}
+
+func (x *ReviewApproval) GetTarget() *MergeRequestTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *ReviewApproval) GetRebase() bool {
+	if x != nil {
+		return x.Rebase
+	}
+	return false
+}
+
+func (x *ReviewApproval) GetConflicting() bool {
+	if x != nil {
+		return x.Conflicting
+	}
+	return false
+}
+
 // ReviewMerge records a merge: the revision merged and the commit it made.
 type ReviewMerge struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RevisionId    string                 `protobuf:"bytes,1,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
-	Commit        string                 `protobuf:"bytes,2,opt,name=commit,proto3" json:"commit,omitempty"`
-	Tree          string                 `protobuf:"bytes,3,opt,name=tree,proto3" json:"tree,omitempty"`
-	TargetRef     string                 `protobuf:"bytes,4,opt,name=target_ref,json=targetRef,proto3" json:"target_ref,omitempty"`
-	Before        string                 `protobuf:"bytes,5,opt,name=before,proto3" json:"before,omitempty"`
-	After         string                 `protobuf:"bytes,6,opt,name=after,proto3" json:"after,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	RevisionId         string                 `protobuf:"bytes,1,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
+	Commit             string                 `protobuf:"bytes,2,opt,name=commit,proto3" json:"commit,omitempty"`
+	Tree               string                 `protobuf:"bytes,3,opt,name=tree,proto3" json:"tree,omitempty"`
+	TargetRef          string                 `protobuf:"bytes,4,opt,name=target_ref,json=targetRef,proto3" json:"target_ref,omitempty"`
+	Before             string                 `protobuf:"bytes,5,opt,name=before,proto3" json:"before,omitempty"`
+	After              string                 `protobuf:"bytes,6,opt,name=after,proto3" json:"after,omitempty"`
+	CreatedAt          *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Actor              string                 `protobuf:"bytes,8,opt,name=actor,proto3" json:"actor,omitempty"`
+	NotWhatWasReviewed bool                   `protobuf:"varint,9,opt,name=not_what_was_reviewed,json=notWhatWasReviewed,proto3" json:"not_what_was_reviewed,omitempty"`
+	RequestId          string                 `protobuf:"bytes,10,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ReviewMerge) Reset() {
@@ -1378,6 +1416,27 @@ func (x *ReviewMerge) GetCreatedAt() *timestamppb.Timestamp {
 		return x.CreatedAt
 	}
 	return nil
+}
+
+func (x *ReviewMerge) GetActor() string {
+	if x != nil {
+		return x.Actor
+	}
+	return ""
+}
+
+func (x *ReviewMerge) GetNotWhatWasReviewed() bool {
+	if x != nil {
+		return x.NotWhatWasReviewed
+	}
+	return false
+}
+
+func (x *ReviewMerge) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
 }
 
 type ListReviewRevisionsRequest struct {
@@ -2980,8 +3039,13 @@ type SetReviewIntentRequest struct {
 	Kind            ApprovalKind           `protobuf:"varint,4,opt,name=kind,proto3,enum=wi.core.v1.ApprovalKind" json:"kind,omitempty"`
 	Message         string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
 	ExpectedVersion uint32                 `protobuf:"varint,6,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Request target, resolved once; empty uses the item's upstream.
+	TargetBranch            string `protobuf:"bytes,7,opt,name=target_branch,json=targetBranch,proto3" json:"target_branch,omitempty"`
+	Rebase                  bool   `protobuf:"varint,8,opt,name=rebase,proto3" json:"rebase,omitempty"`
+	ExpectedClaimId         string `protobuf:"bytes,9,opt,name=expected_claim_id,json=expectedClaimId,proto3" json:"expected_claim_id,omitempty"`
+	ExpectedClaimGeneration uint32 `protobuf:"varint,10,opt,name=expected_claim_generation,json=expectedClaimGeneration,proto3" json:"expected_claim_generation,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *SetReviewIntentRequest) Reset() {
@@ -3052,6 +3116,34 @@ func (x *SetReviewIntentRequest) GetMessage() string {
 func (x *SetReviewIntentRequest) GetExpectedVersion() uint32 {
 	if x != nil {
 		return x.ExpectedVersion
+	}
+	return 0
+}
+
+func (x *SetReviewIntentRequest) GetTargetBranch() string {
+	if x != nil {
+		return x.TargetBranch
+	}
+	return ""
+}
+
+func (x *SetReviewIntentRequest) GetRebase() bool {
+	if x != nil {
+		return x.Rebase
+	}
+	return false
+}
+
+func (x *SetReviewIntentRequest) GetExpectedClaimId() string {
+	if x != nil {
+		return x.ExpectedClaimId
+	}
+	return ""
+}
+
+func (x *SetReviewIntentRequest) GetExpectedClaimGeneration() uint32 {
+	if x != nil {
+		return x.ExpectedClaimGeneration
 	}
 	return 0
 }
@@ -3905,7 +3997,7 @@ var File_wi_core_v1_reviews_proto protoreflect.FileDescriptor
 const file_wi_core_v1_reviews_proto_rawDesc = "" +
 	"\n" +
 	"\x18wi/core/v1/reviews.proto\x12\n" +
-	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1bwi/core/v1/workspaces.proto\"o\n" +
+	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1bwi/core/v1/workspaces.proto\x1a\x16wi/core/v1/items.proto\"o\n" +
 	"\n" +
 	"CaptureGap\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
@@ -3981,7 +4073,7 @@ const file_wi_core_v1_reviews_proto_rawDesc = "" +
 	"\x04body\x18\x04 \x01(\tR\x04body\x12<\n" +
 	"\n" +
 	"resolution\x18\x05 \x01(\x0e2\x1c.wi.core.v1.ThreadResolutionR\n" +
-	"resolution\"\xc4\x01\n" +
+	"resolution\"\xcc\x02\n" +
 	"\x0eReviewApproval\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vrevision_id\x18\x02 \x01(\tR\n" +
@@ -3989,7 +4081,11 @@ const file_wi_core_v1_reviews_proto_rawDesc = "" +
 	"\x04kind\x18\x03 \x01(\x0e2\x18.wi.core.v1.ApprovalKindR\x04kind\x12\x18\n" +
 	"\amessage\x18\x04 \x01(\tR\amessage\x129\n" +
 	"\n" +
-	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xe2\x01\n" +
+	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x14\n" +
+	"\x05actor\x18\x06 \x01(\tR\x05actor\x126\n" +
+	"\x06target\x18\a \x01(\v2\x1e.wi.core.v1.MergeRequestTargetR\x06target\x12\x16\n" +
+	"\x06rebase\x18\b \x01(\bR\x06rebase\x12 \n" +
+	"\vconflicting\x18\t \x01(\bR\vconflicting\"\xca\x02\n" +
 	"\vReviewMerge\x12\x1f\n" +
 	"\vrevision_id\x18\x01 \x01(\tR\n" +
 	"revisionId\x12\x16\n" +
@@ -4000,7 +4096,12 @@ const file_wi_core_v1_reviews_proto_rawDesc = "" +
 	"\x06before\x18\x05 \x01(\tR\x06before\x12\x14\n" +
 	"\x05after\x18\x06 \x01(\tR\x05after\x129\n" +
 	"\n" +
-	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"q\n" +
+	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x14\n" +
+	"\x05actor\x18\b \x01(\tR\x05actor\x121\n" +
+	"\x15not_what_was_reviewed\x18\t \x01(\bR\x12notWhatWasReviewed\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\n" +
+	" \x01(\tR\trequestId\"q\n" +
 	"\x1aListReviewRevisionsRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\rR\bpageSize\x12\x1d\n" +
@@ -4118,7 +4219,7 @@ const file_wi_core_v1_reviews_proto_rawDesc = "" +
 	"\x17GetReviewIntentResponse\x128\n" +
 	"\tapprovals\x18\x01 \x03(\v2\x1a.wi.core.v1.ReviewApprovalR\tapprovals\x12\x1a\n" +
 	"\bapproved\x18\x02 \x01(\bR\bapproved\x12\x18\n" +
-	"\aversion\x18\x03 \x01(\rR\aversion\"\xe8\x01\n" +
+	"\aversion\x18\x03 \x01(\rR\aversion\"\x8d\x03\n" +
 	"\x16SetReviewIntentRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12!\n" +
 	"\foperation_id\x18\x02 \x01(\tR\voperationId\x12\x1f\n" +
@@ -4126,7 +4227,12 @@ const file_wi_core_v1_reviews_proto_rawDesc = "" +
 	"revisionId\x12,\n" +
 	"\x04kind\x18\x04 \x01(\x0e2\x18.wi.core.v1.ApprovalKindR\x04kind\x12\x18\n" +
 	"\amessage\x18\x05 \x01(\tR\amessage\x12)\n" +
-	"\x10expected_version\x18\x06 \x01(\rR\x0fexpectedVersion\"M\n" +
+	"\x10expected_version\x18\x06 \x01(\rR\x0fexpectedVersion\x12#\n" +
+	"\rtarget_branch\x18\a \x01(\tR\ftargetBranch\x12\x16\n" +
+	"\x06rebase\x18\b \x01(\bR\x06rebase\x12*\n" +
+	"\x11expected_claim_id\x18\t \x01(\tR\x0fexpectedClaimId\x12:\n" +
+	"\x19expected_claim_generation\x18\n" +
+	" \x01(\rR\x17expectedClaimGeneration\"M\n" +
 	"\x17SetReviewIntentResponse\x122\n" +
 	"\x06result\x18\x01 \x01(\v2\x1a.wi.core.v1.ReviewMutationR\x06result\"z\n" +
 	"\x18NotifyReviewRoundRequest\x12\x17\n" +
@@ -4222,13 +4328,14 @@ const file_wi_core_v1_reviews_proto_rawDesc = "" +
 	"\x12THREAD_STATUS_OPEN\x10\x01\x12\x1b\n" +
 	"\x17THREAD_STATUS_ADDRESSED\x10\x02\x12\x1a\n" +
 	"\x16THREAD_STATUS_RESOLVED\x10\x03\x12\x1b\n" +
-	"\x17THREAD_STATUS_WITHDRAWN\x10\x04*\xb2\x01\n" +
+	"\x17THREAD_STATUS_WITHDRAWN\x10\x04*\xd6\x01\n" +
 	"\fApprovalKind\x12\x1d\n" +
 	"\x19APPROVAL_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15APPROVAL_KIND_APPROVE\x10\x01\x12#\n" +
 	"\x1fAPPROVAL_KIND_WITHDRAW_APPROVAL\x10\x02\x12 \n" +
 	"\x1cAPPROVAL_KIND_REQUEST_REVIEW\x10\x03\x12!\n" +
-	"\x1dAPPROVAL_KIND_REQUEST_CHANGES\x10\x04*\x8f\x01\n" +
+	"\x1dAPPROVAL_KIND_REQUEST_CHANGES\x10\x04\x12\"\n" +
+	"\x1eAPPROVAL_KIND_WITHDRAW_REQUEST\x10\x05*\x8f\x01\n" +
 	"\n" +
 	"FileChange\x12\x1b\n" +
 	"\x17FILE_CHANGE_UNSPECIFIED\x10\x00\x12\x15\n" +
@@ -4343,7 +4450,8 @@ var file_wi_core_v1_reviews_proto_goTypes = []any{
 	(*ReviewBranch)(nil),                  // 57: wi.core.v1.ReviewBranch
 	(*ListReviewCommitsResponse)(nil),     // 58: wi.core.v1.ListReviewCommitsResponse
 	(*timestamppb.Timestamp)(nil),         // 59: google.protobuf.Timestamp
-	(*SourceFile)(nil),                    // 60: wi.core.v1.SourceFile
+	(*MergeRequestTarget)(nil),            // 60: wi.core.v1.MergeRequestTarget
+	(*SourceFile)(nil),                    // 61: wi.core.v1.SourceFile
 }
 var file_wi_core_v1_reviews_proto_depIdxs = []int32{
 	59, // 0: wi.core.v1.CaptureGap.created_at:type_name -> google.protobuf.Timestamp
@@ -4363,80 +4471,81 @@ var file_wi_core_v1_reviews_proto_depIdxs = []int32{
 	3,  // 14: wi.core.v1.ReviewDraft.resolution:type_name -> wi.core.v1.ThreadResolution
 	5,  // 15: wi.core.v1.ReviewApproval.kind:type_name -> wi.core.v1.ApprovalKind
 	59, // 16: wi.core.v1.ReviewApproval.created_at:type_name -> google.protobuf.Timestamp
-	59, // 17: wi.core.v1.ReviewMerge.created_at:type_name -> google.protobuf.Timestamp
-	11, // 18: wi.core.v1.ListReviewRevisionsResponse.revisions:type_name -> wi.core.v1.CodeRevision
-	9,  // 19: wi.core.v1.ListReviewRevisionsResponse.capture_gaps:type_name -> wi.core.v1.CaptureGap
-	18, // 20: wi.core.v1.ListReviewRevisionsResponse.merges:type_name -> wi.core.v1.ReviewMerge
-	11, // 21: wi.core.v1.CaptureReviewRevisionResponse.revision:type_name -> wi.core.v1.CodeRevision
-	52, // 22: wi.core.v1.GetRevisionReviewResponse.review:type_name -> wi.core.v1.GetReviewResponse
-	23, // 23: wi.core.v1.GetRevisionPatchRequest.comparison:type_name -> wi.core.v1.GetRevisionReviewRequest
-	23, // 24: wi.core.v1.GetRevisionReviewFileRequest.comparison:type_name -> wi.core.v1.GetRevisionReviewRequest
-	54, // 25: wi.core.v1.GetRevisionReviewFileResponse.file:type_name -> wi.core.v1.GetReviewFileResponse
-	14, // 26: wi.core.v1.GetReviewThreadsResponse.threads:type_name -> wi.core.v1.ReviewThread
-	15, // 27: wi.core.v1.GetReviewThreadsResponse.rounds:type_name -> wi.core.v1.ReviewRound
-	16, // 28: wi.core.v1.GetReviewDraftsResponse.drafts:type_name -> wi.core.v1.ReviewDraft
-	16, // 29: wi.core.v1.SaveReviewDraftRequest.draft:type_name -> wi.core.v1.ReviewDraft
-	36, // 30: wi.core.v1.ReplyReviewThreadsRequest.replies:type_name -> wi.core.v1.ReviewReply
-	11, // 31: wi.core.v1.ReviewMutation.captured_revision:type_name -> wi.core.v1.CodeRevision
-	38, // 32: wi.core.v1.SaveReviewDraftResponse.result:type_name -> wi.core.v1.ReviewMutation
-	38, // 33: wi.core.v1.DeleteReviewDraftsResponse.result:type_name -> wi.core.v1.ReviewMutation
-	38, // 34: wi.core.v1.PublishReviewRoundResponse.result:type_name -> wi.core.v1.ReviewMutation
-	38, // 35: wi.core.v1.ReplyReviewThreadsResponse.result:type_name -> wi.core.v1.ReviewMutation
-	17, // 36: wi.core.v1.GetReviewIntentResponse.approvals:type_name -> wi.core.v1.ReviewApproval
-	5,  // 37: wi.core.v1.SetReviewIntentRequest.kind:type_name -> wi.core.v1.ApprovalKind
-	38, // 38: wi.core.v1.SetReviewIntentResponse.result:type_name -> wi.core.v1.ReviewMutation
-	15, // 39: wi.core.v1.NotifyReviewRoundResponse.round:type_name -> wi.core.v1.ReviewRound
-	8,  // 40: wi.core.v1.GetReviewRequest.comparison:type_name -> wi.core.v1.ReviewComparison
-	6,  // 41: wi.core.v1.ReviewFile.change:type_name -> wi.core.v1.FileChange
-	50, // 42: wi.core.v1.GetReviewResponse.revision:type_name -> wi.core.v1.ReviewRevision
-	51, // 43: wi.core.v1.GetReviewResponse.files:type_name -> wi.core.v1.ReviewFile
-	8,  // 44: wi.core.v1.GetReviewFileRequest.comparison:type_name -> wi.core.v1.ReviewComparison
-	50, // 45: wi.core.v1.GetReviewFileResponse.revision:type_name -> wi.core.v1.ReviewRevision
-	60, // 46: wi.core.v1.GetReviewFileResponse.old_file:type_name -> wi.core.v1.SourceFile
-	60, // 47: wi.core.v1.GetReviewFileResponse.new_file:type_name -> wi.core.v1.SourceFile
-	59, // 48: wi.core.v1.ReviewCommit.authored_at:type_name -> google.protobuf.Timestamp
-	7,  // 49: wi.core.v1.ReviewBranch.kind:type_name -> wi.core.v1.BranchKind
-	56, // 50: wi.core.v1.ListReviewCommitsResponse.commits:type_name -> wi.core.v1.ReviewCommit
-	57, // 51: wi.core.v1.ListReviewCommitsResponse.branches:type_name -> wi.core.v1.ReviewBranch
-	19, // 52: wi.core.v1.ReviewService.ListReviewRevisions:input_type -> wi.core.v1.ListReviewRevisionsRequest
-	21, // 53: wi.core.v1.ReviewService.CaptureReviewRevision:input_type -> wi.core.v1.CaptureReviewRevisionRequest
-	23, // 54: wi.core.v1.ReviewService.GetRevisionReview:input_type -> wi.core.v1.GetRevisionReviewRequest
-	25, // 55: wi.core.v1.ReviewService.GetRevisionPatch:input_type -> wi.core.v1.GetRevisionPatchRequest
-	27, // 56: wi.core.v1.ReviewService.GetRevisionReviewFile:input_type -> wi.core.v1.GetRevisionReviewFileRequest
-	29, // 57: wi.core.v1.ReviewService.GetReviewThreads:input_type -> wi.core.v1.GetReviewThreadsRequest
-	31, // 58: wi.core.v1.ReviewService.GetReviewDrafts:input_type -> wi.core.v1.GetReviewDraftsRequest
-	33, // 59: wi.core.v1.ReviewService.SaveReviewDraft:input_type -> wi.core.v1.SaveReviewDraftRequest
-	34, // 60: wi.core.v1.ReviewService.DeleteReviewDrafts:input_type -> wi.core.v1.DeleteReviewDraftsRequest
-	35, // 61: wi.core.v1.ReviewService.PublishReviewRound:input_type -> wi.core.v1.PublishReviewRoundRequest
-	37, // 62: wi.core.v1.ReviewService.ReplyReviewThreads:input_type -> wi.core.v1.ReplyReviewThreadsRequest
-	43, // 63: wi.core.v1.ReviewService.GetReviewIntent:input_type -> wi.core.v1.GetReviewIntentRequest
-	45, // 64: wi.core.v1.ReviewService.SetReviewIntent:input_type -> wi.core.v1.SetReviewIntentRequest
-	47, // 65: wi.core.v1.ReviewService.NotifyReviewRound:input_type -> wi.core.v1.NotifyReviewRoundRequest
-	49, // 66: wi.core.v1.ReviewService.GetReview:input_type -> wi.core.v1.GetReviewRequest
-	53, // 67: wi.core.v1.ReviewService.GetReviewFile:input_type -> wi.core.v1.GetReviewFileRequest
-	55, // 68: wi.core.v1.ReviewService.ListReviewCommits:input_type -> wi.core.v1.ListReviewCommitsRequest
-	20, // 69: wi.core.v1.ReviewService.ListReviewRevisions:output_type -> wi.core.v1.ListReviewRevisionsResponse
-	22, // 70: wi.core.v1.ReviewService.CaptureReviewRevision:output_type -> wi.core.v1.CaptureReviewRevisionResponse
-	24, // 71: wi.core.v1.ReviewService.GetRevisionReview:output_type -> wi.core.v1.GetRevisionReviewResponse
-	26, // 72: wi.core.v1.ReviewService.GetRevisionPatch:output_type -> wi.core.v1.GetRevisionPatchResponse
-	28, // 73: wi.core.v1.ReviewService.GetRevisionReviewFile:output_type -> wi.core.v1.GetRevisionReviewFileResponse
-	30, // 74: wi.core.v1.ReviewService.GetReviewThreads:output_type -> wi.core.v1.GetReviewThreadsResponse
-	32, // 75: wi.core.v1.ReviewService.GetReviewDrafts:output_type -> wi.core.v1.GetReviewDraftsResponse
-	39, // 76: wi.core.v1.ReviewService.SaveReviewDraft:output_type -> wi.core.v1.SaveReviewDraftResponse
-	40, // 77: wi.core.v1.ReviewService.DeleteReviewDrafts:output_type -> wi.core.v1.DeleteReviewDraftsResponse
-	41, // 78: wi.core.v1.ReviewService.PublishReviewRound:output_type -> wi.core.v1.PublishReviewRoundResponse
-	42, // 79: wi.core.v1.ReviewService.ReplyReviewThreads:output_type -> wi.core.v1.ReplyReviewThreadsResponse
-	44, // 80: wi.core.v1.ReviewService.GetReviewIntent:output_type -> wi.core.v1.GetReviewIntentResponse
-	46, // 81: wi.core.v1.ReviewService.SetReviewIntent:output_type -> wi.core.v1.SetReviewIntentResponse
-	48, // 82: wi.core.v1.ReviewService.NotifyReviewRound:output_type -> wi.core.v1.NotifyReviewRoundResponse
-	52, // 83: wi.core.v1.ReviewService.GetReview:output_type -> wi.core.v1.GetReviewResponse
-	54, // 84: wi.core.v1.ReviewService.GetReviewFile:output_type -> wi.core.v1.GetReviewFileResponse
-	58, // 85: wi.core.v1.ReviewService.ListReviewCommits:output_type -> wi.core.v1.ListReviewCommitsResponse
-	69, // [69:86] is the sub-list for method output_type
-	52, // [52:69] is the sub-list for method input_type
-	52, // [52:52] is the sub-list for extension type_name
-	52, // [52:52] is the sub-list for extension extendee
-	0,  // [0:52] is the sub-list for field type_name
+	60, // 17: wi.core.v1.ReviewApproval.target:type_name -> wi.core.v1.MergeRequestTarget
+	59, // 18: wi.core.v1.ReviewMerge.created_at:type_name -> google.protobuf.Timestamp
+	11, // 19: wi.core.v1.ListReviewRevisionsResponse.revisions:type_name -> wi.core.v1.CodeRevision
+	9,  // 20: wi.core.v1.ListReviewRevisionsResponse.capture_gaps:type_name -> wi.core.v1.CaptureGap
+	18, // 21: wi.core.v1.ListReviewRevisionsResponse.merges:type_name -> wi.core.v1.ReviewMerge
+	11, // 22: wi.core.v1.CaptureReviewRevisionResponse.revision:type_name -> wi.core.v1.CodeRevision
+	52, // 23: wi.core.v1.GetRevisionReviewResponse.review:type_name -> wi.core.v1.GetReviewResponse
+	23, // 24: wi.core.v1.GetRevisionPatchRequest.comparison:type_name -> wi.core.v1.GetRevisionReviewRequest
+	23, // 25: wi.core.v1.GetRevisionReviewFileRequest.comparison:type_name -> wi.core.v1.GetRevisionReviewRequest
+	54, // 26: wi.core.v1.GetRevisionReviewFileResponse.file:type_name -> wi.core.v1.GetReviewFileResponse
+	14, // 27: wi.core.v1.GetReviewThreadsResponse.threads:type_name -> wi.core.v1.ReviewThread
+	15, // 28: wi.core.v1.GetReviewThreadsResponse.rounds:type_name -> wi.core.v1.ReviewRound
+	16, // 29: wi.core.v1.GetReviewDraftsResponse.drafts:type_name -> wi.core.v1.ReviewDraft
+	16, // 30: wi.core.v1.SaveReviewDraftRequest.draft:type_name -> wi.core.v1.ReviewDraft
+	36, // 31: wi.core.v1.ReplyReviewThreadsRequest.replies:type_name -> wi.core.v1.ReviewReply
+	11, // 32: wi.core.v1.ReviewMutation.captured_revision:type_name -> wi.core.v1.CodeRevision
+	38, // 33: wi.core.v1.SaveReviewDraftResponse.result:type_name -> wi.core.v1.ReviewMutation
+	38, // 34: wi.core.v1.DeleteReviewDraftsResponse.result:type_name -> wi.core.v1.ReviewMutation
+	38, // 35: wi.core.v1.PublishReviewRoundResponse.result:type_name -> wi.core.v1.ReviewMutation
+	38, // 36: wi.core.v1.ReplyReviewThreadsResponse.result:type_name -> wi.core.v1.ReviewMutation
+	17, // 37: wi.core.v1.GetReviewIntentResponse.approvals:type_name -> wi.core.v1.ReviewApproval
+	5,  // 38: wi.core.v1.SetReviewIntentRequest.kind:type_name -> wi.core.v1.ApprovalKind
+	38, // 39: wi.core.v1.SetReviewIntentResponse.result:type_name -> wi.core.v1.ReviewMutation
+	15, // 40: wi.core.v1.NotifyReviewRoundResponse.round:type_name -> wi.core.v1.ReviewRound
+	8,  // 41: wi.core.v1.GetReviewRequest.comparison:type_name -> wi.core.v1.ReviewComparison
+	6,  // 42: wi.core.v1.ReviewFile.change:type_name -> wi.core.v1.FileChange
+	50, // 43: wi.core.v1.GetReviewResponse.revision:type_name -> wi.core.v1.ReviewRevision
+	51, // 44: wi.core.v1.GetReviewResponse.files:type_name -> wi.core.v1.ReviewFile
+	8,  // 45: wi.core.v1.GetReviewFileRequest.comparison:type_name -> wi.core.v1.ReviewComparison
+	50, // 46: wi.core.v1.GetReviewFileResponse.revision:type_name -> wi.core.v1.ReviewRevision
+	61, // 47: wi.core.v1.GetReviewFileResponse.old_file:type_name -> wi.core.v1.SourceFile
+	61, // 48: wi.core.v1.GetReviewFileResponse.new_file:type_name -> wi.core.v1.SourceFile
+	59, // 49: wi.core.v1.ReviewCommit.authored_at:type_name -> google.protobuf.Timestamp
+	7,  // 50: wi.core.v1.ReviewBranch.kind:type_name -> wi.core.v1.BranchKind
+	56, // 51: wi.core.v1.ListReviewCommitsResponse.commits:type_name -> wi.core.v1.ReviewCommit
+	57, // 52: wi.core.v1.ListReviewCommitsResponse.branches:type_name -> wi.core.v1.ReviewBranch
+	19, // 53: wi.core.v1.ReviewService.ListReviewRevisions:input_type -> wi.core.v1.ListReviewRevisionsRequest
+	21, // 54: wi.core.v1.ReviewService.CaptureReviewRevision:input_type -> wi.core.v1.CaptureReviewRevisionRequest
+	23, // 55: wi.core.v1.ReviewService.GetRevisionReview:input_type -> wi.core.v1.GetRevisionReviewRequest
+	25, // 56: wi.core.v1.ReviewService.GetRevisionPatch:input_type -> wi.core.v1.GetRevisionPatchRequest
+	27, // 57: wi.core.v1.ReviewService.GetRevisionReviewFile:input_type -> wi.core.v1.GetRevisionReviewFileRequest
+	29, // 58: wi.core.v1.ReviewService.GetReviewThreads:input_type -> wi.core.v1.GetReviewThreadsRequest
+	31, // 59: wi.core.v1.ReviewService.GetReviewDrafts:input_type -> wi.core.v1.GetReviewDraftsRequest
+	33, // 60: wi.core.v1.ReviewService.SaveReviewDraft:input_type -> wi.core.v1.SaveReviewDraftRequest
+	34, // 61: wi.core.v1.ReviewService.DeleteReviewDrafts:input_type -> wi.core.v1.DeleteReviewDraftsRequest
+	35, // 62: wi.core.v1.ReviewService.PublishReviewRound:input_type -> wi.core.v1.PublishReviewRoundRequest
+	37, // 63: wi.core.v1.ReviewService.ReplyReviewThreads:input_type -> wi.core.v1.ReplyReviewThreadsRequest
+	43, // 64: wi.core.v1.ReviewService.GetReviewIntent:input_type -> wi.core.v1.GetReviewIntentRequest
+	45, // 65: wi.core.v1.ReviewService.SetReviewIntent:input_type -> wi.core.v1.SetReviewIntentRequest
+	47, // 66: wi.core.v1.ReviewService.NotifyReviewRound:input_type -> wi.core.v1.NotifyReviewRoundRequest
+	49, // 67: wi.core.v1.ReviewService.GetReview:input_type -> wi.core.v1.GetReviewRequest
+	53, // 68: wi.core.v1.ReviewService.GetReviewFile:input_type -> wi.core.v1.GetReviewFileRequest
+	55, // 69: wi.core.v1.ReviewService.ListReviewCommits:input_type -> wi.core.v1.ListReviewCommitsRequest
+	20, // 70: wi.core.v1.ReviewService.ListReviewRevisions:output_type -> wi.core.v1.ListReviewRevisionsResponse
+	22, // 71: wi.core.v1.ReviewService.CaptureReviewRevision:output_type -> wi.core.v1.CaptureReviewRevisionResponse
+	24, // 72: wi.core.v1.ReviewService.GetRevisionReview:output_type -> wi.core.v1.GetRevisionReviewResponse
+	26, // 73: wi.core.v1.ReviewService.GetRevisionPatch:output_type -> wi.core.v1.GetRevisionPatchResponse
+	28, // 74: wi.core.v1.ReviewService.GetRevisionReviewFile:output_type -> wi.core.v1.GetRevisionReviewFileResponse
+	30, // 75: wi.core.v1.ReviewService.GetReviewThreads:output_type -> wi.core.v1.GetReviewThreadsResponse
+	32, // 76: wi.core.v1.ReviewService.GetReviewDrafts:output_type -> wi.core.v1.GetReviewDraftsResponse
+	39, // 77: wi.core.v1.ReviewService.SaveReviewDraft:output_type -> wi.core.v1.SaveReviewDraftResponse
+	40, // 78: wi.core.v1.ReviewService.DeleteReviewDrafts:output_type -> wi.core.v1.DeleteReviewDraftsResponse
+	41, // 79: wi.core.v1.ReviewService.PublishReviewRound:output_type -> wi.core.v1.PublishReviewRoundResponse
+	42, // 80: wi.core.v1.ReviewService.ReplyReviewThreads:output_type -> wi.core.v1.ReplyReviewThreadsResponse
+	44, // 81: wi.core.v1.ReviewService.GetReviewIntent:output_type -> wi.core.v1.GetReviewIntentResponse
+	46, // 82: wi.core.v1.ReviewService.SetReviewIntent:output_type -> wi.core.v1.SetReviewIntentResponse
+	48, // 83: wi.core.v1.ReviewService.NotifyReviewRound:output_type -> wi.core.v1.NotifyReviewRoundResponse
+	52, // 84: wi.core.v1.ReviewService.GetReview:output_type -> wi.core.v1.GetReviewResponse
+	54, // 85: wi.core.v1.ReviewService.GetReviewFile:output_type -> wi.core.v1.GetReviewFileResponse
+	58, // 86: wi.core.v1.ReviewService.ListReviewCommits:output_type -> wi.core.v1.ListReviewCommitsResponse
+	70, // [70:87] is the sub-list for method output_type
+	53, // [53:70] is the sub-list for method input_type
+	53, // [53:53] is the sub-list for extension type_name
+	53, // [53:53] is the sub-list for extension extendee
+	0,  // [0:53] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_reviews_proto_init() }
@@ -4445,6 +4554,7 @@ func file_wi_core_v1_reviews_proto_init() {
 		return
 	}
 	file_wi_core_v1_workspaces_proto_init()
+	file_wi_core_v1_items_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

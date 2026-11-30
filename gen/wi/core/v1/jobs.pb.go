@@ -341,9 +341,11 @@ type IntegrationResult struct {
 	Commit       string `protobuf:"bytes,1,opt,name=commit,proto3" json:"commit,omitempty"`
 	TargetBranch string `protobuf:"bytes,2,opt,name=target_branch,json=targetBranch,proto3" json:"target_branch,omitempty"`
 	// revision_id is the review revision captured as the merge's input.
-	RevisionId    string `protobuf:"bytes,3,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	RevisionId string `protobuf:"bytes,3,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
+	// The resulting patch differs from the requested revision patch.
+	NotWhatWasReviewed bool `protobuf:"varint,4,opt,name=not_what_was_reviewed,json=notWhatWasReviewed,proto3" json:"not_what_was_reviewed,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *IntegrationResult) Reset() {
@@ -395,6 +397,13 @@ func (x *IntegrationResult) GetRevisionId() string {
 		return x.RevisionId
 	}
 	return ""
+}
+
+func (x *IntegrationResult) GetNotWhatWasReviewed() bool {
+	if x != nil {
+		return x.NotWhatWasReviewed
+	}
+	return false
 }
 
 // RepositorySyncResult is what synchronizing a repository did.
@@ -1036,12 +1045,13 @@ const file_wi_core_v1_jobs_proto_rawDesc = "" +
 	"agentStart\x12/\n" +
 	"\x05title\x18\x12 \x01(\v2\x17.wi.core.v1.TitleResultH\x00R\x05title\x125\n" +
 	"\acommand\x18\x13 \x01(\v2\x19.wi.core.v1.CommandResultH\x00R\acommandB\b\n" +
-	"\x06resultJ\x04\b\b\x10\tR\bapproval\"q\n" +
+	"\x06resultJ\x04\b\b\x10\tR\bapproval\"\xa4\x01\n" +
 	"\x11IntegrationResult\x12\x16\n" +
 	"\x06commit\x18\x01 \x01(\tR\x06commit\x12#\n" +
 	"\rtarget_branch\x18\x02 \x01(\tR\ftargetBranch\x12\x1f\n" +
 	"\vrevision_id\x18\x03 \x01(\tR\n" +
-	"revisionId\"\x93\x01\n" +
+	"revisionId\x121\n" +
+	"\x15not_what_was_reviewed\x18\x04 \x01(\bR\x12notWhatWasReviewed\"\x93\x01\n" +
 	"\x14RepositorySyncResult\x12\x18\n" +
 	"\achanged\x18\x01 \x01(\bR\achanged\x12\x1b\n" +
 	"\tlocal_sha\x18\x02 \x01(\tR\blocalSha\x12!\n" +
