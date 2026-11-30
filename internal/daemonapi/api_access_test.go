@@ -290,11 +290,11 @@ func TestAccessLevels(t *testing.T) {
 			t.Fatalf("live content with message access: %v", err)
 		}
 		entries := call(t, f.Clients.Items.ListAccess, &v1.ListAccessRequest{}).Entries
-		if len(entries) != 2 {
+		if len(entries) != 3 {
 			t.Fatalf("entries: %v", entries)
 		}
-		call(t, f.Clients.Items.RevokeAccess, &v1.RevokeAccessRequest{EntryId: entries[0].Id})
-		if left := call(t, f.Clients.Items.ListAccess, &v1.ListAccessRequest{}).Entries; len(left) != 1 || left[0].Id != entries[1].Id {
+		call(t, f.Clients.Items.RevokeAccess, &v1.RevokeAccessRequest{EntryId: entries[1].Id})
+		if left := call(t, f.Clients.Items.ListAccess, &v1.ListAccessRequest{}).Entries; len(left) != 2 || left[0].Id != entries[0].Id || left[1].Id != entries[2].Id {
 			t.Fatalf("after revoking: %v", left)
 		}
 	})

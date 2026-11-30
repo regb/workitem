@@ -85,13 +85,9 @@ func TestBacklogItemUpstream(t *testing.T) {
 	if workspace.Git.Ahead != 0 || workspace.Git.Behind != 0 {
 		t.Fatalf("workspace status: %v", workspace)
 	}
-	failed := call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: child.Id, Local: true}).Job
-	eventually(t, "unstarted upstream refusal", func() bool {
-		failed = call(t, f.Clients.Jobs.GetJob, &v1.GetJobRequest{JobId: failed.Id}).Job
-		return failed.State == v1.JobState_JOB_STATE_FAILED
-	})
-	if !strings.Contains(failed.Error, "start the upstream item first") || strings.Contains(failed.Error, "rev-parse") {
-		t.Fatalf("unstarted upstream: %v", failed)
+	_, err := f.Clients.Repositories.IntegrateItem(t.Context(), connect.NewRequest(&v1.IntegrateItemRequest{ItemId: child.Id, Local: true}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "start the upstream item first") || strings.Contains(err.Error(), "rev-parse") {
+		t.Fatalf("unstarted upstream: %v", err)
 	}
 	if records := call(t, f.Clients.Reviews.ListReviewRevisions, &v1.ListReviewRevisionsRequest{ItemId: child.Id}); len(records.Revisions) != 0 || len(records.Merges) != 0 {
 		t.Fatalf("refused merge changed review: %v", records)
@@ -206,12 +202,8 @@ func TestItemUpstreams(t *testing.T) {
 		t.Fatal("parent did not merge child into main")
 	}
 	apitest.Wait(t, f.Clients, call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: parent.Id, Resolution: v1.Resolution_RESOLUTION_COMPLETED}).Job)
-	failed := call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: child.Id, Local: true}).Job
-	eventually(t, "closed upstream refusal", func() bool {
-		failed = call(t, f.Clients.Jobs.GetJob, &v1.GetJobRequest{JobId: failed.Id}).Job
-		return failed.State == v1.JobState_JOB_STATE_FAILED
-	})
-	if !strings.Contains(failed.Error, "wi edit --upstream") {
-		t.Fatalf("closed upstream: %v", failed)
+	_, err := f.Clients.Repositories.IntegrateItem(t.Context(), connect.NewRequest(&v1.IntegrateItemRequest{ItemId: child.Id, Local: true}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "wi edit --upstream") {
+		t.Fatalf("closed upstream: %v", err)
 	}
 }

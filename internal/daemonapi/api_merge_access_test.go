@@ -66,7 +66,7 @@ func TestMergeRequiresWriteOnSourceAndResolvedTarget(t *testing.T) {
 		})
 	}
 	// The same item permission is needed when the target comes from upstream.
-	call(t, f.Clients.Items.UpdateItem, &v1.UpdateItemRequest{ItemId: source.Id, Upstream: &v1.ItemUpstream{ItemId: target.Id}})
+	call(t, f.Clients.Items.UpdateItem, &v1.UpdateItemRequest{ItemId: source.Id, Upstream: &v1.ItemUpstream{Target: &v1.ItemUpstream_ItemId{ItemId: target.Id}}})
 	denied(func() error {
 		_, err := own.Repositories.IntegrateItem(t.Context(), connect.NewRequest(&v1.IntegrateItemRequest{ItemId: source.Id, Local: true}))
 		return err

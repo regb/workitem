@@ -44,5 +44,5 @@ func TestMentionsLetTheAgentReadTheItem(t *testing.T) {
 	}
 	// Access is a person's to read.
 	agent, _ := f.AgentClients(t, agentItem.Id)
-	refused(t, connect.CodePermissionDenied, agent.Items.CheckAccess, &v1.CheckAccessRequest{Subject: subject, ItemIds: []string{mentioned.Id}})
+	refused(t, connect.CodePermissionDenied, agent.Items.CheckAccess, &v1.CheckAccessRequest{Subject: subject, Targets: []*v1.AccessTarget{itemAccessTarget(mentioned.Id)}})
 }

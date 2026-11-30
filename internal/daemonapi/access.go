@@ -445,7 +445,7 @@ func (s *Server) ListAccess(ctx context.Context, req *connect.Request[v1.ListAcc
 	who := caller(ctx).principal
 	out := &v1.ListAccessResponse{Entries: []*v1.AccessEntry{}}
 	for _, entry := range entries {
-		if entry.Subject != who.String() && !s.mayGrant(ctx, who, entry.Subject, entry.Target, entry.Level) {
+		if entry.Subject != who.String() && !(who.item() && entry.Subject == model.EveryItemPrincipal) && !s.mayGrant(ctx, who, entry.Subject, entry.Target, entry.Level) {
 			continue
 		}
 		out.Entries = append(out.Entries, accessEntry(entry))
