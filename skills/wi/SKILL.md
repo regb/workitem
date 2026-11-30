@@ -84,7 +84,17 @@ The description should be written in a descriptive style as you would do on a ti
 It should be very actionable and include enough context to be self-contained.
 If you file an item as a related work or follow up work, consider that the person that will work on it might have no context of your current session and all they will know is the repository at the chosen branch along with the item description that you sent.
 
-An item is always created from the default integration branch of the repo; if you want to start it from the commit in the current worktree, use `--base=HEAD`.
+Every item has an upstream: where it starts and where `wi merge` takes its work back. By default it is the repo's integration branch. Choose it by what the item is:
+
+- Part of your own work, split off to an item: set your item as its upstream. It starts from your branch and merges back into it, and you merge the whole into the integration branch.
+- Independent work, such as a follow-up filed for later: keep the default, so it starts from and merges into the integration branch, whatever happens to your item.
+
+```bash
+wi new --title "Parse config" --desc-file DESC_FILE --upstream "$WI_ID" --start
+wi edit --item ITEM --upstream OTHER_ITEM_OR_BRANCH   # change where it merges; --no-upstream for the default
+```
+
+An item whose upstream is an item that has not started yet starts from where that item will start. To start an item from the commit in the current worktree instead, use `--base=HEAD`; its upstream still decides where it merges. `wi show` names an item's upstream and how far ahead and behind it is.
 
 A new item is added in the backlog and not acted on. You can start an agent automatically to tackle it with `--start`. You can choose an agent profile with `--agent`.
 Using `--prompt` automatically starts the agent and passes a prompt directly instead of a definition.
@@ -126,8 +136,8 @@ When the work on the item is completed and commited on the local branch, use:
 wi merge
 ```
 
-to merge it to the default integration branch.
-This command synchronizes a configured upstream before merging, but does not push.
+to merge it into its upstream: the integration branch by default, or the branch of its upstream item. A delegation that is part of your work merges into your branch; merge it once its work is done, then carry on from your updated branch.
+Merging into the integration branch first synchronizes it with the repo's remote when one is configured; nothing is pushed. A merge into an upstream item that is closed, or has not started, is refused: set another upstream, or start it.
 
 Once an item is merged and all work scoped to the task is settled (or accounted for in follow-up items), it is closed:
 
