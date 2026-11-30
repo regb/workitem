@@ -28,10 +28,12 @@ func TestConcurrentUpstreamEditsCannotCreateACycle(t *testing.T) {
 	var wg sync.WaitGroup
 	errors := make(chan error, 2)
 	for _, pair := range [][2]string{{a.Id, b.Id}, {b.Id, a.Id}} {
-		wg.Go(func() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
 			_, err := f.Clients.Items.UpdateItem(t.Context(), connect.NewRequest(&v1.UpdateItemRequest{ItemId: pair[0], Upstream: parentUpstream(pair[1])}))
 			errors <- err
-		})
+		}()
 	}
 	wg.Wait()
 	close(errors)

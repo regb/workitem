@@ -216,10 +216,10 @@ func (s *Server) noticeRefusal(ctx context.Context, subject, itemID string, need
 		target = fmt.Sprintf("%q (%s)", item.Manifest.Title, itemID)
 	}
 	text := fmt.Sprintf("wi notice: your delegation %q (%s) was refused %s access to item %s.\n", delegation.Manifest.Title, delegation.Manifest.ID, needed, target)
-	if s.agentMayGrant(ctx, ownerID, subject, itemID) {
+	if s.agentMayGrantLevel(ctx, ownerID, subject, itemID, needed) {
 		text += fmt.Sprintf("You decide for the items you delegated, as your user does for theirs: if it should have it, grant it with wi access grant --item %s --on %s --level %s, then tell it; otherwise tell it how to do without.", delegation.Manifest.ID, itemID, needed)
 	} else {
-		text += "That item is outside the items you delegated, so only your user can grant it: tell them if it is needed, or tell your delegation how to do without."
+		text += "Only your user can grant that: on your own item you grant at most message, and nothing outside the items you delegated. Tell them if it is needed, or tell your delegation how to do without."
 	}
 	notice := heldNotice{Receiver: ownerID, Sender: delegation.Manifest.ID, Kind: "access", EventID: "access-" + id(), Turns: 1, Text: text, HeldAt: time.Now().UTC()}
 	if owner, err := s.canonical(ctx, ownerID, 0); err != nil || owner.Manifest.State == model.StateClosed {

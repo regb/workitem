@@ -724,6 +724,23 @@ func TestAgentsGrantAmongTheirDelegations(t *testing.T) {
 	entry := call(t, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: b, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW}).Entry
 	call(t, asA.Items.GetItem, &v1.GetItemRequest{ItemId: b})
 	call(t, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(b), OnItemId: top, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+	// On its own item it grants at most message: a delegation never gains
+	// power over the item that delegated it, such as closing it.
+	for _, level := range []v1.AccessLevel{v1.AccessLevel_ACCESS_LEVEL_CONTROL, v1.AccessLevel_ACCESS_LEVEL_INTEGRATE, v1.AccessLevel_ACCESS_LEVEL_MANAGE} {
+		refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(b), OnItemId: top, Level: level})
+	}
+	// A delegation refused control on its owner: the owner hears that only
+	// its user can grant it.
+	asB, _ := f.AgentClients(t, b)
+	refused(t, connect.CodePermissionDenied, asB.Items.UpdateItem, &v1.UpdateItemRequest{ItemId: top, AddLabels: []string{"x"}})
+	eventually(t, "the owner's notice that only its user can grant", func() bool {
+		for _, notice := range notices() {
+			if strings.Contains(notice, "was refused control access") && strings.Contains(notice, "Only your user can grant that") {
+				return true
+			}
+		}
+		return false
+	})
 	// Nothing outside them, nor every item, nor from a delegation.
 	refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: unrelated, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
 	refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(unrelated), OnItemId: a, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})

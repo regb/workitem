@@ -308,6 +308,16 @@ func (s *Server) agentMayGrant(ctx context.Context, agent, subject, itemID strin
 	return to != "" && s.delegatedBy(ctx, agent, to) && itemID != model.EveryItem && (itemID == agent || s.delegatedBy(ctx, agent, itemID))
 }
 
+// ownItemGrantCap is the most an agent may grant on its own item: reading it
+// and messaging it. More would hand a delegation power over the item that
+// delegated it, such as closing or reconfiguring it, which its owner decides.
+const ownItemGrantCap = model.AccessMessage
+
+// agentMayGrantLevel reports whether agent may grant subject level on itemID.
+func (s *Server) agentMayGrantLevel(ctx context.Context, agent, subject, itemID string, level model.AccessLevel) bool {
+	return s.agentMayGrant(ctx, agent, subject, itemID) && (itemID != agent || level <= ownItemGrantCap)
+}
+
 func (s *Server) ListAccess(ctx context.Context, req *connect.Request[v1.ListAccessRequest]) (*connect.Response[v1.ListAccessResponse], error) {
 	entries, err := s.Core.Database().AccessEntries()
 	if err != nil {
@@ -340,8 +350,13 @@ func (s *Server) GrantAccess(ctx context.Context, req *connect.Request[v1.GrantA
 			return nil, rpcError(err)
 		}
 	}
-	if who := caller(ctx).principal; who.item() && !s.agentMayGrant(ctx, who.itemID, strings.TrimSpace(r.Subject), on) {
-		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("an item's agent grants only to the items it delegated, on those items or its own; ask your user for anything else"))
+	if who := caller(ctx).principal; who.item() {
+		if !s.agentMayGrant(ctx, who.itemID, strings.TrimSpace(r.Subject), on) {
+			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("an item's agent grants only to the items it delegated, on those items or its own; ask your user for anything else"))
+		}
+		if !s.agentMayGrantLevel(ctx, who.itemID, strings.TrimSpace(r.Subject), on, model.AccessLevel(r.Level)) {
+			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("on its own item an item's agent grants at most %s: more is its owner's to decide; ask your user", ownItemGrantCap))
+		}
 	}
 	entry, err := s.Core.Database().GrantAccess(model.AccessEntry{Subject: strings.TrimSpace(r.Subject), ItemID: on, Level: model.AccessLevel(r.Level), GrantedBy: model.ActorFrom(ctx), GrantedAt: time.Now().UTC()})
 	if err != nil {
