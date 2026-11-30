@@ -26,9 +26,9 @@ wi edit --item parser-changes --no-upstream
 
 Item selectors take precedence over branch names. Use `branch:NAME` to select a branch whose name also selects an item, or `item:SELECTOR` to require an item.
 
-Without `--base`, creation starts at the upstream branch's head. An explicit `--base` wins. Changing the upstream later does not change the immutable starting commit or rebase the item. The current review base is the merge-base of the item branch and upstream.
+Without `--base`, creation starts at the upstream branch's head. If an upstream item has not had a checkout yet, its branch does not exist, so creation uses that item's immutable starting commit instead. This lets you plan a parent and children together in the backlog. The item upstream stays recorded. An explicit `--base` wins. Changing the upstream later does not change the immutable starting commit or rebase the item. The current review base is the merge-base of the item branch and upstream.
 
-Without a recorded upstream, Wi uses the repository's integration branch. Taking over an item or changing its owner never changes its upstream. Item upstreams cannot form cycles. A closed upstream item cannot receive a default merge; set another upstream with `wi edit --upstream`.
+Without a recorded upstream, Wi uses the repository's integration branch. Taking over an item or changing its owner never changes its upstream. Item upstreams cannot form cycles. A closed upstream item cannot receive a default merge; set another upstream with `wi edit --upstream`. If the upstream item has no branch yet, start it with `wi start ITEM` before merging into it. Until that branch exists, `wi show` leaves ahead/behind counts unavailable.
 
 Override the target for one merge without changing the record:
 

@@ -1546,8 +1546,9 @@ type CreateItemRequest struct {
 	Labels   []string `protobuf:"bytes,5,rep,name=labels,proto3" json:"labels,omitempty"`
 	DeepWork bool     `protobuf:"varint,6,opt,name=deep_work,json=deepWork,proto3" json:"deep_work,omitempty"`
 	// base is a branch, tag or commit in the repository's store. Empty uses
-	// the recorded item upstream's branch head, or the integration branch
-	// when none is recorded. Only the latter is synchronized with its remote
+	// the recorded item upstream's branch head, or that item's immutable
+	// starting commit before its branch exists. With no recorded upstream,
+	// uses the integration branch. Only the latter is synchronized with its remote
 	// upstream when configured. Creation remains synchronous. If synchronization
 	// fails, creation uses the local integration branch and returns a warning.
 	Base          string            `protobuf:"bytes,7,opt,name=base,proto3" json:"base,omitempty"`

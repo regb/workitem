@@ -61,12 +61,12 @@ func (a *App) reviewRevision(ctx context.Context, m model.Manifest, g reviewGit,
 		return ReviewRevision{}, "", err
 	}
 	base := m.Repository.CreatedFromCommit
-	target, err := a.ItemUpstreamBranch(ctx, m, false)
+	target, err := a.ItemUpstreamBase(ctx, m)
 	if err != nil {
 		return ReviewRevision{}, "", err
 	}
 	if opts.Comparison == "" || opts.Comparison == "item" || opts.Comparison == "committed" {
-		base, err = g.ReviewMergeBase(ctx, dir, head, "refs/heads/"+target)
+		base, err = g.ReviewMergeBase(ctx, dir, head, target)
 		if err != nil {
 			return ReviewRevision{}, "", err
 		}
@@ -80,7 +80,7 @@ func (a *App) reviewRevision(ctx context.Context, m model.Manifest, g reviewGit,
 		base = head
 		working = true
 	case "integration":
-		integration, err := g.ReviewResolve(ctx, dir, "refs/heads/"+target)
+		integration, err := g.ReviewResolve(ctx, dir, target)
 		if err != nil {
 			return ReviewRevision{}, "", err
 		}

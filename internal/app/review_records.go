@@ -230,11 +230,11 @@ func (a *App) reviewSnapshot(ctx context.Context, m model.Manifest, operation, t
 	if err := g.PublishReviewSnapshot(ctx, m.Repository.OperationalRoot(), ref, snapshot.Commit); err != nil {
 		return reviewcore.Revision{}, err
 	}
-	target, err := a.ItemUpstreamBranch(ctx, m, false)
+	target, err := a.ItemUpstreamBase(ctx, m)
 	if err != nil {
 		return reviewcore.Revision{}, err
 	}
-	base, err := g.ReviewMergeBase(ctx, m.Repository.OperationalRoot(), snapshot.Head, "refs/heads/"+target)
+	base, err := g.ReviewMergeBase(ctx, m.Repository.OperationalRoot(), snapshot.Head, target)
 	if err != nil {
 		return reviewcore.Revision{}, err
 	}

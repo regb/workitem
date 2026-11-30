@@ -50,6 +50,65 @@ func TestConcurrentUpstreamEditsCannotCreateACycle(t *testing.T) {
 	}
 }
 
+func TestBacklogItemUpstream(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t)
+	repo := f.Repository(t, "planned")
+	parent := newItem(t, f, repo, "Planned parent")
+	// Move integration so a mistaken fallback to main cannot pass the test.
+	_, other := activeItem(t, f, repo, "Other work")
+	path := other.Claim.Path
+	git(t, path, "commit", "--allow-empty", "-m", "integration moves")
+	integration := git(t, path, "rev-parse", "HEAD")
+	git(t, path, "update-ref", "refs/heads/main", integration)
+	child := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "Planned child", Upstream: parentUpstream(parent.Id)}).Item
+	if child.CreatedFromCommit != parent.CreatedFromCommit || child.Upstream.GetItemId() != parent.Id {
+		t.Fatalf("child: %v", child)
+	}
+	explicit := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "Explicit child", Upstream: parentUpstream(parent.Id), Base: "main"}).Item
+	if explicit.CreatedFromCommit != integration {
+		t.Fatalf("explicit base: %v", explicit)
+	}
+	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: child.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
+	apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: child.Id}).Job)
+	shown := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id, IncludeDescription: true})
+	if shown.Item.Upstream.GetItemId() != parent.Id || shown.Ahead != nil || shown.Behind != nil {
+		t.Fatalf("pending upstream status: %v", shown)
+	}
+	review := call(t, f.Clients.Reviews.GetReview, &v1.GetReviewRequest{ItemId: child.Id})
+	if review.Revision.BaseCommit != parent.CreatedFromCommit {
+		t.Fatalf("planned upstream review: %v", review)
+	}
+	workspace := call(t, f.Clients.Workspaces.GetWorkspace, &v1.GetWorkspaceRequest{ItemId: child.Id})
+	if workspace.Git.Ahead != 0 || workspace.Git.Behind != 0 {
+		t.Fatalf("workspace status: %v", workspace)
+	}
+	failed := call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: child.Id, Local: true}).Job
+	eventually(t, "unstarted upstream refusal", func() bool {
+		failed = call(t, f.Clients.Jobs.GetJob, &v1.GetJobRequest{JobId: failed.Id}).Job
+		return failed.State == v1.JobState_JOB_STATE_FAILED
+	})
+	if !strings.Contains(failed.Error, "start the upstream item first") || strings.Contains(failed.Error, "rev-parse") {
+		t.Fatalf("unstarted upstream: %v", failed)
+	}
+	if records := call(t, f.Clients.Reviews.ListReviewRevisions, &v1.ListReviewRevisionsRequest{ItemId: child.Id}); len(records.Revisions) != 0 || len(records.Merges) != 0 {
+		t.Fatalf("refused merge changed review: %v", records)
+	}
+	// A one-time target override can still merge without starting the recorded upstream.
+	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: explicit.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
+	apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: explicit.Id}).Job)
+	apitest.Wait(t, f.Clients, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: explicit.Id, TargetBranch: "main", Local: true}).Job)
+	if got := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: explicit.Id}).Item; got.Upstream.GetItemId() != parent.Id {
+		t.Fatal("explicit target changed upstream")
+	}
+	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: parent.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
+	apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: parent.Id}).Job)
+	shown = call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id})
+	if shown.ComparisonRef != parent.Checkout.Branch || shown.Ahead == nil || shown.Behind == nil || shown.GetAhead() != 0 || shown.GetBehind() != 0 {
+		t.Fatalf("started upstream status: %v", shown)
+	}
+}
+
 func TestItemUpstreams(t *testing.T) {
 	t.Parallel()
 	f := apitest.New(t)

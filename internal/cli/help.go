@@ -214,7 +214,7 @@ var helpDocs = map[string]helpDoc{
 			{"--no-default-labels", "Do not inherit user or repository default labels."},
 			{"--deep", "Mark the item as deep work."},
 			{"--repo <name>", "Select a registered repository; overrides the current item’s repository."},
-			{"--upstream <item|branch>", "Record where the item starts and merges back. Items use their usual selectors; branch:NAME disambiguates. An explicit --base wins for creation. Independent of ownership."},
+			{"--upstream <item|branch>", "Record where the item starts and merges back. Items use their usual selectors; branch:NAME disambiguates. An explicit --base wins for creation; an upstream item without a branch supplies its immutable starting commit. Independent of ownership."},
 			{"--no-upstream", "Leave the upstream unset, using the integration branch. Cannot combine with --upstream."},
 			{"--base <revision>", "Use a named branch, tag, or commit from the owned store. ^ selects integration. HEAD, @, - and contextual expressions resolve in the current claimed worktree, or fail if context is missing or the repository differs."},
 		},
@@ -525,7 +525,7 @@ var helpDocs = map[string]helpDoc{
 		Description: []string{
 			"Captures the merge input, commits uncommitted checkout work as close does, rebases onto the fenced target, and creates one squash commit with the target as its sole parent. The message defaults to the item title. --rebase preserves the rebased ordinary commit series instead. The item branch advances to the result for clean continued work.",
 			"An idle online agent does not hold a merge back; a running turn or an in-progress capture must finish first, so a checkout is never captured mid-edit. The item's own agent may merge from inside its turn: wi merge run by it names its runtime, from its environment, and that turn does not count. The checkout must be on its item's branch. Rebase conflicts leave the target unchanged and stay in the checkout for git rebase --continue or --abort. Already-contained work succeeds without creating an empty commit.",
-			"Without a target, merges into the item's recorded upstream, or the repository's integration branch when none is set. --target overrides once without changing that record. An item upstream resolves to its branch; a closed upstream item is refused with instructions to use wi edit --upstream.",
+			"Without a target, merges into the item's recorded upstream, or the repository's integration branch when none is set. --target overrides once without changing that record. An item upstream resolves to its branch; a closed upstream item is refused with instructions to use wi edit --upstream. If its branch does not exist yet, start the upstream item first.",
 			"Configured remote upstream synchronization runs only when the target is the integration branch, unless --local is used. Target publication uses compare-and-swap. Successful durable steps remain if a later source or target-checkout update fails; inspect partial outcomes before retrying. Approval is optional. Unresolved review threads warn but do not block merge. No push or close is performed.",
 		},
 		Options:  []helpOption{{"--item ITEM", "Select the source item."}, {"--target BRANCH", "Select an existing local target branch."}, {"--local", "Skip upstream synchronization."}, {"--rebase", "Preserve the rebased ordinary series instead of squashing."}, {"--message TEXT, -m TEXT", "Set the squash message; defaults to the item title."}},

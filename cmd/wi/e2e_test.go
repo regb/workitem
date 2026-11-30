@@ -161,12 +161,21 @@ func TestCLIUpstreamMerge(t *testing.T) {
 		f.json(&got, "show", item)
 		return got.Item
 	}
-	p := ensure(parent.Item.Id)
+	p := parent.Item
 	f.json(&child, "new", "--repo", added.Repository.Id, "--title", "Child", "--upstream", p.Slug)
-	if child.Item.Upstream.GetItemId() != p.Id {
+	if child.Item.Upstream.GetItemId() != p.Id || child.Item.CreatedFromCommit != p.CreatedFromCommit {
 		t.Fatal(child.String())
 	}
 	c := ensure(child.Item.Id)
+	var pending v1.GetItemResponse
+	f.json(&pending, "show", c.Id)
+	if pending.Item.Upstream.GetItemId() != p.Id || pending.Ahead != nil || pending.Behind != nil {
+		t.Fatal(pending.String())
+	}
+	if out, err := f.command("merge", "--item", c.Id, "--local"); err == nil || !strings.Contains(string(out), "start the upstream item first") {
+		t.Fatalf("unstarted upstream: %v %s", err, out)
+	}
+	p = ensure(p.Id)
 	if err := os.WriteFile(filepath.Join(c.Checkout.Claim.Path, "child.txt"), []byte("child\n"), 0600); err != nil {
 		t.Fatal(err)
 	}

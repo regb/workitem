@@ -64,12 +64,13 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 	}
 	if !upstream.Empty() {
 		candidate := model.Manifest{Repository: model.Repository{ID: r.RepositoryId, CurrentRoot: source.GitDir, IntegrationBranch: source.Repository.IntegrationBranch}, Upstream: upstream}
-		branch, err := s.App.ItemUpstreamBranch(ctx, candidate, false)
+		if base == "" {
+			base, err = s.App.ItemUpstreamBase(ctx, candidate)
+		} else {
+			_, err = s.App.ItemUpstreamBranch(ctx, candidate, false)
+		}
 		if err != nil {
 			return nil, rpcError(err)
-		}
-		if base == "" {
-			base = "refs/heads/" + branch
 		}
 	}
 	var syncWarnings []string

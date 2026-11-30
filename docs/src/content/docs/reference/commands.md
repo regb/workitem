@@ -90,7 +90,7 @@ Use a JSON parser rather than matching serialized whitespace. An active item can
 
 `wi edit` defaults to the current item. Select another with `--item SELECTOR` or a positional selector; use IDs for closed items.
 
-`wi new --upstream ITEM|BRANCH` records where the item merges back and, without an explicit `--base`, starts it at that upstream's branch head. Item selectors take precedence; `branch:NAME` forces a branch and `item:SELECTOR` requires an item. `wi edit --upstream ITEM|BRANCH` changes it; `--no-upstream` clears it. Without a recorded upstream, the repository's integration branch is used. Ownership changes do not change this setting. Branches must exist in the owned store; item upstreams must belong to the same repository and cannot form cycles.
+`wi new --upstream ITEM|BRANCH` records where the item merges back and, without an explicit `--base`, starts it at that upstream's branch head. Before an upstream item has a branch, creation uses its immutable starting commit; start that item before merging into it. Item selectors take precedence; `branch:NAME` forces a branch and `item:SELECTOR` requires an item. `wi edit --upstream ITEM|BRANCH` changes it; `--no-upstream` clears it. Without a recorded upstream, the repository's integration branch is used. Ownership changes do not change this setting. Branches must exist in the owned store; item upstreams must belong to the same repository and cannot form cycles.
 
 `wi show` labels the merge destination and the ref used for ahead/behind counts. For an integration-branch destination, its remote tracking ref is used when configured, without fetching.
 
