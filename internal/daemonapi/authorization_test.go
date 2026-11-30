@@ -3,6 +3,7 @@ package daemonapi
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -107,6 +108,32 @@ func TestReviewIntentLevelDependsOnKind(t *testing.T) {
 		if (err == nil) != (kind == v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW) {
 			t.Errorf("%s: %v", kind, err)
 		}
+	}
+}
+
+func TestNonitemRefusalsNameLevelAndGrantCommand(t *testing.T) {
+	s, _, child, stranger := authorizationFixture(t)
+	ctx := authorizationContext(t, principal{kind: credential.Item, itemID: child})
+	for _, tt := range []struct {
+		target model.AccessTarget
+		flag   string
+	}{
+		{model.AccessTarget{Kind: model.AccessTargetBranch, ID: "main", RepositoryID: stranger}, "--on-branch"},
+		{model.AccessTarget{Kind: model.AccessTargetProfile, ID: "pi"}, "--on-profile"},
+	} {
+		err := s.requireTargetLevel(ctx, "test", tt.target, model.AccessWrite)
+		if connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(err.Error(), "needs write") || !strings.Contains(err.Error(), tt.flag) || !strings.Contains(err.Error(), "--level write") {
+			t.Fatalf("target refusal: %v", err)
+		}
+		if s.accessRequests.recordTargetNotice(model.ItemPrincipal(child), tt.target, model.AccessWrite) {
+			t.Fatal("repeated target refusal would notify owner again")
+		}
+		if !s.accessRequests.recordTargetNotice(model.ItemPrincipal(child), tt.target, model.AccessControl) {
+			t.Fatal("higher target refusal did not notify owner")
+		}
+	}
+	if len(s.accessRequests.snapshot("")) != 0 {
+		t.Fatal("nonitem refusal leaked into item-only requests")
 	}
 }
 

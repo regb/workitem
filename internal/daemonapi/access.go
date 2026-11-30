@@ -355,8 +355,26 @@ func (s *Server) requireTargetLevel(ctx context.Context, procedure string, targe
 		return err
 	}
 	if has < needed {
-		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s has %s access to %s %s in repository %s and needs %s", who, has, target.Kind, target.ID, target.RepositoryID, needed))
+		hint := ""
+		if who.item() {
+			switch target.Kind {
+			case model.AccessTargetBranch:
+				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-branch %q --repo %s --level %s", who.itemID, target.ID, target.RepositoryID, needed)
+			case model.AccessTargetProfile:
+				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-profile %q --level %s", who.itemID, target.ID, needed)
+			}
+			if s.accessRequests.recordTargetNotice(who.String(), target, needed) && s.startCallback() {
+				go func() {
+					defer s.callbacks.Done()
+					ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
+					defer cancel()
+					s.noticeTargetRefusal(ctx, who.String(), target, needed, hint)
+				}()
+			}
+		}
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s has %s access to %s %s in repository %s and needs %s%s", who, has, target.Kind, target.ID, target.RepositoryID, needed, hint))
 	}
+	s.accessRequests.forgetTargetNotice(who.String(), target)
 	return nil
 }
 

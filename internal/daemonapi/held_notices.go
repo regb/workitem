@@ -221,7 +221,23 @@ func (s *Server) noticeRefusal(ctx context.Context, subject, itemID string, need
 	} else {
 		text += "Only your user can grant that: on your own item you grant at most message, and nothing outside the items you delegated. Tell them if it is needed, or tell your delegation how to do without."
 	}
-	notice := heldNotice{Receiver: ownerID, Sender: delegation.Manifest.ID, Kind: "access", EventID: "access-" + id(), Turns: 1, Text: text, HeldAt: time.Now().UTC()}
+	s.deliverAccessNotice(ctx, subject, ownerID, delegation.Manifest.ID, text)
+}
+
+// noticeTargetRefusal gives the owner an actionable branch/profile refusal,
+// without pretending it is an item-only public access request.
+func (s *Server) noticeTargetRefusal(ctx context.Context, subject string, target model.AccessTarget, needed model.AccessLevel, hint string) {
+	delegation, err := s.canonical(ctx, model.PrincipalItem(subject), 0)
+	if err != nil || !delegation.Manifest.Delegated() {
+		return
+	}
+	ownerID := model.PrincipalItem(delegation.Manifest.Owner)
+	text := fmt.Sprintf("wi notice: your delegation %q (%s) was refused %s access to %s %q in repository %q%s. Tell your user if it is needed, or tell your delegation how to do without.", delegation.Manifest.Title, delegation.Manifest.ID, needed, target.Kind, target.ID, target.RepositoryID, hint)
+	s.deliverAccessNotice(ctx, subject, ownerID, delegation.Manifest.ID, text)
+}
+
+func (s *Server) deliverAccessNotice(ctx context.Context, subject, ownerID, sender, text string) {
+	notice := heldNotice{Receiver: ownerID, Sender: sender, Kind: "access", EventID: "access-" + id(), Turns: 1, Text: text, HeldAt: time.Now().UTC()}
 	if owner, err := s.canonical(ctx, ownerID, 0); err != nil || owner.Manifest.State == model.StateClosed {
 		return
 	}

@@ -30,9 +30,43 @@ type accessRequest struct {
 	refusals    uint32
 }
 
+type targetNoticeKey struct {
+	subject string
+	target  model.AccessTarget
+}
+
 type accessRequests struct {
 	mu       sync.Mutex
 	requests map[accessRequestKey]*accessRequest
+	// Target refusals only deduplicate owner notices. Public access requests
+	// remain item-only until their API can name nonitem targets.
+	targetNotices map[targetNoticeKey]model.AccessLevel
+}
+
+func (r *accessRequests) forgetTargetNotice(subject string, target model.AccessTarget) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.targetNotices, targetNoticeKey{subject: subject, target: target})
+}
+
+func (r *accessRequests) recordTargetNotice(subject string, target model.AccessTarget, needed model.AccessLevel) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.targetNotices == nil {
+		r.targetNotices = map[targetNoticeKey]model.AccessLevel{}
+	}
+	key := targetNoticeKey{subject: subject, target: target}
+	if r.targetNotices[key] >= needed {
+		return false
+	}
+	if len(r.targetNotices) >= maxAccessRequests {
+		for old := range r.targetNotices {
+			delete(r.targetNotices, old)
+			break
+		}
+	}
+	r.targetNotices[key] = needed
+	return true
 }
 
 // record remembers a refusal, keeping the highest level needed, and
