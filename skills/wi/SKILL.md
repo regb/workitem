@@ -126,7 +126,7 @@ wi access                          # the entries for you and your delegations
 wi access revoke ENTRY_ID
 ```
 
-You grant only among the items you delegated, on them or on your own item. When one of them is refused, you receive a notice with the command that grants it; grant it if it should have it, or tell it how to do without. Your grants end when the items they join close.
+You grant only among the items you delegated, on them, or on your own item up to message: a delegation never gets power over your item. When one of them is refused, you receive a notice with the command that grants it; grant it if it should have it, or tell it how to do without. Your grants end when the items they join close.
 
 ## Completing work items
 
