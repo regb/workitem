@@ -85,6 +85,10 @@ func (s *Server) ControlLeaseStarting(ctx context.Context, itemID, leaseID strin
 	return s.controlLeaseStarting(ctx, itemID, leaseID, takeVacant, start)
 }
 
+func (s *Server) ExecuteCurrentCommand(ctx context.Context, command coordinator.ManifestCommand) (coordinator.ManifestCommandResult, error) {
+	return s.executeCurrentCommand(ctx, command)
+}
+
 // Schedules.
 
 var PartialItem = partialItem

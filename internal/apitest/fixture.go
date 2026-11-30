@@ -147,7 +147,7 @@ func New(t testing.TB, opts ...Option) *Fixture {
 			if t.Failed() {
 				f.logRuntimes(t)
 			}
-			f.stopAgents()
+			f.stopAgents(t)
 		}
 		cancel()
 		f.Clients.Close()
@@ -187,15 +187,20 @@ func (f *Fixture) logRuntimes(t testing.TB) {
 }
 
 // stopAgents stops every agent, so no runtime host outlives the fixture.
-func (f *Fixture) stopAgents() {
+func (f *Fixture) stopAgents(t testing.TB) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	items, err := f.Clients.Items.ListItems(ctx, connect.NewRequest(&v1.ListItemsRequest{States: []v1.ItemState{v1.ItemState_ITEM_STATE_BACKLOG, v1.ItemState_ITEM_STATE_ACTIVE, v1.ItemState_ITEM_STATE_CLOSED}}))
+	// ListItems is an attention view: without an owner filter it omits
+	// delegated items. Cleanup must include their runtime hosts too.
+	items, err := f.daemon.Core.LocalClient().ListManifests(ctx)
 	if err != nil {
+		t.Errorf("list fixture agents for cleanup: %v", err)
 		return
 	}
-	for _, item := range items.Msg.Items {
-		_, _ = f.Clients.Agents.StopAgent(ctx, connect.NewRequest(&v1.StopAgentRequest{ItemId: item.Id, Force: true, ConfirmAttachedTerminal: true}))
+	for _, item := range items {
+		if _, err := f.Clients.Agents.StopAgent(ctx, connect.NewRequest(&v1.StopAgentRequest{ItemId: item.ID, Force: true, ConfirmAttachedTerminal: true})); err != nil {
+			t.Errorf("stop fixture agent %s: %v", item.ID, err)
+		}
 	}
 }
 

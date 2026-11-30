@@ -2,6 +2,7 @@ package daemonapi_test
 
 import (
 	"context"
+	"flag"
 	"os"
 	"os/exec"
 	"strings"
@@ -17,7 +18,17 @@ import (
 // Shared helpers of the black-box suite (the api_*_test.go files). They use
 // only the fixture and the generated clients.
 
-func TestMain(m *testing.M) { os.Exit(runwi.Main(m)) }
+func TestMain(m *testing.M) {
+	// Each parallel test owns a daemon, Git processes and sometimes several
+	// runtime hosts and drivers. CPU-count parallelism oversubscribes this
+	// process-heavy suite, especially beside other packages in go test ./....
+	// Bound the default, not the readiness/delivery deadlines. An explicit
+	// -parallel flag still overrides this for stress runs.
+	if parallel := flag.Lookup("test.parallel"); parallel != nil && parallel.Value.(flag.Getter).Get().(int) > 4 {
+		_ = flag.Set("test.parallel", "4")
+	}
+	os.Exit(runwi.Main(m))
+}
 
 // rpc is a unary procedure of a generated client.
 type rpc[Req, Res any] func(context.Context, *connect.Request[Req]) (*connect.Response[Res], error)

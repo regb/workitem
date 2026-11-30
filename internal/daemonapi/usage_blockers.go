@@ -127,7 +127,7 @@ func (s *Server) blockOnUsage(ctx context.Context, m model.Manifest, observation
 		return
 	}
 	command := coordinator.ManifestCommand{ID: "usage-limit-" + m.ID + "-" + strconv.FormatInt(failedAt.UnixNano(), 10), ProtocolVersion: coordinator.ProtocolVersion, Type: coordinator.CommandBlockerAdd, ItemID: m.ID, ExpectedRevision: &revision.Revision, Actor: model.SystemActor, Blockers: []model.Blocker{blocker}, CreatedAt: now}
-	if _, err := s.Local.ExecuteManifestCommand(ctx, command); err != nil && !strings.Contains(err.Error(), "already used") && !strings.Contains(err.Error(), "revision conflict") {
+	if _, err := s.executeCurrentCommand(ctx, command); err != nil && !strings.Contains(err.Error(), "already used") {
 		fmt.Fprintf(os.Stderr, "wi: set usage blocker on %s: %v\n", m.ID, err)
 	}
 }
@@ -175,7 +175,7 @@ func (s *Server) clearUsageBlocker(ctx context.Context, m model.Manifest, blocke
 		return
 	}
 	command := coordinator.ManifestCommand{ID: "usage-clear-" + blocker.ID, ProtocolVersion: coordinator.ProtocolVersion, Type: coordinator.CommandBlockerClear, ItemID: m.ID, ExpectedRevision: &revision.Revision, Actor: model.SystemActor, BlockerID: blocker.ID, ClearCause: cause, CreatedAt: now}
-	if _, err := s.Local.ExecuteManifestCommand(ctx, command); err != nil && !strings.Contains(err.Error(), "revision conflict") && !strings.Contains(err.Error(), "has no blocker") {
+	if _, err := s.executeCurrentCommand(ctx, command); err != nil && !strings.Contains(err.Error(), "has no blocker") {
 		fmt.Fprintf(os.Stderr, "wi: clear usage blocker on %s: %v\n", m.ID, err)
 	}
 }
@@ -204,7 +204,7 @@ func (s *Server) sendFollowUps(ctx context.Context, m model.Manifest, observatio
 			return
 		}
 		command := coordinator.ManifestCommand{ID: "follow-up-" + followUp.ID, ProtocolVersion: coordinator.ProtocolVersion, Type: coordinator.CommandFollowUpDone, ItemID: m.ID, ExpectedRevision: &revision.Revision, Actor: model.SystemActor, FollowUpID: followUp.ID, FollowUpOutcome: outcome, Reason: reason, CreatedAt: time.Now().UTC()}
-		if _, err := s.Local.ExecuteManifestCommand(ctx, command); err != nil {
+		if _, err := s.executeCurrentCommand(ctx, command); err != nil {
 			fmt.Fprintf(os.Stderr, "wi: record follow-up %s of %s: %v\n", followUp.ID, m.ID, err)
 			return
 		}

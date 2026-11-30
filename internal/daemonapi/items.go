@@ -18,6 +18,7 @@ import (
 	"github.com/regb/workitem/gen/wi/core/v1/corev1connect"
 	"github.com/regb/workitem/internal/app"
 	view "github.com/regb/workitem/internal/app/view"
+	"github.com/regb/workitem/internal/apperr"
 	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/itemnotes"
 	itemlock "github.com/regb/workitem/internal/lock"
@@ -514,7 +515,36 @@ func (s *Server) command(ctx context.Context, itemID, kind string, expected uint
 	origin := model.ActingOrigin(ctx)
 	command.Actor, command.For, command.Cause = origin.Actor, origin.For, origin.Cause
 	patch(&command)
-	return s.Local.ExecuteManifestCommand(ctx, command)
+	if expected != 0 {
+		return s.Local.ExecuteManifestCommand(ctx, command)
+	}
+	return s.executeCurrentCommand(ctx, command)
+}
+
+// maxCurrentCommandAttempts bounds executeCurrentCommand's retries.
+const maxCurrentCommandAttempts = 8
+
+// executeCurrentCommand retries internal read-modify-write commands when an
+// event or a blocker sweep advances the revision. The API item lock cannot
+// exclude coordinator-owned writes. Explicit client fences must not use this.
+// Only the commit is retried, never a delivery or other external side effect.
+func (s *Server) executeCurrentCommand(ctx context.Context, command coordinator.ManifestCommand) (coordinator.ManifestCommandResult, error) {
+	for attempt := 1; ; attempt++ {
+		result, err := s.Local.ExecuteManifestCommand(ctx, command)
+		// A revision that keeps moving under sustained contention is
+		// reported after a few attempts rather than retried forever.
+		if !errors.Is(err, apperr.Stale) || attempt >= maxCurrentCommandAttempts {
+			return result, err
+		}
+		if err := ctx.Err(); err != nil {
+			return coordinator.ManifestCommandResult{}, err
+		}
+		current, err := s.canonical(ctx, command.ItemID, 0)
+		if err != nil {
+			return coordinator.ManifestCommandResult{}, err
+		}
+		command.ExpectedRevision = &current.Revision
+	}
 }
 func (s *Server) UpdateItem(ctx context.Context, req *connect.Request[v1.UpdateItemRequest]) (*connect.Response[v1.UpdateItemResponse], error) {
 	r := req.Msg
