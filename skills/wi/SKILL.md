@@ -141,7 +141,7 @@ wi merge --withdraw                               # take the request back
 
 A request records the revision and where it would go. The owner is told, or sees the item as ready to merge, and either merges it or replies with what to change. A request is out of date once the item's checkout changes, and conflicting once it no longer merges cleanly.
 
-The owner of an item that asked to be merged merges it into its own branch with:
+Merging a request takes write on the target it names: an item's branch, for an item whose upstream is its owner's item, or the integration branch, which is usually a person's to merge into. Whoever may merges it with:
 
 ```bash
 wi merge --item ITEM                # its outstanding request
