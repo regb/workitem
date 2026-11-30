@@ -35,8 +35,10 @@ type accessRequests struct {
 	requests map[accessRequestKey]*accessRequest
 }
 
-// record remembers a refusal, keeping the highest level needed.
-func (r *accessRequests) record(subject, itemID, procedure string, needed, has model.AccessLevel) {
+// record remembers a refusal, keeping the highest level needed, and
+// reports whether it asks for something new: a first refusal, or a higher
+// level.
+func (r *accessRequests) record(subject, itemID, procedure string, needed, has model.AccessLevel) (raised bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.requests == nil {
@@ -49,7 +51,7 @@ func (r *accessRequests) record(subject, itemID, procedure string, needed, has m
 		r.requests[key] = current
 	}
 	if needed > current.needed {
-		current.needed = needed
+		current.needed, raised = needed, true
 	}
 	current.has, current.procedure, current.at = has, procedure, time.Now().UTC()
 	current.refusals++
@@ -63,6 +65,7 @@ func (r *accessRequests) record(subject, itemID, procedure string, needed, has m
 		}
 		delete(r.requests, oldest)
 	}
+	return raised
 }
 
 func (r *accessRequests) forget(subject, itemID string) bool {

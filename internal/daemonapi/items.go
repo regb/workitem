@@ -118,8 +118,6 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 			return generated
 		})
 	}
-	// Items its description names, the agent that delegated it lets it read.
-	s.grantMentioned(ctx, created.Manifest.ID, r.Description)
 	value, err := s.item(ctx, created.Manifest.ID)
 	return response(&v1.CreateItemResponse{Item: value, Warnings: append(prepared.Warnings, syncWarnings...)}, err)
 }

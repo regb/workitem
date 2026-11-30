@@ -10,7 +10,8 @@ import (
 
 // returnDelegations gives the unfinished items a closed item owned back to
 // that item's owner, marked unread so they are seen: nothing an agent
-// delegated is left without someone to follow it up. It runs after the
+// delegated is left without someone to follow it up. It also drops what
+// agents granted to or on the closed item. It runs after the
 // close, locking each delegated item on its own, and reports nothing; a
 // failure leaves the item with its closed owner, which its user can take.
 func (s *Server) returnDelegations(closedID string) {
@@ -24,6 +25,15 @@ func (s *Server) returnDelegations(closedID string) {
 		closed, err := s.App.Store.LoadManifest(closedID)
 		if err != nil || closed.State != model.StateClosed {
 			return
+		}
+		// What an agent granted to or on the closed item ends with it; a
+		// person's grants stay theirs to revoke.
+		if entries, err := s.Core.Database().AccessEntries(); err == nil {
+			for _, entry := range entries {
+				if model.PrincipalItem(entry.GrantedBy) != "" && (entry.Subject == model.ItemPrincipal(closedID) || entry.ItemID == closedID) {
+					_ = s.Core.Database().RevokeAccess(entry.ID)
+				}
+			}
 		}
 		ctx = model.WithOrigin(ctx, model.Origin{Actor: model.SystemActor, Cause: "closed:" + closedID})
 		manifests, err := s.Local.ListManifests(ctx)

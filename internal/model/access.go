@@ -89,8 +89,7 @@ func (e AccessEntry) Matches(subject, itemID string) bool {
 // item: everything on what it delegated, directly or through items it
 // delegated; on itself, all but closing and reopening it, which are its
 // owner's, unless an entry grants more; on the item that delegated its own,
-// messaging it; reading every item of its ownership tree; otherwise the most
-// its entries grant. Reading an item
+// messaging it; otherwise the most its entries grant. Reading an item
 // covers the work it delegated: an entry on an item's owner, or on its
 // owner's owner, lets the agent read it, and no more. lookup finds items by
 // ID to walk the owner chain.
@@ -132,22 +131,5 @@ func ItemAccess(subject string, target Manifest, entries []AccessEntry, lookup f
 			}
 		}
 	}
-	// Items delegated from one top item are parts of one piece of work: an
-	// agent reads every item in its own tree, above it and beside it.
-	if level < AccessView && lookup != nil {
-		if own, ok := lookup(PrincipalItem(subject)); ok && treeTop(own, lookup) == treeTop(target, lookup) {
-			return AccessView
-		}
-	}
 	return level
-}
-
-// treeTop is the item at the top of an item's ownership tree: the first one
-// a person owns, or itself.
-func treeTop(m Manifest, lookup func(string) (Manifest, bool)) string {
-	chain := OwnerChain(m, lookup)
-	if len(chain) == 0 {
-		return m.ID
-	}
-	return chain[len(chain)-1].ID
 }

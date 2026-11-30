@@ -96,13 +96,10 @@ var itemLevels = map[string]model.AccessLevel{
 // are whose, what is filed or deleted, and the installation itself.
 var usersOnly = map[string]string{
 	corev1connect.ItemServiceDeleteItemProcedure:                     "deleting an item",
-	corev1connect.ItemServiceListAccessProcedure:                     "reading access",
 	corev1connect.ItemServiceCheckAccessProcedure:                    "reading access",
 	corev1connect.WorkspaceServiceRunCommandProcedure:                "running a command as a person",
 	corev1connect.ItemServiceListAccessRequestsProcedure:             "reading access",
 	corev1connect.ItemServiceDismissAccessRequestProcedure:           "changing access",
-	corev1connect.ItemServiceGrantAccessProcedure:                    "granting access",
-	corev1connect.ItemServiceRevokeAccessProcedure:                   "revoking access",
 	corev1connect.SystemServiceShutdownProcedure:                     "stopping the daemon",
 	corev1connect.RepositoryServiceReadRepositoryFileProcedure:       "reading stored repository files, which may hold secrets",
 	corev1connect.SystemServiceRotateCredentialsProcedure:            "rotating credentials",
@@ -130,6 +127,11 @@ var usersOnly = map[string]string{
 // anyItem are calls on no one item that every item's agent may make.
 // Creating items delegates them; lists show only what the agent may view.
 var anyItem = map[string]bool{
+	// An agent grants, lists and revokes access among the items it manages,
+	// as a person does among theirs; the handlers hold it to them.
+	corev1connect.ItemServiceListAccessProcedure:   true,
+	corev1connect.ItemServiceGrantAccessProcedure:  true,
+	corev1connect.ItemServiceRevokeAccessProcedure: true,
 	corev1connect.ItemServiceCreateItemProcedure:                  true,
 	corev1connect.LifecycleServiceCreateAndStartItemProcedure:     true,
 	corev1connect.ItemServiceListItemsProcedure:                   true,
@@ -229,8 +231,21 @@ func (s *Server) requireLevel(ctx context.Context, procedure, itemID string, nee
 		return nil
 	}
 	// A person may grant what was refused: it waits for them as a request.
-	s.accessRequests.record(who.String(), itemID, procedure, needed, has)
-	refusal := connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s has %s access to item %s and needs %s; a user can grant it with: wi access grant --item %s --on %s --level %s", who, has, itemID, needed, who.itemID, itemID, needed))
+	// A delegation's owner, its user, hears of it as well, and grants it
+	// when it is among the items it delegated.
+	grantedBy := "a user can grant it with"
+	if s.accessRequests.record(who.String(), itemID, procedure, needed, has) && s.startCallback() {
+		go func() {
+			defer s.callbacks.Done()
+			ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
+			defer cancel()
+			s.noticeRefusal(ctx, who.String(), itemID, needed)
+		}()
+	}
+	if m, err := s.Local.CanonicalManifest(ctx, who.itemID); err == nil && m.Manifest.Delegated() {
+		grantedBy = fmt.Sprintf("your owner, item %s, was told and decides, as your user would; or a user can grant it with", model.PrincipalItem(m.Manifest.Owner))
+	}
+	refusal := connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s has %s access to item %s and needs %s; %s: wi access grant --item %s --on %s --level %s", who, has, itemID, needed, grantedBy, who.itemID, itemID, needed))
 	if detail, detailErr := connect.NewErrorDetail(&v1.AccessDenied{Subject: who.String(), ItemId: itemID, Needed: v1.AccessLevel(needed), Has: v1.AccessLevel(has)}); detailErr == nil {
 		refusal.AddDetail(detail)
 	}
@@ -266,13 +281,44 @@ func (s *Server) visibleTo(ctx context.Context) (func(model.Manifest) bool, erro
 	return func(m model.Manifest) bool { return model.ItemAccess(subject, m, entries, lookup) >= model.AccessView }, nil
 }
 
+// An item's agent is to the items it delegated what a person is to their
+// own: those items start apart, and it decides what each may do to the
+// others. It grants to the items it delegated, however far down, on those
+// items or on its own; it lists and revokes those entries, and sees the
+// ones granted to itself. Grants to or on every item stay a person's.
+
+// delegatedBy reports whether agent's item delegated itemID, directly or
+// through items it delegated.
+func (s *Server) delegatedBy(ctx context.Context, agent, itemID string) bool {
+	m, err := s.Local.CanonicalManifest(ctx, itemID)
+	if err != nil {
+		return false
+	}
+	for _, owner := range model.OwnerChain(m.Manifest, s.manifestLookup(ctx)) {
+		if owner.ID == agent {
+			return true
+		}
+	}
+	return false
+}
+
+// agentMayGrant reports whether agent may grant subject access on itemID.
+func (s *Server) agentMayGrant(ctx context.Context, agent, subject, itemID string) bool {
+	to := model.PrincipalItem(subject)
+	return to != "" && s.delegatedBy(ctx, agent, to) && itemID != model.EveryItem && (itemID == agent || s.delegatedBy(ctx, agent, itemID))
+}
+
 func (s *Server) ListAccess(ctx context.Context, req *connect.Request[v1.ListAccessRequest]) (*connect.Response[v1.ListAccessResponse], error) {
 	entries, err := s.Core.Database().AccessEntries()
 	if err != nil {
 		return nil, rpcError(err)
 	}
+	who := caller(ctx).principal
 	out := &v1.ListAccessResponse{Entries: []*v1.AccessEntry{}}
 	for _, entry := range entries {
+		if who.item() && entry.Subject != who.String() && !s.agentMayGrant(ctx, who.itemID, entry.Subject, entry.ItemID) {
+			continue
+		}
 		out.Entries = append(out.Entries, accessEntry(entry))
 	}
 	return response(out, nil)
@@ -294,6 +340,9 @@ func (s *Server) GrantAccess(ctx context.Context, req *connect.Request[v1.GrantA
 			return nil, rpcError(err)
 		}
 	}
+	if who := caller(ctx).principal; who.item() && !s.agentMayGrant(ctx, who.itemID, strings.TrimSpace(r.Subject), on) {
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("an item's agent grants only to the items it delegated, on those items or its own; ask your user for anything else"))
+	}
 	entry, err := s.Core.Database().GrantAccess(model.AccessEntry{Subject: strings.TrimSpace(r.Subject), ItemID: on, Level: model.AccessLevel(r.Level), GrantedBy: model.ActorFrom(ctx), GrantedAt: time.Now().UTC()})
 	if err != nil {
 		return nil, rpcError(err)
@@ -304,6 +353,21 @@ func (s *Server) GrantAccess(ctx context.Context, req *connect.Request[v1.GrantA
 func (s *Server) RevokeAccess(ctx context.Context, req *connect.Request[v1.RevokeAccessRequest]) (*connect.Response[v1.RevokeAccessResponse], error) {
 	if strings.TrimSpace(req.Msg.EntryId) == "" {
 		return nil, invalid("entry_id is required")
+	}
+	if who := caller(ctx).principal; who.item() {
+		entries, err := s.Core.Database().AccessEntries()
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		allowed := false
+		for _, entry := range entries {
+			if entry.ID == req.Msg.EntryId {
+				allowed = s.agentMayGrant(ctx, who.itemID, entry.Subject, entry.ItemID)
+			}
+		}
+		if !allowed {
+			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("an item's agent revokes only what it may grant: entries for the items it delegated"))
+		}
 	}
 	if err := s.Core.Database().RevokeAccess(req.Msg.EntryId); err != nil {
 		return nil, rpcError(err)
@@ -387,34 +451,17 @@ func (s *Server) CheckAccess(ctx context.Context, req *connect.Request[v1.CheckA
 // [title](wi:<id>) or [title](wi:<id> "slug").
 var mentionPattern = regexp.MustCompile(`\]\(wi:([0-9A-HJKMNP-TV-Z]{26})(?: "[^"]*")?\)`)
 
-// itemIDPattern finds item IDs as agents write them: bare, quoted or linked.
-var itemIDPattern = regexp.MustCompile(`\b([0-7][0-9A-HJKMNP-TV-Z]{25})\b`)
-
-// grantMentioned lets an item's agent read the items a message to it names:
-// those a person's message mentions, and those an agent that manages the
-// item names by ID and can read itself. Its item gains view access to each
-// it could not view; a level it has is never lowered.
+// grantMentioned lets an item's agent read the items a person's message to
+// it mentions: its item gains view access to each it could not view. A
+// level it has is never lowered, and an agent's message grants nothing.
 func (s *Server) grantMentioned(ctx context.Context, itemID, text string) {
 	actor := model.ActorFrom(ctx)
-	if actor == "" {
+	if actor == "" || model.PrincipalItem(actor) != "" {
 		return
 	}
 	subject := model.ItemPrincipal(itemID)
-	// A person's mention lets the agent read the item. An agent passes on
-	// what it can read itself, naming items by ID, and only to an item it
-	// manages: it never grants more than it has.
-	pattern := mentionPattern
-	if model.PrincipalItem(actor) != "" {
-		if model.PrincipalItem(actor) == itemID {
-			return
-		}
-		if level, err := s.itemAccess(ctx, actor, itemID); err != nil || level < model.AccessManage {
-			return
-		}
-		pattern = itemIDPattern
-	}
 	seen := map[string]bool{itemID: true}
-	for _, match := range pattern.FindAllStringSubmatch(text, 64) {
+	for _, match := range mentionPattern.FindAllStringSubmatch(text, 64) {
 		mentioned := match[1]
 		if seen[mentioned] {
 			continue
@@ -423,11 +470,6 @@ func (s *Server) grantMentioned(ctx context.Context, itemID, text string) {
 		level, err := s.itemAccess(ctx, subject, mentioned)
 		if err != nil || level >= model.AccessView {
 			continue
-		}
-		if model.PrincipalItem(actor) != "" {
-			if has, err := s.itemAccess(ctx, actor, mentioned); err != nil || has < model.AccessView {
-				continue
-			}
 		}
 		_, _ = s.Core.Database().GrantAccess(model.AccessEntry{Subject: subject, ItemID: mentioned, Level: model.AccessView, GrantedBy: actor, GrantedAt: time.Now().UTC()})
 	}

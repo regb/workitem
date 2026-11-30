@@ -301,10 +301,6 @@ func TestAccessLevels(t *testing.T) {
 
 	t.Run("decisions are a person's", func(t *testing.T) {
 		for name, err := range map[string]func() error{
-			"list access": func() error {
-				_, err := agent.Items.ListAccess(t.Context(), connect.NewRequest(&v1.ListAccessRequest{}))
-				return err
-			},
 			"grant": func() error {
 				_, err := agent.Items.GrantAccess(t.Context(), connect.NewRequest(&v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: "*", Level: v1.AccessLevel_ACCESS_LEVEL_MANAGE}))
 				return err
@@ -682,35 +678,88 @@ func accessPendingQuestion(t *testing.T, f *apitest.Fixture, item string) string
 	return id
 }
 
-// Items delegated from one top item read each other, and an agent passes on
-// what it can read to the items it delegates by naming them; nothing more.
-func TestAccessWithinATreeAndPassedOn(t *testing.T) {
+// An agent is to the items it delegated what a person is to their own:
+// they start apart, it grants, lists and revokes access among them, it hears
+// of their refusals, and its grants end with the items they join.
+func TestAgentsGrantAmongTheirDelegations(t *testing.T) {
 	t.Parallel()
-	f := apitest.New(t)
+	f := apitest.New(t, apitest.WithAgents())
 	repo := f.Repository(t, "test")
-	top := newItem(t, f, repo, "top").Id
+	topItem, _ := activeItem(t, f, repo, "Top")
+	top := topItem.Id
+	startAgent(t, f, top)
 	unrelated := newItem(t, f, repo, "unrelated").Id
-	secret := newItem(t, f, repo, "secret").Id
-	asTop, _ := f.AgentClients(t, top)
-	delegate := func(title, description string) string {
+	asTop := accessRuntimeClients(t, f, top)
+	delegate := func(title string) string {
 		t.Helper()
-		return call(t, asTop.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: title, Description: description}).Item.Id
+		return call(t, asTop.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: title}).Item.Id
 	}
-	a := delegate("a", "")
-	b := delegate("b", "")
+	a, b := delegate("a"), delegate("b")
 	asA, _ := f.AgentClients(t, a)
-	// Siblings and their top read each other; another tree stays closed,
-	// and reading does not reach messaging.
+	notices := func() []string {
+		var out []string
+		for _, m := range call(t, f.Clients.Agents.GetHistory, &v1.GetHistoryRequest{ItemId: top}).Messages {
+			if text := messageText(m); m.Role == v1.MessageRole_MESSAGE_ROLE_USER && strings.HasPrefix(text, "wi notice") {
+				out = append(out, text)
+			}
+		}
+		return out
+	}
+
+	// Siblings start apart; the refusal reaches the owner with the grant.
+	_, err := asA.Items.GetItem(t.Context(), connect.NewRequest(&v1.GetItemRequest{ItemId: b}))
+	if connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(err.Error(), "your owner, item "+top+", was told") {
+		t.Fatalf("a sibling's read: %v", err)
+	}
+	eventually(t, "the owner's notice of the refusal", func() bool {
+		for _, notice := range notices() {
+			if strings.Contains(notice, "was refused view access") && strings.Contains(notice, "wi access grant --item "+a+" --on "+b+" --level view") {
+				return true
+			}
+		}
+		return false
+	})
+
+	// The owner grants among its delegations and on its own item.
+	entry := call(t, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: b, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW}).Entry
 	call(t, asA.Items.GetItem, &v1.GetItemRequest{ItemId: b})
-	call(t, asA.Items.GetItem, &v1.GetItemRequest{ItemId: top})
-	refused(t, connect.CodePermissionDenied, asA.Items.GetItem, &v1.GetItemRequest{ItemId: unrelated})
-	refused(t, connect.CodePermissionDenied, asA.Items.AddNote, &v1.AddNoteRequest{ItemId: b, Text: "x"})
-	// The top can read the unrelated item: naming it in a delegation's
-	// description lets the delegation read it. The secret one it cannot
-	// read, so naming it passes nothing on.
-	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(top), OnItemId: unrelated, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
-	c := delegate("c", "Read the review on "+unrelated+" and the notes on "+secret+".")
-	asC, _ := f.AgentClients(t, c)
-	call(t, asC.Items.GetItem, &v1.GetItemRequest{ItemId: unrelated})
-	refused(t, connect.CodePermissionDenied, asC.Items.GetItem, &v1.GetItemRequest{ItemId: secret})
+	call(t, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(b), OnItemId: top, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+	// Nothing outside them, nor every item, nor from a delegation.
+	refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: unrelated, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+	refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(unrelated), OnItemId: a, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+	refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: "*", Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+	refused(t, connect.CodePermissionDenied, asA.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(b), OnItemId: a, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+
+	// It lists its delegations' entries, not the rest.
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(unrelated), OnItemId: b, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+	listed := map[string]bool{}
+	for _, e := range call(t, asTop.Items.ListAccess, &v1.ListAccessRequest{}).Entries {
+		listed[e.Subject+" on "+e.ItemId] = true
+	}
+	if !listed[model.ItemPrincipal(a)+" on "+b] || listed[model.ItemPrincipal(unrelated)+" on "+b] {
+		t.Fatalf("the owner's list: %v", listed)
+	}
+
+	// It revokes what it granted.
+	call(t, asTop.Items.RevokeAccess, &v1.RevokeAccessRequest{EntryId: entry.Id})
+	refused(t, connect.CodePermissionDenied, asA.Items.GetItem, &v1.GetItemRequest{ItemId: b})
+
+	// An agent's grants end with the items they join; a person's stay.
+	call(t, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: b, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: b, State: v1.ItemState_ITEM_STATE_CLOSED, Resolution: v1.Resolution_RESOLUTION_COMPLETED})
+	eventually(t, "the agent's grants on the closed item to go", func() bool {
+		for _, e := range call(t, f.Clients.Items.ListAccess, &v1.ListAccessRequest{}).Entries {
+			if e.ItemId == b && e.Subject == model.ItemPrincipal(a) {
+				return false
+			}
+		}
+		return true
+	})
+	kept := false
+	for _, e := range call(t, f.Clients.Items.ListAccess, &v1.ListAccessRequest{}).Entries {
+		kept = kept || (e.Subject == model.ItemPrincipal(unrelated) && e.ItemId == b)
+	}
+	if !kept {
+		t.Fatal("a person's grant on the closed item went")
+	}
 }

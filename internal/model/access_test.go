@@ -61,13 +61,10 @@ func TestItemAccess(t *testing.T) {
 		{"transitive without lookup", model.ItemPrincipal(root), grand, nil, nil, model.AccessNone},
 		// A delegation messages its owner, its user, and does no more there.
 		{"delegate on its owner", model.ItemPrincipal(child), root, nil, lookup, model.AccessMessage},
-		// Items of one ownership tree read each other: above and beside.
-		{"delegate on its owner's owner", model.ItemPrincipal(grand), root, nil, lookup, model.AccessView},
-		{"sibling", model.ItemPrincipal(sibling), child, nil, lookup, model.AccessView},
-		{"cousin", model.ItemPrincipal(grand), sibling, nil, lookup, model.AccessView},
+		// Siblings are like a person's own items: apart until granted.
+		{"delegate on its owner's owner", model.ItemPrincipal(grand), root, nil, lookup, model.AccessNone},
+		{"sibling", model.ItemPrincipal(sibling), child, nil, lookup, model.AccessNone},
 		{"another tree", model.ItemPrincipal(otherSub), child, nil, lookup, model.AccessNone},
-		{"another tree's top", model.ItemPrincipal(child), other, nil, lookup, model.AccessNone},
-		{"the tree without lookup", model.ItemPrincipal(sibling), child, nil, nil, model.AccessNone},
 		{"highest matching grant", model.ItemPrincipal(stranger), root, grants, lookup, model.AccessControl},
 		{"grant to every item", model.ItemPrincipal(stranger), child, grants, lookup, model.AccessMessage},
 		{"grant on every item", model.ItemPrincipal(child), root, grants, lookup, model.AccessIntegrate},

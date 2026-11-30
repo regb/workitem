@@ -36,9 +36,21 @@ type heldNotice struct {
 	EventID  string    `json:"event_id"`
 	Turns    int       `json:"turns"`
 	HeldAt   time.Time `json:"held_at"`
+	// Text, when set, is the notice as written when it was held: a refused
+	// request, whose news is not the item's latest turn.
+	Text string `json:"text,omitempty"`
 }
 
 func heldKey(receiver, sender string) string { return receiver + "/" + sender }
+
+// key is where a notice is held: one per receiver and sender, and a refused
+// request apart from turn notices.
+func (n heldNotice) key() string {
+	if n.Kind == "access" {
+		return heldKey(n.Receiver, n.Sender) + "/access"
+	}
+	return heldKey(n.Receiver, n.Sender)
+}
 
 // holdNotice records a notice for receiver, replacing an earlier one from
 // the same sender and counting the turns it now covers.
@@ -93,7 +105,7 @@ func (s *Server) deliverHeld(ctx context.Context, receiver string) {
 		return
 	}
 	for _, notice := range held {
-		if err := s.Core.Database().UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: heldKey(notice.Receiver, notice.Sender), Delete: true}}); err != nil {
+		if err := s.Core.Database().UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Delete: true}}); err != nil {
 			return
 		}
 		if err := s.sendNotice(ctx, notice); err != nil {
@@ -133,7 +145,10 @@ func (s *Server) sendNotice(ctx context.Context, notice heldNotice) error {
 	if err != nil || receiver.Manifest.State == model.StateClosed {
 		return nil
 	}
-	text := s.noticeText(ctx, answering.Manifest, notice.Receiver, notice.Kind)
+	text := notice.Text
+	if text == "" {
+		text = s.noticeText(ctx, answering.Manifest, notice.Receiver, notice.Kind)
+	}
 	if notice.Turns > 1 {
 		text = strings.Replace(text, "wi notice: ", fmt.Sprintf("wi notice (the latest of %d turns): ", notice.Turns), 1)
 	}
@@ -183,5 +198,43 @@ func (s *Server) heldNoticeLoop() {
 				cancel()
 			}
 		}
+	}
+}
+
+// noticeRefusal tells a delegation's owner that it was refused access on an
+// item: with the command that grants it when the owner may, as a person
+// would, and otherwise that only its user can. It waits, as any notice, for
+// the owner's turn to end.
+func (s *Server) noticeRefusal(ctx context.Context, subject, itemID string, needed model.AccessLevel) {
+	delegation, err := s.canonical(ctx, model.PrincipalItem(subject), 0)
+	if err != nil || !delegation.Manifest.Delegated() {
+		return
+	}
+	ownerID := model.PrincipalItem(delegation.Manifest.Owner)
+	target := itemID
+	if item, err := s.canonical(ctx, itemID, 0); err == nil {
+		target = fmt.Sprintf("%q (%s)", item.Manifest.Title, itemID)
+	}
+	text := fmt.Sprintf("wi notice: your delegation %q (%s) was refused %s access to item %s.\n", delegation.Manifest.Title, delegation.Manifest.ID, needed, target)
+	if s.agentMayGrant(ctx, ownerID, subject, itemID) {
+		text += fmt.Sprintf("You decide for the items you delegated, as your user does for theirs: if it should have it, grant it with wi access grant --item %s --on %s --level %s, then tell it; otherwise tell it how to do without.", delegation.Manifest.ID, itemID, needed)
+	} else {
+		text += "That item is outside the items you delegated, so only your user can grant it: tell them if it is needed, or tell your delegation how to do without."
+	}
+	notice := heldNotice{Receiver: ownerID, Sender: delegation.Manifest.ID, Kind: "access", EventID: "access-" + id(), Turns: 1, Text: text, HeldAt: time.Now().UTC()}
+	if owner, err := s.canonical(ctx, ownerID, 0); err != nil || owner.Manifest.State == model.StateClosed {
+		return
+	}
+	if s.App.AgentBusy(ctx, ownerID) {
+		if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(ownerID)); running.Online {
+			value, err := json.Marshal(notice)
+			if err == nil {
+				_ = s.Core.Database().UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Value: value}})
+			}
+			return
+		}
+	}
+	if err := s.sendNotice(ctx, notice); err != nil {
+		fmt.Fprintf(os.Stderr, "wi: notice refusal of %s to %s: %v\n", subject, ownerID, err)
 	}
 }
