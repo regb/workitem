@@ -13,6 +13,7 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/gen/wi/core/v1/corev1connect"
 	"github.com/regb/workitem/internal/app"
 	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/credential"
@@ -165,16 +166,28 @@ func (s *Server) SyncRepository(ctx context.Context, req *connect.Request[v1.Syn
 	return response(&v1.SyncRepositoryResponse{Job: job}, nil)
 }
 func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.IntegrateItemRequest]) (*connect.Response[v1.IntegrateItemResponse], error) {
-	if _, err := s.canonical(ctx, req.Msg.ItemId, 0); err != nil {
+	source, err := s.canonical(ctx, req.Msg.ItemId, 0)
+	if err != nil {
 		return nil, rpcError(err)
+	}
+	target, err := s.App.ResolveMergeTarget(ctx, source.Manifest, req.Msg.TargetBranch)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	accessTarget := model.AccessTarget{Kind: model.AccessTargetBranch, ID: target.Branch, RepositoryID: target.RepositoryID}
+	if target.ItemID != "" {
+		accessTarget = model.AccessTarget{Kind: model.AccessTargetItem, ID: target.ItemID}
+	}
+	if err := s.requireTargetLevel(ctx, corev1connect.RepositoryServiceIntegrateItemProcedure, accessTarget, model.AccessWrite); err != nil {
+		return nil, err
 	}
 	// The item's own agent may merge from inside its turn: its credential
 	// proves it is that item's current runtime.
 	byOwnAgent := caller(ctx).principal == principal{kind: credential.Item, itemID: req.Msg.ItemId}
-	job := s.startJobKey(ctx, "integrate_item", "integrate_item:"+req.Msg.TargetBranch+fmt.Sprint(req.Msg.Local, req.Msg.Rebase)+req.Msg.Message, req.Msg.ItemId, "", func(ctx context.Context, j *jobRun) error {
+	job := s.startJobKey(ctx, "integrate_item", "integrate_item:"+target.Branch+fmt.Sprint(req.Msg.Local, req.Msg.Rebase)+req.Msg.Message, req.Msg.ItemId, "", func(ctx context.Context, j *jobRun) error {
 		unlock := s.lock(req.Msg.ItemId)
 		defer unlock()
-		result, err := s.App.MergeWorkItem(ctx, app.MergeOptions{Selector: req.Msg.ItemId, Target: req.Msg.TargetBranch, Local: req.Msg.Local, Rebase: req.Msg.Rebase, Message: req.Msg.Message, ByOwnAgent: byOwnAgent})
+		result, err := s.App.MergeWorkItem(ctx, app.MergeOptions{Selector: req.Msg.ItemId, Target: target.Branch, Local: req.Msg.Local, Rebase: req.Msg.Rebase, Message: req.Msg.Message, ByOwnAgent: byOwnAgent})
 		if err != nil && result.RevisionID != "" {
 			completed := []string{"captured merge input " + result.RevisionID}
 			if result.SourceCommitted {

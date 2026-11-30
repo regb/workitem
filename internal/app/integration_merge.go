@@ -85,11 +85,11 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		if err != nil {
 			return MergeResult{}, err
 		}
-		if !m.Upstream.Empty() {
-			if _, err := a.ItemUpstreamBranch(ctx, m, true); err != nil {
-				return MergeResult{}, err
-			}
+		target, err := a.ResolveMergeTarget(ctx, m, "")
+		if err != nil {
+			return MergeResult{}, err
 		}
+		opts.Target = target.Branch
 	}
 	input, err := a.captureMergeInput(ctx, opts)
 	if err != nil {
@@ -143,19 +143,6 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	}
 	repoRoot := m.Repository.OperationalRoot()
 	target := strings.TrimSpace(opts.Target)
-	if target == "" {
-		if m.Repository.ID != "" || !m.Upstream.Empty() {
-			target, err = a.ItemUpstreamBranch(ctx, m, true)
-			if err != nil {
-				return res, err
-			}
-		} else {
-			target, err = mg.DefaultBranch(ctx, repoRoot)
-			if err != nil {
-				return res, err
-			}
-		}
-	}
 	if target == res.SourceBranch {
 		return res, fmt.Errorf("target branch %s is the source branch", target)
 	}
