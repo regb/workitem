@@ -26,8 +26,9 @@ type mergeGit interface {
 	EnsureClean(context.Context, string) error
 	EnsureNoUnmerged(context.Context, string) error
 	EnsureNoOperationInProgress(context.Context, string, string) error
-	RebaseOnto(context.Context, string, string) error
-	SquashCommit(context.Context, string, string, string, string) (string, error)
+	StoreMerge(context.Context, string, string, string, string, string, bool, string) (gitpkg.StoreMergeResult, error)
+	PublishMergeRefs(context.Context, string, string, string, string, string, string) error
+	ReviewPatchEqual(context.Context, string, string, string, string, string) (bool, error)
 	ReviewTree(context.Context, string, string) (string, error)
 	IsAncestor(context.Context, string, string, string) (bool, error)
 	UpdateRef(context.Context, string, string, string, string, string) error
@@ -40,25 +41,29 @@ type mergeGit interface {
 }
 
 type MergeOptions struct {
-	Selector string
-	Target   string
-	CWD      string
-	Env      map[string]string
-	Local    bool
-	Rebase   bool
-	Message  string
+	Selector       string
+	Target         string
+	CWD            string
+	Env            map[string]string
+	Local          bool
+	Rebase         bool
+	Message        string
+	RevisionID     string
+	Actor          string
+	RequireRequest bool
 	// ByOwnAgent means the item's running agent asked, from inside its
 	// turn, which waits on the merge: that turn does not hold it back.
 	ByOwnAgent bool
 }
 
 type MergeResult struct {
-	RevisionID      string `json:"revision_id,omitempty"`
-	Commit          string `json:"commit,omitempty"`
-	Tree            string `json:"tree,omitempty"`
-	SourceCommitted bool   `json:"source_committed"`
-	SourceAdvanced  bool   `json:"source_advanced"`
-	Recorded        bool   `json:"recorded"`
+	NotWhatWasReviewed bool   `json:"not_what_was_reviewed"`
+	RevisionID         string `json:"revision_id,omitempty"`
+	Commit             string `json:"commit,omitempty"`
+	Tree               string `json:"tree,omitempty"`
+	SourceCommitted    bool   `json:"source_committed"`
+	SourceAdvanced     bool   `json:"source_advanced"`
+	Recorded           bool   `json:"recorded"`
 
 	UpstreamSync            *coordinator.RepositorySyncResult `json:"upstream_sync,omitempty"`
 	WorkItemID              string                            `json:"work_item_id"`
@@ -246,12 +251,18 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		}
 	}
 
-	if res.SourceOldSHA != input.Head {
+	if res.SourceOldSHA != input.CapturedHead {
 		return res, fmt.Errorf("source HEAD changed after merge-input capture; target unchanged")
 	}
 	state, err := a.ReviewRecords.LoadReview(ctx, m.ID)
 	if err != nil {
 		return res, err
+	}
+	if opts.RequireRequest {
+		request := state.OutstandingRequest()
+		if request == nil || request.Revision != input.ID || strings.TrimPrefix(request.Target.Branch, "refs/heads/") != target {
+			return res, fmt.Errorf("matching outstanding merge request required; target unchanged")
+		}
 	}
 	unresolved := 0
 	for _, thread := range state.Threads {
@@ -264,6 +275,51 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	}
 	if len(state.Drafts) > 0 {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("%d unpublished review drafts", len(state.Drafts)))
+	}
+	message := opts.Message
+	if strings.TrimSpace(message) == "" {
+		message = m.Title
+	}
+	merged, err := mg.StoreMerge(ctx, repoRoot, input.Base, input.Commit, input.Head, res.TargetOldSHA, opts.Rebase, message)
+	if err != nil {
+		return res, err
+	}
+	final, tree := merged.Commit, merged.Tree
+	equal, err := mg.ReviewPatchEqual(ctx, repoRoot, input.Base, input.Commit, res.TargetOldSHA, final)
+	if err != nil {
+		return res, err
+	}
+	res.NotWhatWasReviewed = !equal
+	res.Rebased = res.TargetOldSHA != input.Base
+	if res.NotWhatWasReviewed {
+		res.Warnings = append(res.Warnings, "merged patch is not what was reviewed")
+	}
+	if head, err := slot.Head(ctx); err != nil || head != res.SourceOldSHA {
+		return res, fmt.Errorf("source branch or HEAD changed during trial merge; target unchanged")
+	}
+	ignored, err := slot.IgnoredPaths(ctx)
+	if err != nil {
+		return res, err
+	}
+	incoming, err := mg.DiffNameOnly(ctx, repoRoot, res.SourceOldSHA, final)
+	if err != nil {
+		return res, err
+	}
+	if overlap := overlappingPaths(ignored, incoming); len(overlap) > 0 {
+		return res, fmt.Errorf("source ignored files overlap integration: %s; target unchanged", strings.Join(overlap, ", "))
+	}
+	if len(input.Excluded) > 0 {
+		dirty, err := mg.StatusPaths(ctx, res.SourcePath)
+		if err != nil {
+			return res, err
+		}
+		var excluded []string
+		for _, e := range input.Excluded {
+			excluded = append(excluded, e.Path)
+		}
+		if overlap := overlappingPaths(dirty, excluded); len(overlap) > 0 {
+			return res, fmt.Errorf("checkout contains changes excluded from the reviewed snapshot: %s; target unchanged", strings.Join(overlap, ", "))
+		}
 	}
 	removed, err := a.removeAttachedCopies(ctx, m)
 	if err != nil {
@@ -291,9 +347,6 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		return res, err
 	}
 	allowed := map[string]bool{}
-	for _, e := range input.Excluded {
-		allowed[e.Path] = true
-	}
 	for _, p := range removed {
 		allowed[p] = true
 	}
@@ -304,60 +357,6 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	}
 	if err := slot.EnsureClean(ctx); err != nil {
 		return res, err
-	}
-	targetAncestor, err := mg.IsAncestor(ctx, repoRoot, res.TargetOldSHA, source)
-	if err != nil {
-		return res, err
-	}
-	if !targetAncestor {
-		ignored, err := slot.IgnoredPaths(ctx)
-		if err != nil {
-			return res, err
-		}
-		incoming, err := mg.DiffNameOnly(ctx, repoRoot, source, res.TargetOldSHA)
-		if err != nil {
-			return res, err
-		}
-		if overlap := overlappingPaths(ignored, incoming); len(overlap) > 0 {
-			return res, fmt.Errorf("source ignored files overlap rebase input: %s; target unchanged", strings.Join(overlap, ", "))
-		}
-		if err := slot.Rebase(ctx, res.TargetOldSHA); err != nil {
-			return res, fmt.Errorf("rebase stopped in %s; target %s is unchanged. Resolve with git rebase --continue or git rebase --abort, then retry wi merge: %w", res.SourcePath, target, err)
-		}
-		res.Rebased = true
-	}
-	replayed, err := slot.Head(ctx)
-	if err != nil {
-		return res, err
-	}
-	ancestor, err := mg.IsAncestor(ctx, repoRoot, res.TargetOldSHA, replayed)
-	if err != nil {
-		return res, err
-	}
-	if !ancestor {
-		return res, fmt.Errorf("rebased source cannot fast-forward the fenced target")
-	}
-	tree, err := mg.ReviewTree(ctx, repoRoot, replayed)
-	if err != nil {
-		return res, err
-	}
-	targetTree, err := mg.ReviewTree(ctx, repoRoot, res.TargetOldSHA)
-	if err != nil {
-		return res, err
-	}
-	final := replayed
-	if !opts.Rebase {
-		final = res.TargetOldSHA
-		if tree != targetTree {
-			message := opts.Message
-			if strings.TrimSpace(message) == "" {
-				message = m.Title
-			}
-			final, err = mg.SquashCommit(ctx, repoRoot, tree, res.TargetOldSHA, message)
-			if err != nil {
-				return res, err
-			}
-		}
 	}
 	res.Commit, res.Tree, res.SourceNewSHA = final, tree, final
 	if res.TargetWorktreePath != "" {
@@ -383,13 +382,14 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	}
 	currentBranch, branchErr := slot.CurrentBranch(ctx)
 	currentHead, headErr := slot.Head(ctx)
-	if branchErr != nil || headErr != nil || currentBranch != res.SourceBranch || currentHead != replayed {
+	if branchErr != nil || headErr != nil || currentBranch != res.SourceBranch || currentHead != source {
 		return res, fmt.Errorf("source branch or HEAD changed before target publication")
 	}
-	if err := mg.UpdateRef(ctx, repoRoot, "refs/heads/"+target, final, res.TargetOldSHA, "wi merge"); err != nil {
+	if err := mg.PublishMergeRefs(ctx, repoRoot, "refs/heads/"+res.SourceBranch, source, "refs/heads/"+target, res.TargetOldSHA, final); err != nil {
 		return res, fmt.Errorf("target changed during merge; source work retained, no target update: %w", err)
 	}
 	res.TargetAdvanced = final != res.TargetOldSHA
+	res.SourceAdvanced = true
 	// Retain successful target publication even if a later record/resource step
 	// fails. There is no rollback or automatic replay after this point.
 	durableCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -398,7 +398,7 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if err != nil {
 		return res, fmt.Errorf("target published at %s; load merge evidence: %w", final, err)
 	}
-	state.Merges = append(state.Merges, reviewcore.Merge{Revision: input.ID, Commit: final, Tree: tree, Target: "refs/heads/" + target, Before: res.TargetOldSHA, After: final, CreatedAt: a.now()})
+	state.RecordMerge(reviewcore.Merge{Revision: input.ID, Actor: opts.Actor, NotWhatWasReviewed: res.NotWhatWasReviewed, Commit: final, Tree: tree, Target: "refs/heads/" + target, Before: res.TargetOldSHA, After: final, CreatedAt: a.now()})
 	state.Base = final
 	operationID, err := model.NewID()
 	if err != nil {
@@ -408,18 +408,22 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		return res, fmt.Errorf("target published at %s; recording merge failed: %w", final, err)
 	}
 	res.Recorded = true
-	if err := slot.EnsureClean(durableCtx); err != nil {
-		return res, fmt.Errorf("target published at %s; new source changes preserved, continuation not advanced: %w", final, err)
+	currentBranch, branchErr = slot.CurrentBranch(durableCtx)
+	currentHead, headErr = slot.Head(durableCtx)
+	if branchErr != nil || headErr != nil || currentBranch != res.SourceBranch || currentHead != final {
+		return res, fmt.Errorf("target published at %s; source moved again, checkout synchronization skipped", final)
 	}
-	if replayed != final {
-		if err := mg.UpdateRef(durableCtx, repoRoot, "refs/heads/"+res.SourceBranch, final, replayed, "wi merge: continue from result"); err != nil {
-			return res, fmt.Errorf("target published at %s; source moved, continuation not updated: %w", final, err)
-		}
+	if err := slot.EnsureNoOperationInProgress(durableCtx, "synchronize merged source"); err != nil {
+		return res, fmt.Errorf("target published at %s; source synchronization skipped: %w", final, err)
+	}
+	// Ref publication changed HEAD but not the source index. A two-tree update
+	// refuses any concurrent edits that overlap the integration, preserving work.
+	if err := mg.ReadTreeMergeUpdate(durableCtx, res.SourcePath, source, final); err != nil {
+		return res, fmt.Errorf("target published at %s; source checkout synchronization failed, work preserved: %w", final, err)
 	}
 	if err := slot.Import(durableCtx); err != nil {
 		return res, fmt.Errorf("target published at %s; source import failed: %w", final, err)
 	}
-	res.SourceAdvanced = true
 	if res.TargetWorktreePath != "" && res.TargetAdvanced {
 		if err := mg.UpdateIndexRefresh(durableCtx, res.TargetWorktreePath); err != nil {
 			res.Warnings = append(res.Warnings, "target index refresh: "+err.Error())
@@ -441,6 +445,7 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 
 type mergeInput struct {
 	reviewcore.Revision
+	CapturedHead    string
 	ClaimID         string
 	ClaimGeneration uint64
 }
@@ -488,8 +493,33 @@ func (a *App) captureMergeInput(ctx context.Context, opts MergeOptions) (mergeIn
 		return mergeInput{}, err
 	}
 	claim := m.Checkout.Claim
+	var selected reviewcore.Revision
+	if opts.RevisionID != "" {
+		state, err := a.ReviewRecords.LoadReview(ctx, m.ID)
+		if err != nil {
+			return mergeInput{}, err
+		}
+		for _, revision := range state.Revisions {
+			if revision.ID == opts.RevisionID {
+				selected = revision
+				break
+			}
+		}
+		if selected.ID == "" {
+			return mergeInput{}, fmt.Errorf("review revision %s not found", opts.RevisionID)
+		}
+	}
 	result, err := a.CaptureCheckpoint(ctx, CheckpointOptions{ResolveOptions: ResolveOptions{Selector: m.ID}, CaptureID: id, ClaimID: claim.ID, ClaimGeneration: claim.Generation, Trigger: "merge"})
-	return mergeInput{Revision: result.Revision, ClaimID: claim.ID, ClaimGeneration: claim.Generation}, err
+	if err != nil {
+		return mergeInput{}, err
+	}
+	if selected.ID != "" {
+		if result.Revision.Tree != selected.Tree {
+			return mergeInput{}, fmt.Errorf("checkout content differs from revision %s; target unchanged", selected.ID)
+		}
+		return mergeInput{Revision: selected, CapturedHead: result.Revision.Head, ClaimID: claim.ID, ClaimGeneration: claim.Generation}, nil
+	}
+	return mergeInput{Revision: result.Revision, CapturedHead: result.Revision.Head, ClaimID: claim.ID, ClaimGeneration: claim.Generation}, nil
 }
 
 func (a *App) appendMergeEvent(ctx context.Context, itemID, eventType string, data map[string]any, res *MergeResult) {
@@ -503,7 +533,8 @@ func mergeEventData(res MergeResult, stage, failure string) map[string]any {
 		"source_branch": res.SourceBranch, "source_path": res.SourcePath, "source_old_sha": res.SourceOldSHA,
 		"source_new_sha": res.SourceNewSHA, "target_branch": res.TargetBranch, "target_old_sha": res.TargetOldSHA,
 		"target_new_sha": res.SourceNewSHA, "target_worktree_path": res.TargetWorktreePath,
-		"rebased": res.Rebased, "target_advanced": res.TargetAdvanced, "target_synced": res.TargetSynced,
+		"not_what_was_reviewed": res.NotWhatWasReviewed,
+		"rebased":               res.Rebased, "target_advanced": res.TargetAdvanced, "target_synced": res.TargetSynced,
 	}
 	if stage != "" {
 		data["failure_stage"] = stage

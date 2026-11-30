@@ -16,6 +16,7 @@ import (
 	"github.com/regb/workitem/internal/app"
 	reviewcore "github.com/regb/workitem/internal/app/core/review"
 	gitpkg "github.com/regb/workitem/internal/git"
+	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/store"
 	"github.com/regb/workitem/internal/testutil"
 )
@@ -128,21 +129,26 @@ func TestMergeAlreadyContainedDoesNotCreateEmptyCommit(t *testing.T) {
 		t.Fatal("contained merge made an empty commit", result)
 	}
 }
-func TestMergeRebaseConflictLeavesCheckoutResolvableAndTargetUntouched(t *testing.T) {
+func TestMergeConflictLeavesCheckoutsAndRefsUntouched(t *testing.T) {
 	a, repo, source, item := setupMergeWorkItem(t)
 	writeMergeFile(t, source, "README.md", "source conflict\n")
 	writeMergeFile(t, repo, "README.md", "target conflict\n")
 	runMergeGit(t, repo, "add", ".")
-	runMergeGit(t, repo, "commit", "-m", "target")
+	runMergeGit(t, repo, "commit", "-m", "target conflict commit")
 	before := mergeGitOutput(t, repo, "rev-parse", "main")
+	head := mergeGitOutput(t, source, "rev-parse", "HEAD")
+	status := mergeGitOutput(t, source, "status", "--porcelain")
 	result, err := a.MergeWorkItem(context.Background(), app.MergeOptions{Selector: item})
-	if err == nil || !result.SourceCommitted || result.TargetAdvanced {
-		t.Fatal("conflict lost retained source or changed target", result, err)
+	var conflict *gitpkg.MergeConflictError
+	if !errors.As(err, &conflict) || !strings.Contains(err.Error(), "README.md") || !strings.Contains(err.Error(), "target conflict commit") || result.SourceCommitted || result.TargetAdvanced {
+		t.Fatal(result, err)
 	}
-	if mergeGitOutput(t, repo, "rev-parse", "main") != before || !strings.Contains(mergeGitOutput(t, source, "status", "--porcelain"), "UU") {
-		t.Fatal("conflict was aborted or target moved")
+	if mergeGitOutput(t, repo, "rev-parse", "main") != before || mergeGitOutput(t, source, "rev-parse", "HEAD") != head || mergeGitOutput(t, source, "status", "--porcelain") != status {
+		t.Fatal("conflict changed refs or index")
 	}
-	runMergeGit(t, source, "rebase", "--abort")
+	if readMergeFile(t, source, "README.md") != "source conflict\n" {
+		t.Fatal("conflict touched source")
+	}
 }
 
 type mergeCASFault struct {
@@ -151,14 +157,14 @@ type mergeCASFault struct {
 	failed bool
 }
 
-func (g *mergeCASFault) UpdateRef(ctx context.Context, dir, ref, newSHA, oldSHA, message string) error {
-	if ref == g.ref && !g.failed {
+func (g *mergeCASFault) PublishMergeRefs(ctx context.Context, dir, sourceRef, sourceOld, targetRef, targetOld, result string) error {
+	if !g.failed && (g.ref == sourceRef || g.ref == targetRef) {
 		g.failed = true
 		return errors.New("simulated ref movement")
 	}
-	return g.Client.UpdateRef(ctx, dir, ref, newSHA, oldSHA, message)
+	return g.Client.PublishMergeRefs(ctx, dir, sourceRef, sourceOld, targetRef, targetOld, result)
 }
-func TestMergeTargetAndSourceCASFailuresRetainSuccessfulSteps(t *testing.T) {
+func TestMergeTargetAndSourceCASFailuresAreAtomic(t *testing.T) {
 	for _, sourceFailure := range []bool{false, true} {
 		t.Run(fmt.Sprint(sourceFailure), func(t *testing.T) {
 			a, repo, source, item := setupMergeWorkItem(t)
@@ -171,21 +177,12 @@ func TestMergeTargetAndSourceCASFailuresRetainSuccessfulSteps(t *testing.T) {
 			a.Git = &mergeCASFault{Client: gitpkg.New("git"), ref: ref}
 			before := mergeGitOutput(t, repo, "rev-parse", "main")
 			result, err := a.MergeWorkItem(context.Background(), app.MergeOptions{Selector: item})
-			if err == nil || !result.SourceCommitted {
+			records, _ := a.ReviewRecords.LoadReview(context.Background(), item)
+			if err == nil || result.TargetAdvanced || len(records.Merges) != 0 || mergeGitOutput(t, repo, "rev-parse", "main") != before {
 				t.Fatal(result, err)
 			}
-			records, _ := a.ReviewRecords.LoadReview(context.Background(), item)
-			if sourceFailure {
-				if !result.TargetAdvanced || !result.Recorded || len(records.Merges) != 1 || mergeGitOutput(t, repo, "rev-parse", "main") == before {
-					t.Fatal("successful target was rolled back")
-				}
-				published := result.Commit
-				retry, err := a.MergeWorkItem(context.Background(), app.MergeOptions{Selector: item})
-				if err != nil || retry.Commit != published {
-					t.Fatal("explicit retry created another target commit", retry, err)
-				}
-			} else if result.TargetAdvanced || len(records.Merges) != 0 || mergeGitOutput(t, repo, "rev-parse", "main") != before {
-				t.Fatal("failed target CAS published")
+			if mergeGitOutput(t, source, "show", "HEAD:work.txt") != "work" {
+				t.Fatal("pending source work lost")
 			}
 		})
 	}
@@ -291,20 +288,20 @@ func (g *mergeNoRebase) RebaseOnto(context.Context, string, string) error {
 
 type mergeAncestryFailure struct{ gitpkg.Client }
 
-func (mergeAncestryFailure) IsAncestor(context.Context, string, string, string) (bool, error) {
-	return false, errors.New("injected ancestry check failure")
+func (mergeAncestryFailure) StoreMerge(context.Context, string, string, string, string, string, bool, string) (gitpkg.StoreMergeResult, error) {
+	return gitpkg.StoreMergeResult{}, errors.New("injected trial merge failure")
 }
-func TestMergeFailsClosedWhenAncestryCheckFails(t *testing.T) {
+func TestMergeFailsClosedWhenTrialFails(t *testing.T) {
 	a, repo, source, item := setupMergeWorkItem(t)
 	a.Git = mergeAncestryFailure{gitpkg.New("git")}
 	head := mergeGitOutput(t, source, "rev-parse", "HEAD")
 	target := mergeGitOutput(t, repo, "rev-parse", "main")
 	result, err := a.MergeWorkItem(context.Background(), app.MergeOptions{Selector: item, Rebase: true})
-	if err == nil || !strings.Contains(err.Error(), "ancestry check failure") || result.TargetAdvanced || result.Rebased {
+	if err == nil || !strings.Contains(err.Error(), "trial merge failure") || result.TargetAdvanced {
 		t.Fatal(result, err)
 	}
 	if mergeGitOutput(t, source, "rev-parse", "HEAD") != head || mergeGitOutput(t, repo, "rev-parse", "main") != target {
-		t.Fatal("ancestry failure changed refs")
+		t.Fatal("trial failure changed refs")
 	}
 }
 func TestMergeMissingRegisteredTargetRefusesBeforeRebase(t *testing.T) {
@@ -373,8 +370,8 @@ func TestMergeExplicitTargetWithoutWorktree(t *testing.T) {
 		t.Fatal(result, err)
 	}
 }
-func TestMergeRebaseFastForwardPreservesSubtreeMerge(t *testing.T) {
-	a, repo, source, item := setupMergeWorkItem(t)
+func TestMergeKeepRefusesSubtreeMerge(t *testing.T) {
+	a, _, source, item := setupMergeWorkItem(t)
 	g := &mergeNoRebase{Client: gitpkg.New("git")}
 	a.Git = g
 	writeMergeFile(t, source, "BUILD.bazel", "monorepo build\n")
@@ -397,16 +394,14 @@ func TestMergeRebaseFastForwardPreservesSubtreeMerge(t *testing.T) {
 		t.Fatal("not a subtree merge")
 	}
 	result, err := a.MergeWorkItem(context.Background(), app.MergeOptions{Selector: item, Rebase: true})
-	if err != nil || result.Commit != head || result.Rebased || g.called || !result.TargetSynced {
+	if err == nil || !strings.Contains(err.Error(), "linear history") || result.TargetAdvanced || g.called {
 		t.Fatal(result, err)
 	}
-	if mergeGitOutput(t, repo, "show", "-s", "--format=%P", "main") != parents {
-		t.Fatal("subtree parents changed")
+	if mergeGitOutput(t, source, "rev-parse", "HEAD") != head {
+		t.Fatal("source changed")
 	}
-	for _, root := range []string{repo, source} {
-		if readMergeFile(t, root, "BUILD.bazel") != "monorepo build\n" || readMergeFile(t, root, "vendor/open3/BUILD.bazel") != "vendor build\n" {
-			t.Fatal("subtree content changed")
-		}
+	if readMergeFile(t, source, "vendor/open3/BUILD.bazel") != "vendor build\n" {
+		t.Fatal("subtree content changed")
 	}
 }
 
@@ -529,7 +524,7 @@ func TestMergeRebaseNeverUpdatesOtherRefs(t *testing.T) {
 		t.Fatal("rebase.updateRefs rewrote another branch")
 	}
 }
-func TestMergeExclusionsRemainInformational(t *testing.T) {
+func TestMergeRefusesUnreviewedExcludedChanges(t *testing.T) {
 	a, repo, source, item := setupMergeWorkItem(t)
 	file, err := os.Create(filepath.Join(source, "large.bin"))
 	if err != nil {
@@ -539,13 +534,16 @@ func TestMergeExclusionsRemainInformational(t *testing.T) {
 		t.Fatal(err)
 	}
 	file.Close()
+	before := mergeGitOutput(t, repo, "rev-parse", "main")
 	result, err := a.MergeWorkItem(context.Background(), app.MergeOptions{Selector: item})
-	if err != nil {
-		t.Fatal("exclusion blocked merge", err)
+	if err == nil || !strings.Contains(err.Error(), "excluded") || result.TargetAdvanced || result.SourceCommitted {
+		t.Fatal(result, err)
 	}
-	state, _ := a.ReviewRecords.LoadReview(context.Background(), item)
-	if len(state.Revisions[0].Excluded) == 0 || mergeGitOutput(t, repo, "rev-parse", result.Commit+":large.bin") == "" {
-		t.Fatal("excluded path was not integrated")
+	if mergeGitOutput(t, repo, "rev-parse", "main") != before {
+		t.Fatal("target changed")
+	}
+	if info, err := os.Stat(filepath.Join(source, "large.bin")); err != nil || info.Size() != gitpkg.SnapshotFileLimit+1 {
+		t.Fatal("excluded work lost", err)
 	}
 }
 
@@ -565,16 +563,16 @@ type mergeSourceMove struct {
 	source string
 }
 
-func (g mergeSourceMove) SquashCommit(ctx context.Context, dir, tree, parent, message string) (string, error) {
-	commit, err := g.Client.SquashCommit(ctx, dir, tree, parent, message)
+func (g mergeSourceMove) StoreMerge(ctx context.Context, dir, base, input, head, target string, keep bool, message string) (gitpkg.StoreMergeResult, error) {
+	result, err := g.Client.StoreMerge(ctx, dir, base, input, head, target, keep, message)
 	if err != nil {
-		return "", err
+		return result, err
 	}
 	out, err := exec.CommandContext(ctx, "git", "-C", g.source, "commit", "--allow-empty", "-m", "concurrent source commit").CombinedOutput()
 	if err != nil {
-		return "", errors.New(string(out))
+		return result, errors.New(string(out))
 	}
-	return commit, nil
+	return result, nil
 }
 func TestMergeRejectsConcurrentSourceCommitWithoutReset(t *testing.T) {
 	a, repo, source, item := setupMergeWorkItem(t)
@@ -595,11 +593,11 @@ type mergeCancelled struct {
 	cancel context.CancelFunc
 }
 
-func (g mergeCancelled) RebaseOnto(ctx context.Context, _, _ string) error {
+func (g mergeCancelled) StoreMerge(ctx context.Context, dir, base, input, head, target string, keep bool, message string) (gitpkg.StoreMergeResult, error) {
 	g.cancel()
-	return ctx.Err()
+	return gitpkg.StoreMergeResult{}, ctx.Err()
 }
-func TestMergeCancellationRetainsCommittedLeftoversWithoutTemporaryWorktree(t *testing.T) {
+func TestMergeCancellationPreservesLeftoversWithoutTemporaryWorktree(t *testing.T) {
 	a, repo, source, item := setupMergeWorkItem(t)
 	writeMergeFile(t, repo, "target.txt", "target")
 	runMergeGit(t, repo, "add", ".")
@@ -611,11 +609,11 @@ func TestMergeCancellationRetainsCommittedLeftoversWithoutTemporaryWorktree(t *t
 	defer cancel()
 	a.Git = mergeCancelled{Client: gitpkg.New("git"), cancel: cancel}
 	result, err := a.MergeWorkItem(ctx, app.MergeOptions{Selector: item})
-	if err == nil || !result.SourceCommitted || result.TargetAdvanced {
+	if err == nil || result.SourceCommitted || result.TargetAdvanced {
 		t.Fatal(result, err)
 	}
-	if mergeGitOutput(t, repo, "rev-parse", "main") != before || mergeWorktreePaths(t, repo) != worktrees || mergeGitOutput(t, source, "show", "HEAD:leftover.txt") != "keep" {
-		t.Fatal("cancellation lost source or leaked a temporary checkout")
+	if mergeGitOutput(t, repo, "rev-parse", "main") != before || mergeWorktreePaths(t, repo) != worktrees || readMergeFile(t, source, "leftover.txt") != "keep" {
+		t.Fatal("cancellation lost source or leaked checkout")
 	}
 }
 func TestMergeCommitsLeftoverKindsBeforeIntegration(t *testing.T) {
@@ -686,5 +684,109 @@ func TestMergeOverlappingDirtyTargetAfterRebaseRetainsBothCheckouts(t *testing.T
 	}
 	if mergeGitOutput(t, repo, "rev-parse", "main") != before || readMergeFile(t, repo, "README.md") != "keep target WIP\n" || readMergeFile(t, source, "README.md") != "source\n" {
 		t.Fatal("overlap lost work")
+	}
+}
+
+func captureMergeRevision(t *testing.T, a *app.App, item string) reviewcore.Revision {
+	t.Helper()
+	m, err := a.ResolveItem(context.Background(), app.ResolveOptions{Selector: item})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := model.NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := a.CaptureCheckpoint(context.Background(), app.CheckpointOptions{ResolveOptions: app.ResolveOptions{Selector: item}, CaptureID: id, ClaimID: m.Checkout.Claim.ID, ClaimGeneration: m.Checkout.Claim.Generation, Trigger: "manual"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.Revision
+}
+func TestMergeSelectedRevisionFencesCheckoutContent(t *testing.T) {
+	for _, kind := range []string{"dirty", "committed", "identical"} {
+		t.Run(kind, func(t *testing.T) {
+			a, repo, source, item := setupMergeWorkItem(t)
+			writeMergeFile(t, source, "feature", "reviewed\n")
+			runMergeGit(t, source, "add", ".")
+			runMergeGit(t, source, "commit", "-m", "reviewed")
+			revision := captureMergeRevision(t, a, item)
+			if kind != "identical" {
+				writeMergeFile(t, source, "feature", "changed\n")
+			}
+			if kind == "committed" {
+				runMergeGit(t, source, "add", ".")
+				runMergeGit(t, source, "commit", "-m", "unreviewed")
+			}
+			if kind == "identical" {
+				runMergeGit(t, source, "commit", "--allow-empty", "-m", "same content")
+			}
+			before := mergeGitOutput(t, repo, "rev-parse", "main")
+			result, err := a.MergeWorkItem(context.Background(), app.MergeOptions{Selector: item, RevisionID: revision.ID})
+			if kind == "identical" {
+				if err != nil || result.RevisionID != revision.ID {
+					t.Fatal(result, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "differs from revision") || mergeGitOutput(t, repo, "rev-parse", "main") != before {
+				t.Fatal(result, err)
+			}
+			if readMergeFile(t, source, "feature") != "changed\n" {
+				t.Fatal("refusal changed checkout")
+			}
+		})
+	}
+}
+func TestMergeRecordsChangedPatchAndActor(t *testing.T) {
+	a, repo, source, item := setupMergeWorkItem(t)
+	writeMergeFile(t, source, "feature", "same\n")
+	runMergeGit(t, source, "add", ".")
+	runMergeGit(t, source, "commit", "-m", "reviewed")
+	revision := captureMergeRevision(t, a, item)
+	// The target already contains the reviewed patch. Integration drops it.
+	writeMergeFile(t, repo, "feature", "same\n")
+	runMergeGit(t, repo, "add", ".")
+	runMergeGit(t, repo, "commit", "-m", "equivalent upstream")
+	result, err := a.MergeWorkItem(context.Background(), app.MergeOptions{Selector: item, RevisionID: revision.ID, Actor: "item:merger"})
+	if err != nil || !result.NotWhatWasReviewed {
+		t.Fatal(result, err)
+	}
+	state, _ := a.ReviewRecords.LoadReview(context.Background(), item)
+	if len(state.Merges) != 1 || !state.Merges[0].NotWhatWasReviewed || state.Merges[0].Actor != "item:merger" || state.Merges[0].Revision != revision.ID {
+		t.Fatal(state.Merges)
+	}
+}
+func TestMergeRequestConsentCheckedUnderLock(t *testing.T) {
+	for _, kind := range []string{"missing", "different target", "different revision", "matching"} {
+		t.Run(kind, func(t *testing.T) {
+			a, repo, source, item := setupMergeWorkItem(t)
+			writeMergeFile(t, source, "feature", "reviewed\n")
+			revision := captureMergeRevision(t, a, item)
+			records := a.ReviewRecords.(*mergeRecords)
+			if kind != "missing" {
+				request := reviewcore.Approval{ID: "a1", Revision: revision.ID, Kind: "request_review", Target: reviewcore.Target{Branch: "main"}}
+				if kind == "different target" {
+					request.Target.Branch = "other"
+				}
+				if kind == "different revision" {
+					request.Revision = "r999"
+				}
+				records.state.Approvals = append(records.state.Approvals, request)
+			}
+			before := mergeGitOutput(t, repo, "rev-parse", "main")
+			result, err := a.MergeWorkItem(context.Background(), app.MergeOptions{Selector: item, RevisionID: revision.ID, Actor: "item:owner", RequireRequest: true})
+			if kind == "matching" {
+				if err != nil {
+					t.Fatal(result, err)
+				}
+				state, _ := a.ReviewRecords.LoadReview(context.Background(), item)
+				if state.OutstandingRequest() != nil || len(state.Approvals) != 2 || state.Approvals[1].Actor != "item:owner" || state.Approvals[1].Revision != revision.ID {
+					t.Fatal(state.Approvals)
+				}
+			} else if err == nil || result.TargetAdvanced || mergeGitOutput(t, repo, "rev-parse", "main") != before {
+				t.Fatal(result, err)
+			}
+		})
 	}
 }
