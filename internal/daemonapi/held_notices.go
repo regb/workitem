@@ -38,7 +38,8 @@ type heldNotice struct {
 	HeldAt   time.Time `json:"held_at"`
 	// Text, when set, is the notice as written when it was held: a refused
 	// request, whose news is not the item's latest turn.
-	Text string `json:"text,omitempty"`
+	Text      string `json:"text,omitempty"`
+	RequestID string `json:"request_id,omitempty"`
 }
 
 func heldKey(receiver, sender string) string { return receiver + "/" + sender }
@@ -46,8 +47,8 @@ func heldKey(receiver, sender string) string { return receiver + "/" + sender }
 // key is where a notice is held: one per receiver and sender, and a refused
 // request apart from turn notices.
 func (n heldNotice) key() string {
-	if n.Kind == "access" {
-		return heldKey(n.Receiver, n.Sender) + "/access"
+	if n.Kind == "access" || n.Kind == "merge_request" || n.Kind == "merge_conflict" {
+		return heldKey(n.Receiver, n.Sender) + "/" + n.Kind
 	}
 	return heldKey(n.Receiver, n.Sender)
 }
@@ -105,6 +106,11 @@ func (s *Server) deliverHeld(ctx context.Context, receiver string) {
 		return
 	}
 	for _, notice := range held {
+		// A merge request waits for its requesting turn as well as the
+		// receiver's. Delivering it earlier invites a merge that must fail.
+		if notice.Kind == "merge_request" && s.App.AgentBusy(ctx, notice.Sender) {
+			continue
+		}
 		if err := s.Core.Database().UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Delete: true}}); err != nil {
 			return
 		}
@@ -146,6 +152,19 @@ func (s *Server) sendNotice(ctx context.Context, notice heldNotice) error {
 		return nil
 	}
 	text := notice.Text
+	if notice.Kind == "merge_conflict" {
+		request, err := s.App.OutstandingMergeRequest(ctx, resolve(notice.Receiver))
+		if err != nil || request == nil || request.ID != notice.RequestID || !request.Conflicting {
+			return err
+		}
+	}
+	if notice.Kind == "merge_request" {
+		request, err := s.App.OutstandingMergeRequest(ctx, resolve(notice.Sender))
+		if err != nil || request == nil || request.ID != notice.RequestID || request.Outdated || request.Conflicting {
+			return err
+		}
+		text = fmt.Sprintf("wi notice: your delegation %q (%s) requests merging %s into %s. Review it and merge with wi merge --item %s. The request supplies its revision, target, message and merge mode.", answering.Manifest.Title, notice.Sender, request.Revision, request.Target.Branch, notice.Sender)
+	}
 	if text == "" {
 		text = s.noticeText(ctx, answering.Manifest, notice.Receiver, notice.Kind)
 	}

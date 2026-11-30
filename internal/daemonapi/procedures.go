@@ -160,7 +160,7 @@ var procedures = map[string]procedure{
 	c.ReviewServiceReplyReviewThreadsProcedure:    reviewChange,
 	c.ReviewServiceGetReviewIntentProcedure:       readItem,
 	c.ReviewServiceSetReviewIntentProcedure: {item: itemField, levelFor: func(m any) model.AccessLevel {
-		if m.(*v1.SetReviewIntentRequest).Kind == v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW {
+		if kind := m.(*v1.SetReviewIntentRequest).Kind; kind == v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW || kind == v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_REQUEST {
 			return model.AccessMessage
 		}
 		return model.AccessControl

@@ -94,6 +94,7 @@ func (s *Server) observeRuntimeEvent(event coordinator.RuntimeSemanticEvent) {
 		// An agent that settled may now read what was held for it.
 		if kind != "question" {
 			s.deliverHeldSoon(ctx, event.WorkItemID)
+			s.deliverRequestsFrom(ctx, event.WorkItemID)
 		}
 	}()
 }

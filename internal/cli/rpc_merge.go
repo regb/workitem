@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/model"
 )
 
 func rpcMerge(ctx context.Context, args []string, cfg Config, jsonOut bool) error {
@@ -13,6 +14,9 @@ func rpcMerge(ctx context.Context, args []string, cfg Config, jsonOut bool) erro
 	target := fs.String("target", "", "target branch")
 	local := fs.Bool("local", false, "skip upstream synchronization")
 	rebase := fs.Bool("rebase", false, "preserve rebased commit series")
+	requestMerge := fs.Bool("request", false, "request a merge of the current checkout")
+	withdraw := fs.Bool("withdraw", false, "withdraw your outstanding merge request")
+	revision := fs.String("revision", "", "merge exactly this captured revision")
 	message := fs.String("message", "", "squash message, defaults to item title")
 	fs.StringVar(message, "m", "", "squash message")
 	if err := rpcParse(fs, args); err != nil {
@@ -23,6 +27,15 @@ func rpcMerge(ctx context.Context, args []string, cfg Config, jsonOut bool) erro
 	}
 	if *rebase && *message != "" {
 		return errors.New("--message is only used by squash merge")
+	}
+	if *requestMerge && *withdraw {
+		return errors.New("--request and --withdraw are mutually exclusive")
+	}
+	if *requestMerge && (*revision != "" || *local) {
+		return errors.New("--request cannot be combined with --revision or --local")
+	}
+	if *withdraw && (*target != "" || fs.NArg() != 0 || *message != "" || *rebase || *revision != "" || *local) {
+		return errors.New("--withdraw cannot be combined with merge options")
 	}
 	selector := *selected
 	if fs.NArg() == 1 {
@@ -35,7 +48,22 @@ func rpcMerge(ctx context.Context, args []string, cfg Config, jsonOut bool) erro
 	if err != nil {
 		return err
 	}
-	request := &v1.IntegrateItemRequest{ItemId: id, TargetBranch: *target, Local: *local, Rebase: *rebase, Message: *message}
+	if *requestMerge || *withdraw {
+		kind := v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW
+		if *withdraw {
+			kind = v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_REQUEST
+		}
+		operation, err := model.NewID()
+		if err != nil {
+			return err
+		}
+		value, err := cfg.API.Reviews.SetReviewIntent(ctx, rpcRequest(cfg, &v1.SetReviewIntentRequest{ItemId: id, OperationId: operation, Kind: kind, TargetBranch: *target, Message: *message, Rebase: *rebase}))
+		if err != nil {
+			return err
+		}
+		return rpcEmit(cfg, jsonOut, value.Msg)
+	}
+	request := &v1.IntegrateItemRequest{ItemId: id, TargetBranch: *target, Local: *local, Rebase: *rebase, Message: *message, RevisionId: *revision}
 	// An agent merging its own item does so from inside its turn; its
 	// credential tells the daemon, and the merge does not wait for that turn.
 	value, err := cfg.API.Repositories.IntegrateItem(ctx, rpcRequest(cfg, request))

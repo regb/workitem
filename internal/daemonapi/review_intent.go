@@ -4,6 +4,7 @@ import (
 	"connectrpc.com/connect"
 	"context"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/apiview"
 	"github.com/regb/workitem/internal/app"
 	reviewcore "github.com/regb/workitem/internal/app/core/review"
 )
@@ -20,16 +21,21 @@ func (s *Server) GetReviewIntent(ctx context.Context, req *connect.Request[v1.Ge
 	out := &v1.GetReviewIntentResponse{Version: uint32(state.Version), Approved: state.Approved(r.RevisionId)}
 	for _, a := range state.Approvals {
 		if a.Revision == r.RevisionId {
-			out.Approvals = append(out.Approvals, &v1.ReviewApproval{Id: a.ID, RevisionId: a.Revision, Kind: approvalKind(a.Kind), Message: a.Message, CreatedAt: stamp(a.CreatedAt)})
+			out.Approvals = append(out.Approvals, apiview.ReviewApproval(a))
 		}
 	}
 	return response(out, nil)
 }
 func (s *Server) SetReviewIntent(ctx context.Context, req *connect.Request[v1.SetReviewIntentRequest]) (*connect.Response[v1.SetReviewIntentResponse], error) {
 	r := req.Msg
-	out, err := s.App.MutateReview(ctx, app.ReviewMutationOptions{ResolveOptions: resolve(r.ItemId), ExpectedVersion: uint64(r.ExpectedVersion), Mutation: reviewcore.Mutation{OperationID: r.OperationId, Kind: "intent", Revision: r.RevisionId, Intent: coreApprovalKind(r.Kind), Message: r.Message}})
+	out, err := s.App.MutateReview(ctx, app.ReviewMutationOptions{ResolveOptions: resolve(r.ItemId), ExpectedVersion: uint64(r.ExpectedVersion), ClaimID: r.ExpectedClaimId, ClaimGeneration: uint64(r.ExpectedClaimGeneration), Mutation: reviewcore.Mutation{OperationID: r.OperationId, Kind: "intent", Revision: r.RevisionId, Intent: coreApprovalKind(r.Kind), Message: r.Message, Actor: caller(ctx).principal.String(), Target: reviewcore.Target{Branch: r.TargetBranch}, Rebase: r.Rebase}})
 	if err != nil {
 		return nil, checkpointError(err)
+	}
+	if r.Kind == v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW && !out.Reused {
+		if err := s.noticeMergeRequest(ctx, r.ItemId); err != nil {
+			return nil, partial(err, r.ItemId, "recorded merge request")
+		}
 	}
 	return response(&v1.SetReviewIntentResponse{Result: reviewMutation(out)}, nil)
 }

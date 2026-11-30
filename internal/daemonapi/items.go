@@ -204,6 +204,11 @@ func (s *Server) observationAt(ctx context.Context, m model.Manifest, depth int)
 			out.AgentReason = fmt.Sprintf("waiting on %d working delegation%s that will notify the agent", out.WorkingDelegations, plural(int(out.WorkingDelegations)))
 		}
 	}
+	if m.State == model.StateActive && !m.Delegated() && !out.Capturing && out.AgentStatus != v1.AgentStatus_AGENT_STATUS_BUSY && out.BackgroundTasks == 0 && out.WorkingDelegations == 0 {
+		if request, err := s.App.OutstandingMergeRequest(ctx, resolve(m.ID)); err == nil && request != nil {
+			out.ReadyToMerge = !request.Outdated && !request.Conflicting
+		}
+	}
 	out.NeedsAttention = m.State == model.StateActive && needsAttention(out, m.Waiting(time.Now()))
 	if m.SnoozedUntil != nil && m.SnoozedUntil.After(time.Now()) && !out.Unread {
 		out.NeedsAttention = false
@@ -271,14 +276,18 @@ func needsAttention(o *v1.ItemObservation, waiting bool) bool {
 	if o.Asking || o.AgentStatus == v1.AgentStatus_AGENT_STATUS_PROBLEM {
 		return true
 	}
-	return !working && (o.AgentStatus == v1.AgentStatus_AGENT_STATUS_IDLE || o.WorktreeStatus == v1.WorktreeStatus_WORKTREE_STATUS_PROBLEM || o.BranchMismatch)
+	return !working && (o.ReadyToMerge || o.AgentStatus == v1.AgentStatus_AGENT_STATUS_IDLE || o.WorktreeStatus == v1.WorktreeStatus_WORKTREE_STATUS_PROBLEM || o.BranchMismatch)
 }
 func (s *Server) GetItem(ctx context.Context, req *connect.Request[v1.GetItemRequest]) (*connect.Response[v1.GetItemResponse], error) {
 	c, err := s.canonical(ctx, req.Msg.ItemId, 0)
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	out := &v1.GetItemResponse{Item: item(c.Manifest, c.Revision), Observation: s.observation(ctx, c.Manifest)}
+	shownItem, err := s.item(ctx, c.Manifest.ID)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	out := &v1.GetItemResponse{Item: shownItem, Observation: s.observation(ctx, c.Manifest)}
 	if shown, showErr := s.App.ShowWorkItem(ctx, resolve(c.Manifest.ID)); showErr == nil && shown.Repository != nil {
 		out.ComparisonRef = shown.Repository.Base
 		if shown.Repository.Ahead != nil {
@@ -886,6 +895,9 @@ func listSection(row *v1.ItemSummary) v1.ListSection {
 	}
 	if o := row.Observation; o != nil && (o.AgentStatus == v1.AgentStatus_AGENT_STATUS_PROBLEM || o.WorktreeStatus == v1.WorktreeStatus_WORKTREE_STATUS_PROBLEM) {
 		return v1.ListSection_LIST_SECTION_NEEDS_FIXING
+	}
+	if row.Observation.GetReadyToMerge() {
+		return v1.ListSection_LIST_SECTION_READY_TO_MERGE
 	}
 	if row.AttentionGroup == v1.AttentionGroup_ATTENTION_GROUP_WORKING {
 		return v1.ListSection_LIST_SECTION_IN_PROGRESS

@@ -20,6 +20,7 @@ import (
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/gen/wi/core/v1/corev1connect"
 	"github.com/regb/workitem/internal/apitransport"
+	"github.com/regb/workitem/internal/apiview"
 	"github.com/regb/workitem/internal/app"
 	"github.com/regb/workitem/internal/config"
 	"github.com/regb/workitem/internal/coordinator"
@@ -103,6 +104,8 @@ func New(ctx context.Context, core *coordinator.Server, a *app.App, cfg config.C
 	a.ReviewCaptures = app.NewReviewCaptureQueue(ctx, a.CaptureAfterSettlement)
 	a.ReviewCaptures.Changed = core.Database().NotifyAll
 	core.SetRuntimeSettlementObserver(a.ReviewCaptures.Trigger)
+	s.callbacks.Add(1)
+	go s.mergeRequestConflictLoop()
 	return s, nil
 }
 func (s *Server) Close() {
@@ -395,7 +398,15 @@ func (s *Server) item(ctx context.Context, itemID string) (*v1.Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	return item(c.Manifest, c.Revision), nil
+	out := item(c.Manifest, c.Revision)
+	request, err := s.App.OutstandingMergeRequest(ctx, resolve(itemID))
+	if err != nil {
+		return nil, err
+	}
+	if request != nil {
+		out.MergeRequest = apiview.MergeRequest(request.Approval, request.Outdated)
+	}
+	return out, nil
 }
 func checkout(m model.Checkout) *v1.Checkout {
 	result := &v1.Checkout{Branch: m.Specification.Branch, Kind: m.Specification.Kind, Executor: m.Specification.Executor}

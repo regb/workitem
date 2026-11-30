@@ -224,6 +224,11 @@ func (s *Server) authorize(ctx context.Context, procedure, itemID string) error 
 		}
 		return invalid("valid item_id is required")
 	}
+	// Integration checks the resolved target and source consent together in
+	// its handler. A current request can consent without source write access.
+	if procedure == corev1connect.RepositoryServiceIntegrateItemProcedure {
+		return nil
+	}
 	return s.requireLevel(ctx, procedure, itemID, needed)
 }
 

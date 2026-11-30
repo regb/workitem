@@ -158,6 +158,7 @@ func (s *Server) SyncRepository(ctx context.Context, req *connect.Request[v1.Syn
 		}
 		synced, err := s.Local.SyncRepository(ctx, request)
 		if err == nil {
+			s.refreshMergeRequestConflicts(ctx, r.RepositoryId, "")
 			result := &v1.RepositorySyncResult{Changed: synced.Changed, LocalSha: synced.LocalSHA, UpstreamSha: synced.UpstreamSHA, RecoveryRef: synced.RecoveryRef}
 			j.change(func(job *v1.Job) { job.Result = &v1.Job_RepositorySync{RepositorySync: result} })
 		}
@@ -170,7 +171,27 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	target, err := s.App.ResolveMergeTarget(ctx, source.Manifest, req.Msg.TargetBranch)
+	r := req.Msg
+	requested, err := s.App.OutstandingMergeRequest(ctx, resolve(r.ItemId))
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	revision, targetName, message, rebase := r.RevisionId, r.TargetBranch, r.Message, r.Rebase
+	if requested != nil && (revision == "" || revision == requested.Revision) {
+		if revision == "" {
+			revision = requested.Revision
+		}
+		if targetName == "" {
+			targetName = requested.Target.Branch
+		}
+		if message == "" && !rebase {
+			message = requested.Message
+		}
+		if !rebase && r.Message == "" {
+			rebase = requested.Rebase
+		}
+	}
+	target, err := s.App.ResolveMergeTarget(ctx, source.Manifest, targetName)
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -183,11 +204,24 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 	}
 	// The item's own agent may merge from inside its turn: its credential
 	// proves it is that item's current runtime.
-	byOwnAgent := caller(ctx).principal == principal{kind: credential.Item, itemID: req.Msg.ItemId}
-	job := s.startJobKey(ctx, "integrate_item", "integrate_item:"+target.Branch+fmt.Sprint(req.Msg.Local, req.Msg.Rebase)+req.Msg.Message, req.Msg.ItemId, "", func(ctx context.Context, j *jobRun) error {
+	byOwnAgent := caller(ctx).principal == principal{kind: credential.Item, itemID: r.ItemId}
+	consent := requested != nil && !requested.Outdated && !requested.Conflicting && requested.Revision == revision && requested.Target.Branch == target.Branch && requested.Target.RepositoryID == target.RepositoryID && requested.Target.ItemID == target.ItemID
+	sourceAccess, err := s.itemAccess(ctx, caller(ctx).principal.String(), r.ItemId)
+	if err != nil {
+		return nil, err
+	}
+	requireRequest := !byOwnAgent && sourceAccess < model.AccessWrite
+	if sourceAccess >= model.AccessWrite || requireRequest && !consent {
+		if err := s.requireLevel(ctx, corev1connect.RepositoryServiceIntegrateItemProcedure, r.ItemId, model.AccessWrite); err != nil {
+			return nil, err
+		}
+	}
+	actor := caller(ctx).principal.String()
+	job := s.startJobKey(ctx, "integrate_item", "integrate_item:"+target.Branch+revision+fmt.Sprint(r.Local, rebase)+message, r.ItemId, "", func(ctx context.Context, j *jobRun) error {
 		unlock := s.lock(req.Msg.ItemId)
-		defer unlock()
-		result, err := s.App.MergeWorkItem(ctx, app.MergeOptions{Selector: req.Msg.ItemId, Target: target.Branch, Local: req.Msg.Local, Rebase: req.Msg.Rebase, Message: req.Msg.Message, ByOwnAgent: byOwnAgent})
+		result, err := s.App.MergeWorkItem(ctx, app.MergeOptions{Selector: r.ItemId, Target: target.Branch, Local: r.Local, Rebase: rebase, Message: message, RevisionID: revision, Actor: actor, RequireRequest: requireRequest, ByOwnAgent: byOwnAgent})
+		unlock()
+		s.refreshMergeRequestConflicts(ctx, target.RepositoryID, target.Branch)
 		if err != nil && result.RevisionID != "" {
 			completed := []string{"captured merge input " + result.RevisionID}
 			if result.SourceCommitted {
@@ -205,7 +239,7 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 			for _, warning := range result.Warnings {
 				j.change(func(job *v1.Job) { job.Warnings = append(job.Warnings, warning) })
 			}
-			integration := &v1.IntegrationResult{Commit: result.Commit, TargetBranch: result.TargetBranch, RevisionId: result.RevisionID}
+			integration := &v1.IntegrationResult{Commit: result.Commit, TargetBranch: result.TargetBranch, RevisionId: result.RevisionID, NotWhatWasReviewed: result.NotWhatWasReviewed}
 			j.change(func(job *v1.Job) { job.Result = &v1.Job_Integration{Integration: integration} })
 		}
 		return err
