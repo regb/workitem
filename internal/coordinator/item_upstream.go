@@ -8,6 +8,15 @@ import (
 	"github.com/regb/workitem/internal/model"
 )
 
+// upstreamManifestLookup resolves against the coordinator's transaction snapshot.
+func upstreamManifestLookup(items []model.Manifest) func(string) (model.Manifest, bool) {
+	byID := make(map[string]model.Manifest, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	return func(id string) (model.Manifest, bool) { item, ok := byID[id]; return item, ok }
+}
+
 func (s *Server) validateUpstreamBranch(ctx context.Context, m model.Manifest) error {
 	if m.Upstream.Empty() || m.Upstream.Branch == "" {
 		return nil

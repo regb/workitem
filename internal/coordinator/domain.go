@@ -317,7 +317,7 @@ func applyManifestCommand(command ManifestCommand, manifest *model.Manifest, all
 		if command.Edit != nil && command.Edit.Upstream != nil {
 			candidate := *manifest
 			candidate.Upstream = command.Edit.Upstream
-			if _, err := model.UpstreamBranch(candidate, allManifests); err != nil {
+			if _, err := model.UpstreamBranch(candidate, upstreamManifestLookup(allManifests)); err != nil {
 				return nil, false, err
 			}
 		}

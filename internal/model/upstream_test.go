@@ -24,7 +24,15 @@ func TestItemUpstreamValidation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a.Upstream = tc.upstream
-			got, err := UpstreamBranch(a, tc.items)
+			lookup := func(id string) (Manifest, bool) {
+				for _, item := range tc.items {
+					if item.ID == id {
+						return item, true
+					}
+				}
+				return Manifest{}, false
+			}
+			got, err := UpstreamBranch(a, lookup)
 			if (err != nil) != tc.fail || got != tc.want {
 				t.Fatalf("got %q, %v", got, err)
 			}
@@ -32,7 +40,15 @@ func TestItemUpstreamValidation(t *testing.T) {
 	}
 	a.Upstream = &ItemUpstream{ItemID: "b"}
 	b.Upstream = &ItemUpstream{ItemID: "a"}
-	if _, err := UpstreamBranch(a, []Manifest{a, b}); err == nil {
+	if _, err := UpstreamBranch(a, func(id string) (Manifest, bool) {
+		if id == a.ID {
+			return a, true
+		}
+		if id == b.ID {
+			return b, true
+		}
+		return Manifest{}, false
+	}); err == nil {
 		t.Fatal("cycle accepted")
 	}
 }

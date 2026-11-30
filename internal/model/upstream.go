@@ -16,9 +16,9 @@ type ItemUpstream struct {
 
 func (u *ItemUpstream) Empty() bool { return u == nil || u.Branch == "" && u.ItemID == "" }
 
-// UpstreamBranch validates item references and cycles against one consistent
-// set of manifests. Branch existence is checked by the Git adapter.
-func UpstreamBranch(m Manifest, items []Manifest) (string, error) {
+// UpstreamBranch walks item references through lookup, checking repositories,
+// missing items and cycles. Branch existence is checked by the Git adapter.
+func UpstreamBranch(m Manifest, lookup func(string) (Manifest, bool)) (string, error) {
 	if m.Upstream.Empty() {
 		return m.Repository.IntegrationBranch, nil
 	}
@@ -29,10 +29,6 @@ func UpstreamBranch(m Manifest, items []Manifest) (string, error) {
 		}
 		return u.Branch, nil
 	}
-	byID := make(map[string]Manifest, len(items))
-	for _, item := range items {
-		byID[item.ID] = item
-	}
 	seen := map[string]bool{m.ID: true}
 	current := u.ItemID
 	branch := ""
@@ -41,7 +37,7 @@ func UpstreamBranch(m Manifest, items []Manifest) (string, error) {
 			return "", apperr.Invalidf("upstream item chain contains a cycle")
 		}
 		seen[current] = true
-		item, ok := byID[current]
+		item, ok := lookup(current)
 		if !ok {
 			return "", apperr.Invalidf("upstream item %s does not exist", current)
 		}
