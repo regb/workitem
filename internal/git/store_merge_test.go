@@ -52,8 +52,8 @@ func TestStoreMergeReplayDropsEmptyAndPreservesMetadata(t *testing.T) {
 	if runGitOutput(t, dir, "show-ref") != before {
 		t.Fatal("trial published refs")
 	}
-	if runGitOutput(t, dir, "rev-list", result.Commit) == input {
-		t.Fatal("snapshot published")
+	if ancestor, err := g.IsAncestor(ctx, dir, input, result.Commit); err != nil || ancestor {
+		t.Fatal("private snapshot published as ancestor", err)
 	}
 }
 func TestStoreMergeUsesTargetAttributesAndIgnoresExternalDrivers(t *testing.T) {

@@ -23,6 +23,11 @@ type StoreMergeResult struct{ Commit, Tree string }
 // Attributes come from the fenced target, not the bare repository's HEAD. No
 // configured external drivers, filters, hooks or renormalization are available.
 func (c Client) mergeTree(ctx context.Context, dir, base, input, target, attributes string) (string, []string, error) {
+	for _, sha := range []string{base, input, target, attributes} {
+		if !ValidCommitSHA(sha) {
+			return "", nil, errors.New("full merge object IDs required")
+		}
+	}
 	objects, err := c.output(ctx, dir, "rev-parse", "--path-format=absolute", "--git-path", "objects")
 	if err != nil {
 		return "", nil, err
@@ -248,7 +253,7 @@ func (c Client) PublishMergeRefs(ctx context.Context, dir, sourceRef, sourceOld,
 		}
 	}
 	for _, ref := range []string{sourceRef, targetRef} {
-		if !strings.HasPrefix(ref, "refs/heads/") || strings.ContainsAny(ref, "\x00\r\n ") {
+		if !strings.HasPrefix(ref, "refs/heads/") || strings.ContainsAny(ref, "\x00\r\n\t ") {
 			return errors.New("invalid merge branch ref")
 		}
 	}
