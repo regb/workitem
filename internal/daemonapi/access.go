@@ -80,7 +80,6 @@ var itemLevels = map[string]model.AccessLevel{
 	corev1connect.WorkspaceServiceSaveWorkspaceFileProcedure: model.AccessWrite,
 	corev1connect.WorkspaceServiceSetupWorkspaceProcedure:    model.AccessWrite,
 
-	corev1connect.RepositoryServiceIntegrateItemProcedure:     model.AccessWrite,
 	corev1connect.ReviewServiceCaptureReviewRevisionProcedure: model.AccessMessage,
 	corev1connect.ReviewServicePublishReviewRoundProcedure:    model.AccessMessage,
 	corev1connect.ReviewServiceSetReviewIntentProcedure:       model.AccessMessage,
@@ -130,6 +129,8 @@ var ownerOnly = map[string]bool{
 // anyItem calls have no fixed item level. Handlers enforce their resource
 // checks. Creating items delegates them; lists show only viewable items.
 var anyItem = map[string]bool{
+	// Integration checks target write plus source consent or source write.
+	corev1connect.RepositoryServiceIntegrateItemProcedure: true,
 	// Access handlers apply the target-dependent grant rule.
 	corev1connect.ItemServiceListAccessProcedure:                  true,
 	corev1connect.ItemServiceGrantAccessProcedure:                 true,
@@ -223,11 +224,6 @@ func (s *Server) authorize(ctx context.Context, procedure, itemID string) error 
 			return nil
 		}
 		return invalid("valid item_id is required")
-	}
-	// Integration checks the resolved target and source consent together in
-	// its handler. A current request can consent without source write access.
-	if procedure == corev1connect.RepositoryServiceIntegrateItemProcedure {
-		return nil
 	}
 	return s.requireLevel(ctx, procedure, itemID, needed)
 }

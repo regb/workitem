@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/apiview"
 	"github.com/regb/workitem/internal/app"
 	reviewcore "github.com/regb/workitem/internal/app/core/review"
 	"github.com/regb/workitem/internal/coordinator"
@@ -44,7 +45,7 @@ func (s *Server) ListReviewRevisions(ctx context.Context, req *connect.Request[v
 		out.CaptureGaps = append(out.CaptureGaps, &v1.CaptureGap{Id: g.ID, Reason: g.Reason, CreatedAt: stamp(g.CreatedAt)})
 	}
 	for _, m := range state.Merges {
-		out.Merges = append(out.Merges, &v1.ReviewMerge{RevisionId: m.Revision, Commit: m.Commit, Tree: m.Tree, TargetRef: m.Target, Before: m.Before, After: m.After, CreatedAt: stamp(m.CreatedAt)})
+		out.Merges = append(out.Merges, apiview.ReviewMerge(m))
 	}
 	return response(out, nil)
 }

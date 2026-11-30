@@ -103,9 +103,9 @@ func TestReviewIntentLevelDependsOnKind(t *testing.T) {
 	if _, err := s.Core.Database().GrantAccess(model.AccessEntry{Subject: model.ItemPrincipal(stranger), Target: model.AccessTarget{Kind: model.AccessTargetItem, ID: target}, Level: model.AccessMessage}); err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []v1.ApprovalKind{v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW, v1.ApprovalKind_APPROVAL_KIND_APPROVE, v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_APPROVAL, v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES} {
+	for _, kind := range []v1.ApprovalKind{v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW, v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_REQUEST, v1.ApprovalKind_APPROVAL_KIND_APPROVE, v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_APPROVAL, v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES} {
 		err := s.authorizeRequest(ctx, c.ReviewServiceSetReviewIntentProcedure, &v1.SetReviewIntentRequest{ItemId: target, Kind: kind})
-		if (err == nil) != (kind == v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW) {
+		if (err == nil) != (kind == v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW || kind == v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_REQUEST) {
 			t.Errorf("%s: %v", kind, err)
 		}
 	}

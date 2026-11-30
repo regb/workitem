@@ -184,11 +184,11 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 		if targetName == "" {
 			targetName = requested.Target.Branch
 		}
-		if message == "" && !rebase {
-			message = requested.Message
-		}
 		if !rebase && r.Message == "" {
 			rebase = requested.Rebase
+		}
+		if message == "" && !rebase {
+			message = requested.Message
 		}
 	}
 	target, err := s.App.ResolveMergeTarget(ctx, source.Manifest, targetName)
