@@ -387,17 +387,34 @@ func (s *Server) CheckAccess(ctx context.Context, req *connect.Request[v1.CheckA
 // [title](wi:<id>) or [title](wi:<id> "slug").
 var mentionPattern = regexp.MustCompile(`\]\(wi:([0-9A-HJKMNP-TV-Z]{26})(?: "[^"]*")?\)`)
 
-// grantMentioned lets an item's agent read the items a person's message to
-// it mentions: its item gains view access to each it could not view. A
-// level it has is never lowered, and an agent's message grants nothing.
+// itemIDPattern finds item IDs as agents write them: bare, quoted or linked.
+var itemIDPattern = regexp.MustCompile(`\b([0-7][0-9A-HJKMNP-TV-Z]{25})\b`)
+
+// grantMentioned lets an item's agent read the items a message to it names:
+// those a person's message mentions, and those an agent that manages the
+// item names by ID and can read itself. Its item gains view access to each
+// it could not view; a level it has is never lowered.
 func (s *Server) grantMentioned(ctx context.Context, itemID, text string) {
 	actor := model.ActorFrom(ctx)
-	if actor == "" || model.PrincipalItem(actor) != "" {
+	if actor == "" {
 		return
 	}
 	subject := model.ItemPrincipal(itemID)
+	// A person's mention lets the agent read the item. An agent passes on
+	// what it can read itself, naming items by ID, and only to an item it
+	// manages: it never grants more than it has.
+	pattern := mentionPattern
+	if model.PrincipalItem(actor) != "" {
+		if model.PrincipalItem(actor) == itemID {
+			return
+		}
+		if level, err := s.itemAccess(ctx, actor, itemID); err != nil || level < model.AccessManage {
+			return
+		}
+		pattern = itemIDPattern
+	}
 	seen := map[string]bool{itemID: true}
-	for _, match := range mentionPattern.FindAllStringSubmatch(text, 64) {
+	for _, match := range pattern.FindAllStringSubmatch(text, 64) {
 		mentioned := match[1]
 		if seen[mentioned] {
 			continue
@@ -406,6 +423,11 @@ func (s *Server) grantMentioned(ctx context.Context, itemID, text string) {
 		level, err := s.itemAccess(ctx, subject, mentioned)
 		if err != nil || level >= model.AccessView {
 			continue
+		}
+		if model.PrincipalItem(actor) != "" {
+			if has, err := s.itemAccess(ctx, actor, mentioned); err != nil || has < model.AccessView {
+				continue
+			}
 		}
 		_, _ = s.Core.Database().GrantAccess(model.AccessEntry{Subject: subject, ItemID: mentioned, Level: model.AccessView, GrantedBy: actor, GrantedAt: time.Now().UTC()})
 	}

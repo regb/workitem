@@ -681,3 +681,36 @@ func accessPendingQuestion(t *testing.T, f *apitest.Fixture, item string) string
 	})
 	return id
 }
+
+// Items delegated from one top item read each other, and an agent passes on
+// what it can read to the items it delegates by naming them; nothing more.
+func TestAccessWithinATreeAndPassedOn(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t)
+	repo := f.Repository(t, "test")
+	top := newItem(t, f, repo, "top").Id
+	unrelated := newItem(t, f, repo, "unrelated").Id
+	secret := newItem(t, f, repo, "secret").Id
+	asTop, _ := f.AgentClients(t, top)
+	delegate := func(title, description string) string {
+		t.Helper()
+		return call(t, asTop.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: title, Description: description}).Item.Id
+	}
+	a := delegate("a", "")
+	b := delegate("b", "")
+	asA, _ := f.AgentClients(t, a)
+	// Siblings and their top read each other; another tree stays closed,
+	// and reading does not reach messaging.
+	call(t, asA.Items.GetItem, &v1.GetItemRequest{ItemId: b})
+	call(t, asA.Items.GetItem, &v1.GetItemRequest{ItemId: top})
+	refused(t, connect.CodePermissionDenied, asA.Items.GetItem, &v1.GetItemRequest{ItemId: unrelated})
+	refused(t, connect.CodePermissionDenied, asA.Items.AddNote, &v1.AddNoteRequest{ItemId: b, Text: "x"})
+	// The top can read the unrelated item: naming it in a delegation's
+	// description lets the delegation read it. The secret one it cannot
+	// read, so naming it passes nothing on.
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(top), OnItemId: unrelated, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+	c := delegate("c", "Read the review on "+unrelated+" and the notes on "+secret+".")
+	asC, _ := f.AgentClients(t, c)
+	call(t, asC.Items.GetItem, &v1.GetItemRequest{ItemId: unrelated})
+	refused(t, connect.CodePermissionDenied, asC.Items.GetItem, &v1.GetItemRequest{ItemId: secret})
+}

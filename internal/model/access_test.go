@@ -25,11 +25,18 @@ func TestItemAccess(t *testing.T) {
 		child    = "01M25KWJPX294GB4MV933SGA1B"
 		grand    = "01M25KWJPX294GB4MV933SGA1C"
 		stranger = "01M25KWJPX294GB4MV933SGA1D"
+		sibling  = "01M25KWJPX294GB4MV933SGA1E"
+		other    = "01M25KWJPX294GB4MV933SGA1F"
+		otherSub = "01M25KWJPX294GB4MV933SGA1G"
 	)
 	items := map[string]model.Manifest{
 		root:  {ID: root, Owner: "user:op"},
 		child: {ID: child, Owner: model.ItemPrincipal(root)},
 		grand: {ID: grand, Owner: model.ItemPrincipal(child)},
+		// A sibling of child, and a tree of its own.
+		sibling:  {ID: sibling, Owner: model.ItemPrincipal(root)},
+		other:    {ID: other, Owner: "user:op"},
+		otherSub: {ID: otherSub, Owner: model.ItemPrincipal(other)},
 	}
 	lookup := func(id string) (model.Manifest, bool) { m, ok := items[id]; return m, ok }
 	grants := []model.AccessEntry{
@@ -54,7 +61,13 @@ func TestItemAccess(t *testing.T) {
 		{"transitive without lookup", model.ItemPrincipal(root), grand, nil, nil, model.AccessNone},
 		// A delegation messages its owner, its user, and does no more there.
 		{"delegate on its owner", model.ItemPrincipal(child), root, nil, lookup, model.AccessMessage},
-		{"delegate on its owner's owner", model.ItemPrincipal(grand), root, nil, lookup, model.AccessNone},
+		// Items of one ownership tree read each other: above and beside.
+		{"delegate on its owner's owner", model.ItemPrincipal(grand), root, nil, lookup, model.AccessView},
+		{"sibling", model.ItemPrincipal(sibling), child, nil, lookup, model.AccessView},
+		{"cousin", model.ItemPrincipal(grand), sibling, nil, lookup, model.AccessView},
+		{"another tree", model.ItemPrincipal(otherSub), child, nil, lookup, model.AccessNone},
+		{"another tree's top", model.ItemPrincipal(child), other, nil, lookup, model.AccessNone},
+		{"the tree without lookup", model.ItemPrincipal(sibling), child, nil, nil, model.AccessNone},
 		{"highest matching grant", model.ItemPrincipal(stranger), root, grants, lookup, model.AccessControl},
 		{"grant to every item", model.ItemPrincipal(stranger), child, grants, lookup, model.AccessMessage},
 		{"grant on every item", model.ItemPrincipal(child), root, grants, lookup, model.AccessIntegrate},
