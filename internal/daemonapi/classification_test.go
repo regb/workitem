@@ -33,13 +33,13 @@ func TestEveryProcedureIsClassifiedForItemsAgents(t *testing.T) {
 				_, level := itemLevels[procedure]
 				_, users := usersOnly[procedure]
 				count := 0
-				for _, in := range []bool{level, users, ownerOnly[procedure], anyItem[procedure]} {
+				for _, in := range []bool{level, users, anyItem[procedure]} {
 					if in {
 						count++
 					}
 				}
 				if count != 1 {
-					t.Errorf("%s must be in exactly one of itemLevels, usersOnly, ownerOnly and anyItem", procedure)
+					t.Errorf("%s must be in exactly one of itemLevels, usersOnly and anyItem", procedure)
 				}
 				rule, described := procedures[procedure]
 				if !described {

@@ -63,7 +63,10 @@ var itemLevels = map[string]model.AccessLevel{
 	corev1connect.ReviewServiceReplyReviewThreadsProcedure: model.AccessMessage,
 	corev1connect.ReviewServiceSaveReviewDraftProcedure:    model.AccessMessage,
 
-	corev1connect.AgentServiceAbortTurnProcedure:             model.AccessControl,
+	corev1connect.AgentServiceAbortTurnProcedure: model.AccessControl,
+	// A question from an agent is meant for its owner: control does not
+	// answer it.
+	corev1connect.AgentServiceAnswerQuestionProcedure:        model.AccessManage,
 	corev1connect.AgentServiceRestartAgentProcedure:          model.AccessControl,
 	corev1connect.AgentServiceStartAgentProcedure:            model.AccessControl,
 	corev1connect.AgentServiceStopAgentProcedure:             model.AccessControl,
@@ -119,11 +122,6 @@ var usersOnly = map[string]string{
 	corev1connect.ScheduleServiceDeleteScheduleProcedure:             "changing schedules",
 	corev1connect.ScheduleServiceRunScheduleProcedure:                "running a schedule",
 	corev1connect.JobServiceCancelJobProcedure:                       "cancelling a job",
-}
-
-// ownerOnly rights follow ownership and cannot be granted.
-var ownerOnly = map[string]bool{
-	corev1connect.AgentServiceAnswerQuestionProcedure: true,
 }
 
 // anyItem calls have no fixed item level. Handlers enforce their resource
@@ -203,12 +201,6 @@ func (s *Server) authorize(ctx context.Context, procedure, itemID string) error 
 			return nil
 		}
 		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s requires the operator as administrator, not an item's agent", what))
-	}
-	if ownerOnly[procedure] {
-		if s.ownsItem(ctx, who.String(), itemID) {
-			return nil
-		}
-		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("only the item's owner or an owner above it may answer its agent's questions"))
 	}
 	needed, onItem := itemLevels[procedure]
 	if !onItem {

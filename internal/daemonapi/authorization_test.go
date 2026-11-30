@@ -79,22 +79,29 @@ func TestEveryItemProcedureRequiresItsClassifiedLevel(t *testing.T) {
 	}
 }
 
-func TestAnswerQuestionCannotBeGranted(t *testing.T) {
+// Answering an agent's question takes manage on its item: its owner's level,
+// which a grant of control does not reach, and a grant of manage does.
+func TestAnswerQuestionNeedsManage(t *testing.T) {
 	s, owner, child, stranger := authorizationFixture(t)
 	target := model.AccessTarget{Kind: model.AccessTargetItem, ID: child}
+	check := func(id string, allowed bool) {
+		t.Helper()
+		ctx := authorizationContext(t, principal{kind: credential.Item, itemID: id})
+		if err := s.authorize(ctx, c.AgentServiceAnswerQuestionProcedure, child); (err == nil) != allowed {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	check(owner, true)
+	check(child, false)
+	check(stranger, false)
+	if _, err := s.Core.Database().GrantAccess(model.AccessEntry{Subject: model.ItemPrincipal(stranger), Target: target, Level: model.AccessControl}); err != nil {
+		t.Fatal(err)
+	}
+	check(stranger, false)
 	if _, err := s.Core.Database().GrantAccess(model.AccessEntry{Subject: model.ItemPrincipal(stranger), Target: target, Level: model.AccessManage}); err != nil {
 		t.Fatal(err)
 	}
-	for _, tt := range []struct {
-		id      string
-		allowed bool
-	}{{owner, true}, {child, false}, {stranger, false}} {
-		ctx := authorizationContext(t, principal{kind: credential.Item, itemID: tt.id})
-		err := s.authorize(ctx, c.AgentServiceAnswerQuestionProcedure, child)
-		if (err == nil) != tt.allowed {
-			t.Errorf("%s: %v", tt.id, err)
-		}
-	}
+	check(stranger, true)
 }
 
 func TestReviewIntentLevelDependsOnKind(t *testing.T) {
