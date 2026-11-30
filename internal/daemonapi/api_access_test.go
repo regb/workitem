@@ -760,6 +760,10 @@ func TestAgentsGrantAmongTheirDelegations(t *testing.T) {
 		t.Fatalf("the owner's list: %v", listed)
 	}
 
+	// A person's grant is theirs to revoke, even one the agent could grant.
+	personal := call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(b), Target: itemAccessTarget(top), Level: v1.AccessLevel_ACCESS_LEVEL_VIEW}).Entry
+	refused(t, connect.CodePermissionDenied, asTop.Items.RevokeAccess, &v1.RevokeAccessRequest{EntryId: personal.Id})
+
 	// It revokes what it granted.
 	call(t, asTop.Items.RevokeAccess, &v1.RevokeAccessRequest{EntryId: entry.Id})
 	refused(t, connect.CodePermissionDenied, asA.Items.GetItem, &v1.GetItemRequest{ItemId: b})

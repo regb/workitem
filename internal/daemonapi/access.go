@@ -228,7 +228,12 @@ func (s *Server) requireLevel(ctx context.Context, procedure, itemID string, nee
 		return err
 	}
 	if has >= needed {
-		return s.requireItemIsolation(ctx, who.String(), itemID, needed)
+		// The isolation rule bounds write and above: reading and messaging
+		// cross isolation boundaries.
+		if needed >= model.AccessWrite {
+			return s.requireItemIsolation(ctx, who.String(), itemID, needed)
+		}
+		return nil
 	}
 	if !who.item() {
 		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s has %s access to item %s and needs %s", who, has, itemID, needed))
@@ -487,9 +492,18 @@ func (s *Server) RevokeAccess(ctx context.Context, req *connect.Request[v1.Revok
 	if err != nil {
 		return nil, rpcError(err)
 	}
+	who := caller(ctx).principal
 	for _, entry := range entries {
-		if entry.ID == req.Msg.EntryId && !s.mayGrant(ctx, caller(ctx).principal, entry.Subject, entry.Target, entry.Level) {
+		if entry.ID != req.Msg.EntryId {
+			continue
+		}
+		if !s.mayGrant(ctx, who, entry.Subject, entry.Target, entry.Level) {
 			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("revoking access requires permission to grant that entry"))
+		}
+		// A person's grant is theirs to revoke: an agent revokes only what
+		// agents granted.
+		if who.item() && model.PrincipalItem(entry.GrantedBy) == "" {
+			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("that entry was granted by %s: only a person revokes a person's grant", entry.GrantedBy))
 		}
 	}
 	if err := s.Core.Database().RevokeAccess(req.Msg.EntryId); err != nil {

@@ -196,6 +196,11 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 		return nil, rpcError(err)
 	}
 	accessTarget := model.AccessTarget{Kind: model.AccessTargetBranch, ID: target.Branch, RepositoryID: target.RepositoryID}
+	// An item of no registered repository has branches no entry can name: only
+	// a person merges it.
+	if target.ItemID == "" && target.RepositoryID == "" && caller(ctx).principal.item() {
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("item %s belongs to no registered repository, so no grant covers its target %s: a person merges it", r.ItemId, target.Branch))
+	}
 	if target.ItemID != "" {
 		accessTarget = model.AccessTarget{Kind: model.AccessTargetItem, ID: target.ItemID}
 	}
