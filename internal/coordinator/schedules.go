@@ -164,6 +164,10 @@ func (d *Database) AdvanceSchedule(id string, due, now time.Time) (model.Schedul
 			return err
 		}
 		current.NextRunAt = current.Next(now)
+		// A one-off is done once taken: it stays, disabled, with its run.
+		if current.Once() {
+			current.Enabled, current.NextRunAt = false, nil
+		}
 		result, taken = current, true
 		return writeSchedule(bucket, current)
 	})

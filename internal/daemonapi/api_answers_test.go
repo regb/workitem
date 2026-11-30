@@ -143,7 +143,9 @@ func TestNoticesWaitForTheAskerAndStayCurrent(t *testing.T) {
 
 	// A turn that gives no reply says so, rather than quoting the last one.
 	accessSend(t, asTop, &v1.SendMessageRequest{ItemId: child, Text: "hold on"})
-	eventually(t, "the child at work", func() bool { return call(t, f.Clients.Agents.GetAgent, &v1.GetAgentRequest{ItemId: child}).Agent.Status == v1.AgentStatus_AGENT_STATUS_BUSY })
+	eventually(t, "the child at work", func() bool {
+		return call(t, f.Clients.Agents.GetAgent, &v1.GetAgentRequest{ItemId: child}).Agent.Status == v1.AgentStatus_AGENT_STATUS_BUSY
+	})
 	if _, err := f.Clients.Agents.AbortTurn(t.Context(), accessAsCLI(&v1.AbortTurnRequest{ItemId: child})); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +164,9 @@ func TestNoticesWaitForTheAskerAndStayCurrent(t *testing.T) {
 	if _, err := f.Clients.Agents.SendMessage(t.Context(), accessAsCLI(&v1.SendMessageRequest{ItemId: top.Id, Text: "hold this"})); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the top at work", func() bool { return call(t, f.Clients.Agents.GetAgent, &v1.GetAgentRequest{ItemId: top.Id}).Agent.Status == v1.AgentStatus_AGENT_STATUS_BUSY })
+	eventually(t, "the top at work", func() bool {
+		return call(t, f.Clients.Agents.GetAgent, &v1.GetAgentRequest{ItemId: top.Id}).Agent.Status == v1.AgentStatus_AGENT_STATUS_BUSY
+	})
 	replied := func(item, text string) {
 		t.Helper()
 		eventually(t, "the reply "+text, func() bool {

@@ -22,7 +22,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Schedule starts an item on a cron schedule.
+// Schedule starts an item on a cron schedule, or once.
 type Schedule struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -30,8 +30,13 @@ type Schedule struct {
 	Revision     uint32 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
 	RepositoryId string `protobuf:"bytes,3,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
 	// cron is a five-field cron expression (minute hour day-of-month month
-	// day-of-week), or a descriptor such as @daily, read in time_zone.
+	// day-of-week), or a descriptor such as @daily, read in time_zone. Empty
+	// for a one-off.
 	Cron string `protobuf:"bytes,4,opt,name=cron,proto3" json:"cron,omitempty"`
+	// run_at makes the schedule a one-off: it fires once, at this time, and is
+	// then disabled. Set exactly one of cron and run_at; an enabled one-off's
+	// time must be in the future.
+	RunAt *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=run_at,json=runAt,proto3" json:"run_at,omitempty"`
 	// time_zone is the IANA time zone, such as Europe/Paris, the cron
 	// expression and the text's date and time are read in; empty is the
 	// daemon's local time zone.
@@ -118,6 +123,13 @@ func (x *Schedule) GetCron() string {
 		return x.Cron
 	}
 	return ""
+}
+
+func (x *Schedule) GetRunAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RunAt
+	}
+	return nil
 }
 
 func (x *Schedule) GetTimeZone() string {
@@ -564,12 +576,13 @@ var File_wi_core_v1_schedules_proto protoreflect.FileDescriptor
 const file_wi_core_v1_schedules_proto_rawDesc = "" +
 	"\n" +
 	"\x1awi/core/v1/schedules.proto\x12\n" +
-	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd2\x05\n" +
+	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x85\x06\n" +
 	"\bSchedule\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\rR\brevision\x12#\n" +
 	"\rrepository_id\x18\x03 \x01(\tR\frepositoryId\x12\x12\n" +
-	"\x04cron\x18\x04 \x01(\tR\x04cron\x12\x1b\n" +
+	"\x04cron\x18\x04 \x01(\tR\x04cron\x121\n" +
+	"\x06run_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\x05runAt\x12\x1b\n" +
 	"\ttime_zone\x18\x11 \x01(\tR\btimeZone\x12\x14\n" +
 	"\x05title\x18\x05 \x01(\tR\x05title\x12\x16\n" +
 	"\x06prompt\x18\x06 \x01(\tR\x06prompt\x12#\n" +
@@ -639,27 +652,28 @@ var file_wi_core_v1_schedules_proto_goTypes = []any{
 	(*timestamppb.Timestamp)(nil),  // 10: google.protobuf.Timestamp
 }
 var file_wi_core_v1_schedules_proto_depIdxs = []int32{
-	10, // 0: wi.core.v1.Schedule.created_at:type_name -> google.protobuf.Timestamp
-	10, // 1: wi.core.v1.Schedule.updated_at:type_name -> google.protobuf.Timestamp
-	10, // 2: wi.core.v1.Schedule.next_run_at:type_name -> google.protobuf.Timestamp
-	10, // 3: wi.core.v1.Schedule.last_run_at:type_name -> google.protobuf.Timestamp
-	9,  // 4: wi.core.v1.Schedule.agent_settings:type_name -> wi.core.v1.Schedule.AgentSettingsEntry
-	0,  // 5: wi.core.v1.ListSchedulesResponse.schedules:type_name -> wi.core.v1.Schedule
-	0,  // 6: wi.core.v1.PutScheduleRequest.schedule:type_name -> wi.core.v1.Schedule
-	0,  // 7: wi.core.v1.PutScheduleResponse.schedule:type_name -> wi.core.v1.Schedule
-	1,  // 8: wi.core.v1.ScheduleService.ListSchedules:input_type -> wi.core.v1.ListSchedulesRequest
-	3,  // 9: wi.core.v1.ScheduleService.PutSchedule:input_type -> wi.core.v1.PutScheduleRequest
-	5,  // 10: wi.core.v1.ScheduleService.DeleteSchedule:input_type -> wi.core.v1.DeleteScheduleRequest
-	7,  // 11: wi.core.v1.ScheduleService.RunSchedule:input_type -> wi.core.v1.RunScheduleRequest
-	2,  // 12: wi.core.v1.ScheduleService.ListSchedules:output_type -> wi.core.v1.ListSchedulesResponse
-	4,  // 13: wi.core.v1.ScheduleService.PutSchedule:output_type -> wi.core.v1.PutScheduleResponse
-	6,  // 14: wi.core.v1.ScheduleService.DeleteSchedule:output_type -> wi.core.v1.DeleteScheduleResponse
-	8,  // 15: wi.core.v1.ScheduleService.RunSchedule:output_type -> wi.core.v1.RunScheduleResponse
-	12, // [12:16] is the sub-list for method output_type
-	8,  // [8:12] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	10, // 0: wi.core.v1.Schedule.run_at:type_name -> google.protobuf.Timestamp
+	10, // 1: wi.core.v1.Schedule.created_at:type_name -> google.protobuf.Timestamp
+	10, // 2: wi.core.v1.Schedule.updated_at:type_name -> google.protobuf.Timestamp
+	10, // 3: wi.core.v1.Schedule.next_run_at:type_name -> google.protobuf.Timestamp
+	10, // 4: wi.core.v1.Schedule.last_run_at:type_name -> google.protobuf.Timestamp
+	9,  // 5: wi.core.v1.Schedule.agent_settings:type_name -> wi.core.v1.Schedule.AgentSettingsEntry
+	0,  // 6: wi.core.v1.ListSchedulesResponse.schedules:type_name -> wi.core.v1.Schedule
+	0,  // 7: wi.core.v1.PutScheduleRequest.schedule:type_name -> wi.core.v1.Schedule
+	0,  // 8: wi.core.v1.PutScheduleResponse.schedule:type_name -> wi.core.v1.Schedule
+	1,  // 9: wi.core.v1.ScheduleService.ListSchedules:input_type -> wi.core.v1.ListSchedulesRequest
+	3,  // 10: wi.core.v1.ScheduleService.PutSchedule:input_type -> wi.core.v1.PutScheduleRequest
+	5,  // 11: wi.core.v1.ScheduleService.DeleteSchedule:input_type -> wi.core.v1.DeleteScheduleRequest
+	7,  // 12: wi.core.v1.ScheduleService.RunSchedule:input_type -> wi.core.v1.RunScheduleRequest
+	2,  // 13: wi.core.v1.ScheduleService.ListSchedules:output_type -> wi.core.v1.ListSchedulesResponse
+	4,  // 14: wi.core.v1.ScheduleService.PutSchedule:output_type -> wi.core.v1.PutScheduleResponse
+	6,  // 15: wi.core.v1.ScheduleService.DeleteSchedule:output_type -> wi.core.v1.DeleteScheduleResponse
+	8,  // 16: wi.core.v1.ScheduleService.RunSchedule:output_type -> wi.core.v1.RunScheduleResponse
+	13, // [13:17] is the sub-list for method output_type
+	9,  // [9:13] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_schedules_proto_init() }

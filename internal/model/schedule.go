@@ -18,13 +18,17 @@ const (
 	maxSchedulePrompt = 64 << 10
 )
 
-// Schedule starts a new item in a repository on a cron schedule, as if its
-// prompt had been sent from the dashboard. Runs are ordinary items.
+// Schedule starts a new item in a repository on a cron schedule, or once at
+// a given time, as if its prompt had been sent from the dashboard. Runs are
+// ordinary items.
 type Schedule struct {
 	ID           string `json:"id"`
 	Revision     uint32 `json:"revision"`
 	RepositoryID string `json:"repository_id"`
-	Cron         string `json:"cron"`
+	// Cron repeats the schedule; RunAt instead fires it once. Exactly one
+	// is set.
+	Cron  string     `json:"cron,omitempty"`
+	RunAt *time.Time `json:"run_at,omitempty"`
 	// TimeZone is the IANA time zone the cron expression and the text's
 	// date and time are read in; empty is the daemon's local one.
 	TimeZone     string `json:"time_zone,omitempty"`
@@ -82,8 +86,13 @@ func (s Schedule) Validate() error {
 	if len(s.Title) > maxScheduleTitle || !utf8.ValidString(s.Title) || strings.ContainsAny(s.Title, "\r\n") {
 		return fmt.Errorf("invalid title: one line of at most %d bytes", maxScheduleTitle)
 	}
-	if _, err := ParseCron(s.Cron); err != nil {
-		return err
+	switch {
+	case s.RunAt != nil && strings.TrimSpace(s.Cron) != "":
+		return errors.New("a schedule repeats on a cron expression or runs once at a time, not both")
+	case s.RunAt == nil:
+		if _, err := ParseCron(s.Cron); err != nil {
+			return err
+		}
 	}
 	if _, err := s.Location(); err != nil {
 		return err
@@ -94,11 +103,21 @@ func (s Schedule) Validate() error {
 	return nil
 }
 
+// Once reports a schedule that runs once, at RunAt.
+func (s Schedule) Once() bool { return s.RunAt != nil }
+
 // Next returns the first firing after t, or nil for a disabled or invalid
-// schedule.
+// schedule, or a one-off whose time has passed.
 func (s Schedule) Next(t time.Time) *time.Time {
 	if !s.Enabled {
 		return nil
+	}
+	if s.Once() {
+		if !t.Before(*s.RunAt) {
+			return nil
+		}
+		at := s.RunAt.UTC()
+		return &at
 	}
 	value, err := ParseCron(s.Cron)
 	if err != nil {
@@ -117,13 +136,14 @@ func (s Schedule) Next(t time.Time) *time.Time {
 }
 
 // Due reports, at now, whether an enabled schedule has a firing to run: one
-// no later than ScheduleGrace ago. A firing missed by longer is skipped. It
-// also returns the firing's time and the next firing after now.
+// no later than ScheduleGrace ago. A firing missed by longer is skipped,
+// except a one-off's, which runs late rather than never. It also returns the
+// firing's time and the next firing after now.
 func (s Schedule) Due(now time.Time) (fire bool, due time.Time, next *time.Time) {
 	if !s.Enabled || s.NextRunAt == nil || now.Before(*s.NextRunAt) {
 		return false, time.Time{}, s.NextRunAt
 	}
-	return now.Sub(*s.NextRunAt) <= ScheduleGrace, *s.NextRunAt, s.Next(now)
+	return s.Once() || now.Sub(*s.NextRunAt) <= ScheduleGrace, *s.NextRunAt, s.Next(now)
 }
 
 // Location is the time zone the schedule is read in: its own, or the

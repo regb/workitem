@@ -25,6 +25,9 @@ func scheduleMessage(value model.Schedule) *v1.Schedule {
 	if value.NextRunAt != nil {
 		out.NextRunAt = timestamppb.New(*value.NextRunAt)
 	}
+	if value.RunAt != nil {
+		out.RunAt = timestamppb.New(*value.RunAt)
+	}
 	if value.LastRunAt != nil {
 		out.LastRunAt = timestamppb.New(*value.LastRunAt)
 	}
@@ -56,8 +59,18 @@ func (s *Server) PutSchedule(ctx context.Context, req *connect.Request[v1.PutSch
 		return nil, invalid("schedule is required")
 	}
 	value := model.Schedule{ID: r.Id, RepositoryID: r.RepositoryId, Cron: r.Cron, TimeZone: r.TimeZone, Title: r.Title, Prompt: r.Prompt, AgentProfile: r.AgentProfile, AgentSettings: r.AgentSettings, Labels: r.Labels, Enabled: r.Enabled}
+	if r.RunAt != nil {
+		if err := r.RunAt.CheckValid(); err != nil {
+			return nil, invalid("invalid run_at: " + err.Error())
+		}
+		at := r.RunAt.AsTime().UTC()
+		value.RunAt = &at
+	}
 	if err := value.Validate(); err != nil {
 		return nil, invalid(err.Error())
+	}
+	if value.Enabled && value.Once() && !value.RunAt.After(time.Now()) {
+		return nil, invalid("run_at is in the past: a one-off runs at a future time")
 	}
 	repo, err := s.repo(ctx, value.RepositoryID)
 	if err != nil {

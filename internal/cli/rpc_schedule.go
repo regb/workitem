@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // rpcSchedule runs `wi schedule`: list, add, edit, enable, disable, rm, run.
@@ -82,6 +85,8 @@ func rpcPutSchedule(ctx context.Context, action string, args []string, cfg Confi
 	fs := newFlagSet("schedule "+action, cfg.Stderr)
 	repo := fs.String("repo", "", "repository name or ID")
 	cron := fs.String("cron", "", "cron expression")
+	at := fs.String("at", "", "run once at this time: 2026-12-01 09:00, 09:00, or RFC 3339")
+	in := fs.String("in", "", "run once after this long: 30m, 2h, 1d")
 	timeZone := fs.String("time-zone", "", "IANA time zone for the cron expression; empty is the daemon's")
 	title := fs.String("title", "", "item title; empty generates one")
 	prompt := fs.String("prompt", "", "prompt text")
@@ -117,10 +122,13 @@ func rpcPutSchedule(ctx context.Context, action string, args []string, cfg Confi
 		if fs.NArg() != 0 {
 			return usageErr{errors.New("schedule add takes no positional arguments")}
 		}
-		for _, required := range []string{"repo", "cron", "agent"} {
+		for _, required := range []string{"repo", "agent"} {
 			if !set[required] {
 				return usageErr{fmt.Errorf("schedule add requires --%s", required)}
 			}
+		}
+		if !set["cron"] && !set["at"] && !set["in"] {
+			return usageErr{errors.New("schedule add requires --cron, or --at or --in for a one-off")}
 		}
 		if !promptSet {
 			return usageErr{errors.New("schedule add requires --prompt, --prompt-file or --stdin")}
@@ -129,11 +137,28 @@ func rpcPutSchedule(ctx context.Context, action string, args []string, cfg Confi
 	if set["repo"] {
 		value.RepositoryId = *repo
 	}
-	if set["cron"] {
-		value.Cron = *cron
+	when := 0
+	for _, name := range []string{"cron", "at", "in"} {
+		if set[name] {
+			when++
+		}
+	}
+	if when > 1 {
+		return usageErr{errors.New("pass only one of --cron, --at and --in")}
 	}
 	if set["time-zone"] {
 		value.TimeZone = *timeZone
+	}
+	if set["cron"] {
+		value.Cron, value.RunAt = *cron, nil
+	}
+	if set["at"] || set["in"] {
+		runAt, err := scheduleRunAt(*at, *in, value.TimeZone, time.Now())
+		if err != nil {
+			return usageErr{err}
+		}
+		// A new time is a new run: a one-off that fired runs again.
+		value.Cron, value.RunAt, value.Enabled = "", timestamppb.New(runAt), true
 	}
 	if set["title"] {
 		value.Title = *title
@@ -175,6 +200,57 @@ func rpcPutSchedule(ctx context.Context, action string, args []string, cfg Confi
 		return rpcEmit(cfg, true, saved.Msg)
 	}
 	return renderSchedules(cfg.Stdout, []*v1.Schedule{saved.Msg.Schedule})
+}
+
+// scheduleRunAt reads a one-off's time: --in a duration from now (Go's
+// units, and d for days), or --at a date and time, or only a time (the next
+// one to come), read in zone or the local time zone, or RFC 3339.
+func scheduleRunAt(at, in, zone string, now time.Time) (time.Time, error) {
+	if in != "" {
+		text, days := strings.TrimSpace(in), time.Duration(0)
+		if n, found := strings.CutSuffix(text, "d"); found {
+			count, err := strconv.Atoi(n)
+			if err != nil || count <= 0 {
+				return time.Time{}, fmt.Errorf("invalid --in %q: use a duration such as 30m, 2h or 1d", in)
+			}
+			days, text = time.Duration(count)*24*time.Hour, ""
+		}
+		duration := days
+		if text != "" {
+			value, err := time.ParseDuration(text)
+			if err != nil || value <= 0 {
+				return time.Time{}, fmt.Errorf("invalid --in %q: use a duration such as 30m, 2h or 1d", in)
+			}
+			duration = value
+		}
+		return now.Add(duration), nil
+	}
+	location := time.Local
+	if zone != "" {
+		loaded, err := time.LoadLocation(zone)
+		if err != nil {
+			return time.Time{}, fmt.Errorf("invalid --time-zone %q", zone)
+		}
+		location = loaded
+	}
+	text := strings.TrimSpace(at)
+	if value, err := time.Parse(time.RFC3339, text); err == nil {
+		return value, nil
+	}
+	for _, layout := range []string{"2006-01-02 15:04", "2006-01-02T15:04", "2006-01-02 15:04:05"} {
+		if value, err := time.ParseInLocation(layout, text, location); err == nil {
+			return value, nil
+		}
+	}
+	if clock, err := time.ParseInLocation("15:04", text, location); err == nil {
+		local := now.In(location)
+		value := time.Date(local.Year(), local.Month(), local.Day(), clock.Hour(), clock.Minute(), 0, 0, location)
+		if !value.After(now) {
+			value = value.AddDate(0, 0, 1)
+		}
+		return value, nil
+	}
+	return time.Time{}, fmt.Errorf("invalid --at %q: use 2026-12-01 09:00, 09:00, or RFC 3339", at)
 }
 
 // schedulePrompt reads the prompt from at most one of --prompt,
@@ -240,6 +316,9 @@ func renderSchedules(w io.Writer, schedules []*v1.Schedule) error {
 			state = "disabled"
 		}
 		when := s.Cron
+		if s.RunAt != nil {
+			when = "once at " + humanTime(s.RunAt)
+		}
 		if s.TimeZone != "" {
 			when += " (" + s.TimeZone + ")"
 		}

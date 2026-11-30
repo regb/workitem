@@ -91,3 +91,26 @@ func TestAScheduleReadsItsTimeZone(t *testing.T) {
 		}
 	}
 }
+
+// A one-off has a time and no cron expression, fires at that time, and has
+// no next run once it passed.
+func TestOneOffSchedule(t *testing.T) {
+	at := time.Date(2030, 1, 2, 9, 0, 0, 0, time.UTC)
+	s := Schedule{RepositoryID: "r", AgentProfile: "p", Prompt: "x", RunAt: &at, Enabled: true}
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if both := (Schedule{RepositoryID: "r", AgentProfile: "p", Prompt: "x", RunAt: &at, Cron: "@daily"}); both.Validate() == nil {
+		t.Fatal("a schedule with both a cron expression and a time")
+	}
+	if next := s.Next(at.Add(-time.Hour)); next == nil || !next.Equal(at) {
+		t.Fatalf("next before its time: %v", next)
+	}
+	if next := s.Next(at); next != nil {
+		t.Fatalf("next at its time: %v", next)
+	}
+	s.NextRunAt = &at
+	if fire, due, _ := s.Due(at.Add(24 * time.Hour)); !fire || !due.Equal(at) {
+		t.Fatal("a one-off missed by a day does not fire")
+	}
+}

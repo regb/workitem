@@ -7,13 +7,15 @@ import "google/protobuf/timestamp.proto";
 option go_package = "github.com/regb/workitem/gen/wi/core/v1;corev1";
 
 // ScheduleService manages schedules: each starts a new item in a repository
-// on a cron schedule, as if its prompt had been sent from the dashboard. A
-// run is an ordinary item, created and started with its agent.
+// on a cron schedule, or once at a given time, as if its prompt had been sent
+// from the dashboard. A run is an ordinary item, created and started with its
+// agent.
 //
 // The daemon fires a schedule at its next run time. A firing up to five
 // minutes late still runs; one missed by longer, while the daemon was down,
-// is skipped. Each firing creates a new item, even while an earlier run is
-// still open.
+// is skipped, except a one-off's, which runs late rather than never. Each
+// firing creates a new item, even while an earlier run is still open. A
+// one-off is disabled once it fired, and kept with its run.
 service ScheduleService {
   rpc ListSchedules(ListSchedulesRequest) returns (ListSchedulesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -28,15 +30,20 @@ service ScheduleService {
   rpc RunSchedule(RunScheduleRequest) returns (RunScheduleResponse);
 }
 
-// Schedule starts an item on a cron schedule.
+// Schedule starts an item on a cron schedule, or once.
 message Schedule {
   string id = 1;
   // revision changes on each edit; pass it back to fence an edit.
   uint32 revision = 2;
   string repository_id = 3;
   // cron is a five-field cron expression (minute hour day-of-month month
-  // day-of-week), or a descriptor such as @daily, read in time_zone.
+  // day-of-week), or a descriptor such as @daily, read in time_zone. Empty
+  // for a one-off.
   string cron = 4;
+  // run_at makes the schedule a one-off: it fires once, at this time, and is
+  // then disabled. Set exactly one of cron and run_at; an enabled one-off's
+  // time must be in the future.
+  google.protobuf.Timestamp run_at = 18;
   // time_zone is the IANA time zone, such as Europe/Paris, the cron
   // expression and the text's date and time are read in; empty is the
   // daemon's local time zone.
