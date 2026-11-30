@@ -151,6 +151,16 @@ func OwnsItem(subject string, target Manifest, lookup func(string) (Manifest, bo
 	return false
 }
 
+// MayGrantAccess applies the grant ladder after target-specific admin and
+// isolation checks. Only manage can pass workspace or record writes onward;
+// lower-level reads and messages may be passed to delegations.
+func MayGrantAccess(held, requested AccessLevel, recipientDelegated bool) bool {
+	if _, ok := accessNames[requested]; !ok || requested == AccessNone {
+		return false
+	}
+	return held == AccessManage || recipientDelegated && requested <= AccessMessage && held >= requested
+}
+
 // ItemAccess combines ownership, agent defaults and entries. Reading an owner
 // also exposes its delegations, without granting writes to them.
 func ItemAccess(subject string, target Manifest, entries []AccessEntry, lookup func(string) (Manifest, bool)) AccessLevel {

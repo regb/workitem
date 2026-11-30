@@ -19,6 +19,57 @@ func TestParseAccessLevel(t *testing.T) {
 	}
 }
 
+func TestGrantLadder(t *testing.T) {
+	levels := []model.AccessLevel{model.AccessView, model.AccessMessage, model.AccessWrite, model.AccessControl, model.AccessManage}
+	for i, held := range levels {
+		if i > 0 && held <= levels[i-1] {
+			t.Fatal("access ladder is not increasing")
+		}
+		for _, requested := range levels {
+			for _, delegated := range []bool{false, true} {
+				want := held == model.AccessManage || delegated && requested <= model.AccessMessage && requested <= held
+				if got := model.MayGrantAccess(held, requested, delegated); got != want {
+					t.Errorf("held %s requested %s delegated %v: %v want %v", held, requested, delegated, got, want)
+				}
+			}
+		}
+	}
+	for _, invalid := range []model.AccessLevel{model.AccessNone, 3, 4, 5, 99} {
+		if model.MayGrantAccess(model.AccessManage, invalid, true) {
+			t.Errorf("granted retired or invalid level %v", invalid)
+		}
+	}
+}
+
+func TestTargetAccess(t *testing.T) {
+	const item = "01M25KWJPX294GB4MV933SGA1A"
+	const repo = "01M25KWJPX294GB4MV933SGA1B"
+	subject := model.ItemPrincipal(item)
+	branch := model.AccessTarget{Kind: model.AccessTargetBranch, ID: "main", RepositoryID: repo}
+	profile := model.AccessTarget{Kind: model.AccessTargetProfile, ID: "pi"}
+	entries := []model.AccessEntry{
+		{Subject: model.EveryItemPrincipal, Target: branch, Level: model.AccessWrite},
+		{Subject: subject, Target: profile, Level: model.AccessControl},
+		{Subject: subject, Target: model.AccessTarget{Kind: model.AccessTargetEveryItem}, Level: model.AccessMessage},
+	}
+	for _, tc := range []struct {
+		target model.AccessTarget
+		want   model.AccessLevel
+	}{
+		{branch, model.AccessWrite}, {profile, model.AccessControl},
+		{model.AccessTarget{Kind: model.AccessTargetItem, ID: item}, model.AccessMessage},
+		{model.AccessTarget{Kind: model.AccessTargetBranch, ID: "other", RepositoryID: repo}, model.AccessNone},
+		{model.AccessTarget{Kind: model.AccessTargetBranch, ID: "main", RepositoryID: item}, model.AccessNone},
+	} {
+		if got := model.TargetAccess(subject, tc.target, entries); got != tc.want {
+			t.Errorf("%v: %v want %v", tc.target, got, tc.want)
+		}
+	}
+	if got := model.TargetAccess(model.OperatorUser, branch, entries); got != model.AccessNone {
+		t.Errorf("item:* matched person: %v", got)
+	}
+}
+
 func TestItemAccess(t *testing.T) {
 	const (
 		root     = "01M25KWJPX294GB4MV933SGA1A"
