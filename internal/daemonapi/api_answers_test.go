@@ -106,6 +106,18 @@ func TestNoticesTravelUpTheOwnershipTree(t *testing.T) {
 		got := notices(top.Id)
 		return len(got) > before && strings.Contains(got[len(got)-1], middle)
 	})
+	apitest.WaitIdle(t, f.Clients, bottom)
+	apitest.WaitIdle(t, f.Clients, middle)
+	apitest.WaitIdle(t, f.Clients, top.Id)
+
+	// The bottom messages its owner: the middle's turn answers the bottom,
+	// and the top, the middle's owner, hears of it too.
+	before = len(notices(top.Id))
+	accessSend(t, accessRuntimeClients(t, f, bottom), &v1.SendMessageRequest{ItemId: middle, Text: "my part is done"})
+	eventually(t, "the top's notice of the middle's turn its delegation asked for", func() bool {
+		got := notices(top.Id)
+		return len(got) > before && strings.Contains(got[len(got)-1], middle) && strings.Contains(got[len(got)-1], "my part is done")
+	})
 }
 
 // A notice for a busy agent waits until it settles, and is then written

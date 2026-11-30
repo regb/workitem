@@ -3,6 +3,7 @@ package daemonapi
 import (
 	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -113,6 +114,16 @@ func (s *Server) noticeOwner(ctx context.Context, event coordinator.RuntimeSeman
 	if askerID == "" || askerID == answering.ID {
 		return nil
 	}
+	// A turn one of the item's own delegations asked for is work towards
+	// what the item's owner asked: the owner hears of it too, as of a turn
+	// spent on a notice, besides the delegation that asked.
+	if asker, err := s.canonical(ctx, askerID, 0); err == nil && asker.Manifest.Owner == model.ItemPrincipal(answering.ID) {
+		if ownerID := model.PrincipalItem(answering.Owner); ownerID != "" && ownerID != askerID && kind != "question" {
+			if err := s.deliverTurnNotice(ctx, ownerID, answering, kind, event.ID); err != nil {
+				fmt.Fprintf(os.Stderr, "wi: notice %s's owner of its turn: %v\n", answering.ID, err)
+			}
+		}
+	}
 	// A closed item gets no notice; an owner that closed gave its
 	// delegations back. Any other gets it, its agent started if it is not
 	// running, as a message to it would.
@@ -132,13 +143,22 @@ func (s *Server) noticeOwner(ctx context.Context, event coordinator.RuntimeSeman
 			return nil
 		}
 	}
-	// A busy asker gets the notice once it settles, written then.
-	if s.App.AgentBusy(ctx, askerID) {
-		if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(askerID)); running.Online {
-			return s.holdNotice(askerID, answering.ID, kind, event.ID)
+	return s.deliverTurnNotice(ctx, askerID, answering, kind, event.ID)
+}
+
+// deliverTurnNotice sends receiver a notice of answering's turn, or holds it
+// while receiver's agent is busy, written once it settles. A closed receiver
+// gets none.
+func (s *Server) deliverTurnNotice(ctx context.Context, receiverID string, answering model.Manifest, kind, eventID string) error {
+	if receiver, err := s.canonical(ctx, receiverID, 0); err != nil || receiver.Manifest.State == model.StateClosed {
+		return err
+	}
+	if s.App.AgentBusy(ctx, receiverID) {
+		if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(receiverID)); running.Online {
+			return s.holdNotice(receiverID, answering.ID, kind, eventID)
 		}
 	}
-	return s.sendNotice(ctx, heldNotice{Receiver: askerID, Sender: answering.ID, Kind: kind, EventID: event.ID, Turns: 1})
+	return s.sendNotice(ctx, heldNotice{Receiver: receiverID, Sender: answering.ID, Kind: kind, EventID: eventID, Turns: 1})
 }
 
 // noticePrefix begins a notice's message ID.
