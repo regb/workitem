@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	SchemaVersion = 8
+	SchemaVersion = 9
 	DatabaseFile  = "wi.db"
 )
 
@@ -200,6 +200,18 @@ func (d *Database) initialize() error {
 				return err
 			}
 			schema = 8
+		}
+		if schema == 8 {
+			if err := removeLegacyDefaultAccess(tx); err != nil {
+				return err
+			}
+			if err := upgradeSchema8To9(tx); err != nil {
+				return fmt.Errorf("upgrade coordinator database schema 8 to 9: %w", err)
+			}
+			if err := meta.Put(keySchemaVersion, encodeUint64(9)); err != nil {
+				return err
+			}
+			schema = 9
 		}
 		if schema > 0 && schema < SchemaVersion {
 			return fmt.Errorf("coordinator database schema %d is older than supported schema %d", schema, SchemaVersion)

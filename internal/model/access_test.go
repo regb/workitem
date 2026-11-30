@@ -7,12 +7,12 @@ import (
 )
 
 func TestParseAccessLevel(t *testing.T) {
-	for name, want := range map[string]model.AccessLevel{"view": model.AccessView, " Control ": model.AccessControl, "MANAGE": model.AccessManage} {
+	for name, want := range map[string]model.AccessLevel{"view": model.AccessView, "message": model.AccessMessage, "write": model.AccessWrite, " Control ": model.AccessControl, "MANAGE": model.AccessManage} {
 		if got, err := model.ParseAccessLevel(name); err != nil || got != want {
 			t.Errorf("ParseAccessLevel(%q) = %v, %v; want %v", name, got, err, want)
 		}
 	}
-	for _, name := range []string{"none", "", "admin"} {
+	for _, name := range []string{"none", "", "admin", "integrate"} {
 		if _, err := model.ParseAccessLevel(name); err == nil {
 			t.Errorf("ParseAccessLevel(%q) accepted", name)
 		}
@@ -40,10 +40,10 @@ func TestItemAccess(t *testing.T) {
 	}
 	lookup := func(id string) (model.Manifest, bool) { m, ok := items[id]; return m, ok }
 	grants := []model.AccessEntry{
-		{Subject: model.ItemPrincipal(stranger), ItemID: root, Level: model.AccessView},
-		{Subject: model.ItemPrincipal(stranger), ItemID: root, Level: model.AccessControl},
-		{Subject: model.EveryItemPrincipal, ItemID: child, Level: model.AccessMessage},
-		{Subject: model.ItemPrincipal(child), ItemID: model.EveryItem, Level: model.AccessIntegrate},
+		{Subject: model.ItemPrincipal(stranger), Target: model.AccessTarget{Kind: model.AccessTargetItem, ID: root}, Level: model.AccessView},
+		{Subject: model.ItemPrincipal(stranger), Target: model.AccessTarget{Kind: model.AccessTargetItem, ID: root}, Level: model.AccessControl},
+		{Subject: model.EveryItemPrincipal, Target: model.AccessTarget{Kind: model.AccessTargetItem, ID: child}, Level: model.AccessMessage},
+		{Subject: model.ItemPrincipal(child), Target: model.AccessTarget{Kind: model.AccessTargetEveryItem}, Level: model.AccessControl},
 	}
 	for _, tc := range []struct {
 		name    string
@@ -54,8 +54,11 @@ func TestItemAccess(t *testing.T) {
 		want    model.AccessLevel
 	}{
 		// Closing and reopening an item are its owner's.
-		{"itself", model.ItemPrincipal(root), root, nil, lookup, model.AccessIntegrate},
-		{"itself, granted more", model.ItemPrincipal(root), root, []model.AccessEntry{{Subject: model.ItemPrincipal(root), ItemID: root, Level: model.AccessManage}}, lookup, model.AccessManage},
+		{"itself", model.ItemPrincipal(root), root, nil, lookup, model.AccessControl},
+		{"itself, granted more", model.ItemPrincipal(root), root, []model.AccessEntry{{Subject: model.ItemPrincipal(root), Target: model.AccessTarget{Kind: model.AccessTargetItem, ID: root}, Level: model.AccessManage}}, lookup, model.AccessManage},
+		{"person owner", "user:op", root, nil, lookup, model.AccessManage},
+		{"person ancestor", "user:op", grand, nil, lookup, model.AccessManage},
+		{"unrelated person", "user:other", grand, nil, lookup, model.AccessNone},
 		{"direct delegate", model.ItemPrincipal(root), child, nil, nil, model.AccessManage},
 		{"transitive delegate", model.ItemPrincipal(root), grand, nil, lookup, model.AccessManage},
 		{"transitive without lookup", model.ItemPrincipal(root), grand, nil, nil, model.AccessNone},
@@ -67,7 +70,7 @@ func TestItemAccess(t *testing.T) {
 		{"another tree", model.ItemPrincipal(otherSub), child, nil, lookup, model.AccessNone},
 		{"highest matching grant", model.ItemPrincipal(stranger), root, grants, lookup, model.AccessControl},
 		{"grant to every item", model.ItemPrincipal(stranger), child, grants, lookup, model.AccessMessage},
-		{"grant on every item", model.ItemPrincipal(child), root, grants, lookup, model.AccessIntegrate},
+		{"grant on every item", model.ItemPrincipal(child), root, grants, lookup, model.AccessControl},
 		// Reading an item covers what it delegated, however far down, and
 		// a higher grant on it still gives only reading there.
 		{"read through the owner chain", model.ItemPrincipal(stranger), grand, grants, lookup, model.AccessView},

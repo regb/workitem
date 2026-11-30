@@ -49,6 +49,9 @@ func (d *Database) AccessEntries() ([]model.AccessEntry, error) {
 		if err := json.Unmarshal(data, &entry); err != nil {
 			return nil, err
 		}
+		if err := entry.Validate(); err != nil {
+			return nil, fmt.Errorf("access entry %s: %w", entry.ID, err)
+		}
 		out = append(out, entry)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -60,13 +63,13 @@ func (d *Database) AccessEntries() ([]model.AccessEntry, error) {
 	return out, nil
 }
 
-// GrantAccess records an entry. A subject has one entry per item: granting
+// GrantAccess records an entry. A subject has one entry per target: granting
 // again replaces its level.
 func (d *Database) GrantAccess(entry model.AccessEntry) (model.AccessEntry, error) {
 	if err := entry.Validate(); err != nil {
 		return model.AccessEntry{}, apperr.Invalidf("%v", err)
 	}
-	entry.ID = fmt.Sprintf("%s:%s", entry.Subject, entry.ItemID)
+	entry.ID = accessEntryID(entry.Subject, entry.Target)
 	err := d.updateNotify(func(tx *bolt.Tx) error {
 		return putProjectionValue(tx, AccessProjection, entry.ID, entry)
 	})

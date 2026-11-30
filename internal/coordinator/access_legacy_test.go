@@ -16,11 +16,11 @@ func TestOpeningRemovesTheLegacyDefaultAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	granted, err := db.GrantAccess(model.AccessEntry{Subject: model.EveryItemPrincipal, ItemID: model.EveryItem, Level: model.AccessView, GrantedBy: model.OperatorUser, GrantedAt: time.Now()})
+	granted, err := db.GrantAccess(model.AccessEntry{Subject: model.EveryItemPrincipal, Target: model.AccessTarget{Kind: model.AccessTargetEveryItem}, Level: model.AccessView, GrantedBy: model.OperatorUser, GrantedAt: time.Now()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacy := model.AccessEntry{ID: legacyDefaultAccessID, Subject: model.EveryItemPrincipal, ItemID: model.EveryItem, Level: model.AccessManage, GrantedBy: model.SystemActor, GrantedAt: time.Now()}
+	legacy := model.AccessEntry{ID: legacyDefaultAccessID, Subject: model.EveryItemPrincipal, Target: model.AccessTarget{Kind: model.AccessTargetEveryItem}, Level: model.AccessManage, GrantedBy: model.SystemActor, GrantedAt: time.Now()}
 	if err := db.db.Update(func(tx *bolt.Tx) error { return putProjectionValue(tx, AccessProjection, legacy.ID, legacy) }); err != nil {
 		t.Fatal(err)
 	}
