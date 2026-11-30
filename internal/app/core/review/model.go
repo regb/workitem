@@ -228,6 +228,10 @@ func (s State) Approved(revision string) bool {
 	}
 	return approved
 }
+func ValidRequest(actor string, target Target, repository string) bool {
+	return strings.TrimSpace(actor) != "" && ValidBody(actor) && strings.TrimSpace(target.Branch) != "" && ValidBody(target.Branch) && target.RepositoryID == repository
+}
+
 func ValidDecision(kind string) bool {
 	return kind == "approve" || kind == "withdraw_approval" || kind == "request_review" || kind == "request_changes" || kind == "withdraw_request"
 }
@@ -240,7 +244,11 @@ func (s State) OutstandingRequest() *Approval {
 		a := &s.Approvals[i]
 		switch a.Kind {
 		case "request_review":
-			request = a
+			// Older informational intents did not capture a merge target.
+			request = nil
+			if a.Target.Branch != "" && a.Target.RepositoryID == s.RepositoryID && strings.TrimSpace(a.Actor) != "" {
+				request = a
+			}
 		case "withdraw_request":
 			if request != nil && a.Actor == request.Actor && a.Revision == request.Revision {
 				request = nil
@@ -297,7 +305,12 @@ func (s State) Validate(item, repository string) error {
 		}
 	}
 	for _, a := range s.Approvals {
-		if !ValidDecision(a.Kind) || !ValidBody(a.Message) {
+		if a.Kind == "request_review" && (a.Actor != "" || a.Target != (Target{}) || a.Rebase || a.Conflicting) {
+			if !ValidRequest(a.Actor, a.Target, s.RepositoryID) {
+				return errors.New("invalid merge request")
+			}
+		}
+		if !ValidDecision(a.Kind) || !ValidBody(a.Message) || !ValidBody(a.Actor) {
 			return errors.New("invalid approval record")
 		}
 		if _, err := s.Find(a.Revision); err != nil {

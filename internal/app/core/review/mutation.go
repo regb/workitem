@@ -193,7 +193,7 @@ func (s *State) Apply(r Mutation, now time.Time) (Receipt, error) {
 		if _, err := s.Find(r.Revision); err != nil {
 			return result, err
 		}
-		if r.Intent == "request_review" && (r.Actor == "" || r.Target.Branch == "" || r.Target.RepositoryID != s.RepositoryID) {
+		if r.Intent == "request_review" && !ValidRequest(r.Actor, r.Target, s.RepositoryID) {
 			return result, errors.New("merge request needs requester and resolved target")
 		}
 		a := Approval{Actor: r.Actor, Target: r.Target, Rebase: r.Rebase, ID: fmt.Sprintf("a%d", len(s.Approvals)+1), Revision: r.Revision, Kind: r.Intent, Message: r.Message, CreatedAt: now}

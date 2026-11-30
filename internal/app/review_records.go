@@ -156,7 +156,7 @@ func (a *App) MutateReview(ctx context.Context, opts ReviewMutationOptions) (Rev
 		if requesting {
 			trigger = "manual"
 		}
-		snapshot, err := a.reviewSnapshot(ctx, m, r.OperationID, trigger, opts.ClaimID, opts.ClaimGeneration)
+		snapshot, err := a.reviewSnapshot(ctx, m, r.OperationID, trigger, opts.ClaimID, opts.ClaimGeneration, r.Target.Branch)
 		if err != nil {
 			return result, err
 		}
@@ -231,7 +231,7 @@ func (a *App) lockReviewCapture(ctx context.Context, item string) (func(), error
 		capture.Release()
 	}, nil
 }
-func (a *App) reviewSnapshot(ctx context.Context, m model.Manifest, operation, trigger, claimID string, generation uint64) (reviewcore.Revision, error) {
+func (a *App) reviewSnapshot(ctx context.Context, m model.Manifest, operation, trigger, claimID string, generation uint64, targetBranch ...string) (reviewcore.Revision, error) {
 	current, err := a.ResolveItem(ctx, ResolveOptions{Selector: m.ID})
 	if err != nil {
 		return reviewcore.Revision{}, err
@@ -261,9 +261,14 @@ func (a *App) reviewSnapshot(ctx context.Context, m model.Manifest, operation, t
 	if err := g.PublishReviewSnapshot(ctx, m.Repository.OperationalRoot(), ref, snapshot.Commit); err != nil {
 		return reviewcore.Revision{}, err
 	}
-	target, err := a.ItemUpstreamBase(ctx, m)
-	if err != nil {
-		return reviewcore.Revision{}, err
+	var target string
+	if len(targetBranch) != 0 && targetBranch[0] != "" {
+		target = "refs/heads/" + targetBranch[0]
+	} else {
+		target, err = a.ItemUpstreamBase(ctx, m)
+		if err != nil {
+			return reviewcore.Revision{}, err
+		}
 	}
 	base, err := g.ReviewMergeBase(ctx, m.Repository.OperationalRoot(), snapshot.Head, target)
 	if err != nil {
