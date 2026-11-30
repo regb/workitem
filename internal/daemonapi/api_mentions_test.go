@@ -22,8 +22,8 @@ func TestMentionsLetTheAgentReadTheItem(t *testing.T) {
 	subject := model.ItemPrincipal(agentItem.Id)
 	level := func() v1.AccessLevel {
 		t.Helper()
-		access := call(t, f.Clients.Items.CheckAccess, &v1.CheckAccessRequest{Subject: subject, ItemIds: []string{mentioned.Id, agentItem.Id}}).Access
-		if len(access) != 2 || access[1].Level != v1.AccessLevel_ACCESS_LEVEL_INTEGRATE {
+		access := call(t, f.Clients.Items.CheckAccess, &v1.CheckAccessRequest{Subject: subject, Targets: []*v1.AccessTarget{itemAccessTarget(mentioned.Id), itemAccessTarget(agentItem.Id)}}).TargetAccess
+		if len(access) != 2 || access[1].Level != v1.AccessLevel_ACCESS_LEVEL_CONTROL {
 			t.Fatalf("access: %v", access)
 		}
 		return access[0].Level
@@ -37,7 +37,7 @@ func TestMentionsLetTheAgentReadTheItem(t *testing.T) {
 		t.Fatalf("after the mention: %v", got)
 	}
 	apitest.WaitIdle(t, f.Clients, agentItem.Id)
-	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: subject, OnItemId: mentioned.Id, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: subject, Target: itemAccessTarget(mentioned.Id), Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
 	call(t, f.Clients.Agents.SendMessage, &v1.SendMessageRequest{ItemId: agentItem.Id, Text: mention})
 	if got := level(); got != v1.AccessLevel_ACCESS_LEVEL_MESSAGE {
 		t.Fatalf("a mention lowered the level to %v", got)

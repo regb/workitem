@@ -33,13 +33,13 @@ func TestEveryProcedureIsClassifiedForItemsAgents(t *testing.T) {
 				_, level := itemLevels[procedure]
 				_, users := usersOnly[procedure]
 				count := 0
-				for _, in := range []bool{level, users, anyItem[procedure]} {
+				for _, in := range []bool{level, users, ownerOnly[procedure], anyItem[procedure]} {
 					if in {
 						count++
 					}
 				}
 				if count != 1 {
-					t.Errorf("%s must be in exactly one of itemLevels, usersOnly and anyItem", procedure)
+					t.Errorf("%s must be in exactly one of itemLevels, usersOnly, ownerOnly and anyItem", procedure)
 				}
 				rule, described := procedures[procedure]
 				if !described {
@@ -80,6 +80,9 @@ func describedTo(t *testing.T, procedure string, rule procedure, method protoref
 		}
 		if rule.lockIf != nil {
 			rule.lockIf(request)
+		}
+		if rule.levelFor != nil {
+			rule.levelFor(request)
 		}
 	}()
 	fields := method.Input().Fields()

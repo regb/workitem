@@ -30,7 +30,7 @@ func (s *Server) returnDelegations(closedID string) {
 		// person's grants stay theirs to revoke.
 		if entries, err := s.Core.Database().AccessEntries(); err == nil {
 			for _, entry := range entries {
-				if model.PrincipalItem(entry.GrantedBy) != "" && (entry.Subject == model.ItemPrincipal(closedID) || entry.ItemID == closedID) {
+				if model.PrincipalItem(entry.GrantedBy) != "" && (entry.Subject == model.ItemPrincipal(closedID) || entry.Target.Kind == model.AccessTargetItem && entry.Target.ID == closedID) {
 					_ = s.Core.Database().RevokeAccess(entry.ID)
 				}
 			}

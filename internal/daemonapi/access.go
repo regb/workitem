@@ -10,13 +10,12 @@ import (
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/gen/wi/core/v1/corev1connect"
+	"github.com/regb/workitem/internal/credential"
 	"github.com/regb/workitem/internal/model"
 )
 
-// What an item's agent may call. Users (the operator, and wi web for its
-// user) may call everything their credential's table allows; an item's
-// agent is held to these lists. A test requires every procedure to be in
-// exactly one of them.
+// Every procedure has an item level, an administration requirement, or a
+// handler-level rule. People pass item checks through ownership, not exemption.
 
 // itemLevels are the calls on one item (their item_id) and the level an
 // item's agent needs on that item.
@@ -65,7 +64,6 @@ var itemLevels = map[string]model.AccessLevel{
 	corev1connect.ReviewServiceSaveReviewDraftProcedure:    model.AccessMessage,
 
 	corev1connect.AgentServiceAbortTurnProcedure:             model.AccessControl,
-	corev1connect.AgentServiceAnswerQuestionProcedure:        model.AccessControl,
 	corev1connect.AgentServiceRestartAgentProcedure:          model.AccessControl,
 	corev1connect.AgentServiceStartAgentProcedure:            model.AccessControl,
 	corev1connect.AgentServiceStopAgentProcedure:             model.AccessControl,
@@ -79,14 +77,14 @@ var itemLevels = map[string]model.AccessLevel{
 	corev1connect.LifecycleServiceStartItemProcedure:         model.AccessControl,
 	corev1connect.WorkspaceServiceEnsureWorkspaceProcedure:   model.AccessControl,
 	corev1connect.WorkspaceServiceReleaseWorkspaceProcedure:  model.AccessControl,
-	corev1connect.WorkspaceServiceSaveWorkspaceFileProcedure: model.AccessControl,
-	corev1connect.WorkspaceServiceSetupWorkspaceProcedure:    model.AccessControl,
+	corev1connect.WorkspaceServiceSaveWorkspaceFileProcedure: model.AccessWrite,
+	corev1connect.WorkspaceServiceSetupWorkspaceProcedure:    model.AccessWrite,
 
-	corev1connect.RepositoryServiceIntegrateItemProcedure:     model.AccessIntegrate,
-	corev1connect.ReviewServiceCaptureReviewRevisionProcedure: model.AccessIntegrate,
-	corev1connect.ReviewServicePublishReviewRoundProcedure:    model.AccessIntegrate,
-	corev1connect.ReviewServiceSetReviewIntentProcedure:       model.AccessIntegrate,
-	corev1connect.WorkspaceServiceCommitWorkspaceProcedure:    model.AccessIntegrate,
+	corev1connect.RepositoryServiceIntegrateItemProcedure:     model.AccessWrite,
+	corev1connect.ReviewServiceCaptureReviewRevisionProcedure: model.AccessMessage,
+	corev1connect.ReviewServicePublishReviewRoundProcedure:    model.AccessMessage,
+	corev1connect.ReviewServiceSetReviewIntentProcedure:       model.AccessMessage,
+	corev1connect.WorkspaceServiceCommitWorkspaceProcedure:    model.AccessWrite,
 
 	corev1connect.LifecycleServiceCloseItemProcedure:  model.AccessManage,
 	corev1connect.LifecycleServiceReopenItemProcedure: model.AccessManage,
@@ -124,14 +122,18 @@ var usersOnly = map[string]string{
 	corev1connect.JobServiceCancelJobProcedure:                       "cancelling a job",
 }
 
-// anyItem are calls on no one item that every item's agent may make.
-// Creating items delegates them; lists show only what the agent may view.
+// ownerOnly rights follow ownership and cannot be granted.
+var ownerOnly = map[string]bool{
+	corev1connect.AgentServiceAnswerQuestionProcedure: true,
+}
+
+// anyItem calls have no fixed item level. Handlers enforce their resource
+// checks. Creating items delegates them; lists show only viewable items.
 var anyItem = map[string]bool{
-	// An agent grants, lists and revokes access among the items it manages,
-	// as a person does among theirs; the handlers hold it to them.
-	corev1connect.ItemServiceListAccessProcedure:   true,
-	corev1connect.ItemServiceGrantAccessProcedure:  true,
-	corev1connect.ItemServiceRevokeAccessProcedure: true,
+	// Access handlers apply the target-dependent grant rule.
+	corev1connect.ItemServiceListAccessProcedure:                  true,
+	corev1connect.ItemServiceGrantAccessProcedure:                 true,
+	corev1connect.ItemServiceRevokeAccessProcedure:                true,
 	corev1connect.ItemServiceCreateItemProcedure:                  true,
 	corev1connect.LifecycleServiceCreateAndStartItemProcedure:     true,
 	corev1connect.ItemServiceListItemsProcedure:                   true,
@@ -188,15 +190,24 @@ func refineForItems(who principal, message any) error {
 	return nil
 }
 
-// authorize holds an item's agent to the lists above. itemID is the item
-// the call names, if any. Users pass.
+// authorize checks ownership, administration, or the required item level.
 func (s *Server) authorize(ctx context.Context, procedure, itemID string) error {
 	who := caller(ctx).principal
-	if !who.item() {
-		return nil
-	}
 	if what, ok := usersOnly[procedure]; ok {
-		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s is for a person, not an item's agent", what))
+		admin := s.installationAdmin(who)
+		if procedures[procedure].repository != nil {
+			admin = s.repositoryAdmin(who, "")
+		}
+		if admin {
+			return nil
+		}
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s requires the operator as administrator, not an item's agent", what))
+	}
+	if ownerOnly[procedure] {
+		if s.ownsItem(ctx, who.String(), itemID) {
+			return nil
+		}
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("only the item's owner or an owner above it may answer its agent's questions"))
 	}
 	needed, onItem := itemLevels[procedure]
 	if !onItem {
@@ -216,19 +227,18 @@ func (s *Server) authorize(ctx context.Context, procedure, itemID string) error 
 	return s.requireLevel(ctx, procedure, itemID, needed)
 }
 
-// requireLevel refuses an item's agent with less than needed on an item,
-// recording the refusal for a person to grant. Users pass.
+// requireLevel checks every principal and records agent refusals for the owner.
 func (s *Server) requireLevel(ctx context.Context, procedure, itemID string, needed model.AccessLevel) error {
 	who := caller(ctx).principal
-	if !who.item() {
-		return nil
-	}
 	has, err := s.itemAccess(ctx, who.String(), itemID)
 	if err != nil {
 		return err
 	}
 	if has >= needed {
-		return nil
+		return s.requireItemIsolation(ctx, who.String(), itemID, needed)
+	}
+	if !who.item() {
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s has %s access to item %s and needs %s", who, has, itemID, needed))
 	}
 	// A person may grant what was refused: it waits for them as a request.
 	// A delegation's owner, its user, hears of it as well, and grants it
@@ -269,9 +279,6 @@ func (s *Server) itemAccess(ctx context.Context, subject, itemID string) (model.
 // user, those an item's agent has view access to.
 func (s *Server) visibleTo(ctx context.Context) (func(model.Manifest) bool, error) {
 	who := caller(ctx).principal
-	if !who.item() {
-		return func(model.Manifest) bool { return true }, nil
-	}
 	entries, err := s.Core.Database().AccessEntries()
 	if err != nil {
 		return nil, rpcError(err)
@@ -280,12 +287,6 @@ func (s *Server) visibleTo(ctx context.Context) (func(model.Manifest) bool, erro
 	lookup := s.manifestLookup(ctx)
 	return func(m model.Manifest) bool { return model.ItemAccess(subject, m, entries, lookup) >= model.AccessView }, nil
 }
-
-// An item's agent is to the items it delegated what a person is to their
-// own: those items start apart, and it decides what each may do to the
-// others. It grants to the items it delegated, however far down, on those
-// items or on its own; it lists and revokes those entries, and sees the
-// ones granted to itself. Grants to or on every item stay a person's.
 
 // delegatedBy reports whether agent's item delegated itemID, directly or
 // through items it delegated.
@@ -302,20 +303,120 @@ func (s *Server) delegatedBy(ctx context.Context, agent, itemID string) bool {
 	return false
 }
 
-// agentMayGrant reports whether agent may grant subject access on itemID.
-func (s *Server) agentMayGrant(ctx context.Context, agent, subject, itemID string) bool {
-	to := model.PrincipalItem(subject)
-	return to != "" && s.delegatedBy(ctx, agent, to) && itemID != model.EveryItem && (itemID == agent || s.delegatedBy(ctx, agent, itemID))
+// installationAdmin and repositoryAdmin are the operator for now. Keeping
+// them separate lets repository ownership be introduced without item exemptions.
+func (s *Server) installationAdmin(who principal) bool {
+	return !who.item() && who.String() == model.OperatorUser
 }
 
-// ownItemGrantCap is the most an agent may grant on its own item: reading it
-// and messaging it. More would hand a delegation power over the item that
-// delegated it, such as closing or reconfiguring it, which its owner decides.
-const ownItemGrantCap = model.AccessMessage
+func (s *Server) repositoryAdmin(who principal, repositoryID string) bool {
+	return s.installationAdmin(who)
+}
 
-// agentMayGrantLevel reports whether agent may grant subject level on itemID.
+// ownsItem checks the owner chain, never grants. Manage access does not let
+// a stranger answer an agent's questions.
+func (s *Server) ownsItem(ctx context.Context, subject, itemID string) bool {
+	target, err := s.Local.CanonicalManifest(ctx, itemID)
+	if err != nil {
+		return false
+	}
+	return model.OwnsItem(subject, target.Manifest, s.manifestLookup(ctx))
+}
+
+// requireItemIsolation is the placement hook for write-or-higher access.
+// All current slots run on the host, so every item is at least as isolated
+// as every principal. Placements will compare their isolation here.
+func (s *Server) requireItemIsolation(ctx context.Context, subject, itemID string, level model.AccessLevel) error {
+	return nil
+}
+
+func (s *Server) targetAccess(ctx context.Context, subject string, target model.AccessTarget) (model.AccessLevel, error) {
+	if target.Kind == model.AccessTargetItem {
+		return s.itemAccess(ctx, subject, target.ID)
+	}
+	if subject == model.OperatorUser {
+		return model.AccessManage, nil
+	}
+	entries, err := s.Core.Database().AccessEntries()
+	if err != nil {
+		return model.AccessNone, rpcError(err)
+	}
+	return model.TargetAccess(subject, target, entries), nil
+}
+
+// requireTargetLevel checks a resolved resource, including bare branches.
+func (s *Server) requireTargetLevel(ctx context.Context, procedure string, target model.AccessTarget, needed model.AccessLevel) error {
+	if target.Kind == model.AccessTargetItem {
+		return s.requireLevel(ctx, procedure, target.ID, needed)
+	}
+	who := caller(ctx).principal
+	has, err := s.targetAccess(ctx, who.String(), target)
+	if err != nil {
+		return err
+	}
+	if has < needed {
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s has %s access to %s %s in repository %s and needs %s", who, has, target.Kind, target.ID, target.RepositoryID, needed))
+	}
+	return nil
+}
+
+// authorizeRequest refines calls whose required level depends on the body.
+func (s *Server) authorizeRequest(ctx context.Context, procedure string, message any) error {
+	if rule := procedures[procedure]; rule.levelFor != nil {
+		return s.requireLevel(ctx, procedure, requestItem(procedure, message), rule.levelFor(message))
+	}
+	return nil
+}
+
+// mayGrant implements the grant rule. Manage grants anything; view and
+// message pass only to delegations. Workspace write and control never pass.
+func (s *Server) mayGrant(ctx context.Context, who principal, subject string, target model.AccessTarget, level model.AccessLevel) bool {
+	if target.Kind == model.AccessTargetBranch || target.Kind == model.AccessTargetEveryItem || subject == model.EveryItemPrincipal {
+		return s.repositoryAdmin(who, target.RepositoryID)
+	}
+	has, err := s.targetAccess(ctx, who.String(), target)
+	if err != nil {
+		return false
+	}
+	to := model.PrincipalItem(subject)
+	delegated := who.item() && to != "" && s.delegatedBy(ctx, who.itemID, to)
+	return model.MayGrantAccess(has, level, delegated)
+}
+
+// agentMayGrantLevel is used by refusal notices as the delegation's owner.
 func (s *Server) agentMayGrantLevel(ctx context.Context, agent, subject, itemID string, level model.AccessLevel) bool {
-	return s.agentMayGrant(ctx, agent, subject, itemID) && (itemID != agent || level <= ownItemGrantCap)
+	return s.mayGrant(ctx, principal{kind: credential.Item, itemID: agent}, subject, model.AccessTarget{Kind: model.AccessTargetItem, ID: itemID}, level)
+}
+
+func targetFromAPI(target *v1.AccessTarget) (model.AccessTarget, error) {
+	if target == nil {
+		return model.AccessTarget{}, invalid("target is required")
+	}
+	kinds := map[v1.AccessTargetKind]model.AccessTargetKind{
+		v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM:       model.AccessTargetItem,
+		v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH:     model.AccessTargetBranch,
+		v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE:    model.AccessTargetProfile,
+		v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM: model.AccessTargetEveryItem,
+	}
+	kind, ok := kinds[target.Kind]
+	if !ok {
+		return model.AccessTarget{}, invalid("valid target kind is required")
+	}
+	out := model.AccessTarget{Kind: kind, ID: strings.TrimSpace(target.Id), RepositoryID: strings.TrimSpace(target.RepositoryId)}
+	if err := out.Validate(); err != nil {
+		return model.AccessTarget{}, invalid(err.Error())
+	}
+	return out, nil
+}
+
+func targetToAPI(target model.AccessTarget) *v1.AccessTarget {
+	kinds := map[model.AccessTargetKind]v1.AccessTargetKind{
+		model.AccessTargetItem:      v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM,
+		model.AccessTargetBranch:    v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH,
+		model.AccessTargetProfile:   v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE,
+		model.AccessTargetEveryItem: v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM,
+	}
+	return &v1.AccessTarget{Kind: kinds[target.Kind], Id: target.ID, RepositoryId: target.RepositoryID}
 }
 
 func (s *Server) ListAccess(ctx context.Context, req *connect.Request[v1.ListAccessRequest]) (*connect.Response[v1.ListAccessResponse], error) {
@@ -326,7 +427,7 @@ func (s *Server) ListAccess(ctx context.Context, req *connect.Request[v1.ListAcc
 	who := caller(ctx).principal
 	out := &v1.ListAccessResponse{Entries: []*v1.AccessEntry{}}
 	for _, entry := range entries {
-		if who.item() && entry.Subject != who.String() && !s.agentMayGrant(ctx, who.itemID, entry.Subject, entry.ItemID) {
+		if entry.Subject != who.String() && !s.mayGrant(ctx, who, entry.Subject, entry.Target, entry.Level) {
 			continue
 		}
 		out.Entries = append(out.Entries, accessEntry(entry))
@@ -336,12 +437,12 @@ func (s *Server) ListAccess(ctx context.Context, req *connect.Request[v1.ListAcc
 
 func (s *Server) GrantAccess(ctx context.Context, req *connect.Request[v1.GrantAccessRequest]) (*connect.Response[v1.GrantAccessResponse], error) {
 	r := req.Msg
-	on := strings.TrimSpace(r.OnItemId)
-	if on == "" {
-		return nil, invalid("on_item_id is required: an item, or * for every item")
+	target, err := targetFromAPI(r.Target)
+	if err != nil {
+		return nil, err
 	}
-	if on != model.EveryItem {
-		if _, err := s.canonical(ctx, on, 0); err != nil {
+	if target.Kind == model.AccessTargetItem {
+		if _, err := s.canonical(ctx, target.ID, 0); err != nil {
 			return nil, rpcError(err)
 		}
 	}
@@ -350,15 +451,17 @@ func (s *Server) GrantAccess(ctx context.Context, req *connect.Request[v1.GrantA
 			return nil, rpcError(err)
 		}
 	}
-	if who := caller(ctx).principal; who.item() {
-		if !s.agentMayGrant(ctx, who.itemID, strings.TrimSpace(r.Subject), on) {
-			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("an item's agent grants only to the items it delegated, on those items or its own; ask your user for anything else"))
-		}
-		if !s.agentMayGrantLevel(ctx, who.itemID, strings.TrimSpace(r.Subject), on, model.AccessLevel(r.Level)) {
-			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("on its own item an item's agent grants at most %s: more is its owner's to decide; ask your user", ownItemGrantCap))
+	subject := strings.TrimSpace(r.Subject)
+	level := model.AccessLevel(r.Level)
+	if !s.mayGrant(ctx, caller(ctx).principal, subject, target, level) {
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("granting %s requires manage on the target; only view or message may pass to your delegations, and branch or every-item grants require the repository administrator; ask your user", level))
+	}
+	if target.Kind == model.AccessTargetItem && level >= model.AccessWrite {
+		if err := s.requireItemIsolation(ctx, subject, target.ID, level); err != nil {
+			return nil, err
 		}
 	}
-	entry, err := s.Core.Database().GrantAccess(model.AccessEntry{Subject: strings.TrimSpace(r.Subject), ItemID: on, Level: model.AccessLevel(r.Level), GrantedBy: model.ActorFrom(ctx), GrantedAt: time.Now().UTC()})
+	entry, err := s.Core.Database().GrantAccess(model.AccessEntry{Subject: subject, Target: target, Level: level, GrantedBy: model.ActorFrom(ctx), GrantedAt: time.Now().UTC()})
 	if err != nil {
 		return nil, rpcError(err)
 	}
@@ -369,19 +472,13 @@ func (s *Server) RevokeAccess(ctx context.Context, req *connect.Request[v1.Revok
 	if strings.TrimSpace(req.Msg.EntryId) == "" {
 		return nil, invalid("entry_id is required")
 	}
-	if who := caller(ctx).principal; who.item() {
-		entries, err := s.Core.Database().AccessEntries()
-		if err != nil {
-			return nil, rpcError(err)
-		}
-		allowed := false
-		for _, entry := range entries {
-			if entry.ID == req.Msg.EntryId {
-				allowed = s.agentMayGrant(ctx, who.itemID, entry.Subject, entry.ItemID)
-			}
-		}
-		if !allowed {
-			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("an item's agent revokes only what it may grant: entries for the items it delegated"))
+	entries, err := s.Core.Database().AccessEntries()
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	for _, entry := range entries {
+		if entry.ID == req.Msg.EntryId && !s.mayGrant(ctx, caller(ctx).principal, entry.Subject, entry.Target, entry.Level) {
+			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("revoking access requires permission to grant that entry"))
 		}
 	}
 	if err := s.Core.Database().RevokeAccess(req.Msg.EntryId); err != nil {
@@ -391,13 +488,13 @@ func (s *Server) RevokeAccess(ctx context.Context, req *connect.Request[v1.Revok
 }
 
 func accessEntry(entry model.AccessEntry) *v1.AccessEntry {
-	return &v1.AccessEntry{Id: entry.ID, Subject: entry.Subject, ItemId: entry.ItemID, Level: v1.AccessLevel(entry.Level), GrantedBy: entry.GrantedBy, GrantedAt: stamp(entry.GrantedAt)}
+	return &v1.AccessEntry{Id: entry.ID, Subject: entry.Subject, Target: targetToAPI(entry.Target), Level: v1.AccessLevel(entry.Level), GrantedBy: entry.GrantedBy, GrantedAt: stamp(entry.GrantedAt)}
 }
 
 // viewable keeps the items the caller may view, in order.
 func (s *Server) viewable(ctx context.Context, itemIDs []string) []string {
 	who := caller(ctx).principal
-	if !who.item() || len(itemIDs) == 0 {
+	if len(itemIDs) == 0 {
 		return itemIDs
 	}
 	out := []string{}
@@ -412,7 +509,7 @@ func (s *Server) viewable(ctx context.Context, itemIDs []string) []string {
 // viewableJobs keeps the jobs the caller may see: those of items it may
 // view, and for an item's agent no job that names no item.
 func (s *Server) viewableJobs(ctx context.Context, jobs []*v1.Job) []*v1.Job {
-	if !caller(ctx).principal.item() {
+	if s.installationAdmin(caller(ctx).principal) {
 		return jobs
 	}
 	ids := map[string]bool{}
@@ -445,19 +542,20 @@ func (s *Server) CheckAccess(ctx context.Context, req *connect.Request[v1.CheckA
 	if model.PrincipalItem(subject) == "" {
 		return nil, invalid("subject must be an item's agent, item:<id>")
 	}
-	if len(req.Msg.ItemIds) > 200 {
-		return nil, invalid("at most 200 items at a time")
+	if len(req.Msg.Targets) > 200 {
+		return nil, invalid("at most 200 targets at a time")
 	}
-	out := &v1.CheckAccessResponse{Access: []*v1.ItemAccess{}}
-	for _, id := range req.Msg.ItemIds {
-		if !model.ValidID(id) {
-			return nil, invalid("valid item_ids are required")
-		}
-		level, err := s.itemAccess(ctx, subject, id)
+	out := &v1.CheckAccessResponse{TargetAccess: []*v1.TargetAccess{}}
+	for _, raw := range req.Msg.Targets {
+		target, err := targetFromAPI(raw)
 		if err != nil {
 			return nil, err
 		}
-		out.Access = append(out.Access, &v1.ItemAccess{ItemId: id, Level: v1.AccessLevel(level)})
+		level, err := s.targetAccess(ctx, subject, target)
+		if err != nil {
+			return nil, err
+		}
+		out.TargetAccess = append(out.TargetAccess, &v1.TargetAccess{Target: targetToAPI(target), Level: v1.AccessLevel(level)})
 	}
 	return response(out, nil)
 }
@@ -486,6 +584,6 @@ func (s *Server) grantMentioned(ctx context.Context, itemID, text string) {
 		if err != nil || level >= model.AccessView {
 			continue
 		}
-		_, _ = s.Core.Database().GrantAccess(model.AccessEntry{Subject: subject, ItemID: mentioned, Level: model.AccessView, GrantedBy: actor, GrantedAt: time.Now().UTC()})
+		_, _ = s.Core.Database().GrantAccess(model.AccessEntry{Subject: subject, Target: model.AccessTarget{Kind: model.AccessTargetItem, ID: mentioned}, Level: model.AccessView, GrantedBy: actor, GrantedAt: time.Now().UTC()})
 	}
 }

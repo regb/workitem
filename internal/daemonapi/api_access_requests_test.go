@@ -37,7 +37,7 @@ func TestAccessRequestsWaitForAPerson(t *testing.T) {
 	if r := byItem[b]; r == nil || r.Needed != v1.AccessLevel_ACCESS_LEVEL_MESSAGE || r.Refusals != 2 || r.Subject != subject || r.LastRefusedAt == nil {
 		t.Fatalf("request on the wanted item: %v", r)
 	}
-	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: subject, OnItemId: b, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: subject, Target: itemAccessTarget(b), Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
 	call(t, f.Clients.Items.DismissAccessRequest, &v1.DismissAccessRequestRequest{Subject: subject, ItemId: c})
 	if left := call(t, f.Clients.Items.ListAccessRequests, &v1.ListAccessRequestsRequest{}).Requests; len(left) != 0 {
 		t.Fatalf("after granting and dismissing: %v", left)

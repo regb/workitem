@@ -35,6 +35,8 @@ type procedure struct {
 	lock       lockScope
 	// lockIf, when set, takes the lock only for requests it accepts.
 	lockIf func(any) bool
+	// levelFor refines the access level for request-dependent operations.
+	levelFor func(any) model.AccessLevel
 }
 
 func itemField(m any) string { return m.(interface{ GetItemId() string }).GetItemId() }
@@ -157,11 +159,16 @@ var procedures = map[string]procedure{
 	c.ReviewServicePublishReviewRoundProcedure:    reviewChange,
 	c.ReviewServiceReplyReviewThreadsProcedure:    reviewChange,
 	c.ReviewServiceGetReviewIntentProcedure:       readItem,
-	c.ReviewServiceSetReviewIntentProcedure:       reviewChange,
-	c.ReviewServiceNotifyReviewRoundProcedure:     reviewChange,
-	c.ReviewServiceGetReviewProcedure:             readItem,
-	c.ReviewServiceGetReviewFileProcedure:         readItem,
-	c.ReviewServiceListReviewCommitsProcedure:     readItem,
+	c.ReviewServiceSetReviewIntentProcedure: {item: itemField, levelFor: func(m any) model.AccessLevel {
+		if m.(*v1.SetReviewIntentRequest).Kind == v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW {
+			return model.AccessMessage
+		}
+		return model.AccessControl
+	}},
+	c.ReviewServiceNotifyReviewRoundProcedure: reviewChange,
+	c.ReviewServiceGetReviewProcedure:         readItem,
+	c.ReviewServiceGetReviewFileProcedure:     readItem,
+	c.ReviewServiceListReviewCommitsProcedure: readItem,
 
 	// Repositories. A status that fetches changes the store.
 	c.RepositoryServiceListRepositoriesProcedure:  noItem,

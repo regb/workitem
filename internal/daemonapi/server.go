@@ -212,6 +212,9 @@ func (s *Server) unaryInterceptor() connect.UnaryInterceptorFunc {
 			if err := s.authorize(ctx, req.Spec().Procedure, itemID); err != nil {
 				return nil, err
 			}
+			if err := s.authorizeRequest(ctx, req.Spec().Procedure, req.Any()); err != nil {
+				return nil, err
+			}
 			if err := refineForItems(who, req.Any()); err != nil {
 				return nil, err
 			}

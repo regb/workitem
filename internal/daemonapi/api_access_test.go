@@ -265,11 +265,11 @@ func TestAccessLevels(t *testing.T) {
 	})
 
 	t.Run("grants reach as far as their level", func(t *testing.T) {
-		call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: b.Id, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+		call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), Target: itemAccessTarget(b.Id), Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
 		call(t, agent.Items.GetItem, &v1.GetItemRequest{ItemId: b.Id})
 		_, err := agent.Items.AddNote(t.Context(), connect.NewRequest(&v1.AddNoteRequest{ItemId: b.Id, Text: "hi"}))
 		denied(t, anyLevel, err)
-		call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:*", OnItemId: "*", Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+		call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:*", Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM}, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
 		call(t, agent.Items.AddNote, &v1.AddNoteRequest{ItemId: b.Id, Text: "hi"})
 		_, err = agent.Items.UpdateItem(t.Context(), connect.NewRequest(&v1.UpdateItemRequest{ItemId: b.Id, AddLabels: []string{"x"}}))
 		denied(t, anyLevel, err)
@@ -302,7 +302,7 @@ func TestAccessLevels(t *testing.T) {
 	t.Run("decisions are a person's", func(t *testing.T) {
 		for name, err := range map[string]func() error{
 			"grant": func() error {
-				_, err := agent.Items.GrantAccess(t.Context(), connect.NewRequest(&v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: "*", Level: v1.AccessLevel_ACCESS_LEVEL_MANAGE}))
+				_, err := agent.Items.GrantAccess(t.Context(), connect.NewRequest(&v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM}, Level: v1.AccessLevel_ACCESS_LEVEL_MANAGE}))
 				return err
 			},
 			"delete": func() error {
@@ -510,7 +510,7 @@ func TestAccessAgentsMessagesAndNotices(t *testing.T) {
 
 	t.Run("envelopes", func(t *testing.T) {
 		// Agents message items other than theirs as they are granted.
-		call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:*", OnItemId: "*", Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+		call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:*", Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM}, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
 		// The fake agent echoes what it received: the envelope wi wrote.
 		envelope := func(answer, from, title, relation string) {
 			t.Helper()
@@ -721,13 +721,13 @@ func TestAgentsGrantAmongTheirDelegations(t *testing.T) {
 	})
 
 	// The owner grants among its delegations and on its own item.
-	entry := call(t, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: b, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW}).Entry
+	entry := call(t, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), Target: itemAccessTarget(b), Level: v1.AccessLevel_ACCESS_LEVEL_VIEW}).Entry
 	call(t, asA.Items.GetItem, &v1.GetItemRequest{ItemId: b})
-	call(t, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(b), OnItemId: top, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+	call(t, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(b), Target: itemAccessTarget(top), Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
 	// On its own item it grants at most message: a delegation never gains
 	// power over the item that delegated it, such as closing it.
-	for _, level := range []v1.AccessLevel{v1.AccessLevel_ACCESS_LEVEL_CONTROL, v1.AccessLevel_ACCESS_LEVEL_INTEGRATE, v1.AccessLevel_ACCESS_LEVEL_MANAGE} {
-		refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(b), OnItemId: top, Level: level})
+	for _, level := range []v1.AccessLevel{v1.AccessLevel_ACCESS_LEVEL_WRITE, v1.AccessLevel_ACCESS_LEVEL_CONTROL, v1.AccessLevel_ACCESS_LEVEL_MANAGE} {
+		refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(b), Target: itemAccessTarget(top), Level: level})
 	}
 	// A delegation refused control on its owner: the owner hears that only
 	// its user can grant it.
@@ -741,19 +741,19 @@ func TestAgentsGrantAmongTheirDelegations(t *testing.T) {
 		}
 		return false
 	})
-	// Nothing outside them, nor every item, nor from a delegation.
-	refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: unrelated, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
-	refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(unrelated), OnItemId: a, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
-	refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: "*", Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
-	refused(t, connect.CodePermissionDenied, asA.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(b), OnItemId: a, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+	// Manage grants to any subject. Lower levels pass only to delegations.
+	refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), Target: itemAccessTarget(unrelated), Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+	call(t, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(unrelated), Target: itemAccessTarget(a), Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+	refused(t, connect.CodePermissionDenied, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM}, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+	refused(t, connect.CodePermissionDenied, asA.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(b), Target: itemAccessTarget(a), Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
 
-	// It lists its delegations' entries, not the rest.
-	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(unrelated), OnItemId: b, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+	// It lists entries on targets it manages, whoever received them.
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(unrelated), Target: itemAccessTarget(b), Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
 	listed := map[string]bool{}
 	for _, e := range call(t, asTop.Items.ListAccess, &v1.ListAccessRequest{}).Entries {
-		listed[e.Subject+" on "+e.ItemId] = true
+		listed[e.Subject+" on "+e.Target.Id] = true
 	}
-	if !listed[model.ItemPrincipal(a)+" on "+b] || listed[model.ItemPrincipal(unrelated)+" on "+b] {
+	if !listed[model.ItemPrincipal(a)+" on "+b] || !listed[model.ItemPrincipal(unrelated)+" on "+b] {
 		t.Fatalf("the owner's list: %v", listed)
 	}
 
@@ -762,11 +762,11 @@ func TestAgentsGrantAmongTheirDelegations(t *testing.T) {
 	refused(t, connect.CodePermissionDenied, asA.Items.GetItem, &v1.GetItemRequest{ItemId: b})
 
 	// An agent's grants end with the items they join; a person's stay.
-	call(t, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), OnItemId: b, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+	call(t, asTop.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(a), Target: itemAccessTarget(b), Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
 	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: b, State: v1.ItemState_ITEM_STATE_CLOSED, Resolution: v1.Resolution_RESOLUTION_COMPLETED})
 	eventually(t, "the agent's grants on the closed item to go", func() bool {
 		for _, e := range call(t, f.Clients.Items.ListAccess, &v1.ListAccessRequest{}).Entries {
-			if e.ItemId == b && e.Subject == model.ItemPrincipal(a) {
+			if e.Target.Id == b && e.Subject == model.ItemPrincipal(a) {
 				return false
 			}
 		}
@@ -774,7 +774,7 @@ func TestAgentsGrantAmongTheirDelegations(t *testing.T) {
 	})
 	kept := false
 	for _, e := range call(t, f.Clients.Items.ListAccess, &v1.ListAccessRequest{}).Entries {
-		kept = kept || (e.Subject == model.ItemPrincipal(unrelated) && e.ItemId == b)
+		kept = kept || (e.Subject == model.ItemPrincipal(unrelated) && e.Target.Id == b)
 	}
 	if !kept {
 		t.Fatal("a person's grant on the closed item went")

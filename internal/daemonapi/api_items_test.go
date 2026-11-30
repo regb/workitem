@@ -158,7 +158,7 @@ func TestItemsRecord(t *testing.T) {
 	t.Run("blockers record who set them and clear", func(t *testing.T) {
 		setter := newItem(t, f, repo, "setter")
 		agent, _ := f.AgentClients(t, setter.Id)
-		call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:" + setter.Id, OnItemId: item.Id, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+		call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:" + setter.Id, Target: itemAccessTarget(item.Id), Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
 		external := call(t, agent.Items.AddBlocker, &v1.AddBlockerRequest{ItemId: item.Id, Kind: v1.BlockerKind_BLOCKER_KIND_EXTERNAL, Event: "review", FollowUp: "continue"})
 		if external.Blocker.Id == "" || external.Blocker.FollowUp != "continue" || len(external.Item.Blockers) != 1 {
 			t.Fatalf("external blocker: %v", external)
