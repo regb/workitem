@@ -113,9 +113,6 @@ func (d *Database) RegisterRepository(command RegisterRepositoryCommand) (Regist
 		if err := bucket.Put([]byte(r.ID), value); err != nil {
 			return err
 		}
-		if err := seedIntegrationBranchAccess(tx, r); err != nil {
-			return err
-		}
 		result = RegisterRepositoryResult{Repository: r, Sequence: sequence}
 		outcome, _ := json.Marshal(repositoryCommandOutcome{Command: command, Result: result})
 		return outcomes.Put([]byte(command.ID), outcome)

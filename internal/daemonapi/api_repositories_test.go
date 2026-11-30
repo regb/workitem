@@ -333,6 +333,9 @@ func TestRepositoriesIntegrateBesideTheItemsAgent(t *testing.T) {
 		t.Fatalf("the runtime's credential: %v", files)
 	}
 	own := f.ClientsWith(t, credential.Source(files[0], credential.Item))
+	// Agents request merges by default; this repository lets them merge
+	// themselves into main.
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:*", Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH, Id: "main", RepositoryId: call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).Item.Repository.Id}, Level: v1.AccessLevel_ACCESS_LEVEL_WRITE})
 	write("agent-work.txt")
 	apitest.Wait(t, own, call(t, own.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true}).Job)
 	if !strings.Contains(git(t, path, "show", "--stat", "main"), "agent-work.txt") {

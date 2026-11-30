@@ -48,8 +48,14 @@ func TestMergeRequiresWriteOnSourceAndResolvedTarget(t *testing.T) {
 		_, err := other.Repositories.IntegrateItem(t.Context(), connect.NewRequest(&v1.IntegrateItemRequest{ItemId: source.Id, Local: true}))
 		return err
 	})
-	// The own agent keeps self-merging to main through the default branch entry.
+	// The own agent may not merge itself into main by default: it is told to
+	// request the merge. A repository granting every agent write on main
+	// lets it.
 	write("main-work.txt")
+	if _, err := own.Repositories.IntegrateItem(t.Context(), connect.NewRequest(&v1.IntegrateItemRequest{ItemId: source.Id, Local: true})); connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(err.Error(), "wi merge --request") {
+		t.Fatalf("self-merge into main without write: %v", err)
+	}
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:*", Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH, Id: "main", RepositoryId: repo}, Level: v1.AccessLevel_ACCESS_LEVEL_WRITE})
 	merge("")
 	git(t, checkout.Claim.Path, "branch", "develop")
 	denied(func() error {

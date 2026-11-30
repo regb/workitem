@@ -82,56 +82,39 @@ func TestAccessMigrationRefusesMalformedRecords(t *testing.T) {
 		})
 	}
 }
-func TestIntegrationBranchDefaultRegistrationMigrationAndRevocation(t *testing.T) {
-	for _, migrate := range []bool{false, true} {
-		t.Run(fmt.Sprint(migrate), func(t *testing.T) {
-			root := t.TempDir()
-			db, err := OpenDatabase(root)
-			if err != nil {
-				t.Fatal(err)
-			}
-			command := repositoryTestCommand(importTestID, "repo")
-			if migrate {
-				if err := db.db.Update(func(tx *bolt.Tx) error {
-					if err := tx.Bucket(bucketMeta).Put(keySchemaVersion, encodeUint64(8)); err != nil {
-						return err
-					}
-					return putProjectionValue(tx, RepositoryProjection, importTestID, command.Repository)
-				}); err != nil {
-					t.Fatal(err)
-				}
-				db.Close()
-				db, err = OpenDatabase(root)
-				if err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				if _, err := db.RegisterRepository(command); err != nil {
-					t.Fatal(err)
-				}
-			}
-			entries, err := db.AccessEntries()
-			if err != nil {
-				t.Fatal(err)
-			}
-			target := model.AccessTarget{Kind: model.AccessTargetBranch, ID: "main", RepositoryID: importTestID}
-			if len(entries) != 1 || entries[0].Target != target || entries[0].Subject != model.EveryItemPrincipal || entries[0].Level != model.AccessWrite {
-				t.Fatalf("default entries: %+v", entries)
-			}
-			if err := db.RevokeAccess(entries[0].ID); err != nil {
-				t.Fatal(err)
-			}
-			db.Close()
-			db, err = OpenDatabase(root)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer db.Close()
-			entries, err = db.AccessEntries()
-			if err != nil || len(entries) != 0 {
-				t.Fatalf("revoked default recreated: %+v %v", entries, err)
-			}
-		})
+// Agents request merges and their owners merge: registering a repository
+// gives no agent write on its integration branch, and the defaults step 1
+// created are removed when the database opens, while a person's own grant
+// stays.
+func TestIntegrationBranchDefaultsAreRemoved(t *testing.T) {
+	root := t.TempDir()
+	db, err := OpenDatabase(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.RegisterRepository(repositoryTestCommand(importTestID, "repo")); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := db.AccessEntries(); err != nil || len(entries) != 0 {
+		t.Fatalf("registration granted: %+v %v", entries, err)
+	}
+	main := model.AccessTarget{Kind: model.AccessTargetBranch, ID: "main", RepositoryID: importTestID}
+	stale := model.AccessEntry{ID: "default-main", Subject: model.EveryItemPrincipal, Target: main, Level: model.AccessWrite, GrantedBy: model.SystemActor, GrantedAt: time.Now().UTC()}
+	if err := db.db.Update(func(tx *bolt.Tx) error { return putProjectionValue(tx, AccessProjection, stale.ID, stale) }); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := db.GrantAccess(model.AccessEntry{Subject: model.ItemPrincipal(importTestID), Target: main, Level: model.AccessWrite, GrantedBy: model.OperatorUser, GrantedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if db, err = OpenDatabase(root); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	entries, err := db.AccessEntries()
+	if err != nil || len(entries) != 1 || entries[0].ID != kept.ID {
+		t.Fatalf("after opening: %+v %v", entries, err)
 	}
 }
 func TestAccessMigrationEveryItemTarget(t *testing.T) {

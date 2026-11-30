@@ -13,7 +13,7 @@ Wi captures a review revision, commits uncommitted checkout work, rebases onto t
 
 A running agent turn or capture must finish before merging. The item's own agent may merge from inside its turn. An idle agent may stay online.
 
-Merging requires write on the resolved target, and write on the source item unless the caller is that item's own agent. A branch belonging to an item is checked as that item, even when named through `--target`. A default access entry gives every item's agent write on the repository's integration branch. Merging into another item's branch needs write on that item. See [Agent authority](../delegation/#agent-authority) for the access ladder and grant commands.
+Merging requires write on the resolved target, and on the source item one of: being its own agent, its outstanding merge request for that revision and target, or write on it. A branch belonging to an item is checked as that item, even when named through `--target`. No agent has write on an integration branch unless granted, so an item's agent requests the merge (`wi merge --request`) and its owner merges it: an owner agent with `wi merge`, you with the Merge button on the item's page or `wi merge --item`. Merging into another item's branch needs write on that item. See [Agent authority](../delegation/#agent-authority) for the access ladder and grant commands.
 
 ## Choose the upstream
 

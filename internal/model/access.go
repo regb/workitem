@@ -168,8 +168,11 @@ func ItemAccess(subject string, target Manifest, entries []AccessEntry, lookup f
 		return AccessManage
 	}
 	level := TargetAccess(subject, AccessTarget{Kind: AccessTargetItem, ID: target.ID}, entries)
-	if subject == ItemPrincipal(target.ID) && level < AccessControl {
-		level = AccessControl
+	// An item's agent works in its item and moves its branch; governing the
+	// item (editing it, driving its own agent, answering its questions) is
+	// its owner's.
+	if subject == ItemPrincipal(target.ID) && level < AccessWrite {
+		level = AccessWrite
 	}
 	if lookup != nil {
 		if own, ok := lookup(PrincipalItem(subject)); ok && own.Owner == ItemPrincipal(target.ID) && level < AccessMessage {

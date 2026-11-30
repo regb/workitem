@@ -29,7 +29,7 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		if jsonOut {
 			return rpcEmit(cfg, true, value.Msg)
 		}
-		fmt.Fprintln(cfg.Stdout, "An item's agent has control on its own item, manage on its delegations, and message on its owner.")
+		fmt.Fprintln(cfg.Stdout, "An item's agent has write on its own item, manage on its delegations, and message on its owner.")
 		if len(value.Msg.Entries) == 0 {
 			fmt.Fprintln(cfg.Stdout, "No explicit access entries.")
 		}

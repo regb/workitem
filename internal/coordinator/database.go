@@ -221,7 +221,10 @@ func (d *Database) initialize() error {
 				return err
 			}
 		}
-		return removeLegacyDefaultAccess(tx)
+		if err := removeLegacyDefaultAccess(tx); err != nil {
+			return err
+		}
+		return removeIntegrationBranchDefaults(tx)
 	})
 }
 

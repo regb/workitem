@@ -3,7 +3,6 @@ package coordinator
 import (
 	"encoding/json"
 	"fmt"
-	"time"
 
 	"github.com/regb/workitem/internal/model"
 	bolt "go.etcd.io/bbolt"
@@ -71,29 +70,35 @@ func upgradeSchema8To9(tx *bolt.Tx) error {
 			}
 		}
 	}
-	repos := tx.Bucket(bucketProjections).Bucket([]byte(RepositoryProjection))
-	if repos == nil {
-		return nil
-	}
-	return repos.ForEach(func(_, v []byte) error {
-		var repo model.OwnedRepository
-		if err := json.Unmarshal(v, &repo); err != nil {
-			return err
-		}
-		return seedIntegrationBranchAccess(tx, repo)
-	})
+	return removeIntegrationBranchDefaults(tx)
 }
 
-// Step 1 preserves self-merging repositories with an ordinary, revocable entry.
-// Step 3 removes this default when merge requests become the normal workflow.
-func seedIntegrationBranchAccess(tx *bolt.Tx, repo model.OwnedRepository) error {
-	target := model.AccessTarget{Kind: model.AccessTargetBranch, ID: repo.IntegrationBranch, RepositoryID: repo.ID}
-	entry := model.AccessEntry{ID: accessEntryID(model.EveryItemPrincipal, target), Subject: model.EveryItemPrincipal, Target: target, Level: model.AccessWrite, GrantedBy: model.SystemActor, GrantedAt: time.Now().UTC()}
-	if err := entry.Validate(); err != nil {
-		return err
-	}
-	if b := tx.Bucket(bucketProjections).Bucket([]byte(AccessProjection)); b != nil && b.Get([]byte(entry.ID)) != nil {
+// removeIntegrationBranchDefaults deletes the entries wi itself created in
+// step 1, letting every item's agent write on each integration branch: agents
+// now request merges and their owners merge. An entry a person granted is
+// theirs, and stays.
+func removeIntegrationBranchDefaults(tx *bolt.Tx) error {
+	bucket := tx.Bucket(bucketProjections).Bucket([]byte(AccessProjection))
+	if bucket == nil {
 		return nil
 	}
-	return putProjectionValue(tx, AccessProjection, entry.ID, entry)
+	var stale [][]byte
+	if err := bucket.ForEach(func(k, v []byte) error {
+		var entry model.AccessEntry
+		if json.Unmarshal(v, &entry) != nil {
+			return nil
+		}
+		if entry.GrantedBy == model.SystemActor && entry.Subject == model.EveryItemPrincipal && entry.Target.Kind == model.AccessTargetBranch && entry.Level == model.AccessWrite {
+			stale = append(stale, append([]byte(nil), k...))
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, k := range stale {
+		if err := bucket.Delete(k); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -199,12 +199,22 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 	if target.ItemID != "" {
 		accessTarget = model.AccessTarget{Kind: model.AccessTargetItem, ID: target.ItemID}
 	}
-	if err := s.requireTargetLevel(ctx, corev1connect.RepositoryServiceIntegrateItemProcedure, accessTarget, model.AccessWrite); err != nil {
-		return nil, err
-	}
 	// The item's own agent may merge from inside its turn: its credential
 	// proves it is that item's current runtime.
 	byOwnAgent := caller(ctx).principal == principal{kind: credential.Item, itemID: r.ItemId}
+	if err := s.requireTargetLevel(ctx, corev1connect.RepositoryServiceIntegrateItemProcedure, accessTarget, model.AccessWrite); err != nil {
+		// An item's agent does not merge its own work where it may not
+		// write: it asks, and its owner merges.
+		var refused *connect.Error
+		if byOwnAgent && errors.As(err, &refused) && refused.Code() == connect.CodePermissionDenied {
+			refusal := connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s\nRequest the merge instead: wi merge --request. Your owner merges it, or asks for changes.", refused.Message()))
+			for _, detail := range refused.Details() {
+				refusal.AddDetail(detail)
+			}
+			return nil, refusal
+		}
+		return nil, err
+	}
 	consent := requested != nil && !requested.Outdated && !requested.Conflicting && requested.Revision == revision && requested.Target.Branch == target.Branch && requested.Target.RepositoryID == target.RepositoryID && requested.Target.ItemID == target.ItemID
 	sourceAccess, err := s.itemAccess(ctx, caller(ctx).principal.String(), r.ItemId)
 	if err != nil {

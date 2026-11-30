@@ -105,7 +105,7 @@ func TestItemAccess(t *testing.T) {
 		want    model.AccessLevel
 	}{
 		// Closing and reopening an item are its owner's.
-		{"itself", model.ItemPrincipal(root), root, nil, lookup, model.AccessControl},
+		{"itself", model.ItemPrincipal(root), root, nil, lookup, model.AccessWrite},
 		{"itself, granted more", model.ItemPrincipal(root), root, []model.AccessEntry{{Subject: model.ItemPrincipal(root), Target: model.AccessTarget{Kind: model.AccessTargetItem, ID: root}, Level: model.AccessManage}}, lookup, model.AccessManage},
 		{"person owner", "user:op", root, nil, lookup, model.AccessManage},
 		{"person ancestor", "user:op", grand, nil, lookup, model.AccessManage},

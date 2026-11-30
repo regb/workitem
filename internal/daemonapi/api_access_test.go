@@ -188,14 +188,17 @@ func TestAccessLevels(t *testing.T) {
 	}
 	anyLevel := v1.AccessLevel_ACCESS_LEVEL_UNSPECIFIED
 
-	// An agent does all but close or reopen its own item, which is its
-	// owner's; what it delegated it closes.
+	// An agent works in its own item but does not govern it: editing,
+	// changing its state and closing it are its owner's; what it delegated
+	// it governs.
 	t.Run("its own item", func(t *testing.T) {
 		_, err := agent.Lifecycle.CloseItem(t.Context(), connect.NewRequest(&v1.CloseItemRequest{ItemId: a, Resolution: v1.Resolution_RESOLUTION_COMPLETED}))
 		denied(t, v1.AccessLevel_ACCESS_LEVEL_MANAGE, err)
 		_, err = agent.Items.SetItemState(t.Context(), connect.NewRequest(&v1.SetItemStateRequest{ItemId: a, State: v1.ItemState_ITEM_STATE_CLOSED, Resolution: v1.Resolution_RESOLUTION_COMPLETED}))
-		denied(t, v1.AccessLevel_ACCESS_LEVEL_MANAGE, err)
-		call(t, agent.Items.UpdateItem, &v1.UpdateItemRequest{ItemId: a, AddLabels: []string{"mine"}})
+		denied(t, v1.AccessLevel_ACCESS_LEVEL_CONTROL, err)
+		_, err = agent.Items.UpdateItem(t.Context(), connect.NewRequest(&v1.UpdateItemRequest{ItemId: a, AddLabels: []string{"mine"}}))
+		denied(t, v1.AccessLevel_ACCESS_LEVEL_CONTROL, err)
+		call(t, agent.Items.AddNote, &v1.AddNoteRequest{ItemId: a, Text: "progress"})
 	})
 
 	t.Run("without access", func(t *testing.T) {
@@ -259,9 +262,9 @@ func TestAccessLevels(t *testing.T) {
 	})
 
 	t.Run("own item and delegations", func(t *testing.T) {
-		for _, id := range []string{a, c} {
-			call(t, agent.Items.UpdateItem, &v1.UpdateItemRequest{ItemId: id, AddLabels: []string{"mine"}})
-		}
+		call(t, agent.Items.UpdateItem, &v1.UpdateItemRequest{ItemId: c, AddLabels: []string{"mine"}})
+		_, err := agent.Items.UpdateItem(t.Context(), connect.NewRequest(&v1.UpdateItemRequest{ItemId: a, AddLabels: []string{"mine"}}))
+		denied(t, v1.AccessLevel_ACCESS_LEVEL_CONTROL, err)
 	})
 
 	t.Run("grants reach as far as their level", func(t *testing.T) {
@@ -290,11 +293,11 @@ func TestAccessLevels(t *testing.T) {
 			t.Fatalf("live content with message access: %v", err)
 		}
 		entries := call(t, f.Clients.Items.ListAccess, &v1.ListAccessRequest{}).Entries
-		if len(entries) != 3 {
+		if len(entries) != 2 {
 			t.Fatalf("entries: %v", entries)
 		}
 		call(t, f.Clients.Items.RevokeAccess, &v1.RevokeAccessRequest{EntryId: entries[1].Id})
-		if left := call(t, f.Clients.Items.ListAccess, &v1.ListAccessRequest{}).Entries; len(left) != 2 || left[0].Id != entries[0].Id || left[1].Id != entries[2].Id {
+		if left := call(t, f.Clients.Items.ListAccess, &v1.ListAccessRequest{}).Entries; len(left) != 1 || left[0].Id != entries[0].Id {
 			t.Fatalf("after revoking: %v", left)
 		}
 	})
