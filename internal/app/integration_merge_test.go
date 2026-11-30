@@ -766,7 +766,7 @@ func TestMergeRequestConsentCheckedUnderLock(t *testing.T) {
 			revision := captureMergeRevision(t, a, item)
 			records := a.ReviewRecords.(*mergeRecords)
 			if kind != "missing" {
-				request := reviewcore.Approval{ID: "a1", Revision: revision.ID, Kind: "request_review", Target: reviewcore.Target{Branch: "main"}}
+				request := reviewcore.Approval{ID: "a1", Revision: revision.ID, Kind: "request_review", Actor: "item:requester", Target: reviewcore.Target{Branch: "main"}}
 				if kind == "different target" {
 					request.Target.Branch = "other"
 				}
