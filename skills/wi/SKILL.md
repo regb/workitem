@@ -71,7 +71,7 @@ You act as your work item: every `wi` command you run is recorded as done by it,
 wi new --title "Item title" --desc-file DESC_FILE
 ```
 
-The item is owned by your item: it is a delegation, kept out of the user's main list and shown on your item's page, where the user can take it over. Whether the user asked you to file it for later or you split off part of your work, it is the same command. When a delegation finishes the turn you asked for or waits on a question, you receive a notice from it; follow it up, and once its work is done, merge it and close it (see below).
+The item is owned by your item: it is a delegation, kept out of the user's main list and shown on your item's page, where the user can take it over. Whether the user asked you to file it for later or you split off part of your work, it is the same command. When a delegation finishes the turn you asked for, waits on a question or asks to be merged, you receive a notice from it; follow it up (see below for merging and closing).
 
 It defaults to the repo of the current work item; use `--repo REPO_NAME` to file it in another repo. It is not started unless you pass `--start` or `--prompt`.
 
@@ -128,18 +128,29 @@ wi access revoke ENTRY_ID
 
 You grant only among the items you delegated, on them, or on your own item up to message: a delegation never gets power over your item. When one of them is refused, you receive a notice with the command that grants it; grant it if it should have it, or tell it how to do without. Your grants end when the items they join close.
 
-## Completing work items
+## Merging
 
-When the work on the item is completed and commited on the local branch, use:
+A merge lands an item's work on its upstream: the integration branch by default, or the branch of its upstream item. It takes a captured revision of the item's checkout and adds it to the upstream branch as one squashed commit, or with `--rebase` as its own commits. Nothing is pushed; merging into the integration branch first synchronizes it with the repo's remote when one is configured. A merge that would conflict is refused and changes nothing: the item's branch is rebased onto its upstream, then merged again. A merge into an upstream item that is closed, or has not started, is refused.
+
+Who may merge follows access. An item's owner can merge it; an item's own agent usually has no write on its upstream, and can ask for the merge instead:
 
 ```bash
-wi merge
+wi merge --request [--message TEXT | --rebase]   # ask to merge the item's current state
+wi merge --withdraw                               # take the request back
 ```
 
-to merge it into its upstream: the integration branch by default, or the branch of its upstream item. A delegation that is part of your work merges into your branch; merge it once its work is done, then carry on from your updated branch.
-Merging into the integration branch first synchronizes it with the repo's remote when one is configured; nothing is pushed. A merge into an upstream item that is closed, or has not started, is refused: set another upstream, or start it.
+A request records the revision and where it would go. The owner is told, or sees the item as ready to merge, and either merges it or replies with what to change. A request is out of date once the item's checkout changes, and conflicting once it no longer merges cleanly.
 
-Once an item is merged and all work scoped to the task is settled (or accounted for in follow-up items), it is closed:
+The owner of an item that asked to be merged merges it into its own branch with:
+
+```bash
+wi merge --item ITEM                # its outstanding request
+wi merge --item ITEM --revision rN  # a specific captured revision
+```
+
+## Closing items
+
+Once an item's work is settled, merged or with nothing to merge (or accounted for in follow-up items), it is closed:
 
 ```bash
 wi close --item ITEM_NAME --resolution completed|abandoned|superseded
