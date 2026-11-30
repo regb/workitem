@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/regb/workitem/internal/app/contract"
@@ -59,11 +60,22 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 			m.Checkout.ClearClaim()
 		}
 	}
+	// Choosing a free slot, switching it to the item's branch and saving the
+	// claim happen as one step per repository: two items starting at once
+	// would otherwise both see the same slot free and share it.
+	unlock := lockRepositorySlots(repositoryKey(m.Repository))
+	defer unlock()
 	assigned, err := s.hostPool().assignSlot(ctx, m)
 	if err != nil {
 		return CheckoutCreateResult{}, err
 	}
 	m, warnings = assigned.Manifest, append(warnings, assigned.Warnings...)
+	// A slot is never saved as two items' checkout.
+	if taken, err := s.hostPool().assignedCheckoutPaths(m.ID); err != nil {
+		return CheckoutCreateResult{}, err
+	} else if path, _ := filepath.Abs(m.Checkout.Claim.Path); taken[path] {
+		return CheckoutCreateResult{}, fmt.Errorf("slot %s is already another item's checkout; retry", filepath.Base(path))
+	}
 	now := s.now()
 	m.UpdatedAt = now
 	if err := s.store.SaveManifest(ctx, m); err != nil {

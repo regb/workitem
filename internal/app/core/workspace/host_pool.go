@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/regb/workitem/internal/app/contract"
 	"github.com/regb/workitem/internal/model"
@@ -145,6 +146,19 @@ func (s *hostPool) createSlot(ctx context.Context, m model.Manifest, path, branc
 		return "", fmt.Errorf("create slot from %s: %w", startPoint, err)
 	}
 	return filepath.Base(path) + " new branch " + branch + " from " + startPoint, nil
+}
+
+// repositorySlots serializes slot assignment per repository, across the
+// daemon: the workspace service is built per call, so the locks are shared.
+var repositorySlots sync.Map
+
+// lockRepositorySlots takes a repository's slot-assignment lock and returns
+// its release.
+func lockRepositorySlots(key string) func() {
+	value, _ := repositorySlots.LoadOrStore(key, &sync.Mutex{})
+	lock := value.(*sync.Mutex)
+	lock.Lock()
+	return lock.Unlock
 }
 
 func (s *hostPool) assignedCheckoutPaths(excludeID string) (map[string]bool, error) {
