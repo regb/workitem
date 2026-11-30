@@ -232,6 +232,15 @@ func renderItem(w io.Writer, item *v1.Item, description string) error {
 	if item.Repository != nil {
 		fmt.Fprintf(w, "Repository: %s (%s)\n", item.Repository.Name, item.Repository.Id)
 	}
+	if upstream := item.Upstream; upstream != nil {
+		if upstream.GetItemId() != "" {
+			fmt.Fprintf(w, "Upstream (merges into): item %s\n", upstream.GetItemId())
+		} else {
+			fmt.Fprintf(w, "Upstream (merges into): %s (branch)\n", upstream.GetBranch())
+		}
+	} else {
+		fmt.Fprintln(w, "Upstream (merges into): repository integration branch (default)")
+	}
 	fmt.Fprintln(w, "Created from commit:", item.CreatedFromCommit)
 	if checkout := item.Checkout; checkout != nil {
 		fmt.Fprintf(w, "Workspace kind: %s\nBranch: %s\n", checkout.Kind, checkout.Branch)

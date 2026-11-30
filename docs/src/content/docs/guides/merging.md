@@ -1,55 +1,61 @@
 ---
 title: Merge completed work
-description: Fast-forward a local target, rebasing only when needed.
+description: Merge an item into its upstream branch or item.
 ---
 
-`wi merge` integrates the committed work of one active item into an existing local branch. Uncommitted source changes are not included. The daemon performs it as a job (`RepositoryService.IntegrateItem`), which finishes even if the command is interrupted.
-
-```bash
-wi merge --item auth main
-```
-
-The operation:
-
-1. validates the source branch and rejects unfinished Git operations or unmerged index entries
-2. fetches and fast-forward-synchronizes a configured upstream when targeting the registered integration branch, unless `--local` is supplied
-3. preserves existing commits if they already contain the target; otherwise rebases onto the target, using a temporary detached checkout when the source has local changes or ignored files
-4. fast-forwards the local target reference
-5. synchronizes a checked-out non-integration target in a Wi-owned slot when safe
-
-When the target is already an ancestor, Wi preserves all commit IDs and merge history, including subtree merges. The source checkout is untouched, even with staged, unstaged, or untracked changes.
-
-When a rebase is needed and the source has local changes or ignored files, Wi replays its committed tip onto the target in a private temporary checkout. It advances the target to that rebased copy, leaving the original source branch, index, and files unchanged. Conflicts stop integration without disturbing your checkout. No automatic commit, stash, or cleanup of source files occurs. A clean source without ignored files retains the existing in-place rebase behavior.
-
-With `--json`, the command prints the `IntegrateItemResponse` with its finished `job`: its state, warnings and, on failure, the error and what was kept. The job carries no integrated commit; read the target branch with Git or `wi repo status`. Temporary checkouts are removed on success, failure, or cancellation; cleanup failures report their retained paths.
-
-Rebase can flatten merge history and require manual conflict resolution.
-
-Without an upstream, or with `--local`, integration remains local-only. It does not commit uncommitted work, squash, push, delete the source branch, release the workspace, or archive the item. Upstream divergence stops before the item is rebased; resolve it explicitly with `wi repo sync NAME --merge` or `--reset-to-upstream --yes`. See [Repositories](../../concepts/repositories/#fetch-merge-and-push) for synchronization and recovery.
-
-## Choose the target
-
-Without an explicit target, Wi uses the registered repository’s integration branch. This policy is chosen at onboarding, not rediscovered from `origin/HEAD`.
+`wi merge` integrates an active item's work into its upstream. The daemon runs it as a job, so it continues if the command is interrupted.
 
 ```bash
 wi merge --item auth
+```
+
+Wi captures a review revision, commits uncommitted checkout work, rebases onto the target, and creates one squash commit. Its message defaults to the item title. Use `--message TEXT` to change it, or `--rebase` to preserve the rebased commit series instead of squashing. The item's branch and checkout advance to the result for continued work. Already-contained work succeeds without an empty commit.
+
+A running agent turn or capture must finish before merging. The item's own agent may merge from inside its turn. An idle agent may stay online.
+
+## Choose the upstream
+
+An item's upstream is where it starts and where it merges back. Set it to a branch in the owned repository store, or another item in the same repository:
+
+```bash
+wi new --title "Parser changes" --upstream orchestrator
+wi new --title "Release fix" --upstream develop
+wi edit --item parser-changes --upstream orchestrator
+wi edit --item parser-changes --no-upstream
+```
+
+Item selectors take precedence over branch names. Use `branch:NAME` to select a branch whose name also selects an item, or `item:SELECTOR` to require an item.
+
+Without `--base`, creation starts at the upstream branch's head. An explicit `--base` wins. Changing the upstream later does not change the immutable starting commit or rebase the item. The current review base is the merge-base of the item branch and upstream.
+
+Without a recorded upstream, Wi uses the repository's integration branch. Taking over an item or changing its owner never changes its upstream. Item upstreams cannot form cycles. A closed upstream item cannot receive a default merge; set another upstream with `wi edit --upstream`.
+
+Override the target for one merge without changing the record:
+
+```bash
 wi merge --item auth --target develop
 ```
 
-The target must already exist in the owned store. Wi refuses to advance the registered integration branch while it is checked out there; release that checkout before merging. The original external onboarding checkout is independent and is not synchronized. Additional Git worktrees are also unmanaged. Unrelated external worktrees do not block merge preflight, even when missing or running a Git operation. If an explicitly selected target branch is checked out in an external worktree, Wi refuses to advance it rather than modifying that checkout.
+`wi show` labels the recorded merge destination and shows ahead/behind against it. When the destination is the integration branch, counts still use its remote tracking ref when configured, as of the last fetch.
 
-## Failure and rollback
+## Remote synchronization and target checkouts
 
-If item rebase, target advancement, or target-worktree synchronization fails, `wi` aborts or rolls back that item integration. An earlier successful upstream synchronization is retained and reported, rather than rolling the integration branch back to a stale remote base. Its old tip remains under the reported recovery ref.
+When merging into the repository's integration branch, Wi synchronizes its configured remote upstream first. `--local` skips that synchronization. Merges into another branch, including another item's branch, do not synchronize the integration branch. Wi never pushes.
 
-For an explicitly selected non-integration target in a Wi-owned slot, dirty files are allowed only when they do not overlap incoming paths. Local source changes are preserved, including paths that overlap the integration base, because rebasing them uses a separate checkout.
+The target branch must exist in the owned store. Wi refuses to advance the integration branch while it is checked out there. An original onboarding checkout is independent and is not synchronized. If a target is checked out in an external worktree, Wi refuses to modify it. A non-integration target checked out in a Wi-owned slot is synchronized when safe; dirty paths must not overlap incoming changes.
 
-## Finish the work item separately
+## Failures and partial outcomes
 
-Inspect the result and use normal Git commands to push if required. Then close the item:
+Rebase conflicts leave the target unchanged and stay in the source checkout for `git rebase --continue` or `git rebase --abort`. Target publication uses compare-and-swap, so a concurrent target change cannot be overwritten.
+
+Successful durable steps remain if a later step fails, including remote synchronization, source commits, or target publication. Inspect the reported partial outcome before retrying. `--json` returns the finished job with its integration result, warnings, or error. Review merge records retain the actual target ref, including a one-time explicit override.
+
+## Finish the item separately
+
+Merge does not close the item or release its workspace. Verify the integration, push with Git if needed, then close it:
 
 ```bash
-wi close auth
+wi close auth --resolution completed
 ```
 
-Verify the integration before closing. The task record remains available; file further objectives as new items.
+The task record remains available after closing.

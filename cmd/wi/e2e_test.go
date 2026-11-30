@@ -141,6 +141,61 @@ func (f *binaryFixture) historyReady(item string, count int) {
 // files, the socket speaking Connect to curl, TUI agents in tmux, and a
 // daemon restart keeping state. Behaviour reachable through the API is
 // tested in internal/daemonapi.
+func TestCLIUpstreamMerge(t *testing.T) {
+	f := newBinaryFixture(t)
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "test", "--from", f.source, "--local")
+	var parent, child v1.CreateItemResponse
+	f.json(&parent, "new", "--repo", added.Repository.Id, "--title", "Parent")
+	ensure := func(item string) *v1.Item {
+		t.Helper()
+		if _, err := f.clients.Items.SetItemState(t.Context(), connect.NewRequest(&v1.SetItemStateRequest{ItemId: item, State: v1.ItemState_ITEM_STATE_ACTIVE})); err != nil {
+			t.Fatal(err)
+		}
+		workspace, err := f.clients.Workspaces.EnsureWorkspace(t.Context(), connect.NewRequest(&v1.EnsureWorkspaceRequest{ItemId: item}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		apitest.Wait(t, f.clients, workspace.Msg.Job)
+		var got v1.GetItemResponse
+		f.json(&got, "show", item)
+		return got.Item
+	}
+	p := ensure(parent.Item.Id)
+	f.json(&child, "new", "--repo", added.Repository.Id, "--title", "Child", "--upstream", p.Slug)
+	if child.Item.Upstream.GetItemId() != p.Id {
+		t.Fatal(child.String())
+	}
+	c := ensure(child.Item.Id)
+	if err := os.WriteFile(filepath.Join(c.Checkout.Claim.Path, "child.txt"), []byte("child\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if out := string(f.run("show", c.Id)); !strings.Contains(out, "Upstream (merges into):") || !strings.Contains(out, p.Id) || !strings.Contains(out, "Compared with: "+p.Checkout.Branch) {
+		t.Fatal(out)
+	}
+	f.run("merge", "--item", c.Id, "--local")
+	if _, err := os.Stat(filepath.Join(p.Checkout.Claim.Path, "child.txt")); err != nil {
+		t.Fatal("child did not merge into parent:", err)
+	}
+	f.run("merge", "--item", p.Id, "--local")
+	cmd := exec.Command("git", "-C", p.Checkout.Claim.Path, "show", "main:child.txt")
+	cmd.Env = f.env
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "child\n" {
+		t.Fatalf("parent merge: %v %s", err, out)
+	}
+	f.run("edit", "--item", c.Id, "--upstream", "main")
+	var shown v1.GetItemResponse
+	f.json(&shown, "show", c.Id)
+	if shown.Item.Upstream.GetBranch() != "main" {
+		t.Fatal(shown.String())
+	}
+	f.run("edit", "--item", c.Id, "--no-upstream")
+	f.json(&shown, "show", c.Id)
+	if shown.Item.Upstream != nil {
+		t.Fatal("upstream not cleared")
+	}
+}
+
 func TestCLIAPIEndToEnd(t *testing.T) {
 	f := newBinaryFixture(t)
 	var added v1.AddRepositoryResponse

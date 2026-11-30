@@ -16,6 +16,18 @@ Wi stores the description, activates the item, materializes a workspace, starts 
 
 Omit `--agent-mode headless` for an unattached TUI you can enter with `wi switch`. `--prompt TEXT` overrides only the startup message, not the description. Resume never sends it again.
 
+## Merge a delegation back into its parent
+
+Ownership and upstream are separate. An agent-created item is owned by the delegating item, but still starts from and merges into the repository's integration branch unless an upstream is supplied.
+
+```bash
+wi new --title "Parser changes" --desc-file parser.md --upstream orchestrator
+```
+
+This child starts at the orchestrator item's branch head. `wi merge --item parser-changes` merges into that branch; merging the orchestrator later brings the combined work into its own upstream. An explicit `--base` overrides the starting commit without changing the merge destination.
+
+`wi edit --upstream ITEM-OR-BRANCH` changes the destination, and `--no-upstream` restores the integration-branch default. Taking ownership with `wi edit --owner me` leaves it unchanged. If the upstream item closes, choose another upstream before merging. See [Merge completed work](../merging/).
+
 ## Capture now, start later
 
 ```bash

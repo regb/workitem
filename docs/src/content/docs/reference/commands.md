@@ -90,6 +90,10 @@ Use a JSON parser rather than matching serialized whitespace. An active item can
 
 `wi edit` defaults to the current item. Select another with `--item SELECTOR` or a positional selector; use IDs for closed items.
 
+`wi new --upstream ITEM|BRANCH` records where the item merges back and, without an explicit `--base`, starts it at that upstream's branch head. Item selectors take precedence; `branch:NAME` forces a branch and `item:SELECTOR` requires an item. `wi edit --upstream ITEM|BRANCH` changes it; `--no-upstream` clears it. Without a recorded upstream, the repository's integration branch is used. Ownership changes do not change this setting. Branches must exist in the owned store; item upstreams must belong to the same repository and cannot form cycles.
+
+`wi show` labels the merge destination and the ref used for ahead/behind counts. For an integration-branch destination, its remote tracking ref is used when configured, without fetching.
+
 ```bash
 wi edit --title "Clarified objective"
 wi edit --desc-file task.md
@@ -191,7 +195,7 @@ The former title, label, and deep metadata commands have been removed; there are
 | `wi reopen` | Return a closed item to work and start it; `--backlog` only returns it to the backlog |
 | `wi delete` | Permanently remove cleaned closed task records |
 | `wi shutdown` | Stop agents, terminals, and the daemon |
-| `wi merge [--local]` | Synchronize a configured upstream base, then integrate the item; `--local` skips remote preflight |
+| `wi merge [--local] [--target BRANCH]` | Merge into the item's upstream, or the integration branch by default; `--target` overrides once. Only an integration-branch target synchronizes its remote upstream, unless `--local` is set. A closed upstream item is refused; set another with `wi edit --upstream` |
 
 `wi close` retains the record and its resolution. For unfinished work closed by mistake, run `wi reopen <item-id>`; see [restoration](../../concepts/lifecycle/#composed-workflow-commands). File a new objective as a new item.
 

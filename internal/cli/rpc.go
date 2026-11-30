@@ -346,6 +346,8 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	description := fs.String("desc-file", "", "description file")
 	repo := fs.String("repo", "", "repository")
 	base := fs.String("base", "", "base revision")
+	upstreamFlag := fs.String("upstream", "", "upstream item or branch")
+	noUpstream := fs.Bool("no-upstream", false, "use the integration branch")
 	profile := fs.String("agent", "", "agent profile")
 	slug := fs.String("slug", "", "slug")
 	start := fs.Bool("start", false, "start item")
@@ -395,7 +397,14 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	if err != nil {
 		return err
 	}
-	request := &v1.CreateItemRequest{RepositoryId: repository, Title: *title, Description: content, Labels: normalized, DeepWork: *deep, Base: revision, AgentProfile: *profile, AgentSettings: agentSettingFlags(*modelName, *reasoning), Slug: *slug, RequestId: newCommandID()}
+	if *noUpstream && *upstreamFlag != "" {
+		return usageErr{errors.New("--upstream and --no-upstream conflict")}
+	}
+	upstream, err := rpcUpstream(ctx, cfg, *upstreamFlag)
+	if err != nil {
+		return err
+	}
+	request := &v1.CreateItemRequest{Upstream: upstream, RepositoryId: repository, Title: *title, Description: content, Labels: normalized, DeepWork: *deep, Base: revision, AgentProfile: *profile, AgentSettings: agentSettingFlags(*modelName, *reasoning), Slug: *slug, RequestId: newCommandID()}
 	if *start || *prompt != "" {
 		m, err := rpcMode(*mode)
 		if err != nil {
@@ -447,7 +456,10 @@ func rpcShow(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	}
 	w, err := cfg.API.Workspaces.GetWorkspace(ctx, rpcRequest(cfg, &v1.GetWorkspaceRequest{ItemId: id}))
 	if err == nil && w.Msg.Checkout != nil && w.Msg.Checkout.Claim != nil {
-		fmt.Fprintf(cfg.Stdout, "Checkout: %s\nAhead: %d Behind: %d\n", w.Msg.Checkout.Claim.Path, w.Msg.Git.GetAhead(), w.Msg.Git.GetBehind())
+		fmt.Fprintf(cfg.Stdout, "Checkout: %s\n", w.Msg.Checkout.Claim.Path)
+	}
+	if value.Msg.Ahead != nil && value.Msg.Behind != nil {
+		fmt.Fprintf(cfg.Stdout, "Compared with: %s\nAhead: %d Behind: %d\n", value.Msg.ComparisonRef, value.Msg.GetAhead(), value.Msg.GetBehind())
 	}
 	return nil
 }
@@ -629,6 +641,8 @@ func rpcEdit(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	description := fs.String("desc-file", "", "description file")
 	deep := fs.Bool("deep", false, "deep work")
 	owner := fs.String("owner", "", "new owner: me, or an item")
+	upstreamFlag := fs.String("upstream", "", "upstream item or branch")
+	noUpstream := fs.Bool("no-upstream", false, "clear upstream")
 	var add, remove repeatFlag
 	fs.Var(&add, "label", "add label")
 	fs.Var(&remove, "remove-label", "remove label")
@@ -661,6 +675,17 @@ func rpcEdit(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 			r.DeepWork = deep
 		}
 	})
+	if *noUpstream && *upstreamFlag != "" {
+		return usageErr{errors.New("--upstream and --no-upstream conflict")}
+	}
+	if *noUpstream {
+		r.Upstream = &v1.ItemUpstream{}
+	} else if *upstreamFlag != "" {
+		r.Upstream, err = rpcUpstream(ctx, cfg, *upstreamFlag)
+		if err != nil {
+			return err
+		}
+	}
 	if *owner != "" {
 		if *owner == "me" {
 			r.Owner = "user:operator"
