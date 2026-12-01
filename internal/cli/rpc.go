@@ -487,7 +487,7 @@ func rpcList(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	if *closed && *selected != "" && *selected != "closed" {
 		return usageErr{errors.New("--closed conflicts with --state")}
 	}
-	r := &v1.ListItemsRequest{Order: v1.ListOrder_LIST_ORDER_ATTENTION, Inspect: !*noAgent && (!*closed || *inspect)}
+	r := &v1.ListItemsRequest{Order: v1.ListOrder_LIST_ORDER_ATTENTION, Inspect: !*noAgent && *inspect}
 	if *all || *selected == "all" {
 		r.States = []v1.ItemState{1, 2, 3}
 		r.ClosedLimit = ^uint32(0)
@@ -503,7 +503,6 @@ func rpcList(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 		}
 		r.States = []v1.ItemState{v}
 		if v == v1.ItemState_ITEM_STATE_CLOSED {
-			r.Inspect = false
 			r.ClosedLimit = ^uint32(0)
 		}
 	}

@@ -56,6 +56,16 @@ func (s *Server) returnDelegations(closedID string) {
 
 // manifestLookup finds items by ID, for walking owner chains.
 func (s *Server) manifestLookup(ctx context.Context) func(string) (model.Manifest, bool) {
+	if manifests, ok := ctx.Value(manifestsKey{}).([]model.Manifest); ok {
+		byID := make(map[string]model.Manifest, len(manifests))
+		for _, manifest := range manifests {
+			byID[manifest.ID] = manifest
+		}
+		return func(id string) (model.Manifest, bool) {
+			manifest, found := byID[id]
+			return manifest, found
+		}
+	}
 	return func(id string) (model.Manifest, bool) {
 		c, err := s.Local.CanonicalManifest(ctx, id)
 		return c.Manifest, err == nil

@@ -306,7 +306,7 @@ func (s *Server) GetItem(ctx context.Context, req *connect.Request[v1.GetItemReq
 	return response(out, err)
 }
 func (s *Server) summary(ctx context.Context, m model.Manifest) *v1.ItemSummary {
-	return &v1.ItemSummary{Id: m.ID, Slug: m.Slug, Title: m.Title, State: state(m.State), Resolution: resolution(m.Resolution), Labels: m.Labels, DeepWork: m.DeepWork, RepositoryId: m.Repository.ID, Blockers: blockers(m.Blockers), Observation: s.observation(ctx, m), Priority: m.Priority, Pinned: m.Pinned, SnoozedUntil: optionalStamp(m.SnoozedUntil), UpdatedAt: stamp(m.UpdatedAt), Owner: m.OwnerPrincipal()}
+	return &v1.ItemSummary{Id: m.ID, Slug: m.Slug, Title: m.Title, State: state(m.State), Resolution: resolution(m.Resolution), Labels: m.Labels, DeepWork: m.DeepWork, RepositoryId: m.Repository.ID, RepositoryName: m.Repository.Name, Blockers: blockers(m.Blockers), Observation: s.observation(ctx, m), Priority: m.Priority, Pinned: m.Pinned, SnoozedUntil: optionalStamp(m.SnoozedUntil), UpdatedAt: stamp(m.UpdatedAt), Owner: m.OwnerPrincipal()}
 }
 func allowedState(states []v1.ItemState, m model.Manifest, defaults bool) bool {
 	if len(states) == 0 {
@@ -345,9 +345,8 @@ func (s *Server) ListItems(ctx context.Context, req *connect.Request[v1.ListItem
 			return nil, invalid("unknown item state")
 		}
 	}
-	// A fresh inspection or ranking that does not finish in time leaves the
-	// list on the last observations, which the daemon refreshes every few
-	// seconds anyway: a busy daemon slows the list rather than failing it.
+	// Ordinary lists rank existing projections only. Fresh inspection is
+	// explicit; a failed refresh leaves the list on the last observations.
 	var warnings []string
 	if r.Inspect {
 		if _, err := s.Local.ActivityBarrier(ctx); err != nil {
@@ -364,7 +363,7 @@ func (s *Server) ListItems(ctx context.Context, req *connect.Request[v1.ListItem
 	ctx = context.WithValue(ctx, manifestsKey{}, manifests)
 	ranks := map[string]int{}
 	if r.Order == v1.ListOrder_LIST_ORDER_ATTENTION {
-		q, err := s.Local.ActionabilitySnapshot(ctx, coordinator.ActionabilitySnapshotRequest{Queue: coordinator.ActionabilityQueueOptions{Strategy: s.Config.Attention.Priority}})
+		q, err := s.Local.ActionabilitySnapshot(ctx, coordinator.ActionabilitySnapshotRequest{ProjectedOnly: true, Queue: coordinator.ActionabilityQueueOptions{Strategy: s.Config.Attention.Priority}})
 		switch {
 		case err == nil:
 			for i, c := range q.Queue.Candidates {
@@ -382,8 +381,14 @@ func (s *Server) ListItems(ctx context.Context, req *connect.Request[v1.ListItem
 	}
 	out := &v1.ListItemsResponse{Items: []*v1.ItemSummary{}, Warnings: warnings}
 	for _, m := range manifests {
+		if err := ctx.Err(); err != nil {
+			return nil, rpcError(err)
+		}
 		if !visible(m) {
 			continue
+		}
+		if m.State == model.StateActive && m.DeepWork && !m.Delegated() {
+			out.DeepWorkActive++
 		}
 		if !allowedState(r.States, m, true) || !labelMatch(r.LabelRules, m.Labels) {
 			continue
@@ -402,12 +407,12 @@ func (s *Server) ListItems(ctx context.Context, req *connect.Request[v1.ListItem
 				continue
 			}
 		}
-		row := s.summary(ctx, m)
 		// Items an item owns are its agent's to follow up: their attention
 		// goes to it, as notices.
 		if r.Owner == "" && m.Delegated() {
 			continue
 		}
+		row := s.summary(ctx, m)
 		if r.Order == v1.ListOrder_LIST_ORDER_ATTENTION {
 			switch {
 			case m.State == model.StateClosed:

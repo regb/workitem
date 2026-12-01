@@ -36,7 +36,7 @@ Keep the old executable until the transition is complete. Stop the old daemon wi
 
 ## Observation freshness
 
-The daemon checks active worktrees when it starts, every 30 seconds in the background, and when a client asks: `ListItems` with `inspect` re-observes agents, worktrees and conversations before answering, and otherwise the daemon answers from its latest observations. `wi workspace status` reads the selected checkout's state from the daemon.
+The daemon checks active worktrees when it starts and every 10 seconds in the background. Processes refresh every 2 seconds and conversations every 500 ms. `wi list` ranks the latest projections without waiting for those refreshes. Use `wi list --inspect` to re-observe agents, worktrees and conversations before listing. The API does the same when `ListItems.inspect` is true. `wi workspace status` reads the selected checkout's state from the daemon.
 
 The daemon does not watch every filesystem change. A cached observation can therefore remain stale until the next reconciliation. Clients learn about changes the daemon does see from its change feed (`EventService.WatchChanges`) instead of polling. An open picker is also a frozen snapshot; close and reopen it to refresh.
 

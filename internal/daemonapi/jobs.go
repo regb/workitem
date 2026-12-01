@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
@@ -18,6 +19,7 @@ type jobRegistry struct {
 	ctx     context.Context
 	mu      sync.Mutex
 	entries map[string]*jobRun
+	index   atomic.Pointer[jobIndex]
 	wg      sync.WaitGroup
 	closed  bool
 	store   *coordinator.Database
@@ -32,10 +34,25 @@ type jobRegistry struct {
 	movedMu sync.Mutex
 	moved   chan struct{}
 }
+
+// jobIndex is published whenever registry membership changes. List reads
+// neither the registry mutex nor an individual job's persistence mutex.
+type jobIndex struct{ entries []*jobRun }
+
+func (r *jobRegistry) publishLocked() {
+	index := &jobIndex{entries: make([]*jobRun, 0, len(r.entries))}
+	for _, job := range r.entries {
+		index.entries = append(index.entries, job)
+	}
+	r.index.Store(index)
+}
+
 type jobRun struct {
-	mu         sync.Mutex
-	key        string
-	value      *v1.Job
+	mu    sync.Mutex
+	key   string
+	value *v1.Job
+	// Published values are immutable. List readers never wait for persistence.
+	published  atomic.Pointer[v1.Job]
 	notify     chan struct{}
 	cancel     context.CancelFunc
 	save       func(*v1.Job) error
@@ -87,8 +104,11 @@ func newPersistentJobRegistry(ctx context.Context, db *coordinator.Database) (*j
 				return nil, err
 			}
 		}
-		r.entries[job.Id] = &jobRun{value: job, notify: make(chan struct{}), cancel: func() {}, save: r.persist}
+		run := &jobRun{value: job, notify: make(chan struct{}), cancel: func() {}, save: r.persist}
+		run.published.Store(job)
+		r.entries[job.Id] = run
 	}
+	r.publishLocked()
 	r.pruneLocked()
 	return r, nil
 }
@@ -119,7 +139,7 @@ func (r *jobRegistry) pruneLocked() {
 	}
 	var finished []entry
 	for id, j := range r.entries {
-		value, _ := j.snapshot()
+		value := j.published.Load()
 		if terminalJob(value.State) {
 			finished = append(finished, entry{id, value.FinishedAt.AsTime()})
 		}
@@ -132,6 +152,9 @@ func (r *jobRegistry) pruneLocked() {
 	})
 	for i := coordinator.APIJobHistoryLimit; i < len(finished); i++ {
 		delete(r.entries, finished[i].id)
+	}
+	if len(finished) > coordinator.APIJobHistoryLimit {
+		r.publishLocked()
 	}
 }
 func terminalJob(state v1.JobState) bool {
@@ -164,6 +187,7 @@ func (j *jobRun) change(apply func(*v1.Job)) bool {
 	}
 	moved := next.State != j.value.State || next.Phase != j.value.Phase
 	j.value = next
+	j.published.Store(next)
 	close(j.notify)
 	j.notify = make(chan struct{})
 	if moved && j.changed != nil && next.ItemId != "" {
@@ -182,20 +206,24 @@ func (r *jobRegistry) startKey(kind, key, item, repo string, run func(context.Co
 	if r.closed || r.ctx.Err() != nil {
 		value := &v1.Job{Id: id(), Kind: kind, ItemId: item, RepositoryId: repo, State: v1.JobState_JOB_STATE_CANCELLED, Error: "daemon is stopping", CreatedAt: stamp(time.Now()), FinishedAt: stamp(time.Now())}
 		_ = r.persist(value)
-		r.entries[value.Id] = &jobRun{value: value, notify: make(chan struct{}), cancel: func() {}, save: r.persist}
+		job := &jobRun{value: value, notify: make(chan struct{}), cancel: func() {}, save: r.persist}
+		job.published.Store(value)
+		r.entries[value.Id] = job
+		r.publishLocked()
 		r.mu.Unlock()
-		return value
+		return proto.Clone(value).(*v1.Job)
 	}
 	r.pruneLocked()
 	for _, entry := range r.entries {
-		value, _ := entry.snapshot()
+		value := entry.published.Load()
 		if entry.key == key && value.Kind == kind && value.ItemId == item && value.RepositoryId == repo && !terminalJob(value.State) {
 			r.mu.Unlock()
-			return value
+			return proto.Clone(value).(*v1.Job)
 		}
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
 	job := &jobRun{key: key, value: &v1.Job{Id: id(), Kind: kind, ItemId: item, RepositoryId: repo, State: v1.JobState_JOB_STATE_QUEUED, CreatedAt: stamp(time.Now())}, notify: make(chan struct{}), cancel: cancel, save: r.persist, changed: r.itemChanged, moved: r.signal}
+	job.published.Store(job.value)
 	if err := r.persist(job.value); err != nil {
 		r.mu.Unlock()
 		cancel()
@@ -205,6 +233,7 @@ func (r *jobRegistry) startKey(kind, key, item, repo string, run func(context.Co
 		return job.value
 	}
 	r.entries[job.value.Id] = job
+	r.publishLocked()
 	r.wg.Add(1)
 	r.mu.Unlock()
 	if r.itemChanged != nil && item != "" {
@@ -282,15 +311,20 @@ func (r *jobRegistry) wait() {
 	r.wg.Wait()
 }
 func (r *jobRegistry) list(item string, running bool) []*v1.Job {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.pruneLocked()
-	out := []*v1.Job{}
-	for _, job := range r.entries {
-		value, _ := job.snapshot()
+	index := r.index.Load()
+	if index == nil {
+		return []*v1.Job{}
+	}
+	values := []*v1.Job{}
+	for _, job := range index.entries {
+		value := job.published.Load()
 		if (item == "" || value.ItemId == item) && (!running || !terminalJob(value.State)) {
-			out = append(out, value)
+			values = append(values, value)
 		}
+	}
+	out := make([]*v1.Job, 0, len(values))
+	for _, value := range values {
+		out = append(out, proto.Clone(value).(*v1.Job))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.AsTime().After(out[j].CreatedAt.AsTime()) })
 	return out

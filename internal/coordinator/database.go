@@ -510,6 +510,14 @@ func (d *Database) ListManifests() ([]model.Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
+	repositories, err := d.ListRepositories()
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]model.OwnedRepository, len(repositories))
+	for _, repository := range repositories {
+		byID[repository.ID] = repository
+	}
 	ids := make([]string, 0, len(values))
 	for id := range values {
 		ids = append(ids, id)
@@ -521,8 +529,14 @@ func (d *Database) ListManifests() ([]model.Manifest, error) {
 		if err := json.Unmarshal(values[id], &manifest); err != nil {
 			return nil, fmt.Errorf("decode manifest projection %s: %w", id, err)
 		}
-		if err := d.resolveRepository(&manifest.Repository); err != nil {
-			return nil, err
+		if manifest.Repository.ID != "" {
+			repository, found := byID[manifest.Repository.ID]
+			if !found {
+				return nil, fmt.Errorf("repository %s is not registered", manifest.Repository.ID)
+			}
+			if err := d.applyRepository(&manifest.Repository, repository); err != nil {
+				return nil, err
+			}
 		}
 		manifests = append(manifests, manifest)
 	}

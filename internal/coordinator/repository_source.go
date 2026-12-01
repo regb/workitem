@@ -2,13 +2,12 @@ package coordinator
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"github.com/regb/workitem/internal/apperr"
-	"github.com/regb/workitem/internal/config"
 	"path/filepath"
 	"strings"
 
+	"github.com/regb/workitem/internal/apperr"
+	"github.com/regb/workitem/internal/config"
 	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/model"
 )
@@ -34,18 +33,18 @@ func (d *Database) resolveRepository(r *model.Repository) error {
 	if r.ID == "" {
 		return nil
 	}
-	raw, err := d.ListProjection(RepositoryProjection)
+	var repo model.OwnedRepository
+	found, err := d.ReadProjection(RepositoryProjection, r.ID, &repo)
 	if err != nil {
 		return err
 	}
-	b, ok := raw[r.ID]
-	if !ok {
+	if !found {
 		return fmt.Errorf("repository %s is not registered", r.ID)
 	}
-	var repo model.OwnedRepository
-	if err := json.Unmarshal(b, &repo); err != nil {
-		return err
-	}
+	return d.applyRepository(r, repo)
+}
+
+func (d *Database) applyRepository(r *model.Repository, repo model.OwnedRepository) error {
 	path, err := model.OwnedRepositoryGitDir(filepath.Dir(d.path), repo.ID)
 	if err != nil {
 		return err

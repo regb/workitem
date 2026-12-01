@@ -148,6 +148,8 @@ type ActivityBarrierResult struct {
 }
 
 type ActionabilitySnapshotRequest struct {
+	// ProjectedOnly skips the picker freshness barrier for ordinary lists.
+	ProjectedOnly bool                      `json:"projected_only,omitempty"`
 	CurrentItemID string                    `json:"current_item_id,omitempty"`
 	Queue         ActionabilityQueueOptions `json:"queue"`
 }

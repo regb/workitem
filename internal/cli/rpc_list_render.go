@@ -37,23 +37,7 @@ func rpcWorkList(ctx context.Context, cfg Config, value *v1.ListItemsResponse, m
 	if cfg.GlobalConfig != nil {
 		result.DeepWork.Limit = cfg.GlobalConfig.DeepWork.MaxActive
 	}
-	active, err := cfg.API.Items.ListItems(ctx, rpcRequest(cfg, &v1.ListItemsRequest{States: []v1.ItemState{v1.ItemState_ITEM_STATE_ACTIVE}}))
-	if err != nil {
-		return result, nil, err
-	}
-	for _, row := range active.Msg.Items {
-		if row.DeepWork {
-			result.DeepWork.Active++
-		}
-	}
-	names := map[string]string{}
-	repositories, err := cfg.API.Repositories.ListRepositories(ctx, rpcRequest(cfg, &v1.ListRepositoriesRequest{IncludeArchived: true}))
-	if err != nil {
-		return result, nil, err
-	}
-	for _, repo := range repositories.Msg.Repositories {
-		names[repo.Id] = repo.Name
-	}
+	result.DeepWork.Active = int(value.DeepWorkActive)
 	agents := map[string]string{}
 	for i, row := range value.Items {
 		blockers := apiview.Blockers(row.Blockers)
@@ -63,7 +47,7 @@ func rpcWorkList(ctx context.Context, cfg Config, value *v1.ListItemsResponse, m
 				waiting = true
 			}
 		}
-		item := app.WorkListItem{Section: strings.ToLower(strings.TrimPrefix(row.Section.String(), "LIST_SECTION_")), ID: row.Id, Slug: row.Slug, Title: row.Title, State: apiview.State(row.State), Resolution: apiview.Resolution(row.Resolution), DeepWork: row.DeepWork, Labels: row.Labels, RepositoryID: row.RepositoryId, Repository: names[row.RepositoryId], Blockers: blockers, Waiting: waiting, UpdatedAt: apiview.Time(row.UpdatedAt)}
+		item := app.WorkListItem{Section: strings.ToLower(strings.TrimPrefix(row.Section.String(), "LIST_SECTION_")), ID: row.Id, Slug: row.Slug, Title: row.Title, State: apiview.State(row.State), Resolution: apiview.Resolution(row.Resolution), DeepWork: row.DeepWork, Labels: row.Labels, RepositoryID: row.RepositoryId, Repository: row.RepositoryName, Blockers: blockers, Waiting: waiting, UpdatedAt: apiview.Time(row.UpdatedAt)}
 		if item.Repository == "" {
 			item.Repository = row.RepositoryId
 		}

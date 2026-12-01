@@ -1631,9 +1631,11 @@ type ItemSummary struct {
 	// list is in attention order. Every client shows the same section.
 	Section ListSection `protobuf:"varint,16,opt,name=section,proto3,enum=wi.core.v1.ListSection" json:"section,omitempty"`
 	// owner is as Item.owner.
-	Owner         string `protobuf:"bytes,17,opt,name=owner,proto3" json:"owner,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Owner string `protobuf:"bytes,17,opt,name=owner,proto3" json:"owner,omitempty"`
+	// repository_name is registry metadata, without live Git inspection.
+	RepositoryName string `protobuf:"bytes,18,opt,name=repository_name,json=repositoryName,proto3" json:"repository_name,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ItemSummary) Reset() {
@@ -1781,6 +1783,13 @@ func (x *ItemSummary) GetSection() ListSection {
 func (x *ItemSummary) GetOwner() string {
 	if x != nil {
 		return x.Owner
+	}
+	return ""
+}
+
+func (x *ItemSummary) GetRepositoryName() string {
+	if x != nil {
+		return x.RepositoryName
 	}
 	return ""
 }
@@ -2440,8 +2449,11 @@ type ListItemsResponse struct {
 	Items         []*ItemSummary         `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
 	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	Warnings      []string               `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Visible, non-delegated active deep-work items, before request filters
+	// and pagination. Used for the built-in capacity indicator.
+	DeepWorkActive uint32 `protobuf:"varint,4,opt,name=deep_work_active,json=deepWorkActive,proto3" json:"deep_work_active,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListItemsResponse) Reset() {
@@ -2493,6 +2505,13 @@ func (x *ListItemsResponse) GetWarnings() []string {
 		return x.Warnings
 	}
 	return nil
+}
+
+func (x *ListItemsResponse) GetDeepWorkActive() uint32 {
+	if x != nil {
+		return x.DeepWorkActive
+	}
+	return 0
 }
 
 type SearchItemsRequest struct {
@@ -5430,7 +5449,7 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\flast_read_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"lastReadAt\x12@\n" +
 	"\x0elast_unread_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\flastUnreadAt\x12D\n" +
-	"\x10last_deferred_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0elastDeferredAt\"\xb4\x05\n" +
+	"\x10last_deferred_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0elastDeferredAt\"\xdd\x05\n" +
 	"\vItemSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slug\x18\x02 \x01(\tR\x04slug\x12\x14\n" +
@@ -5452,7 +5471,8 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"updated_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12C\n" +
 	"\x0fattention_group\x18\x0f \x01(\x0e2\x1a.wi.core.v1.AttentionGroupR\x0eattentionGroup\x121\n" +
 	"\asection\x18\x10 \x01(\x0e2\x17.wi.core.v1.ListSectionR\asection\x12\x14\n" +
-	"\x05owner\x18\x11 \x01(\tR\x05owner\"\x89\x04\n" +
+	"\x05owner\x18\x11 \x01(\tR\x05owner\x12'\n" +
+	"\x0frepository_name\x18\x12 \x01(\tR\x0erepositoryName\"\x89\x04\n" +
 	"\x11CreateItemRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12%\n" +
@@ -5507,11 +5527,12 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\tpage_size\x18\a \x01(\rR\bpageSize\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\b \x01(\tR\tpageToken\x12\x14\n" +
-	"\x05owner\x18\t \x01(\tR\x05owner\"\x86\x01\n" +
+	"\x05owner\x18\t \x01(\tR\x05owner\"\xb0\x01\n" +
 	"\x11ListItemsResponse\x12-\n" +
 	"\x05items\x18\x01 \x03(\v2\x17.wi.core.v1.ItemSummaryR\x05items\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1a\n" +
-	"\bwarnings\x18\x03 \x03(\tR\bwarnings\"o\n" +
+	"\bwarnings\x18\x03 \x03(\tR\bwarnings\x12(\n" +
+	"\x10deep_work_active\x18\x04 \x01(\rR\x0edeepWorkActive\"o\n" +
 	"\x12SearchItemsRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12-\n" +
 	"\x06states\x18\x02 \x03(\x0e2\x15.wi.core.v1.ItemStateR\x06states\x12\x14\n" +

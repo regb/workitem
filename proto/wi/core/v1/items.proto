@@ -329,6 +329,8 @@ message ItemSummary {
   ListSection section = 16;
   // owner is as Item.owner.
   string owner = 17;
+  // repository_name is registry metadata, without live Git inspection.
+  string repository_name = 18;
 }
 
 // ListSection is a section of the built-in work list. A waiting item stays
@@ -450,6 +452,9 @@ message ListItemsResponse {
   repeated ItemSummary items = 1;
   string next_page_token = 2;
   repeated string warnings = 3;
+  // Visible, non-delegated active deep-work items, before request filters
+  // and pagination. Used for the built-in capacity indicator.
+  uint32 deep_work_active = 4;
 }
 
 message SearchItemsRequest {

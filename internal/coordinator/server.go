@@ -412,6 +412,24 @@ func (s *Server) actionabilitySnapshot(ctx context.Context, currentItemID string
 	return ActionabilitySnapshotResult{Projection: projection, ConversationImport: report, Queue: queue, Selection: SelectActionability(queue, currentItemID)}, nil
 }
 
+// projectedActionabilitySnapshot never imports native content, reconciles
+// observations, takes domainMu, or starts a write transaction. A list must not
+// queue behind refresh work, whose mutex and bbolt waits ignore deadlines.
+func (s *Server) projectedActionabilitySnapshot(ctx context.Context, currentItemID string, options ActionabilityQueueOptions) (ActionabilitySnapshotResult, error) {
+	if err := ctx.Err(); err != nil {
+		return ActionabilitySnapshotResult{}, err
+	}
+	queue, err := s.database.ActionabilityQueue(options)
+	if err != nil {
+		return ActionabilitySnapshotResult{}, err
+	}
+	status, err := s.database.Status()
+	if err != nil {
+		return ActionabilitySnapshotResult{}, err
+	}
+	return ActionabilitySnapshotResult{Projection: ProjectionMetadata{Revision: status.GlobalSequence, Source: "daemon.actionability_projection", ObservedAt: time.Now().UTC()}, Queue: queue, Selection: SelectActionability(queue, currentItemID)}, nil
+}
+
 func (s *Server) publishRuntimeEvent() {
 	s.notifyMu.Lock()
 	close(s.eventNotify)
@@ -642,7 +660,13 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 
 		}
 		snapshotCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		snapshot, err := s.actionabilitySnapshot(snapshotCtx, snapshotRequest.CurrentItemID, snapshotRequest.Queue)
+		var snapshot ActionabilitySnapshotResult
+		var err error
+		if snapshotRequest.ProjectedOnly {
+			snapshot, err = s.projectedActionabilitySnapshot(snapshotCtx, snapshotRequest.CurrentItemID, snapshotRequest.Queue)
+		} else {
+			snapshot, err = s.actionabilitySnapshot(snapshotCtx, snapshotRequest.CurrentItemID, snapshotRequest.Queue)
+		}
 		cancel()
 		if err != nil {
 			return nil, protocolErr("snapshot_error", err)
