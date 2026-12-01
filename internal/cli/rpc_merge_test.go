@@ -19,7 +19,8 @@ func TestMergeRejectsConflictingFlagsBeforeContactingDaemon(t *testing.T) {
 		{"--request", "--revision", "r1"},
 		{"--request", "--local"},
 		{"--withdraw", "--target", "main"},
-		{"--withdraw", "main"},
+		{"--item", "a", "b"},
+		{"a", "b"},
 		{"--withdraw", "--message", "no"},
 		{"--withdraw", "--revision", "r1"},
 		{"--rebase", "--message", "no"},
@@ -72,7 +73,7 @@ func TestClientMergeRequestWithdrawAndRevision(t *testing.T) {
 	}
 	revision := shown.Msg.Item.MergeRequest.RevisionId
 	var merged v1.IntegrateItemResponse
-	f.decode(t, f.run(t, "merge", "--item", item.Id, "--revision", revision, "--local", "--json"), &merged)
+	f.decode(t, f.run(t, "merge", item.Id, "--revision", revision, "--local", "--json"), &merged)
 	if merged.Job.GetIntegration().RevisionId != revision {
 		t.Fatal(&merged)
 	}

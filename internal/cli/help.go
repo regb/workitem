@@ -522,16 +522,17 @@ var helpDocs = map[string]helpDoc{
 	},
 	"merge": {
 		Summary: "Request or merge item work into a local target",
-		Usage:   []string{"wi merge [--item ITEM] [--target BRANCH] [--revision rN] [--local] [--rebase | --message TEXT] [TARGET]", "wi merge [--item ITEM] --request [--target BRANCH] [--rebase | --message TEXT]", "wi merge [--item ITEM] --withdraw"},
+		Usage:   []string{"wi merge [--target BRANCH] [--revision rN] [--local] [--rebase | --message TEXT] [ITEM]", "wi merge [--item ITEM] --request [--target BRANCH] [--rebase | --message TEXT]", "wi merge [--item ITEM] --withdraw"},
 		Description: []string{
 			"--request captures the current checkout as a review revision and records its resolved target, proposed message and merge mode. An item owner is notified after the requesting turn settles; person-owned items appear as ready to merge. --withdraw removes your outstanding request. A request becomes outdated when checkout content changes, not when an identical revision is captured.",
 			"A merge uses the outstanding request's revision, target, message and mode by default. --revision rN merges exactly that snapshot and refuses if the checkout differs, including committed changes. Without a request or explicit revision, captures current work. Squash creates one commit; --rebase replays a linear commit series, refusing merge commits. Merge input and result are recorded with the merger's identity; merging consumes the matching merge request but gives no reviewer verdict.",
 			"An idle online agent does not hold a merge back; a running turn or capture must finish first. The item's own agent may merge from inside its turn. The checkout must be on its item's branch. Integration runs in the repository store. Conflicts name the affected files and target commits without changing refs or checkouts. Rebase the item and request again; merge never resolves conflicts. Already-contained work succeeds without an empty commit.",
+			"ITEM, or --item ITEM, selects the item to merge; without one, the current item. The target is only given with --target.",
 			"Without a target, merges into the item's recorded upstream, or the repository's integration branch when none is set. --target overrides once without changing that record. An item upstream resolves to its branch; a closed upstream item is refused with instructions to use wi edit --upstream. If its branch does not exist yet, start the upstream item first.",
 			"Merging needs write on the resolved target and either the source's own agent, a current request for this revision into this target, or write on the source. Configured remote synchronization runs only for the integration branch, unless --local is used. Source and target refs publish together with compare-and-swap. Successful durable steps remain if a later checkout update fails; inspect partial outcomes before retrying. Unresolved review threads warn but do not block. No push or close is performed.",
 		},
 		Options:  []helpOption{{"--item ITEM", "Select the source item."}, {"--target BRANCH", "Select an existing local target branch."}, {"--request", "Capture current work and request a merge."}, {"--withdraw", "Withdraw your outstanding merge request."}, {"--revision rN", "Merge exactly this captured revision."}, {"--local", "Skip upstream synchronization."}, {"--rebase", "Preserve the linear commit series instead of squashing."}, {"--message TEXT, -m TEXT", "Set the squash message; defaults to the request or item title."}},
-		Examples: []string{"wi merge --request --message 'Reviewed feature'", "wi merge --withdraw", "wi merge --item auth --revision r3 --local", "wi merge --rebase", "wi merge --local --target develop"},
+		Examples: []string{"wi merge --request --message 'Reviewed feature'", "wi merge --withdraw", "wi merge auth --revision r3 --local", "wi merge --rebase", "wi merge --local --target develop"},
 	},
 	"start": {
 		Summary: "Start an existing backlog item",
@@ -854,7 +855,7 @@ func printUsage(w io.Writer) {
 	printCommandRows(w, [][2]string{{"review", "Inspect and capture retained code revisions"}, {"workspace", "Inspect or manage the worktree"}, {"terminal", "Inspect or manage tmux access"}, {"agent", "Inspect or control the primary agent"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Administration:")
-	printCommandRows(w, [][2]string{{"config", "Inspect global settings"}, {"schedule", "Start new items on a cron schedule"}, {"merge", "Fast-forward a target branch, rebasing when needed"}, {"delete", "Delete closed work"}, {"shutdown", "Stop wi processes and terminals"}, {"daemon", "Inspect or control the daemon"}, {"plugin", "List and run optional plugins"}, {"info", "Show resolved paths"}, {"version", "Show version information"}})
+	printCommandRows(w, [][2]string{{"config", "Inspect global settings"}, {"schedule", "Start new items on a cron schedule"}, {"merge", "Request or merge an item's work into its target"}, {"delete", "Delete closed work"}, {"shutdown", "Stop wi processes and terminals"}, {"daemon", "Inspect or control the daemon"}, {"plugin", "List and run optional plugins"}, {"info", "Show resolved paths"}, {"version", "Show version information"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "States:")
 	fmt.Fprintln(w, "  backlog | active | closed   (waiting active work stays out of the attention queue)")

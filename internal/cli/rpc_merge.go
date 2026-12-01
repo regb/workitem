@@ -23,7 +23,7 @@ func rpcMerge(ctx context.Context, args []string, cfg Config, jsonOut bool) erro
 		return err
 	}
 	if fs.NArg() > 1 {
-		return errors.New("merge takes at most one target")
+		return errors.New("merge takes at most one item; pass the target with --target")
 	}
 	if *rebase && *message != "" {
 		return errors.New("--message is only used by squash merge")
@@ -34,15 +34,15 @@ func rpcMerge(ctx context.Context, args []string, cfg Config, jsonOut bool) erro
 	if *requestMerge && (*revision != "" || *local) {
 		return errors.New("--request cannot be combined with --revision or --local")
 	}
-	if *withdraw && (*target != "" || fs.NArg() != 0 || *message != "" || *rebase || *revision != "" || *local) {
+	if *withdraw && (*target != "" || *message != "" || *rebase || *revision != "" || *local) {
 		return errors.New("--withdraw cannot be combined with merge options")
 	}
 	selector := *selected
 	if fs.NArg() == 1 {
-		if *target != "" {
-			return errors.New("pass a positional target or --target, not both")
+		if selector != "" {
+			return errors.New("pass the item as an argument or with --item, not both")
 		}
-		*target = fs.Arg(0)
+		selector = fs.Arg(0)
 	}
 	id, err := rpcSelect(ctx, cfg, selector)
 	if err != nil {
