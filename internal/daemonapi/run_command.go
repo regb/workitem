@@ -2,6 +2,7 @@ package daemonapi
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -74,6 +75,7 @@ func (s *Server) runCommand(ctx context.Context, r *v1.RunCommandRequest, asMe b
 		out := &outputTail{job: j}
 		code, err := s.App.RunCommand(ctx, resolve(r.ItemId), r.Command, out, credentialFile)
 		out.flush()
+		s.noticeRan(click, r.ItemId, r.Command, asMe, code, err, ctx.Err(), timeout, out.text())
 		if ctx.Err() == context.Canceled {
 			return ctx.Err()
 		}
@@ -123,6 +125,32 @@ func (o *outputTail) flush() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.save()
+}
+
+func (o *outputTail) text() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return string(o.tail)
+}
+
+// noticeRan tells the item's agent that a command from its reply ran, and
+// how it ended, so it carries on without being told by hand.
+func (s *Server) noticeRan(click model.Origin, itemID, command string, asMe bool, code int, err, stopped error, timeout time.Duration, output string) {
+	ending := fmt.Sprintf("It exited with status %d.", code)
+	switch {
+	case stopped == context.Canceled:
+		ending = "It was stopped before it finished."
+	case err != nil:
+		ending = "It did not run: " + err.Error() + "."
+	case stopped == context.DeadlineExceeded:
+		ending = "It was stopped after " + timeout.String() + "."
+	}
+	ranAs := "your item, with your access"
+	if asMe {
+		ranAs = "themselves, with their own access"
+	}
+	who := s.someone(s.ctx, itemID, click.Actor)
+	s.noticeFact(click, itemID, noticeRan, ranText(who, ranAs, command, ending, output))
 }
 
 // note adds a line of wi's own to the output.

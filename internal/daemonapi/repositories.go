@@ -232,6 +232,7 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 		}
 	}
 	actor := caller(ctx).principal.String()
+	merger := model.ActingOrigin(ctx)
 	job := s.startJobKey(ctx, "integrate_item", "integrate_item:"+target.Branch+revision+fmt.Sprint(r.Local, rebase)+message, r.ItemId, "", func(ctx context.Context, j *jobRun) error {
 		unlock := s.lock(req.Msg.ItemId)
 		result, err := s.App.MergeWorkItem(ctx, app.MergeOptions{Selector: r.ItemId, Target: target.Branch, Local: r.Local, Rebase: rebase, Message: message, RevisionID: revision, Actor: actor, RequireRequest: requireRequest, ByOwnAgent: byOwnAgent})
@@ -256,6 +257,7 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 			}
 			integration := &v1.IntegrationResult{Commit: result.Commit, TargetBranch: result.TargetBranch, RevisionId: result.RevisionID, NotWhatWasReviewed: result.NotWhatWasReviewed}
 			j.change(func(job *v1.Job) { job.Result = &v1.Job_Integration{Integration: integration} })
+			s.noticeMerged(merger, r.ItemId, result.RevisionID, result.TargetBranch, result.Commit)
 		}
 		return err
 	})

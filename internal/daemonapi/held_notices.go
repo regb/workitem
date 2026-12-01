@@ -40,6 +40,9 @@ type heldNotice struct {
 	// request, whose news is not the item's latest turn.
 	Text      string `json:"text,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
+	// For, when set, is the person who did what a fact notice reports. The
+	// notice itself is wi's, never written in their name.
+	For string `json:"for,omitempty"`
 }
 
 func heldKey(receiver, sender string) string { return receiver + "/" + sender }
@@ -47,7 +50,7 @@ func heldKey(receiver, sender string) string { return receiver + "/" + sender }
 // key is where a notice is held: one per receiver and sender, and a refused
 // request apart from turn notices.
 func (n heldNotice) key() string {
-	if n.Kind == "access" || n.Kind == "merge_request" || n.Kind == "merge_conflict" {
+	if n.Kind == "access" || n.Kind == "merge_request" || n.Kind == "merge_conflict" || factNotice(n.Kind) {
 		return heldKey(n.Receiver, n.Sender) + "/" + n.Kind
 	}
 	return heldKey(n.Receiver, n.Sender)
@@ -152,6 +155,12 @@ func (s *Server) sendNotice(ctx context.Context, notice heldNotice) error {
 		return nil
 	}
 	text := notice.Text
+	if factNotice(notice.Kind) {
+		// A fact never starts an agent: one stopped since sees it no more.
+		if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(notice.Receiver)); !running.Online {
+			return nil
+		}
+	}
 	if notice.Kind == "merge_conflict" {
 		request, err := s.App.OutstandingMergeRequest(ctx, resolve(notice.Receiver))
 		if err != nil || request == nil || request.ID != notice.RequestID || !request.Conflicting {
@@ -172,6 +181,7 @@ func (s *Server) sendNotice(ctx context.Context, notice heldNotice) error {
 		text = strings.Replace(text, "wi notice: ", fmt.Sprintf("wi notice (the latest of %d turns): ", notice.Turns), 1)
 	}
 	origin := model.Origin{Actor: model.ItemPrincipal(notice.Sender), Cause: "notice:" + notice.Kind}
+	origin.For = notice.For
 	ctx, done := s.actOnItself(ctx, notice.Receiver, noticeClient, "notice", origin)
 	delivery := v1.Delivery_DELIVERY_PROMPT
 	if s.App.AgentBusy(ctx, notice.Receiver) {

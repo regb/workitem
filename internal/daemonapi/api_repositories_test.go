@@ -317,6 +317,19 @@ func TestRepositoriesIntegrateBesideTheItemsAgent(t *testing.T) {
 	if current := apitest.WaitIdle(t, f.Clients, item); current.Generation != agent.Generation {
 		t.Fatalf("merge replaced the idle agent: %d -> %d", agent.Generation, current.Generation)
 	}
+	// The merge's notice is a turn of its own: let it end.
+	eventually(t, "the merge notice", func() bool {
+		for _, m := range call(t, f.Clients.Agents.GetHistory, &v1.GetHistoryRequest{ItemId: item}).Messages {
+			if strings.Contains(messageText(m), "merged your work") {
+				return true
+			}
+		}
+		return false
+	})
+	apitest.WaitIdle(t, f.Clients, item)
+	eventually(t, "the notice's capture", func() bool {
+		return !call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).GetObservation().GetCapturing()
+	})
 
 	call(t, f.Clients.Agents.SendMessage, &v1.SendMessageRequest{ItemId: item, Text: "hold the turn", Delivery: v1.Delivery_DELIVERY_PROMPT})
 	eventually(t, "a running turn", func() bool {

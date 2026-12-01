@@ -501,6 +501,10 @@ func (s *Server) GrantAccess(ctx context.Context, req *connect.Request[v1.GrantA
 	if err != nil {
 		return nil, rpcError(err)
 	}
+	if grantee := model.PrincipalItem(subject); grantee != "" {
+		origin := model.ActingOrigin(ctx)
+		s.noticeFact(origin, grantee, noticeGranted, fmt.Sprintf("wi notice: %s granted you %s on %s.", s.someone(ctx, grantee, origin.Actor), level, s.targetText(ctx, target)))
+	}
 	return response(&v1.GrantAccessResponse{Entry: accessEntry(entry)}, nil)
 }
 
