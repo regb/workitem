@@ -1,6 +1,6 @@
 // Package credential mints, parses and stores the secrets callers present to
 // the daemon API. Every call carries one: the operator's, the web proxy's, or
-// an item's, which its agent runtime receives. The daemon keeps only hashes
+// an item's, issued to an agent runtime or one command. The daemon keeps only hashes
 // of item credentials; the operator and proxy credentials are files in the
 // data root, readable by their Unix user only.
 //
@@ -32,7 +32,7 @@ const (
 	Operator Kind = "operator"
 	// Proxy is wi web: it acts for the user it names.
 	Proxy Kind = "proxy"
-	// Item is a work item's agent, while its runtime owns the item.
+	// Item identifies a work item, for an agent runtime or one Run command.
 	Item Kind = "item"
 )
 

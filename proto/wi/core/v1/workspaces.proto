@@ -64,14 +64,13 @@ service WorkspaceService {
   // locks, so this detects concurrent edits but cannot exclude them;
   // callers keep their unsaved text on failure.
   rpc SaveWorkspaceFile(SaveWorkspaceFileRequest) returns (SaveWorkspaceFileResponse);
-  // RunCommand runs a shell command in the item's checkout as a terminal the
-  // person opened there would: with the repository's variables and its
-  // loaded .envrc, and as the person, not the item's agent, so wi commands
-  // act with the person's access. It runs as a job: its log tail is the
-  // command's output, CancelJob stops it, and its result is the exit status.
-  // A command that runs longer than its timeout is stopped. Only a user may
-  // run one.
+  // RunCommand runs as the item with a command-scoped credential, without
+  // starting its agent. Requires write, including the isolation check.
+  // Output and exit status are reported by a cancellable, time-bounded job.
   rpc RunCommand(RunCommandRequest) returns (RunCommandResponse);
+  // RunCommandAsMe runs on the host with the operator's powers. Installation
+  // admin only, never grantable. Clients must show and confirm the command.
+  rpc RunCommandAsMe(RunCommandAsMeRequest) returns (RunCommandAsMeResponse);
 }
 
 // SourceFile is a file's text as read, up to 1 MiB.
@@ -255,5 +254,15 @@ message RunCommandRequest {
 }
 
 message RunCommandResponse {
+  Job job = 1;
+}
+
+message RunCommandAsMeRequest {
+  string item_id = 1;
+  string command = 2;
+  uint32 timeout_seconds = 3;
+}
+
+message RunCommandAsMeResponse {
   Job job = 1;
 }

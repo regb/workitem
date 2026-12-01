@@ -173,6 +173,9 @@ func (s *hostSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 	if req.Directory != "" && !filepath.IsLocal(req.Directory) {
 		return 0, fmt.Errorf("exec directory must be relative to the checkout")
 	}
+	if req.StopProcessGroup && (req.InheritProcessGroup || req.Terminal != nil) {
+		return 0, fmt.Errorf("stopping the process group requires a dedicated non-terminal command")
+	}
 	if req.InheritProcessGroup && req.Terminal != nil {
 		return 0, fmt.Errorf("cannot allocate a terminal while inheriting a process group")
 	}
@@ -198,6 +201,9 @@ func (s *hostSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	}
 	cmd.WaitDelay = 2 * time.Second
+	if req.StopProcessGroup {
+		cmd.WaitDelay = 100 * time.Millisecond
+	}
 	var err error
 	if req.Terminal == nil {
 		err = cmd.Run()
@@ -243,9 +249,12 @@ func (s *hostSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 		}
 		timer.Stop()
 	}
+	if req.StopProcessGroup && cmd.Process != nil && !req.InheritProcessGroup {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
 	var exit *exec.ExitError
 	switch {
-	case err == nil:
+	case err == nil || (req.StopProcessGroup && errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState.Success()):
 		return 0, nil
 	case errors.As(err, &exit):
 		return exit.ExitCode(), nil

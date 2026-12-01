@@ -84,6 +84,7 @@ var itemLevels = map[string]model.AccessLevel{
 	corev1connect.WorkspaceServiceReleaseWorkspaceProcedure:  model.AccessControl,
 	corev1connect.WorkspaceServiceSaveWorkspaceFileProcedure: model.AccessWrite,
 	corev1connect.WorkspaceServiceSetupWorkspaceProcedure:    model.AccessWrite,
+	corev1connect.WorkspaceServiceRunCommandProcedure:        model.AccessWrite,
 
 	corev1connect.ReviewServiceCaptureReviewRevisionProcedure: model.AccessMessage,
 	corev1connect.ReviewServicePublishReviewRoundProcedure:    model.AccessMessage,
@@ -99,7 +100,7 @@ var itemLevels = map[string]model.AccessLevel{
 var usersOnly = map[string]string{
 	corev1connect.ItemServiceDeleteItemProcedure:                     "deleting an item",
 	corev1connect.ItemServiceCheckAccessProcedure:                    "reading access",
-	corev1connect.WorkspaceServiceRunCommandProcedure:                "running a command as a person",
+	corev1connect.WorkspaceServiceRunCommandAsMeProcedure:            "running a command as a person",
 	corev1connect.ItemServiceListAccessRequestsProcedure:             "reading access",
 	corev1connect.ItemServiceDismissAccessRequestProcedure:           "changing access",
 	corev1connect.SystemServiceShutdownProcedure:                     "stopping the daemon",

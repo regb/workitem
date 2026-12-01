@@ -7,15 +7,13 @@ import (
 
 	"github.com/regb/workitem/internal/agent"
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
+	"github.com/regb/workitem/internal/credential"
 )
 
-// RunCommand runs shell code in the item's checkout as a terminal the
-// person opened there would: in the environment its agents get, the
-// repository's variables and its loaded .envrc, but with no agent
-// credential, so wi commands it runs act as the person. Its output and
-// errors go to out. It returns the command's exit status, -1 when a signal
-// ended it, as when ctx ended.
-func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command string, out io.Writer) (int, error) {
+// RunCommand builds the agent environment afresh and runs shell code in
+// the checkout. An empty credentialFile is the explicitly authorized host
+// operator action; otherwise the command acts only as the item.
+func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command string, out io.Writer, credentialFile string) (int, error) {
 	m, err := a.ResolveItem(ctx, opts)
 	if err != nil {
 		return 0, err
@@ -35,6 +33,10 @@ func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command strin
 	if err != nil {
 		return 0, err
 	}
-	env["WI_ID"], env["WI_WORKTREE"] = m.ID, slot.Path()
-	return slot.Exec(ctx, workspacecore.ExecRequest{Argv: []string{"/bin/sh", "-c", command}, Environment: exactRuntimeEnvironment(env), Stdout: out, Stderr: out})
+	env["WI_ID"], env["WI_DIR"], env["WI_WORKTREE"] = m.ID, a.Store.ItemDir(m.ID), slot.Path()
+	delete(env, credential.FileVariable)
+	if credentialFile != "" {
+		env[credential.FileVariable] = credentialFile
+	}
+	return slot.Exec(ctx, workspacecore.ExecRequest{Argv: []string{"/bin/sh", "-c", command}, Environment: exactRuntimeEnvironment(env), Stdout: out, Stderr: out, StopProcessGroup: true})
 }

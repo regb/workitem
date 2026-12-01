@@ -184,7 +184,7 @@ func TestGrantRule(t *testing.T) {
 	if err := s.requireItemIsolation(t.Context(), who.String(), child, model.AccessWrite); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.authorize(authorizationContext(t, who), c.WorkspaceServiceRunCommandProcedure, owner); connect.CodeOf(err) != connect.CodePermissionDenied {
+	if err := s.authorize(authorizationContext(t, who), c.WorkspaceServiceRunCommandAsMeProcedure, owner); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("RunCommand: %v", err)
 	}
 }

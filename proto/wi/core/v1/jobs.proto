@@ -75,6 +75,10 @@ message Job {
   // result is what a job that succeeded produced, for the kinds that
   // produce something a client would otherwise re-read state to learn.
   // Other kinds, and a job that failed or was cancelled, have none.
+  // command_execution records who requested a command and its identity,
+  // even when execution fails or is cancelled. Calls it makes use run:<job id>
+  // as their origin cause.
+  CommandExecution command_execution = 20;
   oneof result {
     // integration is an integrate_item's merge.
     IntegrationResult integration = 15;
@@ -88,6 +92,13 @@ message Job {
     // command is how a run_command's command ended.
     CommandResult command = 19;
   }
+}
+
+// CommandExecution is a command's attribution, not its outcome.
+message CommandExecution {
+  string clicked_by = 1;
+  string ran_as = 2;
+  string command = 3;
 }
 
 // IntegrationResult is what integrating an item did.

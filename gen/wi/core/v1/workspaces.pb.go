@@ -1681,6 +1681,110 @@ func (x *RunCommandResponse) GetJob() *Job {
 	return nil
 }
 
+type RunCommandAsMeRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ItemId         string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Command        string                 `protobuf:"bytes,2,opt,name=command,proto3" json:"command,omitempty"`
+	TimeoutSeconds uint32                 `protobuf:"varint,3,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RunCommandAsMeRequest) Reset() {
+	*x = RunCommandAsMeRequest{}
+	mi := &file_wi_core_v1_workspaces_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunCommandAsMeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunCommandAsMeRequest) ProtoMessage() {}
+
+func (x *RunCommandAsMeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_workspaces_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunCommandAsMeRequest.ProtoReflect.Descriptor instead.
+func (*RunCommandAsMeRequest) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_workspaces_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *RunCommandAsMeRequest) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *RunCommandAsMeRequest) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+func (x *RunCommandAsMeRequest) GetTimeoutSeconds() uint32 {
+	if x != nil {
+		return x.TimeoutSeconds
+	}
+	return 0
+}
+
+type RunCommandAsMeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Job           *Job                   `protobuf:"bytes,1,opt,name=job,proto3" json:"job,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunCommandAsMeResponse) Reset() {
+	*x = RunCommandAsMeResponse{}
+	mi := &file_wi_core_v1_workspaces_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunCommandAsMeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunCommandAsMeResponse) ProtoMessage() {}
+
+func (x *RunCommandAsMeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_workspaces_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunCommandAsMeResponse.ProtoReflect.Descriptor instead.
+func (*RunCommandAsMeResponse) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_workspaces_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *RunCommandAsMeResponse) GetJob() *Job {
+	if x != nil {
+		return x.Job
+	}
+	return nil
+}
+
 var File_wi_core_v1_workspaces_proto protoreflect.FileDescriptor
 
 const file_wi_core_v1_workspaces_proto_rawDesc = "" +
@@ -1795,13 +1899,20 @@ const file_wi_core_v1_workspaces_proto_rawDesc = "" +
 	"\acommand\x18\x02 \x01(\tR\acommand\x12'\n" +
 	"\x0ftimeout_seconds\x18\x03 \x01(\rR\x0etimeoutSeconds\"7\n" +
 	"\x12RunCommandResponse\x12!\n" +
+	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"s\n" +
+	"\x15RunCommandAsMeRequest\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x18\n" +
+	"\acommand\x18\x02 \x01(\tR\acommand\x12'\n" +
+	"\x0ftimeout_seconds\x18\x03 \x01(\rR\x0etimeoutSeconds\";\n" +
+	"\x16RunCommandAsMeResponse\x12!\n" +
 	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job*u\n" +
 	"\n" +
 	"SetupState\x12\x1b\n" +
 	"\x17SETUP_STATE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13SETUP_STATE_RUNNING\x10\x01\x12\x19\n" +
 	"\x15SETUP_STATE_SUCCEEDED\x10\x02\x12\x16\n" +
-	"\x12SETUP_STATE_FAILED\x10\x032\xaa\t\n" +
+	"\x12SETUP_STATE_FAILED\x10\x032\x83\n" +
+	"\n" +
 	"\x10WorkspaceService\x12V\n" +
 	"\fGetWorkspace\x12\x1f.wi.core.v1.GetWorkspaceRequest\x1a .wi.core.v1.GetWorkspaceResponse\"\x03\x90\x02\x01\x12Z\n" +
 	"\x0fEnsureWorkspace\x12\".wi.core.v1.EnsureWorkspaceRequest\x1a#.wi.core.v1.EnsureWorkspaceResponse\x12W\n" +
@@ -1815,7 +1926,8 @@ const file_wi_core_v1_workspaces_proto_rawDesc = "" +
 	"\x14GetWorkspaceDocument\x12'.wi.core.v1.GetWorkspaceDocumentRequest\x1a(.wi.core.v1.GetWorkspaceDocumentResponse\"\x03\x90\x02\x01\x12`\n" +
 	"\x11SaveWorkspaceFile\x12$.wi.core.v1.SaveWorkspaceFileRequest\x1a%.wi.core.v1.SaveWorkspaceFileResponse\x12K\n" +
 	"\n" +
-	"RunCommand\x12\x1d.wi.core.v1.RunCommandRequest\x1a\x1e.wi.core.v1.RunCommandResponseB0Z.github.com/regb/workitem/gen/wi/core/v1;corev1b\x06proto3"
+	"RunCommand\x12\x1d.wi.core.v1.RunCommandRequest\x1a\x1e.wi.core.v1.RunCommandResponse\x12W\n" +
+	"\x0eRunCommandAsMe\x12!.wi.core.v1.RunCommandAsMeRequest\x1a\".wi.core.v1.RunCommandAsMeResponseB0Z.github.com/regb/workitem/gen/wi/core/v1;corev1b\x06proto3"
 
 var (
 	file_wi_core_v1_workspaces_proto_rawDescOnce sync.Once
@@ -1830,7 +1942,7 @@ func file_wi_core_v1_workspaces_proto_rawDescGZIP() []byte {
 }
 
 var file_wi_core_v1_workspaces_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_wi_core_v1_workspaces_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_wi_core_v1_workspaces_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_wi_core_v1_workspaces_proto_goTypes = []any{
 	(SetupState)(0),                       // 0: wi.core.v1.SetupState
 	(*SourceFile)(nil),                    // 1: wi.core.v1.SourceFile
@@ -1860,56 +1972,61 @@ var file_wi_core_v1_workspaces_proto_goTypes = []any{
 	(*SearchWorkspaceFilesResponse)(nil),  // 25: wi.core.v1.SearchWorkspaceFilesResponse
 	(*RunCommandRequest)(nil),             // 26: wi.core.v1.RunCommandRequest
 	(*RunCommandResponse)(nil),            // 27: wi.core.v1.RunCommandResponse
-	(*timestamppb.Timestamp)(nil),         // 28: google.protobuf.Timestamp
-	(*Checkout)(nil),                      // 29: wi.core.v1.Checkout
-	(WorktreeStatus)(0),                   // 30: wi.core.v1.WorktreeStatus
-	(*Job)(nil),                           // 31: wi.core.v1.Job
-	(*Item)(nil),                          // 32: wi.core.v1.Item
+	(*RunCommandAsMeRequest)(nil),         // 28: wi.core.v1.RunCommandAsMeRequest
+	(*RunCommandAsMeResponse)(nil),        // 29: wi.core.v1.RunCommandAsMeResponse
+	(*timestamppb.Timestamp)(nil),         // 30: google.protobuf.Timestamp
+	(*Checkout)(nil),                      // 31: wi.core.v1.Checkout
+	(WorktreeStatus)(0),                   // 32: wi.core.v1.WorktreeStatus
+	(*Job)(nil),                           // 33: wi.core.v1.Job
+	(*Item)(nil),                          // 34: wi.core.v1.Item
 }
 var file_wi_core_v1_workspaces_proto_depIdxs = []int32{
 	1,  // 0: wi.core.v1.GetWorkspaceFileResponse.file:type_name -> wi.core.v1.SourceFile
 	1,  // 1: wi.core.v1.SaveWorkspaceFileResponse.file:type_name -> wi.core.v1.SourceFile
 	0,  // 2: wi.core.v1.SetupRun.state:type_name -> wi.core.v1.SetupState
-	28, // 3: wi.core.v1.SetupRun.started_at:type_name -> google.protobuf.Timestamp
-	28, // 4: wi.core.v1.SetupRun.finished_at:type_name -> google.protobuf.Timestamp
-	29, // 5: wi.core.v1.GetWorkspaceResponse.checkout:type_name -> wi.core.v1.Checkout
-	30, // 6: wi.core.v1.GetWorkspaceResponse.status:type_name -> wi.core.v1.WorktreeStatus
+	30, // 3: wi.core.v1.SetupRun.started_at:type_name -> google.protobuf.Timestamp
+	30, // 4: wi.core.v1.SetupRun.finished_at:type_name -> google.protobuf.Timestamp
+	31, // 5: wi.core.v1.GetWorkspaceResponse.checkout:type_name -> wi.core.v1.Checkout
+	32, // 6: wi.core.v1.GetWorkspaceResponse.status:type_name -> wi.core.v1.WorktreeStatus
 	11, // 7: wi.core.v1.GetWorkspaceResponse.git:type_name -> wi.core.v1.GitState
 	10, // 8: wi.core.v1.GetWorkspaceResponse.setup:type_name -> wi.core.v1.SetupRun
-	29, // 9: wi.core.v1.EnsureWorkspaceResponse.checkout:type_name -> wi.core.v1.Checkout
-	31, // 10: wi.core.v1.EnsureWorkspaceResponse.job:type_name -> wi.core.v1.Job
-	31, // 11: wi.core.v1.SetupWorkspaceResponse.job:type_name -> wi.core.v1.Job
-	32, // 12: wi.core.v1.ReleaseWorkspaceResponse.item:type_name -> wi.core.v1.Item
-	31, // 13: wi.core.v1.RunCommandResponse.job:type_name -> wi.core.v1.Job
-	12, // 14: wi.core.v1.WorkspaceService.GetWorkspace:input_type -> wi.core.v1.GetWorkspaceRequest
-	14, // 15: wi.core.v1.WorkspaceService.EnsureWorkspace:input_type -> wi.core.v1.EnsureWorkspaceRequest
-	16, // 16: wi.core.v1.WorkspaceService.SetupWorkspace:input_type -> wi.core.v1.SetupWorkspaceRequest
-	18, // 17: wi.core.v1.WorkspaceService.CommitWorkspace:input_type -> wi.core.v1.CommitWorkspaceRequest
-	20, // 18: wi.core.v1.WorkspaceService.ReleaseWorkspace:input_type -> wi.core.v1.ReleaseWorkspaceRequest
-	22, // 19: wi.core.v1.WorkspaceService.GetUncommittedChanges:input_type -> wi.core.v1.GetUncommittedChangesRequest
-	24, // 20: wi.core.v1.WorkspaceService.SearchWorkspaceFiles:input_type -> wi.core.v1.SearchWorkspaceFilesRequest
-	2,  // 21: wi.core.v1.WorkspaceService.ListWorkspaceFiles:input_type -> wi.core.v1.ListWorkspaceFilesRequest
-	4,  // 22: wi.core.v1.WorkspaceService.GetWorkspaceFile:input_type -> wi.core.v1.GetWorkspaceFileRequest
-	6,  // 23: wi.core.v1.WorkspaceService.GetWorkspaceDocument:input_type -> wi.core.v1.GetWorkspaceDocumentRequest
-	8,  // 24: wi.core.v1.WorkspaceService.SaveWorkspaceFile:input_type -> wi.core.v1.SaveWorkspaceFileRequest
-	26, // 25: wi.core.v1.WorkspaceService.RunCommand:input_type -> wi.core.v1.RunCommandRequest
-	13, // 26: wi.core.v1.WorkspaceService.GetWorkspace:output_type -> wi.core.v1.GetWorkspaceResponse
-	15, // 27: wi.core.v1.WorkspaceService.EnsureWorkspace:output_type -> wi.core.v1.EnsureWorkspaceResponse
-	17, // 28: wi.core.v1.WorkspaceService.SetupWorkspace:output_type -> wi.core.v1.SetupWorkspaceResponse
-	19, // 29: wi.core.v1.WorkspaceService.CommitWorkspace:output_type -> wi.core.v1.CommitWorkspaceResponse
-	21, // 30: wi.core.v1.WorkspaceService.ReleaseWorkspace:output_type -> wi.core.v1.ReleaseWorkspaceResponse
-	23, // 31: wi.core.v1.WorkspaceService.GetUncommittedChanges:output_type -> wi.core.v1.GetUncommittedChangesResponse
-	25, // 32: wi.core.v1.WorkspaceService.SearchWorkspaceFiles:output_type -> wi.core.v1.SearchWorkspaceFilesResponse
-	3,  // 33: wi.core.v1.WorkspaceService.ListWorkspaceFiles:output_type -> wi.core.v1.ListWorkspaceFilesResponse
-	5,  // 34: wi.core.v1.WorkspaceService.GetWorkspaceFile:output_type -> wi.core.v1.GetWorkspaceFileResponse
-	7,  // 35: wi.core.v1.WorkspaceService.GetWorkspaceDocument:output_type -> wi.core.v1.GetWorkspaceDocumentResponse
-	9,  // 36: wi.core.v1.WorkspaceService.SaveWorkspaceFile:output_type -> wi.core.v1.SaveWorkspaceFileResponse
-	27, // 37: wi.core.v1.WorkspaceService.RunCommand:output_type -> wi.core.v1.RunCommandResponse
-	26, // [26:38] is the sub-list for method output_type
-	14, // [14:26] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	31, // 9: wi.core.v1.EnsureWorkspaceResponse.checkout:type_name -> wi.core.v1.Checkout
+	33, // 10: wi.core.v1.EnsureWorkspaceResponse.job:type_name -> wi.core.v1.Job
+	33, // 11: wi.core.v1.SetupWorkspaceResponse.job:type_name -> wi.core.v1.Job
+	34, // 12: wi.core.v1.ReleaseWorkspaceResponse.item:type_name -> wi.core.v1.Item
+	33, // 13: wi.core.v1.RunCommandResponse.job:type_name -> wi.core.v1.Job
+	33, // 14: wi.core.v1.RunCommandAsMeResponse.job:type_name -> wi.core.v1.Job
+	12, // 15: wi.core.v1.WorkspaceService.GetWorkspace:input_type -> wi.core.v1.GetWorkspaceRequest
+	14, // 16: wi.core.v1.WorkspaceService.EnsureWorkspace:input_type -> wi.core.v1.EnsureWorkspaceRequest
+	16, // 17: wi.core.v1.WorkspaceService.SetupWorkspace:input_type -> wi.core.v1.SetupWorkspaceRequest
+	18, // 18: wi.core.v1.WorkspaceService.CommitWorkspace:input_type -> wi.core.v1.CommitWorkspaceRequest
+	20, // 19: wi.core.v1.WorkspaceService.ReleaseWorkspace:input_type -> wi.core.v1.ReleaseWorkspaceRequest
+	22, // 20: wi.core.v1.WorkspaceService.GetUncommittedChanges:input_type -> wi.core.v1.GetUncommittedChangesRequest
+	24, // 21: wi.core.v1.WorkspaceService.SearchWorkspaceFiles:input_type -> wi.core.v1.SearchWorkspaceFilesRequest
+	2,  // 22: wi.core.v1.WorkspaceService.ListWorkspaceFiles:input_type -> wi.core.v1.ListWorkspaceFilesRequest
+	4,  // 23: wi.core.v1.WorkspaceService.GetWorkspaceFile:input_type -> wi.core.v1.GetWorkspaceFileRequest
+	6,  // 24: wi.core.v1.WorkspaceService.GetWorkspaceDocument:input_type -> wi.core.v1.GetWorkspaceDocumentRequest
+	8,  // 25: wi.core.v1.WorkspaceService.SaveWorkspaceFile:input_type -> wi.core.v1.SaveWorkspaceFileRequest
+	26, // 26: wi.core.v1.WorkspaceService.RunCommand:input_type -> wi.core.v1.RunCommandRequest
+	28, // 27: wi.core.v1.WorkspaceService.RunCommandAsMe:input_type -> wi.core.v1.RunCommandAsMeRequest
+	13, // 28: wi.core.v1.WorkspaceService.GetWorkspace:output_type -> wi.core.v1.GetWorkspaceResponse
+	15, // 29: wi.core.v1.WorkspaceService.EnsureWorkspace:output_type -> wi.core.v1.EnsureWorkspaceResponse
+	17, // 30: wi.core.v1.WorkspaceService.SetupWorkspace:output_type -> wi.core.v1.SetupWorkspaceResponse
+	19, // 31: wi.core.v1.WorkspaceService.CommitWorkspace:output_type -> wi.core.v1.CommitWorkspaceResponse
+	21, // 32: wi.core.v1.WorkspaceService.ReleaseWorkspace:output_type -> wi.core.v1.ReleaseWorkspaceResponse
+	23, // 33: wi.core.v1.WorkspaceService.GetUncommittedChanges:output_type -> wi.core.v1.GetUncommittedChangesResponse
+	25, // 34: wi.core.v1.WorkspaceService.SearchWorkspaceFiles:output_type -> wi.core.v1.SearchWorkspaceFilesResponse
+	3,  // 35: wi.core.v1.WorkspaceService.ListWorkspaceFiles:output_type -> wi.core.v1.ListWorkspaceFilesResponse
+	5,  // 36: wi.core.v1.WorkspaceService.GetWorkspaceFile:output_type -> wi.core.v1.GetWorkspaceFileResponse
+	7,  // 37: wi.core.v1.WorkspaceService.GetWorkspaceDocument:output_type -> wi.core.v1.GetWorkspaceDocumentResponse
+	9,  // 38: wi.core.v1.WorkspaceService.SaveWorkspaceFile:output_type -> wi.core.v1.SaveWorkspaceFileResponse
+	27, // 39: wi.core.v1.WorkspaceService.RunCommand:output_type -> wi.core.v1.RunCommandResponse
+	29, // 40: wi.core.v1.WorkspaceService.RunCommandAsMe:output_type -> wi.core.v1.RunCommandAsMeResponse
+	28, // [28:41] is the sub-list for method output_type
+	15, // [15:28] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_workspaces_proto_init() }
@@ -1926,7 +2043,7 @@ func file_wi_core_v1_workspaces_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_workspaces_proto_rawDesc), len(file_wi_core_v1_workspaces_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   27,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -21,6 +21,8 @@ Every call presents a credential, `Authorization: Bearer <credential>`, and the 
 
 The daemon creates the operator and web credentials when it starts, if they are missing; `wi auth rotate` (`SystemService.RotateCredentials`) replaces both, and the old ones stop working at once. It mints an item credential each time an agent starts and keeps only its hash. The credential stops working when that runtime stops or another one takes the item over, and `wi` then fails instead of acting as the operator. `GetInfo` reports the caller it resolved (`caller.principal`).
 
+`WorkspaceService.RunCommand` requires write on the item and passes the isolation check. Each command gets an independent, memory-only item credential, whether or not an agent is running. The daemon revokes it and stops the command's process group when execution ends. Its calls record the item as actor and `run:<job id>` as cause; the job's `command_execution` records the requesting principal, execution principal and command, including failed or cancelled jobs. `RunCommandAsMe` is a separate installation-admin-only procedure, never grantable to agents. Clients must show and confirm its command first. It runs on the host with operator access. Neither action automatically retries a refused command with greater access.
+
 The credentials identify callers to a daemon that trusts its own Unix user. They are not isolation: an agent running as that user can read the operator's credential. They keep agents acting as themselves, and become a boundary when an agent runs somewhere the operator's credential is not mounted, such as a sandbox. A sandbox mounts the socket and the agent's own credential file; `WI_API_SOCKET` gives the socket's path there.
 
 ## Call it

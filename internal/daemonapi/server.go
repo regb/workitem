@@ -37,27 +37,28 @@ const HolderHeader = "Wi-Client-Kind"
 // All structured writes still pass through the coordinator's database.
 type Server struct {
 	// accessRequests are refusals a person may grant.
-	accessRequests  accessRequests
-	App             *app.App
-	Core            *coordinator.Server
-	Local           *coordinator.Client
-	Config          config.Config
-	Plugins         *plugin.Host
-	Root            string
-	StartedAt       time.Time
-	ctx             context.Context
-	cancel          context.CancelFunc
-	locks           sync.Map
-	jobs            *jobRegistry
-	leases          sync.Map
-	planSecret      [32]byte
-	credentials     credentials
-	credentialsMu   sync.RWMutex
-	notices         noticed
-	callbackMu      sync.Mutex
-	callbacksClosed bool
-	callbacks       sync.WaitGroup
-	usage           usageState
+	accessRequests     accessRequests
+	App                *app.App
+	Core               *coordinator.Server
+	Local              *coordinator.Client
+	Config             config.Config
+	Plugins            *plugin.Host
+	Root               string
+	StartedAt          time.Time
+	ctx                context.Context
+	cancel             context.CancelFunc
+	locks              sync.Map
+	jobs               *jobRegistry
+	leases             sync.Map
+	planSecret         [32]byte
+	credentials        credentials
+	commandCredentials commandCredentials
+	credentialsMu      sync.RWMutex
+	notices            noticed
+	callbackMu         sync.Mutex
+	callbacksClosed    bool
+	callbacks          sync.WaitGroup
+	usage              usageState
 	// watchers counts open Watch and WatchChanges streams; stopBeat ends
 	// the observation beat they keep running.
 	watchMu  sync.Mutex

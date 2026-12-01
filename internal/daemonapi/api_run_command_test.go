@@ -1,6 +1,8 @@
 package daemonapi_test
 
 import (
+	"github.com/regb/workitem/internal/model"
+	"os"
 	"strings"
 	"testing"
 
@@ -9,10 +11,8 @@ import (
 	"github.com/regb/workitem/internal/apitest"
 )
 
-// A person runs a command in an item's checkout as in a terminal opened
-// there: its output is the job's log tail, its exit status the job's
-// result, and it runs as the person, with no agent credential.
-func TestRunCommandRunsInTheCheckoutAsThePerson(t *testing.T) {
+// Run builds the agent environment without starting an agent.
+func TestRunCommandRunsInTheCheckoutAsTheItem(t *testing.T) {
 	t.Parallel()
 	f := apitest.New(t)
 	repo := f.Repository(t, "test")
@@ -31,9 +31,16 @@ func TestRunCommandRunsInTheCheckoutAsThePerson(t *testing.T) {
 	if code := job.GetCommand().ExitCode; code != 3 {
 		t.Fatalf("exit code %d", code)
 	}
-	for _, want := range []string{"hello from the repository", checkout.Claim.Path, "id=" + item.Id, "credential=none", "oops"} {
+	for _, want := range []string{"hello from the repository", checkout.Claim.Path, "id=" + item.Id, "credential=" + f.DataRoot(), "oops"} {
 		if !strings.Contains(job.LogTail, want) {
 			t.Errorf("output lacks %q:\n%s", want, job.LogTail)
+		}
+	}
+	for _, line := range strings.Split(job.LogTail, "\n") {
+		if path, ok := strings.CutPrefix(line, "credential="); ok {
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Fatalf("credential survived normal exit: %v", err)
+			}
 		}
 	}
 	stopped := run(t, &v1.RunCommandRequest{Command: "echo started; sleep 30", TimeoutSeconds: 1})
@@ -43,7 +50,11 @@ func TestRunCommandRunsInTheCheckoutAsThePerson(t *testing.T) {
 	refused(t, connect.CodeInvalidArgument, f.Clients.Workspaces.RunCommand, &v1.RunCommandRequest{ItemId: item.Id, Command: "  "})
 	backlog := newItem(t, f, repo, "no checkout")
 	refused(t, connect.CodeFailedPrecondition, f.Clients.Workspaces.RunCommand, &v1.RunCommandRequest{ItemId: backlog.Id, Command: "true"})
+	asMe := apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.RunCommandAsMe, &v1.RunCommandAsMeRequest{ItemId: item.Id, Command: "echo credential=${WI_ITEM_CREDENTIAL_FILE:-none}"}).Job)
+	if !strings.Contains(asMe.LogTail, "credential=none") || asMe.CommandExecution.RanAs != model.OperatorUser {
+		t.Fatalf("as me: %v", asMe)
+	}
 	// Running commands as a person is a person's.
 	agent, _ := f.AgentClients(t, item.Id)
-	refused(t, connect.CodePermissionDenied, agent.Workspaces.RunCommand, &v1.RunCommandRequest{ItemId: item.Id, Command: "true"})
+	refused(t, connect.CodePermissionDenied, agent.Workspaces.RunCommandAsMe, &v1.RunCommandAsMeRequest{ItemId: item.Id, Command: "true"})
 }

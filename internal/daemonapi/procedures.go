@@ -116,6 +116,7 @@ var procedures = map[string]procedure{
 	c.WorkspaceServiceGetWorkspaceDocumentProcedure:  readItem,
 	c.WorkspaceServiceSaveWorkspaceFileProcedure:     changeItem,
 	c.WorkspaceServiceRunCommandProcedure:            readItem,
+	c.WorkspaceServiceRunCommandAsMeProcedure:        readItem,
 
 	// Agents.
 	c.AgentServiceGetAgentProcedure:            readItem,

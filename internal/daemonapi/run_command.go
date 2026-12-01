@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/model"
 )
 
 const (
@@ -20,10 +21,22 @@ const (
 	commandOutputEvery = 250 * time.Millisecond
 )
 
-// RunCommand runs shell code in an item's checkout for a person, as a job
-// whose log tail is its output and whose result is its exit status.
+// RunCommand runs as the item, without starting its agent.
 func (s *Server) RunCommand(ctx context.Context, req *connect.Request[v1.RunCommandRequest]) (*connect.Response[v1.RunCommandResponse], error) {
+	return s.runCommand(ctx, req.Msg, false)
+}
+
+func (s *Server) RunCommandAsMe(ctx context.Context, req *connect.Request[v1.RunCommandAsMeRequest]) (*connect.Response[v1.RunCommandAsMeResponse], error) {
 	r := req.Msg
+	out, err := s.runCommand(ctx, &v1.RunCommandRequest{ItemId: r.ItemId, Command: r.Command, TimeoutSeconds: r.TimeoutSeconds}, true)
+	if err != nil {
+		return nil, err
+	}
+	return response(&v1.RunCommandAsMeResponse{Job: out.Msg.Job}, nil)
+}
+
+func (s *Server) runCommand(ctx context.Context, r *v1.RunCommandRequest, asMe bool) (*connect.Response[v1.RunCommandResponse], error) {
+	click := model.ActingOrigin(ctx)
 	if strings.TrimSpace(r.Command) == "" {
 		return nil, invalid("command is required")
 	}
@@ -40,10 +53,33 @@ func (s *Server) RunCommand(ctx context.Context, req *connect.Request[v1.RunComm
 	job := s.startJobKey(ctx, "run_command", "run_command:"+id(), r.ItemId, "", func(ctx context.Context, j *jobRun) error {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
+		ranAs := model.ItemPrincipal(r.ItemId)
+		if asMe {
+			ranAs = click.Actor
+		}
+		j.change(func(job *v1.Job) {
+			job.CommandExecution = &v1.CommandExecution{ClickedBy: click.Actor, RanAs: ranAs, Command: r.Command}
+		})
+		credentialFile := ""
+		if !asMe {
+			snapshot, _ := j.snapshot()
+			path, revoke, err := s.issueCommandCredential(r.ItemId, snapshot.Id, click)
+			if err != nil {
+				return err
+			}
+			defer revoke()
+			credentialFile = path
+		}
 		j.phase("running")
 		out := &outputTail{job: j}
-		code, err := s.App.RunCommand(ctx, resolve(r.ItemId), r.Command, out)
+		code, err := s.App.RunCommand(ctx, resolve(r.ItemId), r.Command, out, credentialFile)
 		out.flush()
+		if ctx.Err() == context.Canceled {
+			return ctx.Err()
+		}
+		if !asMe && (err != nil || code != 0) {
+			out.note("If this command needs operator access, use Run as me and confirm the command. It was not retried.")
+		}
 		if err != nil {
 			return err
 		}

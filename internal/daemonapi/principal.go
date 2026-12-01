@@ -21,7 +21,8 @@ import (
 type principal struct {
 	kind credential.Kind
 	// itemID is the item whose agent calls, for item credentials.
-	itemID string
+	itemID        string
+	commandOrigin model.Origin
 }
 
 // OperatorUser is the one user an installation has.
@@ -110,6 +111,9 @@ func (s *Server) authenticate(header http.Header) (principal, error) {
 			return principal{kind: credential.Proxy}, nil
 		}
 	case credential.Item:
+		if origin, ok := s.commandCredentials.lookup(value); ok {
+			return principal{kind: credential.Item, itemID: value.ItemID, commandOrigin: origin}, nil
+		}
 		valid, err := s.Core.Database().VerifyItemCredential(value)
 		if err != nil {
 			return principal{}, connect.NewError(connect.CodeUnavailable, err)
@@ -143,6 +147,9 @@ func (s *Server) RotateCredentials(ctx context.Context, req *connect.Request[v1.
 // is a user, and for the user who owns the top of its item's owner chain
 // when it is an item's agent.
 func (s *Server) callerOrigin(ctx context.Context, who principal) model.Origin {
+	if who.commandOrigin.Actor != "" {
+		return who.commandOrigin
+	}
 	origin := model.Origin{Actor: who.String()}
 	if !who.item() {
 		return origin

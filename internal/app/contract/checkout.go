@@ -35,4 +35,6 @@ type ExecRequest struct {
 	// InheritProcessGroup preserves an existing runtime's controlling terminal
 	// and process group. Cancellation kills only the child in this mode.
 	InheritProcessGroup bool
+	// StopProcessGroup kills descendants when the foreground command ends.
+	StopProcessGroup bool
 }
