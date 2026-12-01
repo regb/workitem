@@ -195,7 +195,7 @@ func summarize(line uint64, data []byte) (protocol.ConversationFact, bool) {
 		Sidechain           bool            `json:"isSidechain"`
 		Meta                bool            `json:"isMeta"`
 		APIError            bool            `json:"isApiErrorMessage"`
-		Error               string          `json:"error"`
+		Error               errorCode       `json:"error"`
 		CompactSummary      bool            `json:"isCompactSummary"`
 		Subtype             string          `json:"subtype"`
 		PreventContinuation bool            `json:"preventContinuation"`

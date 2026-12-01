@@ -39,3 +39,24 @@ func TestHistoryMarksHarnessReplies(t *testing.T) {
 		t.Fatalf("messages=%+v", page.Messages)
 	}
 }
+
+// A system api_error record carries the error's details as an object, not a
+// code: the transcript still reads, and the replies around it show.
+func TestStructuredSystemErrorsDoNotBreakTheTranscript(t *testing.T) {
+	systemError := `{"type":"system","subtype":"api_error","uuid":"e","parentUuid":"u","timestamp":"2026-12-01T19:34:18Z","level":"error","error":{"status":529,"error":{"type":"overloaded_error","message":"Overloaded"}},"retryInMs":1000,"retryAttempt":1}`
+	reply := `{"type":"assistant","uuid":"a","parentUuid":"e","timestamp":"2026-12-01T19:34:31Z","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}`
+	if fact, valid := summarize(3, []byte(systemError)); valid && fact.Terminal {
+		t.Fatalf("a retried API error ended the turn: %+v", fact)
+	}
+	path := historyFixture(t, `{"type":"user","uuid":"u","parentUuid":null,"message":{"content":"task"}}`, systemError, reply)
+	page, err := ReadHistoryPage(context.Background(), path, "", "")
+	if err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	if n := len(page.Messages); n < 2 || page.Messages[n-1].Text() != "Done." {
+		t.Fatalf("messages=%+v", page.Messages)
+	}
+	if fact, valid := summarize(4, []byte(reply)); !valid || fact.Failed {
+		t.Fatalf("reply fact=%+v valid=%v", fact, valid)
+	}
+}

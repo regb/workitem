@@ -33,8 +33,8 @@ type historyRecord struct {
 	CompactSummary bool   `json:"isCompactSummary"`
 	APIError       bool   `json:"isApiErrorMessage"`
 	// Error classifies an API error reply, such as rate_limit.
-	Error       string `json:"error"`
-	Subtype     string `json:"subtype"`
+	Error       errorCode `json:"error"`
+	Subtype     string    `json:"subtype"`
 	CompactInfo struct {
 		PreTokens int `json:"preTokens"`
 	} `json:"compactMetadata"`
