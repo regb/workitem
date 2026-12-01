@@ -703,9 +703,13 @@ enum AccessTargetKind {
   ACCESS_TARGET_KIND_BRANCH = 2;
   ACCESS_TARGET_KIND_PROFILE = 3;
   ACCESS_TARGET_KIND_EVERY_ITEM = 4;
+  // A registered repository: view sees it and its files, write files items
+  // in it and syncs it. An item's agent holds write on its own repository.
+  ACCESS_TARGET_KIND_REPOSITORY = 5;
 }
 
-// AccessTarget names an item, a repository branch, an agent profile, or every item.
+// AccessTarget names an item, a repository, a repository branch, an agent
+// profile, or every item.
 message AccessTarget {
   AccessTargetKind kind = 1;
   string id = 2;

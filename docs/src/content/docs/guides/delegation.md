@@ -97,6 +97,8 @@ An agent's `wi` commands act as its item, not as you. Each time an agent starts,
 
 An item's agent has write on itself: it works in its checkout and moves its branch, while editing the item, changing its state, driving its own agent and answering its questions are its owner's. It has manage on its delegations and message on its owner. Every owner above an item has manage. Reading an item also covers its descendants, but higher levels do not automatically extend to descendants. No agent has write on an integration branch unless granted: an agent finishes with a merge request (`wi merge --request`) and its owner merges, you from the web's Merge button or `wi merge`. A repository where agents should merge themselves into main takes one grant: every item's agent, write, on that branch.
 
+Repositories are access targets too. An item's agent has write on its own item's repository: it sees it, lists and searches its files, syncs it, and files items in it. Other repositories it sees, reads or files work in only by a grant: view shows the repository and its files, write also files items there and syncs it. Repository lists show an agent only what it may view; you are not limited. A message level means nothing on a repository and is refused. As with any target, an agent may pass view down to its delegations, never write. On host checkouts this binds what agents do through wi, not what their processes can read on disk: it becomes a boundary with sandboxed checkouts.
+
 Manage on a target permits granting any level there. View or message may be passed down to delegations, but write and control never pass down. Thus an agent can grant a delegation at most message on itself unless it holds manage there. Branch and every-item grants are the repository admin's. An agent's grants end when an item they join closes; yours stay. Granting again replaces the entry's level. Old stored integrate grants become control. The CLI refuses `--level integrate`; choose control or write instead.
 
 ```bash
@@ -105,6 +107,7 @@ wi access grant --every-item --everything --level view
 wi access grant --item orchestrator --on parser-fix --level control
 wi access grant --item builder --on-branch main --repo workitem --level write
 wi access grant --item builder --on-profile pi --level view
+wi access grant --item planner --on-repo biskoui --level write
 wi access revoke ENTRY_ID
 ```
 

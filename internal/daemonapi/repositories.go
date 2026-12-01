@@ -43,7 +43,7 @@ func (s *Server) ListRepositories(ctx context.Context, req *connect.Request[v1.L
 	values, err := s.Local.ListRepositoryViews(ctx)
 	out := &v1.ListRepositoriesResponse{Repositories: []*v1.Repository{}}
 	for _, value := range values {
-		if value.Archived && !req.Msg.IncludeArchived {
+		if value.Archived && !req.Msg.IncludeArchived || !s.mayViewRepository(ctx, value.ID) {
 			continue
 		}
 		r := repository(value.OwnedRepository)

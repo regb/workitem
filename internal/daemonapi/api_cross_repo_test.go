@@ -22,6 +22,9 @@ func TestCrossRepositoryDelegationsDoNotMerge(t *testing.T) {
 	parent, _ := activeItem(t, f, home, "parent")
 	asParent, _ := f.AgentClients(t, parent.Id)
 
+	// Filing work in another repository takes a person's grant.
+	refused(t, connect.CodePermissionDenied, asParent.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: other, Title: "elsewhere"})
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:" + parent.Id, Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY, Id: other}, Level: v1.AccessLevel_ACCESS_LEVEL_WRITE})
 	created := call(t, asParent.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: other, Title: "elsewhere"}).Item
 	if created.Owner != "item:"+parent.Id {
 		t.Fatalf("owner: %s", created.Owner)

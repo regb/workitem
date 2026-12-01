@@ -45,18 +45,19 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		branch := fs.String("on-branch", "", "the branch granted on; requires --repo")
 		repo := fs.String("repo", "", "the branch's repository")
 		profile := fs.String("on-profile", "", "the agent profile granted on")
+		onRepo := fs.String("on-repo", "", "the repository granted on")
 		level := fs.String("level", "", "view, message, write, control or manage")
 		if err := rpcParse(fs, args); err != nil {
 			return err
 		}
 		targets := 0
-		for _, selected := range []bool{*on != "", *branch != "", *profile != "", *everything} {
+		for _, selected := range []bool{*on != "", *branch != "", *profile != "", *onRepo != "", *everything} {
 			if selected {
 				targets++
 			}
 		}
 		if (*item == "") == !*every || targets != 1 || (*branch != "") != (*repo != "") || *level == "" || fs.NArg() != 0 {
-			return usageErr{errors.New("usage: wi access grant (--item ITEM | --every-item) (--on ITEM | --on-branch BRANCH --repo REPO | --on-profile NAME | --everything) --level view|message|write|control|manage")}
+			return usageErr{errors.New("usage: wi access grant (--item ITEM | --every-item) (--on ITEM | --on-repo REPO | --on-branch BRANCH --repo REPO | --on-profile NAME | --everything) --level view|message|write|control|manage")}
 		}
 		parsed, err := model.ParseAccessLevel(*level)
 		if err != nil {
@@ -86,6 +87,13 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		}
 		if *profile != "" {
 			request.Target = &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE, Id: *profile}
+		}
+		if *onRepo != "" {
+			repositoryID, err := rpcRepository(ctx, cfg, *onRepo)
+			if err != nil {
+				return err
+			}
+			request.Target = &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY, Id: repositoryID}
 		}
 		value, err := cfg.API.Items.GrantAccess(ctx, rpcRequest(cfg, request))
 		if err != nil {
@@ -134,6 +142,8 @@ func onText(target *v1.AccessTarget) string {
 		return "branch " + target.Id + " in repository " + target.RepositoryId
 	case v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE:
 		return "profile " + target.Id
+	case v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY:
+		return "repository " + target.Id
 	case v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM:
 		return "every item"
 	default:

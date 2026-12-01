@@ -48,10 +48,13 @@ const (
 type AccessTargetKind string
 
 const (
-	AccessTargetItem      AccessTargetKind = "item"
-	AccessTargetBranch    AccessTargetKind = "branch"
-	AccessTargetProfile   AccessTargetKind = "profile"
-	AccessTargetEveryItem AccessTargetKind = "every_item"
+	AccessTargetItem    AccessTargetKind = "item"
+	AccessTargetBranch  AccessTargetKind = "branch"
+	AccessTargetProfile AccessTargetKind = "profile"
+	// AccessTargetRepository is a registered repository: view sees it and
+	// its files, write files items in it and syncs it.
+	AccessTargetRepository AccessTargetKind = "repository"
+	AccessTargetEveryItem  AccessTargetKind = "every_item"
 )
 
 // AccessTarget names a resource. Branch IDs are branch names within RepositoryID.
@@ -78,6 +81,10 @@ func (t AccessTarget) Validate() error {
 	case AccessTargetProfile:
 		if t.ID == "" || strings.TrimSpace(t.ID) != t.ID || strings.ContainsAny(t.ID, "/\\\x00\n\r") || t.RepositoryID != "" {
 			return fmt.Errorf("profile target requires a profile name and no repository")
+		}
+	case AccessTargetRepository:
+		if !ValidID(t.ID) || t.RepositoryID != "" {
+			return fmt.Errorf("repository target requires a valid repository ID and no other repository")
 		}
 	case AccessTargetEveryItem:
 		if t.ID != "" || t.RepositoryID != "" {

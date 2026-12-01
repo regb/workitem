@@ -342,7 +342,69 @@ func (s *Server) targetAccess(ctx context.Context, subject string, target model.
 	if err != nil {
 		return model.AccessNone, rpcError(err)
 	}
-	return model.TargetAccess(subject, target, entries), nil
+	level := model.TargetAccess(subject, target, entries)
+	// An item's agent works in its own repository, and files work there.
+	if target.Kind == model.AccessTargetRepository && level < model.AccessWrite && s.ownRepository(ctx, subject) == target.ID {
+		level = model.AccessWrite
+	}
+	return level, nil
+}
+
+// ownRepository is the repository of the item whose agent subject is, or "".
+func (s *Server) ownRepository(ctx context.Context, subject string) string {
+	itemID := model.PrincipalItem(subject)
+	if itemID == "" {
+		return ""
+	}
+	item, err := s.canonical(ctx, itemID, 0)
+	if err != nil {
+		return ""
+	}
+	return item.Manifest.Repository.ID
+}
+
+// repositoryLevels are the levels an item's agent needs on the repository a
+// call names. People pass through the repository administrator.
+var repositoryLevels = map[string]model.AccessLevel{
+	corev1connect.RepositoryServiceGetRepositoryProcedure:         model.AccessView,
+	corev1connect.RepositoryServiceGetRepositoryStatusProcedure:   model.AccessView,
+	corev1connect.RepositoryServiceGetRepositorySettingsProcedure: model.AccessView,
+	corev1connect.RepositoryServiceGetCheckoutSetupProcedure:      model.AccessView,
+	corev1connect.RepositoryServiceGetEnvironmentProcedure:        model.AccessView,
+	corev1connect.RepositoryServiceListRepositoryFilesProcedure:   model.AccessView,
+	corev1connect.RepositoryServiceSearchRepositoryFilesProcedure: model.AccessView,
+	corev1connect.RepositoryServiceSyncRepositoryProcedure:        model.AccessWrite,
+	corev1connect.ItemServiceCreateItemProcedure:                  model.AccessWrite,
+	corev1connect.LifecycleServiceCreateAndStartItemProcedure:     model.AccessWrite,
+}
+
+// requireRepositoryLevel checks an item's agent's access to the repository
+// a call names: filing work in another repository, or reading it, takes a
+// person's grant.
+func (s *Server) requireRepositoryLevel(ctx context.Context, procedure string, message any) error {
+	needed, ok := repositoryLevels[procedure]
+	if !ok || !caller(ctx).principal.item() {
+		return nil
+	}
+	read := procedures[procedure].repository
+	if read == nil {
+		return nil
+	}
+	repository := read(message)
+	if repository == "" {
+		return nil
+	}
+	return s.requireTargetLevel(ctx, procedure, model.AccessTarget{Kind: model.AccessTargetRepository, ID: repository}, needed)
+}
+
+// mayViewRepository says whether the caller may see a repository.
+func (s *Server) mayViewRepository(ctx context.Context, repositoryID string) bool {
+	who := caller(ctx).principal
+	if !who.item() {
+		return true
+	}
+	level, err := s.targetAccess(ctx, who.String(), model.AccessTarget{Kind: model.AccessTargetRepository, ID: repositoryID})
+	return err == nil && level >= model.AccessView
 }
 
 // requireTargetLevel checks a resolved resource, including bare branches.
@@ -363,6 +425,8 @@ func (s *Server) requireTargetLevel(ctx context.Context, procedure string, targe
 				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-branch %q --repo %s --level %s", who.itemID, target.ID, target.RepositoryID, needed)
 			case model.AccessTargetProfile:
 				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-profile %q --level %s", who.itemID, target.ID, needed)
+			case model.AccessTargetRepository:
+				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-repo %s --level %s", who.itemID, target.ID, needed)
 			}
 			if s.accessRequests.recordTargetNotice(who.String(), target, needed) && s.startCallback() {
 				go func() {
@@ -400,6 +464,9 @@ func (s *Server) authorizeRequest(ctx context.Context, procedure string, message
 		}
 	}
 
+	if err := s.requireRepositoryLevel(ctx, procedure, message); err != nil {
+		return err
+	}
 	if rule := procedures[procedure]; rule.levelFor != nil {
 		return s.requireLevel(ctx, procedure, requestItem(procedure, message), rule.levelFor(message))
 	}
@@ -435,6 +502,7 @@ func targetFromAPI(target *v1.AccessTarget) (model.AccessTarget, error) {
 		v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH:     model.AccessTargetBranch,
 		v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE:    model.AccessTargetProfile,
 		v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM: model.AccessTargetEveryItem,
+		v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY: model.AccessTargetRepository,
 	}
 	kind, ok := kinds[target.Kind]
 	if !ok {
@@ -449,10 +517,11 @@ func targetFromAPI(target *v1.AccessTarget) (model.AccessTarget, error) {
 
 func targetToAPI(target model.AccessTarget) *v1.AccessTarget {
 	kinds := map[model.AccessTargetKind]v1.AccessTargetKind{
-		model.AccessTargetItem:      v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM,
-		model.AccessTargetBranch:    v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH,
-		model.AccessTargetProfile:   v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE,
-		model.AccessTargetEveryItem: v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM,
+		model.AccessTargetItem:       v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM,
+		model.AccessTargetBranch:     v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH,
+		model.AccessTargetProfile:    v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE,
+		model.AccessTargetRepository: v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY,
+		model.AccessTargetEveryItem:  v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM,
 	}
 	return &v1.AccessTarget{Kind: kinds[target.Kind], Id: target.ID, RepositoryId: target.RepositoryID}
 }
@@ -491,6 +560,9 @@ func (s *Server) GrantAccess(ctx context.Context, req *connect.Request[v1.GrantA
 	}
 	subject := strings.TrimSpace(r.Subject)
 	level := model.AccessLevel(r.Level)
+	if target.Kind == model.AccessTargetRepository && level == model.AccessMessage {
+		return nil, invalid("a repository takes view, write or manage: there is nothing to message")
+	}
 	if !s.mayGrant(ctx, caller(ctx).principal, subject, target, level) {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("granting %s requires manage on the target; only view or message may pass to your delegations, and branch or every-item grants require the repository administrator; ask your user", level))
 	}

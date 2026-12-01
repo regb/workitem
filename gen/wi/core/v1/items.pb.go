@@ -333,6 +333,9 @@ const (
 	AccessTargetKind_ACCESS_TARGET_KIND_BRANCH      AccessTargetKind = 2
 	AccessTargetKind_ACCESS_TARGET_KIND_PROFILE     AccessTargetKind = 3
 	AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM  AccessTargetKind = 4
+	// A registered repository: view sees it and its files, write files items
+	// in it and syncs it. An item's agent holds write on its own repository.
+	AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY AccessTargetKind = 5
 )
 
 // Enum value maps for AccessTargetKind.
@@ -343,6 +346,7 @@ var (
 		2: "ACCESS_TARGET_KIND_BRANCH",
 		3: "ACCESS_TARGET_KIND_PROFILE",
 		4: "ACCESS_TARGET_KIND_EVERY_ITEM",
+		5: "ACCESS_TARGET_KIND_REPOSITORY",
 	}
 	AccessTargetKind_value = map[string]int32{
 		"ACCESS_TARGET_KIND_UNSPECIFIED": 0,
@@ -350,6 +354,7 @@ var (
 		"ACCESS_TARGET_KIND_BRANCH":      2,
 		"ACCESS_TARGET_KIND_PROFILE":     3,
 		"ACCESS_TARGET_KIND_EVERY_ITEM":  4,
+		"ACCESS_TARGET_KIND_REPOSITORY":  5,
 	}
 )
 
@@ -4384,7 +4389,8 @@ func (x *ReadAttachmentResponse) GetChunk() []byte {
 	return nil
 }
 
-// AccessTarget names an item, a repository branch, an agent profile, or every item.
+// AccessTarget names an item, a repository, a repository branch, an agent
+// profile, or every item.
 type AccessTarget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Kind  AccessTargetKind       `protobuf:"varint,1,opt,name=kind,proto3,enum=wi.core.v1.AccessTargetKind" json:"kind,omitempty"`
@@ -5739,13 +5745,14 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\x14ACCESS_LEVEL_MESSAGE\x10\x02\x12\x16\n" +
 	"\x12ACCESS_LEVEL_WRITE\x10\x06\x12\x18\n" +
 	"\x14ACCESS_LEVEL_CONTROL\x10\a\x12\x17\n" +
-	"\x13ACCESS_LEVEL_MANAGE\x10\b\"\x04\b\x03\x10\x03\"\x04\b\x04\x10\x04\"\x04\b\x05\x10\x05*\x16ACCESS_LEVEL_INTEGRATE*\xb5\x01\n" +
+	"\x13ACCESS_LEVEL_MANAGE\x10\b\"\x04\b\x03\x10\x03\"\x04\b\x04\x10\x04\"\x04\b\x05\x10\x05*\x16ACCESS_LEVEL_INTEGRATE*\xd8\x01\n" +
 	"\x10AccessTargetKind\x12\"\n" +
 	"\x1eACCESS_TARGET_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17ACCESS_TARGET_KIND_ITEM\x10\x01\x12\x1d\n" +
 	"\x19ACCESS_TARGET_KIND_BRANCH\x10\x02\x12\x1e\n" +
 	"\x1aACCESS_TARGET_KIND_PROFILE\x10\x03\x12!\n" +
-	"\x1dACCESS_TARGET_KIND_EVERY_ITEM\x10\x042\xeb\x0e\n" +
+	"\x1dACCESS_TARGET_KIND_EVERY_ITEM\x10\x04\x12!\n" +
+	"\x1dACCESS_TARGET_KIND_REPOSITORY\x10\x052\xeb\x0e\n" +
 	"\vItemService\x12K\n" +
 	"\n" +
 	"CreateItem\x12\x1d.wi.core.v1.CreateItemRequest\x1a\x1e.wi.core.v1.CreateItemResponse\x12G\n" +

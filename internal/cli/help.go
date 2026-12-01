@@ -298,15 +298,16 @@ var helpDocs = map[string]helpDoc{
 		SeeAlso:     []string{"agent", "access"},
 	},
 	"access": {
-		Summary: "Grant agents access to items, branches and profiles",
-		Usage:   []string{"wi access [list]", "wi access grant (--item <selector> | --every-item) (--on <selector> | --on-branch <branch> --repo <repo> | --on-profile <name> | --everything) --level <level>", "wi access revoke <entry-id>"},
+		Summary: "Grant agents access to items, repositories, branches and profiles",
+		Usage:   []string{"wi access [list]", "wi access grant (--item <selector> | --every-item) (--on <selector> | --on-repo <repo> | --on-branch <branch> --repo <repo> | --on-profile <name> | --everything) --level <level>", "wi access revoke <entry-id>"},
 		Description: []string{
 			"Each level includes those below: view reads the item, conversation and workspace; message adds messages, notes, blockers, review captures and comments; write changes workspace files, commits and merges branches; control edits the item, drives its agent, approves reviews and shelves; manage closes, reopens and grants access. The old integrate level is refused: choose control or write instead.",
 			"An item's agent has write on itself (it works in its checkout and moves its branch, but editing the item, driving its own agent and answering its questions are its owner's), manage on its delegations and message on its owner. Every owner above an item has manage. Merging needs write on the resolved target and, on the source item, being its own agent, its outstanding merge request for that revision and target, or write. No agent has write on an integration branch unless granted: agents request merges (wi merge --request), and owners merge. To let every agent merge itself into main: wi access grant --every-item --on-branch main --repo REPO --level write.",
+			"A repository takes view (see it, list and search its files, read its status and settings) or write (also file items in it and sync it). An item's agent has write on its own item's repository and nothing on others: filing work in another repository, or reading it, takes a grant. Repository lists show an agent only what it may view.",
 			"Manage on a target permits granting any level there. View or message may be passed down to delegations; write and control never pass down. Branch and every-item grants are the repository admin's. Granting again replaces an entry's level. An agent's grants end when the items they join close. Deleting items, changing owners and administering repositories, profiles, schedules or the daemon remain the operator's.",
 			"A refused agent is told which level it lacks and the command to grant it.",
 		},
-		Examples: []string{"wi access", "wi access grant --every-item --everything --level view", "wi access grant --item reviewer --on parser-fix --level control", "wi access grant --item builder --on-branch main --repo workitem --level write", "wi access grant --item builder --on-profile pi --level view"},
+		Examples: []string{"wi access", "wi access grant --every-item --everything --level view", "wi access grant --item reviewer --on parser-fix --level control", "wi access grant --item builder --on-branch main --repo workitem --level write", "wi access grant --item builder --on-profile pi --level view", "wi access grant --item planner --on-repo biskoui --level write"},
 		SeeAlso:  []string{"edit"},
 	},
 	"show": {
