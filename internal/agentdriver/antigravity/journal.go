@@ -55,6 +55,9 @@ type Record struct {
 	Reason string `json:"reason,omitempty"`
 	// Error is the agent's failure text, shown in history.
 	Error string `json:"error,omitempty"`
+	// Steered marks the reply written before a steering message: the turn
+	// went on after it, so it is not the turn's end.
+	Steered bool `json:"steered,omitempty"`
 }
 
 // Step is a stretch of an older journal's reply: text and reasoning, then
@@ -188,7 +191,7 @@ func fact(line uint64, r Record) (protocol.ConversationFact, bool) {
 	case recordUser:
 		return protocol.ConversationFact{Line: line, Type: "message", Role: "user", Timestamp: r.Timestamp, ContentTypes: []string{"text"}}, true
 	case recordAssistant:
-		f := protocol.ConversationFact{Line: line, Type: "message", Role: "assistant", Timestamp: r.Timestamp, StopReason: r.StopReason, Failed: r.Failed, Terminal: true}
+		f := protocol.ConversationFact{Line: line, Type: "message", Role: "assistant", Timestamp: r.Timestamp, StopReason: r.StopReason, Failed: r.Failed, Terminal: !r.Steered}
 		if r.Reason != "" {
 			f.StopReason, f.UsageProvider = r.Reason, reasonUsageProvider(r.Reason)
 		}
@@ -224,7 +227,10 @@ func observe(path string, now time.Time) (protocol.ConversationObservation, []st
 		if f.Role == "user" {
 			out.LastUserPrompt = &copy
 		} else {
-			out.LastAssistantMessage, out.LastTerminalAssistant = &copy, &copy
+			out.LastAssistantMessage = &copy
+			if f.Terminal {
+				out.LastTerminalAssistant = &copy
+			}
 		}
 		return nil
 	}, func(uint64) { out.MalformedLines++ })

@@ -723,6 +723,7 @@ func (rt *runtime) prompt(c protocol.ControlCommand) error {
 		blocks = append(blocks, acp.ContentBlock{Type: "image", Data: image.Data, MIMEType: image.MIMEType})
 		images = append(images, protocol.HistoryImage{MIMEType: image.MIMEType, Data: image.Data})
 	}
+	rt.saveSteered()
 	if err := rt.journal.append(Record{Type: recordUser, ID: id, RequestID: c.RequestID, Text: strings.TrimSpace(c.Message), Images: images}); err != nil {
 		return err
 	}
@@ -746,6 +747,42 @@ func (rt *runtime) prompt(c protocol.ControlCommand) error {
 	rt.content.PromptSaved(c.RequestID, []string{id})
 	rt.emit(protocol.RuntimeEvent{Type: protocol.EventCommandAccepted, CommandID: c.ID, RequestID: c.RequestID, DeliveryState: "submitted"})
 	return nil
+}
+
+// saveSteered records the reply written so far, before a message that steers
+// the running turn, so history keeps their order: the work before it, the
+// message, the work after it. The turn goes on in a new live message. A call
+// still running moves to it, since its result belongs there.
+func (rt *runtime) saveSteered() {
+	t := rt.turn
+	if t == nil || len(t.parts) == 0 {
+		return
+	}
+	var done, running []protocol.Part
+	for _, part := range t.parts {
+		if part.Tool != nil && part.Tool.Status == "running" {
+			running = append(running, part)
+		} else {
+			done = append(done, part)
+		}
+	}
+	if len(done) == 0 {
+		return
+	}
+	rt.sequence++
+	id := fmt.Sprintf("a-%s-%d", rt.request.Runtime.ID, rt.sequence)
+	if err := rt.journal.append(Record{Type: recordAssistant, ID: id, Parts: done, Steered: true}); err != nil {
+		fmt.Fprintf(os.Stderr, "Antigravity journal write failed: %v\n", err)
+		return
+	}
+	rt.content.MarkSaved(t.text(), []string{id})
+	t.parts, t.toolIndex, t.replyEnded = nil, map[string]int{}, false
+	rt.content.StartMessage()
+	for _, part := range running {
+		t.parts = append(t.parts, part)
+		t.toolIndex[part.Tool.ID] = len(t.parts) - 1
+		rt.content.UpdateTool(protocol.EventToolStarted, "", part.Tool.ID, part.Tool.Name, part.Tool.Input, part.Tool.Output, false)
+	}
 }
 
 // begin opens a turn, for a prompt or for work agy starts by itself.

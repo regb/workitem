@@ -217,6 +217,74 @@ func TestRepliesKeepTheirPartsInOrder(t *testing.T) {
 	}
 }
 
+// A message that steers a running turn comes after the work done before it,
+// in history as on screen: that work is saved as a reply of its own, which
+// does not end the turn, and the turn goes on in a new live message. A call
+// still running when the message came moves on with the turn.
+func TestSteeringKeepsTheWorkBeforeItInOrder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "conversation.jsonl")
+	j, err := openJournal(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.close()
+	rt := &runtime{journal: j, content: &protocol.ContentServer{}, emitFn: func(protocol.RuntimeEvent) {}}
+	rt.request.Runtime.ID = "r"
+	chunk := func(kind, text string) acp.SessionUpdate {
+		content, _ := json.Marshal(map[string]string{"type": "text", "text": text})
+		return acp.SessionUpdate{Kind: kind, Content: content}
+	}
+	read, run, completed := "read_file", "run_command", acp.ToolCompleted
+	if err := rt.journal.append(Record{Type: recordUser, ID: "u-r-0", Text: "First"}); err != nil {
+		t.Fatal(err)
+	}
+	rt.begin("c", "")
+	rt.update(chunk(acp.UpdateAgentMessage, "Reading."))
+	rt.update(acp.SessionUpdate{Kind: acp.UpdateToolCall, ToolCallID: "t1", Name: &read})
+	rt.update(acp.SessionUpdate{Kind: acp.UpdateToolCallPatch, ToolCallID: "t1", Status: &completed})
+	rt.update(acp.SessionUpdate{Kind: acp.UpdateToolCall, ToolCallID: "t2", Name: &run})
+
+	// The steering message, as prompt records it.
+	rt.saveSteered()
+	if err := rt.journal.append(Record{Type: recordUser, ID: "u-r-9", Text: "Steer"}); err != nil {
+		t.Fatal(err)
+	}
+	if parts := rt.content.Snapshot().Parts; len(parts) != 1 || parts[0].Tool == nil || parts[0].Tool.ID != "t2" {
+		t.Fatalf("live message after steering: %+v", parts)
+	}
+	if obs, _ := observe(path, time.Time{}); obs.InferredTurnState != "incomplete" || obs.LastTerminalAssistant != nil {
+		t.Fatalf("a steered reply ended the turn: %+v", obs)
+	}
+	rt.update(acp.SessionUpdate{Kind: acp.UpdateToolCallPatch, ToolCallID: "t2", Status: &completed})
+	rt.update(chunk(acp.UpdateAgentMessage, "Done."))
+	rt.settle()
+
+	page, err := historyPage(path, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, m := range page.Messages {
+		line := m.Role + ":"
+		for _, part := range m.Parts {
+			switch {
+			case part.Tool != nil:
+				line += " [" + part.Tool.ID + " " + part.Tool.Status + "]"
+			case part.IsText():
+				line += " " + part.Text
+			}
+		}
+		got = append(got, line)
+	}
+	want := []string{"user: First", "assistant: Reading. [t1 completed]", "user: Steer", "assistant: [t2 completed] Done."}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("history:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if obs, _ := observe(path, time.Time{}); obs.InferredTurnState != "idle" || obs.LastTerminalAssistant == nil {
+		t.Fatalf("settled turn: %+v", obs)
+	}
+}
+
 func TestAUsageLimitSettlesNamingAntigravity(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "conversation.jsonl")
 	j, err := openJournal(path)

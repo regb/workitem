@@ -172,15 +172,20 @@ func TestAntigravityDriverEndToEnd(t *testing.T) {
 	waitReply("Chose: Green S+L+XL (accept)")
 	f.idle(item)
 
-	// A message during a turn steers it.
+	// A message during a turn steers it, and history keeps the order: the
+	// work before the message, the message, the work after it.
 	send("hold on", v1.Delivery_DELIVERY_PROMPT)
 	time.Sleep(300 * time.Millisecond)
 	send("steered", v1.Delivery_DELIVERY_STEER)
 	waitReply("Echo: steered")
-	if !strings.Contains(lastReply(), "Working on it.") {
-		t.Fatalf("steered turn: %q", lastReply())
-	}
 	f.idle(item)
+	if messages := history(); len(messages) < 4 || messageText(messages[len(messages)-4]) != "hold on" || !strings.Contains(messageText(messages[len(messages)-3]), "Working on it.") || messageText(messages[len(messages)-2]) != "steered" || strings.Contains(messageText(messages[len(messages)-1]), "Working on it.") {
+		var got []string
+		for _, m := range messages {
+			got = append(got, m.Role.String()+": "+messageText(m))
+		}
+		t.Fatalf("steered turn out of order:\n%s", strings.Join(got, "\n"))
+	}
 
 	// Stop cancels the turn.
 	send("hold again", v1.Delivery_DELIVERY_PROMPT)
