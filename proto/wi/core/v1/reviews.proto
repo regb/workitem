@@ -46,7 +46,7 @@ service ReviewService {
   // SaveReviewDraft adds or replaces a draft comment.
   rpc SaveReviewDraft(SaveReviewDraftRequest) returns (SaveReviewDraftResponse);
   rpc DeleteReviewDrafts(DeleteReviewDraftsRequest) returns (DeleteReviewDraftsResponse);
-  // PublishReviewRound publishes drafts as one round on a revision, then
+  // PublishReviewRound records drafts and a verdict as one round on a revision, then
   // notifies the agent as NotifyReviewRound does when it can. A round whose
   // agent is not running, or could not be told, is still published: its
   // round has no notified_at, warnings say why, and NotifyReviewRound tells
@@ -55,13 +55,13 @@ service ReviewService {
   // ReplyReviewThreads adds the agent's replies, optionally capturing a new
   // revision they address. Addressed is evidence, never a resolution.
   rpc ReplyReviewThreads(ReplyReviewThreadsRequest) returns (ReplyReviewThreadsResponse);
-  // GetReviewIntent reads the approvals recorded on a revision. Approval is
-  // informational: nothing, merge included, requires it.
+  // GetReviewIntent reads verdicts and merge requests recorded on a revision.
+  // Verdicts are informational: nothing, merge included, requires them.
   rpc GetReviewIntent(GetReviewIntentRequest) returns (GetReviewIntentResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
-  // SetReviewIntent records approve, withdraw_approval, request_review or
-  // request_changes on a revision.
+  // SetReviewIntent records a verdict (approve, withdraw_approval or
+  // request_changes) or a merge request (request_review or withdraw_request).
   rpc SetReviewIntent(SetReviewIntentRequest) returns (SetReviewIntentResponse);
   // NotifyReviewRound sends the agent one message pointing at a round: a
   // prompt when idle, a follow-up when busy. It never starts an agent,
@@ -381,6 +381,12 @@ message DeleteReviewDraftsRequest {
   uint32 expected_version = 4;
 }
 
+// ReviewVerdict judges the exact revision published with a round.
+message ReviewVerdict {
+  ApprovalKind kind = 1;
+  string message = 2;
+}
+
 message PublishReviewRoundRequest {
   string item_id = 1;
   string operation_id = 2;
@@ -388,6 +394,8 @@ message PublishReviewRoundRequest {
   string from_revision_id = 4;
   repeated string draft_ids = 5;
   uint32 expected_version = 6;
+  // Required except for comment-only rounds by the item's own agent.
+  ReviewVerdict verdict = 7;
 }
 
 message ReviewReply {

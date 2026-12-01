@@ -160,7 +160,7 @@ func TestReviewsRoundsRepliesAndIntent(t *testing.T) {
 			t.Fatalf("drafts after deletion: %v", left)
 		}
 	})
-	publish := &v1.PublishReviewRoundRequest{ItemId: item, OperationId: "publish", RevisionId: "r1", DraftIds: []string{draft}}
+	publish := &v1.PublishReviewRoundRequest{Verdict: &v1.ReviewVerdict{Kind: v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES, Message: "Review summary"}, ItemId: item, OperationId: "publish", RevisionId: "r1", DraftIds: []string{draft}}
 	t.Run("a round is published even when no agent can be notified", func(t *testing.T) {
 		published := call(t, f.Clients.Reviews.PublishReviewRound, publish)
 		if published.Result.RoundId != "q1" || len(published.Warnings) != 1 || !strings.Contains(published.Warnings[0], "review round q1 is published, but its agent was not told") {
@@ -363,7 +363,7 @@ func TestReviewsNotifyTheAgent(t *testing.T) {
 			workspacesWrite(t, checkout, "review.txt", "code\n")
 			revision := reviewsCapture(t, f, item.Id, checkout.Claim, "snapshot").Revision.Id
 			draft := call(t, f.Clients.Reviews.SaveReviewDraft, &v1.SaveReviewDraftRequest{ItemId: item.Id, OperationId: "draft", Draft: &v1.ReviewDraft{Anchor: &v1.ReviewAnchor{RevisionId: revision}, Body: "private concern not copied to chat"}}).Result.DraftId
-			publish := &v1.PublishReviewRoundRequest{ItemId: item.Id, OperationId: "publish", RevisionId: revision, DraftIds: []string{draft}}
+			publish := &v1.PublishReviewRoundRequest{Verdict: &v1.ReviewVerdict{Kind: v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES, Message: "Review summary"}, ItemId: item.Id, OperationId: "publish", RevisionId: revision, DraftIds: []string{draft}}
 			if round := call(t, f.Clients.Reviews.PublishReviewRound, publish); round.Result.RoundId != "q1" {
 				t.Fatalf("round: %v", round)
 			}

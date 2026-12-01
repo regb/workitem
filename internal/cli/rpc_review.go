@@ -18,7 +18,7 @@ func rpcReview(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 	switch command {
 	case "threads", "thread", "drafts", "comment", "publish", "reply", "resolve", "reopen", "withdraw":
 		return rpcReviewDiscussion(ctx, command, args, cfg, jsonOut)
-	case "intent", "approve", "request-review", "request-changes", "withdraw-approval", "notify":
+	case "verdict", "intent", "approve", "request-review", "request-changes", "withdraw-approval", "notify":
 		return rpcReviewIntent(ctx, command, args, cfg, jsonOut)
 	case "capture-status":
 		return rpcReviewCaptureStatus(ctx, args, cfg, jsonOut)

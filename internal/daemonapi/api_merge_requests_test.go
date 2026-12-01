@@ -55,8 +55,8 @@ func TestMergeRequestConsentAndDefaults(t *testing.T) {
 			approved = true
 		}
 	}
-	if !approved {
-		t.Fatalf("missing merger approval: %v", intent)
+	if approved || intent.Approved {
+		t.Fatalf("merge invented a verdict: %v", intent)
 	}
 }
 

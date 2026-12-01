@@ -232,6 +232,10 @@ func ValidRequest(actor string, target Target, repository string) bool {
 	return strings.TrimSpace(actor) != "" && ValidBody(actor) && strings.TrimSpace(target.Branch) != "" && ValidBody(target.Branch) && target.RepositoryID == repository
 }
 
+func ValidVerdict(kind string) bool {
+	return kind == "approve" || kind == "withdraw_approval" || kind == "request_changes"
+}
+
 func ValidDecision(kind string) bool {
 	return kind == "approve" || kind == "withdraw_approval" || kind == "request_review" || kind == "request_changes" || kind == "withdraw_request"
 }
@@ -265,13 +269,12 @@ func (s State) OutstandingRequest() *Approval {
 	return request
 }
 
-// RecordMerge consumes only the exact request merged, and records its approval.
+// RecordMerge consumes only the exact request merged. It records no verdict.
 func (s *State) RecordMerge(m Merge) bool {
 	request := s.OutstandingRequest()
 	consumed := request != nil && request.Revision == m.Revision && strings.TrimPrefix(request.Target.Branch, "refs/heads/") == strings.TrimPrefix(m.Target, "refs/heads/")
 	if consumed {
 		m.RequestID = request.ID
-		s.Approvals = append(s.Approvals, Approval{ID: fmt.Sprintf("a%d", len(s.Approvals)+1), Revision: m.Revision, Kind: "approve", Actor: m.Actor, CreatedAt: m.CreatedAt})
 	}
 	s.Merges = append(s.Merges, m)
 	return consumed

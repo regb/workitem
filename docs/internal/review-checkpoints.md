@@ -1,6 +1,6 @@
 # Retained review snapshots
 
-Review content is canonical item data in the coordinator's top-level `review_records` bbolt bucket. It is not a rebuildable projection. Revisions, threads, drafts, rounds, replies, optional approvals, merge records, capture gaps, and recent retry receipts are committed with compact events. Bodies stay in canonical records, never event payloads.
+Review content is canonical item data in the coordinator's top-level `review_records` bbolt bucket. It is not a rebuildable projection. Revisions, threads, drafts, rounds, replies, verdicts, merge requests, merge records, capture gaps, and recent retry receipts are committed with compact events. Bodies stay in canonical records, never event payloads.
 
 Git stores code only, under create-only `refs/wi/review/<item>/snapshots/<id>` refs. The app creates the ref before storing its revision. A crash or failed record write can leave a harmless unrecorded ref. There is no metadata ref, publication intent, recovery scan, reconciliation, quarantine, or Git-content repair path.
 
@@ -21,11 +21,11 @@ wi review diff r1 r2 --patch
 
 ## Discussion and notification
 
-Save reviewer drafts against immutable comparisons, then publish exact draft IDs as a round. Publishing consumes the selected drafts and appends messages atomically. Agent replies can mark a concern addressed but cannot resolve it. Only published reviewer decisions resolve, reopen or withdraw concerns.
+Save reviewer drafts against immutable comparisons, then publish exact draft IDs as a round. Publishing consumes the selected drafts and records messages, the round and its verdict on the same revision atomically. The verdict message is the summary; threads hold the detail. A verdict is required except for a comment-only round by the item's own agent. Verdicts need message access, but the item's own agent cannot judge its work. Agent replies can mark a concern addressed but cannot resolve it. Only published reviewer decisions resolve, reopen or withdraw concerns.
 
 ```sh
 wi review comment --revision r2 --path source.go --line 12 -m 'Check this case'
-wi review publish --revision r2 --drafts d1
+wi review publish --revision r2 --drafts d1 --verdict request-changes --summary 'Handle the edge case'
 wi review threads --unresolved --json
 wi review reply --revision r3 --thread t1 -m 'Fixed' --addressed
 wi review reply --capture --stdin --operation-id fixes
@@ -36,4 +36,4 @@ Capture-plus-reply stores the new revision and whole validated reply batch toget
 
 Publication commits before one generic notification attempt: idle prompt or busy follow-up. No agent, controller contention and delivery failures are partial outcomes; the round remains published. The browser's published-round section and `wi review notify qN` provide explicit notification actions. A failed browser attempt retains its command identity for a manual retry; nothing retries automatically. There is no review notification outbox or retry worker. A round stores only notified-at and the ordinary command ID. Uncertain messages are never replayed automatically.
 
-Approval is informational and never blocks operations. Deleting an item removes its canonical review records in the same transaction, then deletes its snapshot refs. Ref cleanup failure reports a partial outcome, without retaining the item or creating a repair job.
+Verdicts are approve, request changes and withdraw approval. Read them with `wi review verdict rN`; record them separately with `wi review approve|request-changes|withdraw-approval rN -m TEXT`. Verdicts are informational and never block operations. Merge requests use `wi merge --request` and `wi merge --withdraw`. Merging records the merger and consumed request, not an approval. Deleting an item removes its canonical review records in the same transaction, then deletes its snapshot refs. Ref cleanup failure reports a partial outcome, without retaining the item or creating a repair job.

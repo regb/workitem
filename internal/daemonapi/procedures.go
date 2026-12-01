@@ -159,16 +159,11 @@ var procedures = map[string]procedure{
 	c.ReviewServicePublishReviewRoundProcedure:    reviewChange,
 	c.ReviewServiceReplyReviewThreadsProcedure:    reviewChange,
 	c.ReviewServiceGetReviewIntentProcedure:       readItem,
-	c.ReviewServiceSetReviewIntentProcedure: {item: itemField, levelFor: func(m any) model.AccessLevel {
-		if kind := m.(*v1.SetReviewIntentRequest).Kind; kind == v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW || kind == v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_REQUEST {
-			return model.AccessMessage
-		}
-		return model.AccessControl
-	}},
-	c.ReviewServiceNotifyReviewRoundProcedure: reviewChange,
-	c.ReviewServiceGetReviewProcedure:         readItem,
-	c.ReviewServiceGetReviewFileProcedure:     readItem,
-	c.ReviewServiceListReviewCommitsProcedure: readItem,
+	c.ReviewServiceSetReviewIntentProcedure:       reviewChange,
+	c.ReviewServiceNotifyReviewRoundProcedure:     reviewChange,
+	c.ReviewServiceGetReviewProcedure:             readItem,
+	c.ReviewServiceGetReviewFileProcedure:         readItem,
+	c.ReviewServiceListReviewCommitsProcedure:     readItem,
 
 	// Repositories. A status that fetches changes the store.
 	c.RepositoryServiceListRepositoriesProcedure:  noItem,

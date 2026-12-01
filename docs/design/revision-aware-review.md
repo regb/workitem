@@ -6,7 +6,7 @@ Wi owns review workflow; Pierre renders source, diffs, trees and editing. The br
 
 ## Records and identity
 
-Each item has revisions `r1`, `r2`, threads `t1`, `t2`, drafts, published rounds `q1`, `q2`, replies, optional approvals, capture gaps and merge records. IDs are scoped to the item and do not restart after a merge. There are no change groups. Merge records establish integration boundaries without hiding earlier history.
+Each item has revisions `r1`, `r2`, threads `t1`, `t2`, drafts, published rounds `q1`, `q2`, replies, verdicts, merge requests, capture gaps and merge records. IDs are scoped to the item and do not restart after a merge. There are no change groups. Merge records establish integration boundaries without hiding earlier history.
 
 Review content is canonical item data in the top-level `review_records` bbolt bucket. It is not a rebuildable projection. Content changes and compact events commit in the same transaction. Comment bodies, draft text and other review content stay in canonical records, not event payloads.
 
@@ -44,17 +44,17 @@ No checkout skips silently. Other capture failures retain a visible gap and reas
 
 Snapshots use a scratch index and preserve real HEAD, branch refs, staging, stash, file modes and symlink blobs. They do not run repository filters or follow symlinks. Git ignore rules and bounded file/total sizes govern inclusion; exclusions are visible and never make a revision unusable. There is no secret-path deny-list or promise of exclusive agent authorship. Native continuations, background work and external writers can race capture, so snapshots are best-effort observations, not precise per-run coverage claims.
 
-## Discussion and optional approval
+## Discussion and verdicts
 
 A comment is anchored to an immutable comparison and optionally a path, old/new side and line range. Original anchors do not move when code changes. An outdated location is not a resolved concern.
 
-Reviewer drafts publish as an exact batch. Publishing consumes those drafts and appends thread messages and a round in one transaction. Text still being composed stays in memory and is never replaced by polling. Drafts saved to the coordinator are durable.
+Reviewer drafts publish as an exact batch. Publishing consumes those drafts and appends thread messages, a round and a verdict on the same revision in one transaction. The verdict message is the summary. Only the item's own agent may publish comment-only rounds; it cannot give a verdict on its own work. Text still being composed stays in memory and is never replaced by polling. Drafts saved to the coordinator are durable.
 
 Agent replies form validated batches. `reply --capture` records the new revision and entire reply batch together. Addressed is evidence at a revision, not reviewer resolution. Published reviewer decisions resolve, reopen or withdraw concerns.
 
 Only the most recent 200 retry receipts remain in the item state. Successful retries in that window return the original result without recapturing newer bytes. The coordinator's compact command history refuses expired retries rather than silently reapplying them.
 
-Request review, request changes, approval and withdrawal are informational records. Approval is optional and never blocks merge, close or another operation. New revisions do not inherit an old revision's approval.
+Approve, request changes and withdraw approval are reviewer verdicts, requiring message access. Verdicts never block merge, close or another operation. New revisions do not inherit an old revision's verdict. Merge requests are separate author records, created with `wi merge --request` and withdrawn with `wi merge --withdraw`. A merge records its actor and consumed request but no approval.
 
 ## One-shot notification
 
@@ -83,10 +83,10 @@ wi review revisions --json
 wi review checkpoint --capture-id observation-1
 wi review diff r1 r2 --patch
 wi review comment --revision r2 --path src/example.go --line 20 -m 'Check this case'
-wi review publish --revision r2 --drafts d1
+wi review publish --revision r2 --drafts d1 --verdict request-changes --summary 'Check this case'
 wi review threads --unresolved --json
 wi review reply --capture --stdin --operation-id fixes
-wi review resolve t1 --revision r3
+wi review resolve t1 --revision r3 --verdict approve --summary 'Fix verified'
 wi review notify q1
 wi merge --message 'Reviewed result'
 wi merge --rebase

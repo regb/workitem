@@ -12,7 +12,13 @@ type Reply struct {
 	Body      string `json:"body"`
 	Addressed bool   `json:"addressed"`
 }
+type Verdict struct {
+	Kind    string
+	Message string
+}
+
 type Mutation struct {
+	Verdict *Verdict `json:"verdict,omitempty"`
 	// ManageRequest is set only by an authorized item manager.
 	ManageRequest                                              bool `json:"manage_request,omitempty"`
 	OperationID, Kind, Revision, FromRevision, Intent, Message string
@@ -111,6 +117,9 @@ func (s *State) Apply(r Mutation, now time.Time) (Receipt, error) {
 		}
 		s.Drafts = kept
 	case "publish":
+		if r.Verdict != nil && (!ValidVerdict(r.Verdict.Kind) || !ValidBody(r.Verdict.Message)) {
+			return result, errors.New("invalid verdict")
+		}
 		if _, err := s.Find(r.Revision); err != nil {
 			return result, err
 		}
@@ -164,6 +173,12 @@ func (s *State) Apply(r Mutation, now time.Time) (Receipt, error) {
 		s.Drafts = kept
 		s.Rounds = append(s.Rounds, q)
 		result.Round = q.ID
+		result.Revision = r.Revision
+		if r.Verdict != nil {
+			a := Approval{ID: fmt.Sprintf("a%d", len(s.Approvals)+1), Revision: r.Revision, Kind: r.Verdict.Kind, Message: r.Verdict.Message, Actor: r.Actor, CreatedAt: now}
+			s.Approvals = append(s.Approvals, a)
+			result.Approval = a.ID
+		}
 	case "reply":
 		if err := s.ValidateReplies(r.Replies); err != nil {
 			return result, err
@@ -180,7 +195,7 @@ func (s *State) Apply(r Mutation, now time.Time) (Receipt, error) {
 		result.Revision = r.Revision
 	case "intent":
 		if !ValidDecision(r.Intent) || !ValidBody(r.Message) {
-			return result, errors.New("invalid approval or review intent")
+			return result, errors.New("invalid verdict or merge request")
 		}
 		if r.Intent == "withdraw_request" {
 			request := s.OutstandingRequest()

@@ -106,7 +106,7 @@ type ReviewServiceClient interface {
 	// SaveReviewDraft adds or replaces a draft comment.
 	SaveReviewDraft(context.Context, *connect.Request[v1.SaveReviewDraftRequest]) (*connect.Response[v1.SaveReviewDraftResponse], error)
 	DeleteReviewDrafts(context.Context, *connect.Request[v1.DeleteReviewDraftsRequest]) (*connect.Response[v1.DeleteReviewDraftsResponse], error)
-	// PublishReviewRound publishes drafts as one round on a revision, then
+	// PublishReviewRound records drafts and a verdict as one round on a revision, then
 	// notifies the agent as NotifyReviewRound does when it can. A round whose
 	// agent is not running, or could not be told, is still published: its
 	// round has no notified_at, warnings say why, and NotifyReviewRound tells
@@ -115,11 +115,11 @@ type ReviewServiceClient interface {
 	// ReplyReviewThreads adds the agent's replies, optionally capturing a new
 	// revision they address. Addressed is evidence, never a resolution.
 	ReplyReviewThreads(context.Context, *connect.Request[v1.ReplyReviewThreadsRequest]) (*connect.Response[v1.ReplyReviewThreadsResponse], error)
-	// GetReviewIntent reads the approvals recorded on a revision. Approval is
-	// informational: nothing, merge included, requires it.
+	// GetReviewIntent reads verdicts and merge requests recorded on a revision.
+	// Verdicts are informational: nothing, merge included, requires them.
 	GetReviewIntent(context.Context, *connect.Request[v1.GetReviewIntentRequest]) (*connect.Response[v1.GetReviewIntentResponse], error)
-	// SetReviewIntent records approve, withdraw_approval, request_review or
-	// request_changes on a revision.
+	// SetReviewIntent records a verdict (approve, withdraw_approval or
+	// request_changes) or a merge request (request_review or withdraw_request).
 	SetReviewIntent(context.Context, *connect.Request[v1.SetReviewIntentRequest]) (*connect.Response[v1.SetReviewIntentResponse], error)
 	// NotifyReviewRound sends the agent one message pointing at a round: a
 	// prompt when idle, a follow-up when busy. It never starts an agent,
@@ -388,7 +388,7 @@ type ReviewServiceHandler interface {
 	// SaveReviewDraft adds or replaces a draft comment.
 	SaveReviewDraft(context.Context, *connect.Request[v1.SaveReviewDraftRequest]) (*connect.Response[v1.SaveReviewDraftResponse], error)
 	DeleteReviewDrafts(context.Context, *connect.Request[v1.DeleteReviewDraftsRequest]) (*connect.Response[v1.DeleteReviewDraftsResponse], error)
-	// PublishReviewRound publishes drafts as one round on a revision, then
+	// PublishReviewRound records drafts and a verdict as one round on a revision, then
 	// notifies the agent as NotifyReviewRound does when it can. A round whose
 	// agent is not running, or could not be told, is still published: its
 	// round has no notified_at, warnings say why, and NotifyReviewRound tells
@@ -397,11 +397,11 @@ type ReviewServiceHandler interface {
 	// ReplyReviewThreads adds the agent's replies, optionally capturing a new
 	// revision they address. Addressed is evidence, never a resolution.
 	ReplyReviewThreads(context.Context, *connect.Request[v1.ReplyReviewThreadsRequest]) (*connect.Response[v1.ReplyReviewThreadsResponse], error)
-	// GetReviewIntent reads the approvals recorded on a revision. Approval is
-	// informational: nothing, merge included, requires it.
+	// GetReviewIntent reads verdicts and merge requests recorded on a revision.
+	// Verdicts are informational: nothing, merge included, requires them.
 	GetReviewIntent(context.Context, *connect.Request[v1.GetReviewIntentRequest]) (*connect.Response[v1.GetReviewIntentResponse], error)
-	// SetReviewIntent records approve, withdraw_approval, request_review or
-	// request_changes on a revision.
+	// SetReviewIntent records a verdict (approve, withdraw_approval or
+	// request_changes) or a merge request (request_review or withdraw_request).
 	SetReviewIntent(context.Context, *connect.Request[v1.SetReviewIntentRequest]) (*connect.Response[v1.SetReviewIntentResponse], error)
 	// NotifyReviewRound sends the agent one message pointing at a round: a
 	// prompt when idle, a follow-up when busy. It never starts an agent,

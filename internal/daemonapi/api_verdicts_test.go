@@ -1,0 +1,61 @@
+package daemonapi_test
+
+import (
+	"testing"
+
+	"connectrpc.com/connect"
+	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/model"
+)
+
+func TestVerdictsAndCommentOnlyRounds(t *testing.T) {
+	t.Parallel()
+	f, item, checkout := workspacesCheckout(t)
+	own, _ := f.AgentClients(t, item)
+	repo := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).Item.Repository.Id
+	reviewer, _ := activeItem(t, f, repo, "reviewer")
+	other, _ := f.AgentClients(t, reviewer.Id)
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(reviewer.Id), Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM, Id: item}, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+	workspacesWrite(t, checkout, "example.txt", "one\n")
+	reviewsCapture(t, f, item, checkout.Claim, "one")
+	draft := call(t, own.Reviews.SaveReviewDraft, &v1.SaveReviewDraftRequest{ItemId: item, OperationId: "draft", Draft: &v1.ReviewDraft{Anchor: &v1.ReviewAnchor{RevisionId: "r1"}, Body: "Detail"}}).Result.DraftId
+	publish := &v1.PublishReviewRoundRequest{ItemId: item, OperationId: "publish", RevisionId: "r1", DraftIds: []string{draft}}
+	refused(t, connect.CodeInvalidArgument, other.Reviews.PublishReviewRound, publish)
+	refused(t, connect.CodeInvalidArgument, f.Clients.Reviews.PublishReviewRound, publish)
+	before := call(t, f.Clients.Reviews.GetReviewDrafts, &v1.GetReviewDraftsRequest{ItemId: item})
+	if len(before.Drafts) != 1 {
+		t.Fatal("missing verdict consumed draft", before)
+	}
+	for _, kind := range []v1.ApprovalKind{v1.ApprovalKind_APPROVAL_KIND_APPROVE, v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_APPROVAL, v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES} {
+		refused(t, connect.CodePermissionDenied, own.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: item, OperationId: "self-verdict", RevisionId: "r1", Kind: kind})
+		call(t, other.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: item, OperationId: kind.String(), RevisionId: "r1", Kind: kind})
+	}
+	publish.Verdict = &v1.ReviewVerdict{Kind: v1.ApprovalKind_APPROVAL_KIND_APPROVE, Message: "Summary"}
+	refused(t, connect.CodePermissionDenied, own.Reviews.PublishReviewRound, publish)
+	publish.Verdict.Kind = v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW
+	if _, err := other.Reviews.PublishReviewRound(t.Context(), connect.NewRequest(publish)); err == nil {
+		t.Fatal("merge request accepted as verdict")
+	}
+	if after := call(t, f.Clients.Reviews.GetReviewDrafts, &v1.GetReviewDraftsRequest{ItemId: item}); len(after.Drafts) != 1 {
+		t.Fatal("invalid verdict consumed draft")
+	}
+	publish.Verdict.Kind = v1.ApprovalKind_APPROVAL_KIND_APPROVE
+	round := call(t, other.Reviews.PublishReviewRound, publish)
+	intent := call(t, f.Clients.Reviews.GetReviewIntent, &v1.GetReviewIntentRequest{ItemId: item, RevisionId: "r1"})
+	verdict := intent.Approvals[len(intent.Approvals)-1]
+	if round.Result.RoundId != "q1" || round.Result.ApprovalId != verdict.Id || verdict.RevisionId != "r1" || verdict.Message != "Summary" || verdict.Actor != model.ItemPrincipal(reviewer.Id) || !intent.Approved {
+		t.Fatalf("round verdict not recorded: %v %v", round, intent)
+	}
+	if again := call(t, other.Reviews.PublishReviewRound, publish); !again.Result.Reused {
+		t.Fatal("retry republished")
+	}
+	draft = call(t, own.Reviews.SaveReviewDraft, &v1.SaveReviewDraftRequest{ItemId: item, OperationId: "own-draft", Draft: &v1.ReviewDraft{Anchor: &v1.ReviewAnchor{RevisionId: "r1"}, Body: "Author context"}}).Result.DraftId
+	comment := call(t, own.Reviews.PublishReviewRound, &v1.PublishReviewRoundRequest{ItemId: item, OperationId: "comment-only", RevisionId: "r1", DraftIds: []string{draft}})
+	if comment.Result.RoundId != "q2" || comment.Result.ApprovalId != "" {
+		t.Fatal("author round invented verdict", comment)
+	}
+	after := call(t, f.Clients.Reviews.GetReviewIntent, &v1.GetReviewIntentRequest{ItemId: item, RevisionId: "r1"})
+	if len(after.Approvals) != len(intent.Approvals) {
+		t.Fatal("comment-only round changed verdicts")
+	}
+}

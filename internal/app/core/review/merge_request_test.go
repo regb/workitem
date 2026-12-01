@@ -35,7 +35,7 @@ func TestRequestNeedsRevisionRequesterAndResolvedTarget(t *testing.T) {
 	}
 }
 
-func TestMergeConsumesOnlyMatchingRequestAndRecordsApproval(t *testing.T) {
+func TestMergeConsumesOnlyMatchingRequestWithoutVerdict(t *testing.T) {
 	for _, mismatch := range []string{"revision", "target", ""} {
 		t.Run(mismatch, func(t *testing.T) {
 			s := requestedState(t)
@@ -56,11 +56,10 @@ func TestMergeConsumesOnlyMatchingRequestAndRecordsApproval(t *testing.T) {
 				}
 				return
 			}
-			if s.OutstandingRequest() != nil || !s.Approved("r1") {
-				t.Fatal("request not consumed/approved", s)
+			if s.OutstandingRequest() != nil || s.Approved("r1") || len(s.Approvals) != 1 {
+				t.Fatal("request not consumed or merge invented a verdict", s)
 			}
-			approval := s.Approvals[len(s.Approvals)-1]
-			if approval.Actor != "merger" || approval.Revision != "r1" || s.Merges[0].RequestID != "a1" || !s.Merges[0].NotWhatWasReviewed {
+			if s.Merges[0].Actor != "merger" || s.Merges[0].RequestID != "a1" || !s.Merges[0].NotWhatWasReviewed {
 				t.Fatal("merge evidence missing", s)
 			}
 			// Persisted intent history must retain consumption, actor and patch result.

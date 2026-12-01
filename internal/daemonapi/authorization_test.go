@@ -104,7 +104,7 @@ func TestAnswerQuestionNeedsManage(t *testing.T) {
 	check(stranger, true)
 }
 
-func TestReviewIntentLevelDependsOnKind(t *testing.T) {
+func TestVerdictsAndMergeRequestsNeedOnlyMessage(t *testing.T) {
 	s, _, target, stranger := authorizationFixture(t)
 	ctx := authorizationContext(t, principal{kind: credential.Item, itemID: stranger})
 	if _, err := s.Core.Database().GrantAccess(model.AccessEntry{Subject: model.ItemPrincipal(stranger), Target: model.AccessTarget{Kind: model.AccessTargetItem, ID: target}, Level: model.AccessMessage}); err != nil {
@@ -112,7 +112,7 @@ func TestReviewIntentLevelDependsOnKind(t *testing.T) {
 	}
 	for _, kind := range []v1.ApprovalKind{v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW, v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_REQUEST, v1.ApprovalKind_APPROVAL_KIND_APPROVE, v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_APPROVAL, v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES} {
 		err := s.authorizeRequest(ctx, c.ReviewServiceSetReviewIntentProcedure, &v1.SetReviewIntentRequest{ItemId: target, Kind: kind})
-		if (err == nil) != (kind == v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW || kind == v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_REQUEST) {
+		if err != nil {
 			t.Errorf("%s: %v", kind, err)
 		}
 	}

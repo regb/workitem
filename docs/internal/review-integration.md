@@ -12,6 +12,6 @@
 
 `--rebase` preserves the rebased ordinary series and fast-forwards instead of creating a squash. `--message` applies only to squash. Existing `--target`, `--local`, upstream synchronization and target-checkout restrictions remain.
 
-Approval is informational. Unresolved threads and unpublished drafts produce warnings, not refusals. Exclusions do not make a revision unusable. Ignored files overlapping a rebase or target-checkout update are protected.
+Verdicts are informational. Unresolved threads and unpublished drafts produce warnings, not refusals. Exclusions do not make a revision unusable. Ignored files overlapping a rebase or target-checkout update are protected.
 
 Successful durable steps are never rolled back just because a later step fails. In particular, a published target remains published if recording evidence or advancing/synchronizing a checkout fails. The job reports a partial outcome. There is no automatic replay after target advancement. An explicit retry of already-integrated code cannot create an empty duplicate squash.

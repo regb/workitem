@@ -4,7 +4,7 @@ An item's immutable checkout specification identifies its Wi branch. Capturing i
 
 Manual, settlement and capture-plus-reply snapshots share the same app implementation. It checks the registered Git common directory and actual checkout root, then observes branch, HEAD and bounded file content before and after capture. A nested directory, replaced `.git`, stale claim or detected concurrent switch is rejected. A stable branch switch before capture is allowed.
 
-Every revision stores the branch and HEAD actually observed. Detached snapshots have an empty observed branch and an explicit detached flag. A new capture gets a new item-scoped revision identity even when bytes match a previous observation. Earlier bases, comparisons, comments and approvals remain unchanged. An exact successful retry returns its original record rather than recapturing.
+Every revision stores the branch and HEAD actually observed. Detached snapshots have an empty observed branch and an explicit detached flag. A new capture gets a new item-scoped revision identity even when bytes match a previous observation. Earlier bases, comparisons, comments and verdicts remain unchanged. An exact successful retry returns its original record rather than recapturing.
 
 The initial base is the first captured checkout HEAD. Later bases come from merge results, without another baseline snapshot. Release, slot reuse, closure and reopening retain existing review history.
 

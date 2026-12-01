@@ -27,7 +27,7 @@ func rpcReviewIntent(ctx context.Context, command string, args []string, cfg Con
 		return err
 	}
 	selection := fs.Arg(0)
-	if command == "intent" {
+	if command == "verdict" || command == "intent" {
 		out, err := cfg.API.Reviews.GetReviewIntent(ctx, rpcRequest(cfg, &v1.GetReviewIntentRequest{ItemId: id, RevisionId: selection}))
 		if err != nil {
 			return err
@@ -50,7 +50,7 @@ func rpcReviewIntent(ctx context.Context, command string, args []string, cfg Con
 	kinds := map[string]v1.ApprovalKind{"approve": v1.ApprovalKind_APPROVAL_KIND_APPROVE, "request-review": v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW, "request-changes": v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES, "withdraw-approval": v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_APPROVAL}
 	kind := kinds[command]
 	if kind == 0 {
-		return fmt.Errorf("unknown review intent %q", command)
+		return fmt.Errorf("unknown verdict or merge request %q", command)
 	}
 	out, err := cfg.API.Reviews.SetReviewIntent(ctx, rpcRequest(cfg, &v1.SetReviewIntentRequest{ItemId: id, OperationId: *operation, RevisionId: selection, Kind: kind, Message: *message}))
 	if err != nil {

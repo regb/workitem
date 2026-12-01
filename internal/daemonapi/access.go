@@ -2,6 +2,7 @@ package daemonapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/gen/wi/core/v1/corev1connect"
+	reviewcore "github.com/regb/workitem/internal/app/core/review"
 	"github.com/regb/workitem/internal/credential"
 	"github.com/regb/workitem/internal/model"
 )
@@ -378,6 +380,23 @@ func (s *Server) requireTargetLevel(ctx context.Context, procedure string, targe
 
 // authorizeRequest refines calls whose required level depends on the body.
 func (s *Server) authorizeRequest(ctx context.Context, procedure string, message any) error {
+	who := caller(ctx).principal
+	item := requestItem(procedure, message)
+	own := who.item() && who.itemID == item
+	switch r := message.(type) {
+	case *v1.SetReviewIntentRequest:
+		if own && reviewcore.ValidVerdict(coreApprovalKind(r.Kind)) {
+			return connect.NewError(connect.CodePermissionDenied, errors.New("an item's own agent cannot give a verdict on its work"))
+		}
+	case *v1.PublishReviewRoundRequest:
+		if own && r.Verdict != nil {
+			return connect.NewError(connect.CodePermissionDenied, errors.New("an item's own agent cannot give a verdict on its work"))
+		}
+		if !own && r.Verdict == nil {
+			return invalid("a verdict is required when publishing a review round")
+		}
+	}
+
 	if rule := procedures[procedure]; rule.levelFor != nil {
 		return s.requireLevel(ctx, procedure, requestItem(procedure, message), rule.levelFor(message))
 	}

@@ -2392,6 +2392,59 @@ func (x *DeleteReviewDraftsRequest) GetExpectedVersion() uint32 {
 	return 0
 }
 
+// ReviewVerdict judges the exact revision published with a round.
+type ReviewVerdict struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          ApprovalKind           `protobuf:"varint,1,opt,name=kind,proto3,enum=wi.core.v1.ApprovalKind" json:"kind,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReviewVerdict) Reset() {
+	*x = ReviewVerdict{}
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReviewVerdict) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReviewVerdict) ProtoMessage() {}
+
+func (x *ReviewVerdict) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReviewVerdict.ProtoReflect.Descriptor instead.
+func (*ReviewVerdict) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *ReviewVerdict) GetKind() ApprovalKind {
+	if x != nil {
+		return x.Kind
+	}
+	return ApprovalKind_APPROVAL_KIND_UNSPECIFIED
+}
+
+func (x *ReviewVerdict) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
 type PublishReviewRoundRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	ItemId          string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
@@ -2400,13 +2453,15 @@ type PublishReviewRoundRequest struct {
 	FromRevisionId  string                 `protobuf:"bytes,4,opt,name=from_revision_id,json=fromRevisionId,proto3" json:"from_revision_id,omitempty"`
 	DraftIds        []string               `protobuf:"bytes,5,rep,name=draft_ids,json=draftIds,proto3" json:"draft_ids,omitempty"`
 	ExpectedVersion uint32                 `protobuf:"varint,6,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Required except for comment-only rounds by the item's own agent.
+	Verdict       *ReviewVerdict `protobuf:"bytes,7,opt,name=verdict,proto3" json:"verdict,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PublishReviewRoundRequest) Reset() {
 	*x = PublishReviewRoundRequest{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[26]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2418,7 +2473,7 @@ func (x *PublishReviewRoundRequest) String() string {
 func (*PublishReviewRoundRequest) ProtoMessage() {}
 
 func (x *PublishReviewRoundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[26]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2431,7 +2486,7 @@ func (x *PublishReviewRoundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishReviewRoundRequest.ProtoReflect.Descriptor instead.
 func (*PublishReviewRoundRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{26}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *PublishReviewRoundRequest) GetItemId() string {
@@ -2476,6 +2531,13 @@ func (x *PublishReviewRoundRequest) GetExpectedVersion() uint32 {
 	return 0
 }
 
+func (x *PublishReviewRoundRequest) GetVerdict() *ReviewVerdict {
+	if x != nil {
+		return x.Verdict
+	}
+	return nil
+}
+
 type ReviewReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ThreadId      string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
@@ -2487,7 +2549,7 @@ type ReviewReply struct {
 
 func (x *ReviewReply) Reset() {
 	*x = ReviewReply{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[27]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2499,7 +2561,7 @@ func (x *ReviewReply) String() string {
 func (*ReviewReply) ProtoMessage() {}
 
 func (x *ReviewReply) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[27]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2512,7 +2574,7 @@ func (x *ReviewReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewReply.ProtoReflect.Descriptor instead.
 func (*ReviewReply) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{27}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ReviewReply) GetThreadId() string {
@@ -2554,7 +2616,7 @@ type ReplyReviewThreadsRequest struct {
 
 func (x *ReplyReviewThreadsRequest) Reset() {
 	*x = ReplyReviewThreadsRequest{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[28]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2566,7 +2628,7 @@ func (x *ReplyReviewThreadsRequest) String() string {
 func (*ReplyReviewThreadsRequest) ProtoMessage() {}
 
 func (x *ReplyReviewThreadsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[28]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2579,7 +2641,7 @@ func (x *ReplyReviewThreadsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplyReviewThreadsRequest.ProtoReflect.Descriptor instead.
 func (*ReplyReviewThreadsRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{28}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ReplyReviewThreadsRequest) GetItemId() string {
@@ -2655,7 +2717,7 @@ type ReviewMutation struct {
 
 func (x *ReviewMutation) Reset() {
 	*x = ReviewMutation{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[29]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2667,7 +2729,7 @@ func (x *ReviewMutation) String() string {
 func (*ReviewMutation) ProtoMessage() {}
 
 func (x *ReviewMutation) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[29]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2680,7 +2742,7 @@ func (x *ReviewMutation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewMutation.ProtoReflect.Descriptor instead.
 func (*ReviewMutation) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{29}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ReviewMutation) GetRoundId() string {
@@ -2741,7 +2803,7 @@ type SaveReviewDraftResponse struct {
 
 func (x *SaveReviewDraftResponse) Reset() {
 	*x = SaveReviewDraftResponse{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[30]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2753,7 +2815,7 @@ func (x *SaveReviewDraftResponse) String() string {
 func (*SaveReviewDraftResponse) ProtoMessage() {}
 
 func (x *SaveReviewDraftResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[30]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2766,7 +2828,7 @@ func (x *SaveReviewDraftResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveReviewDraftResponse.ProtoReflect.Descriptor instead.
 func (*SaveReviewDraftResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{30}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *SaveReviewDraftResponse) GetResult() *ReviewMutation {
@@ -2785,7 +2847,7 @@ type DeleteReviewDraftsResponse struct {
 
 func (x *DeleteReviewDraftsResponse) Reset() {
 	*x = DeleteReviewDraftsResponse{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[31]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2797,7 +2859,7 @@ func (x *DeleteReviewDraftsResponse) String() string {
 func (*DeleteReviewDraftsResponse) ProtoMessage() {}
 
 func (x *DeleteReviewDraftsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[31]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2810,7 +2872,7 @@ func (x *DeleteReviewDraftsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteReviewDraftsResponse.ProtoReflect.Descriptor instead.
 func (*DeleteReviewDraftsResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{31}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *DeleteReviewDraftsResponse) GetResult() *ReviewMutation {
@@ -2832,7 +2894,7 @@ type PublishReviewRoundResponse struct {
 
 func (x *PublishReviewRoundResponse) Reset() {
 	*x = PublishReviewRoundResponse{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[32]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2844,7 +2906,7 @@ func (x *PublishReviewRoundResponse) String() string {
 func (*PublishReviewRoundResponse) ProtoMessage() {}
 
 func (x *PublishReviewRoundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[32]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2857,7 +2919,7 @@ func (x *PublishReviewRoundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishReviewRoundResponse.ProtoReflect.Descriptor instead.
 func (*PublishReviewRoundResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{32}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *PublishReviewRoundResponse) GetResult() *ReviewMutation {
@@ -2883,7 +2945,7 @@ type ReplyReviewThreadsResponse struct {
 
 func (x *ReplyReviewThreadsResponse) Reset() {
 	*x = ReplyReviewThreadsResponse{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[33]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2895,7 +2957,7 @@ func (x *ReplyReviewThreadsResponse) String() string {
 func (*ReplyReviewThreadsResponse) ProtoMessage() {}
 
 func (x *ReplyReviewThreadsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[33]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2908,7 +2970,7 @@ func (x *ReplyReviewThreadsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplyReviewThreadsResponse.ProtoReflect.Descriptor instead.
 func (*ReplyReviewThreadsResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{33}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ReplyReviewThreadsResponse) GetResult() *ReviewMutation {
@@ -2928,7 +2990,7 @@ type GetReviewIntentRequest struct {
 
 func (x *GetReviewIntentRequest) Reset() {
 	*x = GetReviewIntentRequest{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[34]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2940,7 +3002,7 @@ func (x *GetReviewIntentRequest) String() string {
 func (*GetReviewIntentRequest) ProtoMessage() {}
 
 func (x *GetReviewIntentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[34]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2953,7 +3015,7 @@ func (x *GetReviewIntentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReviewIntentRequest.ProtoReflect.Descriptor instead.
 func (*GetReviewIntentRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{34}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GetReviewIntentRequest) GetItemId() string {
@@ -2982,7 +3044,7 @@ type GetReviewIntentResponse struct {
 
 func (x *GetReviewIntentResponse) Reset() {
 	*x = GetReviewIntentResponse{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[35]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2994,7 +3056,7 @@ func (x *GetReviewIntentResponse) String() string {
 func (*GetReviewIntentResponse) ProtoMessage() {}
 
 func (x *GetReviewIntentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[35]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3007,7 +3069,7 @@ func (x *GetReviewIntentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReviewIntentResponse.ProtoReflect.Descriptor instead.
 func (*GetReviewIntentResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{35}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetReviewIntentResponse) GetApprovals() []*ReviewApproval {
@@ -3050,7 +3112,7 @@ type SetReviewIntentRequest struct {
 
 func (x *SetReviewIntentRequest) Reset() {
 	*x = SetReviewIntentRequest{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[36]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3062,7 +3124,7 @@ func (x *SetReviewIntentRequest) String() string {
 func (*SetReviewIntentRequest) ProtoMessage() {}
 
 func (x *SetReviewIntentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[36]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3075,7 +3137,7 @@ func (x *SetReviewIntentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetReviewIntentRequest.ProtoReflect.Descriptor instead.
 func (*SetReviewIntentRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{36}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *SetReviewIntentRequest) GetItemId() string {
@@ -3157,7 +3219,7 @@ type SetReviewIntentResponse struct {
 
 func (x *SetReviewIntentResponse) Reset() {
 	*x = SetReviewIntentResponse{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[37]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3169,7 +3231,7 @@ func (x *SetReviewIntentResponse) String() string {
 func (*SetReviewIntentResponse) ProtoMessage() {}
 
 func (x *SetReviewIntentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[37]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3182,7 +3244,7 @@ func (x *SetReviewIntentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetReviewIntentResponse.ProtoReflect.Descriptor instead.
 func (*SetReviewIntentResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{37}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *SetReviewIntentResponse) GetResult() *ReviewMutation {
@@ -3204,7 +3266,7 @@ type NotifyReviewRoundRequest struct {
 
 func (x *NotifyReviewRoundRequest) Reset() {
 	*x = NotifyReviewRoundRequest{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[38]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3216,7 +3278,7 @@ func (x *NotifyReviewRoundRequest) String() string {
 func (*NotifyReviewRoundRequest) ProtoMessage() {}
 
 func (x *NotifyReviewRoundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[38]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3229,7 +3291,7 @@ func (x *NotifyReviewRoundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotifyReviewRoundRequest.ProtoReflect.Descriptor instead.
 func (*NotifyReviewRoundRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{38}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *NotifyReviewRoundRequest) GetItemId() string {
@@ -3262,7 +3324,7 @@ type NotifyReviewRoundResponse struct {
 
 func (x *NotifyReviewRoundResponse) Reset() {
 	*x = NotifyReviewRoundResponse{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[39]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3274,7 +3336,7 @@ func (x *NotifyReviewRoundResponse) String() string {
 func (*NotifyReviewRoundResponse) ProtoMessage() {}
 
 func (x *NotifyReviewRoundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[39]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3287,7 +3349,7 @@ func (x *NotifyReviewRoundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotifyReviewRoundResponse.ProtoReflect.Descriptor instead.
 func (*NotifyReviewRoundResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{39}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *NotifyReviewRoundResponse) GetRound() *ReviewRound {
@@ -3311,7 +3373,7 @@ type GetReviewRequest struct {
 
 func (x *GetReviewRequest) Reset() {
 	*x = GetReviewRequest{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[40]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3323,7 +3385,7 @@ func (x *GetReviewRequest) String() string {
 func (*GetReviewRequest) ProtoMessage() {}
 
 func (x *GetReviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[40]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3336,7 +3398,7 @@ func (x *GetReviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReviewRequest.ProtoReflect.Descriptor instead.
 func (*GetReviewRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{40}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *GetReviewRequest) GetItemId() string {
@@ -3386,7 +3448,7 @@ type ReviewRevision struct {
 
 func (x *ReviewRevision) Reset() {
 	*x = ReviewRevision{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[41]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3398,7 +3460,7 @@ func (x *ReviewRevision) String() string {
 func (*ReviewRevision) ProtoMessage() {}
 
 func (x *ReviewRevision) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[41]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3411,7 +3473,7 @@ func (x *ReviewRevision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewRevision.ProtoReflect.Descriptor instead.
 func (*ReviewRevision) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{41}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ReviewRevision) GetVersion() string {
@@ -3468,7 +3530,7 @@ type ReviewFile struct {
 
 func (x *ReviewFile) Reset() {
 	*x = ReviewFile{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[42]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3480,7 +3542,7 @@ func (x *ReviewFile) String() string {
 func (*ReviewFile) ProtoMessage() {}
 
 func (x *ReviewFile) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[42]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3493,7 +3555,7 @@ func (x *ReviewFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewFile.ProtoReflect.Descriptor instead.
 func (*ReviewFile) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{42}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ReviewFile) GetPath() string {
@@ -3523,7 +3585,7 @@ type GetReviewResponse struct {
 
 func (x *GetReviewResponse) Reset() {
 	*x = GetReviewResponse{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[43]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3535,7 +3597,7 @@ func (x *GetReviewResponse) String() string {
 func (*GetReviewResponse) ProtoMessage() {}
 
 func (x *GetReviewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[43]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3548,7 +3610,7 @@ func (x *GetReviewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReviewResponse.ProtoReflect.Descriptor instead.
 func (*GetReviewResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{43}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *GetReviewResponse) GetRevision() *ReviewRevision {
@@ -3602,7 +3664,7 @@ type GetReviewFileRequest struct {
 
 func (x *GetReviewFileRequest) Reset() {
 	*x = GetReviewFileRequest{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[44]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3614,7 +3676,7 @@ func (x *GetReviewFileRequest) String() string {
 func (*GetReviewFileRequest) ProtoMessage() {}
 
 func (x *GetReviewFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[44]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3627,7 +3689,7 @@ func (x *GetReviewFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReviewFileRequest.ProtoReflect.Descriptor instead.
 func (*GetReviewFileRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{44}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *GetReviewFileRequest) GetItemId() string {
@@ -3683,7 +3745,7 @@ type GetReviewFileResponse struct {
 
 func (x *GetReviewFileResponse) Reset() {
 	*x = GetReviewFileResponse{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[45]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3695,7 +3757,7 @@ func (x *GetReviewFileResponse) String() string {
 func (*GetReviewFileResponse) ProtoMessage() {}
 
 func (x *GetReviewFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[45]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3708,7 +3770,7 @@ func (x *GetReviewFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReviewFileResponse.ProtoReflect.Descriptor instead.
 func (*GetReviewFileResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{45}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *GetReviewFileResponse) GetRevision() *ReviewRevision {
@@ -3745,7 +3807,7 @@ type ListReviewCommitsRequest struct {
 
 func (x *ListReviewCommitsRequest) Reset() {
 	*x = ListReviewCommitsRequest{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[46]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3757,7 +3819,7 @@ func (x *ListReviewCommitsRequest) String() string {
 func (*ListReviewCommitsRequest) ProtoMessage() {}
 
 func (x *ListReviewCommitsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[46]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3770,7 +3832,7 @@ func (x *ListReviewCommitsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReviewCommitsRequest.ProtoReflect.Descriptor instead.
 func (*ListReviewCommitsRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{46}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ListReviewCommitsRequest) GetItemId() string {
@@ -3800,7 +3862,7 @@ type ReviewCommit struct {
 
 func (x *ReviewCommit) Reset() {
 	*x = ReviewCommit{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[47]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3812,7 +3874,7 @@ func (x *ReviewCommit) String() string {
 func (*ReviewCommit) ProtoMessage() {}
 
 func (x *ReviewCommit) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[47]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3825,7 +3887,7 @@ func (x *ReviewCommit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewCommit.ProtoReflect.Descriptor instead.
 func (*ReviewCommit) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{47}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ReviewCommit) GetSha() string {
@@ -3875,7 +3937,7 @@ type ReviewBranch struct {
 
 func (x *ReviewBranch) Reset() {
 	*x = ReviewBranch{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[48]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3887,7 +3949,7 @@ func (x *ReviewBranch) String() string {
 func (*ReviewBranch) ProtoMessage() {}
 
 func (x *ReviewBranch) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[48]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3900,7 +3962,7 @@ func (x *ReviewBranch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewBranch.ProtoReflect.Descriptor instead.
 func (*ReviewBranch) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{48}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ReviewBranch) GetName() string {
@@ -3936,7 +3998,7 @@ type ListReviewCommitsResponse struct {
 
 func (x *ListReviewCommitsResponse) Reset() {
 	*x = ListReviewCommitsResponse{}
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[49]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3948,7 +4010,7 @@ func (x *ListReviewCommitsResponse) String() string {
 func (*ListReviewCommitsResponse) ProtoMessage() {}
 
 func (x *ListReviewCommitsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_reviews_proto_msgTypes[49]
+	mi := &file_wi_core_v1_reviews_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3961,7 +4023,7 @@ func (x *ListReviewCommitsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReviewCommitsResponse.ProtoReflect.Descriptor instead.
 func (*ListReviewCommitsResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{49}
+	return file_wi_core_v1_reviews_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ListReviewCommitsResponse) GetCommits() []*ReviewCommit {
@@ -4170,7 +4232,10 @@ const file_wi_core_v1_reviews_proto_rawDesc = "" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12!\n" +
 	"\foperation_id\x18\x02 \x01(\tR\voperationId\x12\x1b\n" +
 	"\tdraft_ids\x18\x03 \x03(\tR\bdraftIds\x12)\n" +
-	"\x10expected_version\x18\x04 \x01(\rR\x0fexpectedVersion\"\xea\x01\n" +
+	"\x10expected_version\x18\x04 \x01(\rR\x0fexpectedVersion\"W\n" +
+	"\rReviewVerdict\x12,\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x18.wi.core.v1.ApprovalKindR\x04kind\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\x9f\x02\n" +
 	"\x19PublishReviewRoundRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12!\n" +
 	"\foperation_id\x18\x02 \x01(\tR\voperationId\x12\x1f\n" +
@@ -4178,7 +4243,8 @@ const file_wi_core_v1_reviews_proto_rawDesc = "" +
 	"revisionId\x12(\n" +
 	"\x10from_revision_id\x18\x04 \x01(\tR\x0efromRevisionId\x12\x1b\n" +
 	"\tdraft_ids\x18\x05 \x03(\tR\bdraftIds\x12)\n" +
-	"\x10expected_version\x18\x06 \x01(\rR\x0fexpectedVersion\"\\\n" +
+	"\x10expected_version\x18\x06 \x01(\rR\x0fexpectedVersion\x123\n" +
+	"\averdict\x18\a \x01(\v2\x19.wi.core.v1.ReviewVerdictR\averdict\"\\\n" +
 	"\vReviewReply\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12\x12\n" +
 	"\x04body\x18\x02 \x01(\tR\x04body\x12\x1c\n" +
@@ -4388,7 +4454,7 @@ func file_wi_core_v1_reviews_proto_rawDescGZIP() []byte {
 }
 
 var file_wi_core_v1_reviews_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-var file_wi_core_v1_reviews_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
+var file_wi_core_v1_reviews_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
 var file_wi_core_v1_reviews_proto_goTypes = []any{
 	(RevisionTrigger)(0),                  // 0: wi.core.v1.RevisionTrigger
 	(ReviewSide)(0),                       // 1: wi.core.v1.ReviewSide
@@ -4425,127 +4491,130 @@ var file_wi_core_v1_reviews_proto_goTypes = []any{
 	(*GetReviewDraftsResponse)(nil),       // 32: wi.core.v1.GetReviewDraftsResponse
 	(*SaveReviewDraftRequest)(nil),        // 33: wi.core.v1.SaveReviewDraftRequest
 	(*DeleteReviewDraftsRequest)(nil),     // 34: wi.core.v1.DeleteReviewDraftsRequest
-	(*PublishReviewRoundRequest)(nil),     // 35: wi.core.v1.PublishReviewRoundRequest
-	(*ReviewReply)(nil),                   // 36: wi.core.v1.ReviewReply
-	(*ReplyReviewThreadsRequest)(nil),     // 37: wi.core.v1.ReplyReviewThreadsRequest
-	(*ReviewMutation)(nil),                // 38: wi.core.v1.ReviewMutation
-	(*SaveReviewDraftResponse)(nil),       // 39: wi.core.v1.SaveReviewDraftResponse
-	(*DeleteReviewDraftsResponse)(nil),    // 40: wi.core.v1.DeleteReviewDraftsResponse
-	(*PublishReviewRoundResponse)(nil),    // 41: wi.core.v1.PublishReviewRoundResponse
-	(*ReplyReviewThreadsResponse)(nil),    // 42: wi.core.v1.ReplyReviewThreadsResponse
-	(*GetReviewIntentRequest)(nil),        // 43: wi.core.v1.GetReviewIntentRequest
-	(*GetReviewIntentResponse)(nil),       // 44: wi.core.v1.GetReviewIntentResponse
-	(*SetReviewIntentRequest)(nil),        // 45: wi.core.v1.SetReviewIntentRequest
-	(*SetReviewIntentResponse)(nil),       // 46: wi.core.v1.SetReviewIntentResponse
-	(*NotifyReviewRoundRequest)(nil),      // 47: wi.core.v1.NotifyReviewRoundRequest
-	(*NotifyReviewRoundResponse)(nil),     // 48: wi.core.v1.NotifyReviewRoundResponse
-	(*GetReviewRequest)(nil),              // 49: wi.core.v1.GetReviewRequest
-	(*ReviewRevision)(nil),                // 50: wi.core.v1.ReviewRevision
-	(*ReviewFile)(nil),                    // 51: wi.core.v1.ReviewFile
-	(*GetReviewResponse)(nil),             // 52: wi.core.v1.GetReviewResponse
-	(*GetReviewFileRequest)(nil),          // 53: wi.core.v1.GetReviewFileRequest
-	(*GetReviewFileResponse)(nil),         // 54: wi.core.v1.GetReviewFileResponse
-	(*ListReviewCommitsRequest)(nil),      // 55: wi.core.v1.ListReviewCommitsRequest
-	(*ReviewCommit)(nil),                  // 56: wi.core.v1.ReviewCommit
-	(*ReviewBranch)(nil),                  // 57: wi.core.v1.ReviewBranch
-	(*ListReviewCommitsResponse)(nil),     // 58: wi.core.v1.ListReviewCommitsResponse
-	(*timestamppb.Timestamp)(nil),         // 59: google.protobuf.Timestamp
-	(*MergeRequestTarget)(nil),            // 60: wi.core.v1.MergeRequestTarget
-	(*SourceFile)(nil),                    // 61: wi.core.v1.SourceFile
+	(*ReviewVerdict)(nil),                 // 35: wi.core.v1.ReviewVerdict
+	(*PublishReviewRoundRequest)(nil),     // 36: wi.core.v1.PublishReviewRoundRequest
+	(*ReviewReply)(nil),                   // 37: wi.core.v1.ReviewReply
+	(*ReplyReviewThreadsRequest)(nil),     // 38: wi.core.v1.ReplyReviewThreadsRequest
+	(*ReviewMutation)(nil),                // 39: wi.core.v1.ReviewMutation
+	(*SaveReviewDraftResponse)(nil),       // 40: wi.core.v1.SaveReviewDraftResponse
+	(*DeleteReviewDraftsResponse)(nil),    // 41: wi.core.v1.DeleteReviewDraftsResponse
+	(*PublishReviewRoundResponse)(nil),    // 42: wi.core.v1.PublishReviewRoundResponse
+	(*ReplyReviewThreadsResponse)(nil),    // 43: wi.core.v1.ReplyReviewThreadsResponse
+	(*GetReviewIntentRequest)(nil),        // 44: wi.core.v1.GetReviewIntentRequest
+	(*GetReviewIntentResponse)(nil),       // 45: wi.core.v1.GetReviewIntentResponse
+	(*SetReviewIntentRequest)(nil),        // 46: wi.core.v1.SetReviewIntentRequest
+	(*SetReviewIntentResponse)(nil),       // 47: wi.core.v1.SetReviewIntentResponse
+	(*NotifyReviewRoundRequest)(nil),      // 48: wi.core.v1.NotifyReviewRoundRequest
+	(*NotifyReviewRoundResponse)(nil),     // 49: wi.core.v1.NotifyReviewRoundResponse
+	(*GetReviewRequest)(nil),              // 50: wi.core.v1.GetReviewRequest
+	(*ReviewRevision)(nil),                // 51: wi.core.v1.ReviewRevision
+	(*ReviewFile)(nil),                    // 52: wi.core.v1.ReviewFile
+	(*GetReviewResponse)(nil),             // 53: wi.core.v1.GetReviewResponse
+	(*GetReviewFileRequest)(nil),          // 54: wi.core.v1.GetReviewFileRequest
+	(*GetReviewFileResponse)(nil),         // 55: wi.core.v1.GetReviewFileResponse
+	(*ListReviewCommitsRequest)(nil),      // 56: wi.core.v1.ListReviewCommitsRequest
+	(*ReviewCommit)(nil),                  // 57: wi.core.v1.ReviewCommit
+	(*ReviewBranch)(nil),                  // 58: wi.core.v1.ReviewBranch
+	(*ListReviewCommitsResponse)(nil),     // 59: wi.core.v1.ListReviewCommitsResponse
+	(*timestamppb.Timestamp)(nil),         // 60: google.protobuf.Timestamp
+	(*MergeRequestTarget)(nil),            // 61: wi.core.v1.MergeRequestTarget
+	(*SourceFile)(nil),                    // 62: wi.core.v1.SourceFile
 }
 var file_wi_core_v1_reviews_proto_depIdxs = []int32{
-	59, // 0: wi.core.v1.CaptureGap.created_at:type_name -> google.protobuf.Timestamp
-	59, // 1: wi.core.v1.CodeRevision.created_at:type_name -> google.protobuf.Timestamp
+	60, // 0: wi.core.v1.CaptureGap.created_at:type_name -> google.protobuf.Timestamp
+	60, // 1: wi.core.v1.CodeRevision.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: wi.core.v1.CodeRevision.trigger:type_name -> wi.core.v1.RevisionTrigger
 	10, // 3: wi.core.v1.CodeRevision.excluded:type_name -> wi.core.v1.RevisionExclusion
 	1,  // 4: wi.core.v1.ReviewAnchor.side:type_name -> wi.core.v1.ReviewSide
 	2,  // 5: wi.core.v1.ReviewMessage.role:type_name -> wi.core.v1.ReviewRole
 	3,  // 6: wi.core.v1.ReviewMessage.resolution:type_name -> wi.core.v1.ThreadResolution
-	59, // 7: wi.core.v1.ReviewMessage.created_at:type_name -> google.protobuf.Timestamp
+	60, // 7: wi.core.v1.ReviewMessage.created_at:type_name -> google.protobuf.Timestamp
 	12, // 8: wi.core.v1.ReviewThread.anchor:type_name -> wi.core.v1.ReviewAnchor
 	4,  // 9: wi.core.v1.ReviewThread.status:type_name -> wi.core.v1.ThreadStatus
 	13, // 10: wi.core.v1.ReviewThread.messages:type_name -> wi.core.v1.ReviewMessage
-	59, // 11: wi.core.v1.ReviewRound.created_at:type_name -> google.protobuf.Timestamp
-	59, // 12: wi.core.v1.ReviewRound.notified_at:type_name -> google.protobuf.Timestamp
+	60, // 11: wi.core.v1.ReviewRound.created_at:type_name -> google.protobuf.Timestamp
+	60, // 12: wi.core.v1.ReviewRound.notified_at:type_name -> google.protobuf.Timestamp
 	12, // 13: wi.core.v1.ReviewDraft.anchor:type_name -> wi.core.v1.ReviewAnchor
 	3,  // 14: wi.core.v1.ReviewDraft.resolution:type_name -> wi.core.v1.ThreadResolution
 	5,  // 15: wi.core.v1.ReviewApproval.kind:type_name -> wi.core.v1.ApprovalKind
-	59, // 16: wi.core.v1.ReviewApproval.created_at:type_name -> google.protobuf.Timestamp
-	60, // 17: wi.core.v1.ReviewApproval.target:type_name -> wi.core.v1.MergeRequestTarget
-	59, // 18: wi.core.v1.ReviewMerge.created_at:type_name -> google.protobuf.Timestamp
+	60, // 16: wi.core.v1.ReviewApproval.created_at:type_name -> google.protobuf.Timestamp
+	61, // 17: wi.core.v1.ReviewApproval.target:type_name -> wi.core.v1.MergeRequestTarget
+	60, // 18: wi.core.v1.ReviewMerge.created_at:type_name -> google.protobuf.Timestamp
 	11, // 19: wi.core.v1.ListReviewRevisionsResponse.revisions:type_name -> wi.core.v1.CodeRevision
 	9,  // 20: wi.core.v1.ListReviewRevisionsResponse.capture_gaps:type_name -> wi.core.v1.CaptureGap
 	18, // 21: wi.core.v1.ListReviewRevisionsResponse.merges:type_name -> wi.core.v1.ReviewMerge
 	11, // 22: wi.core.v1.CaptureReviewRevisionResponse.revision:type_name -> wi.core.v1.CodeRevision
-	52, // 23: wi.core.v1.GetRevisionReviewResponse.review:type_name -> wi.core.v1.GetReviewResponse
+	53, // 23: wi.core.v1.GetRevisionReviewResponse.review:type_name -> wi.core.v1.GetReviewResponse
 	23, // 24: wi.core.v1.GetRevisionPatchRequest.comparison:type_name -> wi.core.v1.GetRevisionReviewRequest
 	23, // 25: wi.core.v1.GetRevisionReviewFileRequest.comparison:type_name -> wi.core.v1.GetRevisionReviewRequest
-	54, // 26: wi.core.v1.GetRevisionReviewFileResponse.file:type_name -> wi.core.v1.GetReviewFileResponse
+	55, // 26: wi.core.v1.GetRevisionReviewFileResponse.file:type_name -> wi.core.v1.GetReviewFileResponse
 	14, // 27: wi.core.v1.GetReviewThreadsResponse.threads:type_name -> wi.core.v1.ReviewThread
 	15, // 28: wi.core.v1.GetReviewThreadsResponse.rounds:type_name -> wi.core.v1.ReviewRound
 	16, // 29: wi.core.v1.GetReviewDraftsResponse.drafts:type_name -> wi.core.v1.ReviewDraft
 	16, // 30: wi.core.v1.SaveReviewDraftRequest.draft:type_name -> wi.core.v1.ReviewDraft
-	36, // 31: wi.core.v1.ReplyReviewThreadsRequest.replies:type_name -> wi.core.v1.ReviewReply
-	11, // 32: wi.core.v1.ReviewMutation.captured_revision:type_name -> wi.core.v1.CodeRevision
-	38, // 33: wi.core.v1.SaveReviewDraftResponse.result:type_name -> wi.core.v1.ReviewMutation
-	38, // 34: wi.core.v1.DeleteReviewDraftsResponse.result:type_name -> wi.core.v1.ReviewMutation
-	38, // 35: wi.core.v1.PublishReviewRoundResponse.result:type_name -> wi.core.v1.ReviewMutation
-	38, // 36: wi.core.v1.ReplyReviewThreadsResponse.result:type_name -> wi.core.v1.ReviewMutation
-	17, // 37: wi.core.v1.GetReviewIntentResponse.approvals:type_name -> wi.core.v1.ReviewApproval
-	5,  // 38: wi.core.v1.SetReviewIntentRequest.kind:type_name -> wi.core.v1.ApprovalKind
-	38, // 39: wi.core.v1.SetReviewIntentResponse.result:type_name -> wi.core.v1.ReviewMutation
-	15, // 40: wi.core.v1.NotifyReviewRoundResponse.round:type_name -> wi.core.v1.ReviewRound
-	8,  // 41: wi.core.v1.GetReviewRequest.comparison:type_name -> wi.core.v1.ReviewComparison
-	6,  // 42: wi.core.v1.ReviewFile.change:type_name -> wi.core.v1.FileChange
-	50, // 43: wi.core.v1.GetReviewResponse.revision:type_name -> wi.core.v1.ReviewRevision
-	51, // 44: wi.core.v1.GetReviewResponse.files:type_name -> wi.core.v1.ReviewFile
-	8,  // 45: wi.core.v1.GetReviewFileRequest.comparison:type_name -> wi.core.v1.ReviewComparison
-	50, // 46: wi.core.v1.GetReviewFileResponse.revision:type_name -> wi.core.v1.ReviewRevision
-	61, // 47: wi.core.v1.GetReviewFileResponse.old_file:type_name -> wi.core.v1.SourceFile
-	61, // 48: wi.core.v1.GetReviewFileResponse.new_file:type_name -> wi.core.v1.SourceFile
-	59, // 49: wi.core.v1.ReviewCommit.authored_at:type_name -> google.protobuf.Timestamp
-	7,  // 50: wi.core.v1.ReviewBranch.kind:type_name -> wi.core.v1.BranchKind
-	56, // 51: wi.core.v1.ListReviewCommitsResponse.commits:type_name -> wi.core.v1.ReviewCommit
-	57, // 52: wi.core.v1.ListReviewCommitsResponse.branches:type_name -> wi.core.v1.ReviewBranch
-	19, // 53: wi.core.v1.ReviewService.ListReviewRevisions:input_type -> wi.core.v1.ListReviewRevisionsRequest
-	21, // 54: wi.core.v1.ReviewService.CaptureReviewRevision:input_type -> wi.core.v1.CaptureReviewRevisionRequest
-	23, // 55: wi.core.v1.ReviewService.GetRevisionReview:input_type -> wi.core.v1.GetRevisionReviewRequest
-	25, // 56: wi.core.v1.ReviewService.GetRevisionPatch:input_type -> wi.core.v1.GetRevisionPatchRequest
-	27, // 57: wi.core.v1.ReviewService.GetRevisionReviewFile:input_type -> wi.core.v1.GetRevisionReviewFileRequest
-	29, // 58: wi.core.v1.ReviewService.GetReviewThreads:input_type -> wi.core.v1.GetReviewThreadsRequest
-	31, // 59: wi.core.v1.ReviewService.GetReviewDrafts:input_type -> wi.core.v1.GetReviewDraftsRequest
-	33, // 60: wi.core.v1.ReviewService.SaveReviewDraft:input_type -> wi.core.v1.SaveReviewDraftRequest
-	34, // 61: wi.core.v1.ReviewService.DeleteReviewDrafts:input_type -> wi.core.v1.DeleteReviewDraftsRequest
-	35, // 62: wi.core.v1.ReviewService.PublishReviewRound:input_type -> wi.core.v1.PublishReviewRoundRequest
-	37, // 63: wi.core.v1.ReviewService.ReplyReviewThreads:input_type -> wi.core.v1.ReplyReviewThreadsRequest
-	43, // 64: wi.core.v1.ReviewService.GetReviewIntent:input_type -> wi.core.v1.GetReviewIntentRequest
-	45, // 65: wi.core.v1.ReviewService.SetReviewIntent:input_type -> wi.core.v1.SetReviewIntentRequest
-	47, // 66: wi.core.v1.ReviewService.NotifyReviewRound:input_type -> wi.core.v1.NotifyReviewRoundRequest
-	49, // 67: wi.core.v1.ReviewService.GetReview:input_type -> wi.core.v1.GetReviewRequest
-	53, // 68: wi.core.v1.ReviewService.GetReviewFile:input_type -> wi.core.v1.GetReviewFileRequest
-	55, // 69: wi.core.v1.ReviewService.ListReviewCommits:input_type -> wi.core.v1.ListReviewCommitsRequest
-	20, // 70: wi.core.v1.ReviewService.ListReviewRevisions:output_type -> wi.core.v1.ListReviewRevisionsResponse
-	22, // 71: wi.core.v1.ReviewService.CaptureReviewRevision:output_type -> wi.core.v1.CaptureReviewRevisionResponse
-	24, // 72: wi.core.v1.ReviewService.GetRevisionReview:output_type -> wi.core.v1.GetRevisionReviewResponse
-	26, // 73: wi.core.v1.ReviewService.GetRevisionPatch:output_type -> wi.core.v1.GetRevisionPatchResponse
-	28, // 74: wi.core.v1.ReviewService.GetRevisionReviewFile:output_type -> wi.core.v1.GetRevisionReviewFileResponse
-	30, // 75: wi.core.v1.ReviewService.GetReviewThreads:output_type -> wi.core.v1.GetReviewThreadsResponse
-	32, // 76: wi.core.v1.ReviewService.GetReviewDrafts:output_type -> wi.core.v1.GetReviewDraftsResponse
-	39, // 77: wi.core.v1.ReviewService.SaveReviewDraft:output_type -> wi.core.v1.SaveReviewDraftResponse
-	40, // 78: wi.core.v1.ReviewService.DeleteReviewDrafts:output_type -> wi.core.v1.DeleteReviewDraftsResponse
-	41, // 79: wi.core.v1.ReviewService.PublishReviewRound:output_type -> wi.core.v1.PublishReviewRoundResponse
-	42, // 80: wi.core.v1.ReviewService.ReplyReviewThreads:output_type -> wi.core.v1.ReplyReviewThreadsResponse
-	44, // 81: wi.core.v1.ReviewService.GetReviewIntent:output_type -> wi.core.v1.GetReviewIntentResponse
-	46, // 82: wi.core.v1.ReviewService.SetReviewIntent:output_type -> wi.core.v1.SetReviewIntentResponse
-	48, // 83: wi.core.v1.ReviewService.NotifyReviewRound:output_type -> wi.core.v1.NotifyReviewRoundResponse
-	52, // 84: wi.core.v1.ReviewService.GetReview:output_type -> wi.core.v1.GetReviewResponse
-	54, // 85: wi.core.v1.ReviewService.GetReviewFile:output_type -> wi.core.v1.GetReviewFileResponse
-	58, // 86: wi.core.v1.ReviewService.ListReviewCommits:output_type -> wi.core.v1.ListReviewCommitsResponse
-	70, // [70:87] is the sub-list for method output_type
-	53, // [53:70] is the sub-list for method input_type
-	53, // [53:53] is the sub-list for extension type_name
-	53, // [53:53] is the sub-list for extension extendee
-	0,  // [0:53] is the sub-list for field type_name
+	5,  // 31: wi.core.v1.ReviewVerdict.kind:type_name -> wi.core.v1.ApprovalKind
+	35, // 32: wi.core.v1.PublishReviewRoundRequest.verdict:type_name -> wi.core.v1.ReviewVerdict
+	37, // 33: wi.core.v1.ReplyReviewThreadsRequest.replies:type_name -> wi.core.v1.ReviewReply
+	11, // 34: wi.core.v1.ReviewMutation.captured_revision:type_name -> wi.core.v1.CodeRevision
+	39, // 35: wi.core.v1.SaveReviewDraftResponse.result:type_name -> wi.core.v1.ReviewMutation
+	39, // 36: wi.core.v1.DeleteReviewDraftsResponse.result:type_name -> wi.core.v1.ReviewMutation
+	39, // 37: wi.core.v1.PublishReviewRoundResponse.result:type_name -> wi.core.v1.ReviewMutation
+	39, // 38: wi.core.v1.ReplyReviewThreadsResponse.result:type_name -> wi.core.v1.ReviewMutation
+	17, // 39: wi.core.v1.GetReviewIntentResponse.approvals:type_name -> wi.core.v1.ReviewApproval
+	5,  // 40: wi.core.v1.SetReviewIntentRequest.kind:type_name -> wi.core.v1.ApprovalKind
+	39, // 41: wi.core.v1.SetReviewIntentResponse.result:type_name -> wi.core.v1.ReviewMutation
+	15, // 42: wi.core.v1.NotifyReviewRoundResponse.round:type_name -> wi.core.v1.ReviewRound
+	8,  // 43: wi.core.v1.GetReviewRequest.comparison:type_name -> wi.core.v1.ReviewComparison
+	6,  // 44: wi.core.v1.ReviewFile.change:type_name -> wi.core.v1.FileChange
+	51, // 45: wi.core.v1.GetReviewResponse.revision:type_name -> wi.core.v1.ReviewRevision
+	52, // 46: wi.core.v1.GetReviewResponse.files:type_name -> wi.core.v1.ReviewFile
+	8,  // 47: wi.core.v1.GetReviewFileRequest.comparison:type_name -> wi.core.v1.ReviewComparison
+	51, // 48: wi.core.v1.GetReviewFileResponse.revision:type_name -> wi.core.v1.ReviewRevision
+	62, // 49: wi.core.v1.GetReviewFileResponse.old_file:type_name -> wi.core.v1.SourceFile
+	62, // 50: wi.core.v1.GetReviewFileResponse.new_file:type_name -> wi.core.v1.SourceFile
+	60, // 51: wi.core.v1.ReviewCommit.authored_at:type_name -> google.protobuf.Timestamp
+	7,  // 52: wi.core.v1.ReviewBranch.kind:type_name -> wi.core.v1.BranchKind
+	57, // 53: wi.core.v1.ListReviewCommitsResponse.commits:type_name -> wi.core.v1.ReviewCommit
+	58, // 54: wi.core.v1.ListReviewCommitsResponse.branches:type_name -> wi.core.v1.ReviewBranch
+	19, // 55: wi.core.v1.ReviewService.ListReviewRevisions:input_type -> wi.core.v1.ListReviewRevisionsRequest
+	21, // 56: wi.core.v1.ReviewService.CaptureReviewRevision:input_type -> wi.core.v1.CaptureReviewRevisionRequest
+	23, // 57: wi.core.v1.ReviewService.GetRevisionReview:input_type -> wi.core.v1.GetRevisionReviewRequest
+	25, // 58: wi.core.v1.ReviewService.GetRevisionPatch:input_type -> wi.core.v1.GetRevisionPatchRequest
+	27, // 59: wi.core.v1.ReviewService.GetRevisionReviewFile:input_type -> wi.core.v1.GetRevisionReviewFileRequest
+	29, // 60: wi.core.v1.ReviewService.GetReviewThreads:input_type -> wi.core.v1.GetReviewThreadsRequest
+	31, // 61: wi.core.v1.ReviewService.GetReviewDrafts:input_type -> wi.core.v1.GetReviewDraftsRequest
+	33, // 62: wi.core.v1.ReviewService.SaveReviewDraft:input_type -> wi.core.v1.SaveReviewDraftRequest
+	34, // 63: wi.core.v1.ReviewService.DeleteReviewDrafts:input_type -> wi.core.v1.DeleteReviewDraftsRequest
+	36, // 64: wi.core.v1.ReviewService.PublishReviewRound:input_type -> wi.core.v1.PublishReviewRoundRequest
+	38, // 65: wi.core.v1.ReviewService.ReplyReviewThreads:input_type -> wi.core.v1.ReplyReviewThreadsRequest
+	44, // 66: wi.core.v1.ReviewService.GetReviewIntent:input_type -> wi.core.v1.GetReviewIntentRequest
+	46, // 67: wi.core.v1.ReviewService.SetReviewIntent:input_type -> wi.core.v1.SetReviewIntentRequest
+	48, // 68: wi.core.v1.ReviewService.NotifyReviewRound:input_type -> wi.core.v1.NotifyReviewRoundRequest
+	50, // 69: wi.core.v1.ReviewService.GetReview:input_type -> wi.core.v1.GetReviewRequest
+	54, // 70: wi.core.v1.ReviewService.GetReviewFile:input_type -> wi.core.v1.GetReviewFileRequest
+	56, // 71: wi.core.v1.ReviewService.ListReviewCommits:input_type -> wi.core.v1.ListReviewCommitsRequest
+	20, // 72: wi.core.v1.ReviewService.ListReviewRevisions:output_type -> wi.core.v1.ListReviewRevisionsResponse
+	22, // 73: wi.core.v1.ReviewService.CaptureReviewRevision:output_type -> wi.core.v1.CaptureReviewRevisionResponse
+	24, // 74: wi.core.v1.ReviewService.GetRevisionReview:output_type -> wi.core.v1.GetRevisionReviewResponse
+	26, // 75: wi.core.v1.ReviewService.GetRevisionPatch:output_type -> wi.core.v1.GetRevisionPatchResponse
+	28, // 76: wi.core.v1.ReviewService.GetRevisionReviewFile:output_type -> wi.core.v1.GetRevisionReviewFileResponse
+	30, // 77: wi.core.v1.ReviewService.GetReviewThreads:output_type -> wi.core.v1.GetReviewThreadsResponse
+	32, // 78: wi.core.v1.ReviewService.GetReviewDrafts:output_type -> wi.core.v1.GetReviewDraftsResponse
+	40, // 79: wi.core.v1.ReviewService.SaveReviewDraft:output_type -> wi.core.v1.SaveReviewDraftResponse
+	41, // 80: wi.core.v1.ReviewService.DeleteReviewDrafts:output_type -> wi.core.v1.DeleteReviewDraftsResponse
+	42, // 81: wi.core.v1.ReviewService.PublishReviewRound:output_type -> wi.core.v1.PublishReviewRoundResponse
+	43, // 82: wi.core.v1.ReviewService.ReplyReviewThreads:output_type -> wi.core.v1.ReplyReviewThreadsResponse
+	45, // 83: wi.core.v1.ReviewService.GetReviewIntent:output_type -> wi.core.v1.GetReviewIntentResponse
+	47, // 84: wi.core.v1.ReviewService.SetReviewIntent:output_type -> wi.core.v1.SetReviewIntentResponse
+	49, // 85: wi.core.v1.ReviewService.NotifyReviewRound:output_type -> wi.core.v1.NotifyReviewRoundResponse
+	53, // 86: wi.core.v1.ReviewService.GetReview:output_type -> wi.core.v1.GetReviewResponse
+	55, // 87: wi.core.v1.ReviewService.GetReviewFile:output_type -> wi.core.v1.GetReviewFileResponse
+	59, // 88: wi.core.v1.ReviewService.ListReviewCommits:output_type -> wi.core.v1.ListReviewCommitsResponse
+	72, // [72:89] is the sub-list for method output_type
+	55, // [55:72] is the sub-list for method input_type
+	55, // [55:55] is the sub-list for extension type_name
+	55, // [55:55] is the sub-list for extension extendee
+	0,  // [0:55] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_reviews_proto_init() }
@@ -4561,7 +4630,7 @@ func file_wi_core_v1_reviews_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_reviews_proto_rawDesc), len(file_wi_core_v1_reviews_proto_rawDesc)),
 			NumEnums:      9,
-			NumMessages:   50,
+			NumMessages:   51,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

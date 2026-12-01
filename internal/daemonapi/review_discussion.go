@@ -91,7 +91,11 @@ func (s *Server) DeleteReviewDrafts(ctx context.Context, req *connect.Request[v1
 }
 func (s *Server) PublishReviewRound(ctx context.Context, req *connect.Request[v1.PublishReviewRoundRequest]) (*connect.Response[v1.PublishReviewRoundResponse], error) {
 	r := req.Msg
-	out, err := s.App.MutateReview(ctx, app.ReviewMutationOptions{ResolveOptions: resolve(r.ItemId), ExpectedVersion: uint64(r.ExpectedVersion), Mutation: reviewcore.Mutation{OperationID: r.OperationId, Kind: "publish", Revision: r.RevisionId, FromRevision: r.FromRevisionId, DraftIDs: r.DraftIds}})
+	var verdict *reviewcore.Verdict
+	if r.Verdict != nil {
+		verdict = &reviewcore.Verdict{Kind: coreApprovalKind(r.Verdict.Kind), Message: r.Verdict.Message}
+	}
+	out, err := s.App.MutateReview(ctx, app.ReviewMutationOptions{ResolveOptions: resolve(r.ItemId), ExpectedVersion: uint64(r.ExpectedVersion), Mutation: reviewcore.Mutation{OperationID: r.OperationId, Kind: "publish", Revision: r.RevisionId, FromRevision: r.FromRevisionId, DraftIDs: r.DraftIds, Verdict: verdict, Actor: caller(ctx).principal.String()}})
 	if err != nil {
 		return nil, checkpointError(err)
 	}

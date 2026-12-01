@@ -27,6 +27,8 @@ func rpcReviewDiscussion(ctx context.Context, command string, args []string, cfg
 	end := fs.Uint("end-line", 0, "last line")
 	thread := fs.String("thread", "", "thread identity")
 	drafts := fs.String("drafts", "", "comma-separated exact draft identities")
+	verdictKind := fs.String("verdict", "", "approve, request-changes or withdraw-approval")
+	summary := fs.String("summary", "", "verdict summary")
 	addressed := fs.Bool("addressed", false, "addressed evidence, not resolution")
 	capture := fs.Bool("capture", false, "capture current code with replies")
 	stdin := fs.Bool("stdin", false, "read JSON reply batch")
@@ -73,6 +75,16 @@ func rpcReviewDiscussion(ctx context.Context, command string, args []string, cfg
 			return err
 		}
 	}
+	var verdict *v1.ReviewVerdict
+	if *verdictKind != "" {
+		kind := map[string]v1.ApprovalKind{"approve": v1.ApprovalKind_APPROVAL_KIND_APPROVE, "request-changes": v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES, "withdraw-approval": v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_APPROVAL}[*verdictKind]
+		if kind == 0 {
+			return usageErr{errors.New("--verdict is approve, request-changes or withdraw-approval")}
+		}
+		verdict = &v1.ReviewVerdict{Kind: kind, Message: *summary}
+	} else if *summary != "" {
+		return usageErr{errors.New("--summary requires --verdict")}
+	}
 	anchor := &v1.ReviewAnchor{RevisionId: *revision, FromRevisionId: *from}
 	if *path != "" {
 		anchor.Path = *path
@@ -95,7 +107,7 @@ func rpcReviewDiscussion(ctx context.Context, command string, args []string, cfg
 		}
 		return rpcEmit(cfg, jsonOut, out.Msg)
 	case "publish":
-		out, err := cfg.API.Reviews.PublishReviewRound(ctx, rpcRequest(cfg, &v1.PublishReviewRoundRequest{ItemId: id, OperationId: *operation, RevisionId: *revision, FromRevisionId: *from, DraftIds: strings.Split(*drafts, ",")}))
+		out, err := cfg.API.Reviews.PublishReviewRound(ctx, rpcRequest(cfg, &v1.PublishReviewRoundRequest{ItemId: id, OperationId: *operation, RevisionId: *revision, FromRevisionId: *from, Verdict: verdict, DraftIds: strings.Split(*drafts, ",")}))
 		if err != nil {
 			return err
 		}
@@ -125,7 +137,7 @@ func rpcReviewDiscussion(ctx context.Context, command string, args []string, cfg
 		if err != nil {
 			return err
 		}
-		out, err := cfg.API.Reviews.PublishReviewRound(ctx, rpcRequest(cfg, &v1.PublishReviewRoundRequest{ItemId: id, OperationId: *operation, RevisionId: anchor.RevisionId, FromRevisionId: anchor.FromRevisionId, DraftIds: []string{d.Msg.Result.DraftId}}))
+		out, err := cfg.API.Reviews.PublishReviewRound(ctx, rpcRequest(cfg, &v1.PublishReviewRoundRequest{ItemId: id, OperationId: *operation, RevisionId: anchor.RevisionId, FromRevisionId: anchor.FromRevisionId, Verdict: verdict, DraftIds: []string{d.Msg.Result.DraftId}}))
 		if err != nil {
 			return err
 		}

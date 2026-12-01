@@ -245,7 +245,7 @@ func TestRepositoriesIntegrateRecordsSquashAndPreservedSeries(t *testing.T) {
 	draft := call(t, f.Clients.Reviews.SaveReviewDraft, &v1.SaveReviewDraftRequest{ItemId: item.Id, OperationId: "draft", Draft: &v1.ReviewDraft{Anchor: &v1.ReviewAnchor{RevisionId: input.Id}, Body: "An unresolved concern"}}).Result
 	// Without an agent to notify, publishing succeeds and says why it did
 	// not tell the agent.
-	if published := call(t, f.Clients.Reviews.PublishReviewRound, &v1.PublishReviewRoundRequest{ItemId: item.Id, OperationId: "publish", RevisionId: input.Id, DraftIds: []string{draft.DraftId}}); len(published.Warnings) != 1 || !strings.Contains(published.Warnings[0], "is published, but its agent was not told") {
+	if published := call(t, f.Clients.Reviews.PublishReviewRound, &v1.PublishReviewRoundRequest{Verdict: &v1.ReviewVerdict{Kind: v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES, Message: "Review summary"}, ItemId: item.Id, OperationId: "publish", RevisionId: input.Id, DraftIds: []string{draft.DraftId}}); len(published.Warnings) != 1 || !strings.Contains(published.Warnings[0], "is published, but its agent was not told") {
 		t.Fatalf("publish: %v", published)
 	}
 	integrate := func(request *v1.IntegrateItemRequest) *v1.Job {

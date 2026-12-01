@@ -782,7 +782,7 @@ func TestMergeRequestConsentCheckedUnderLock(t *testing.T) {
 					t.Fatal(result, err)
 				}
 				state, _ := a.ReviewRecords.LoadReview(context.Background(), item)
-				if state.OutstandingRequest() != nil || len(state.Approvals) != 2 || state.Approvals[1].Actor != "item:owner" || state.Approvals[1].Revision != revision.ID {
+				if state.OutstandingRequest() != nil || len(state.Approvals) != 1 || state.Approved(revision.ID) || state.Merges[0].Actor != "item:owner" || state.Merges[0].RequestID != "a1" {
 					t.Fatal(state.Approvals)
 				}
 			} else if err == nil || result.TargetAdvanced || mergeGitOutput(t, repo, "rev-parse", "main") != before {

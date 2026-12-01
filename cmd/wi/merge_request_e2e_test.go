@@ -67,12 +67,12 @@ func TestCLIAgentRequestsOwnerMerges(t *testing.T) {
 		t.Fatal("request not consumed", shown.String())
 	}
 	var intent v1.GetReviewIntentResponse
-	f.json(&intent, "review", "intent", "--item", item, revision)
+	f.json(&intent, "review", "verdict", "--item", item, revision)
 	approved := false
 	for _, approval := range intent.Approvals {
 		approved = approved || approval.Kind == v1.ApprovalKind_APPROVAL_KIND_APPROVE && approval.Actor == "user:operator"
 	}
-	if !approved {
-		t.Fatal("missing owner approval", intent.String())
+	if approved || intent.Approved {
+		t.Fatal("merge invented a reviewer verdict", intent.String())
 	}
 }
