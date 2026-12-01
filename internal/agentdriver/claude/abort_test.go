@@ -136,7 +136,7 @@ func TestAbortValidationAndRuntimeExit(t *testing.T) {
 	}
 }
 func TestTmuxInterruptSendsSingleEscapeAndPreservesDrafts(t *testing.T) {
-	tmux := newFakeTmux("history\n───\n❯ \n───\nfooter")
+	tmux := newFakeTmux(t, "history\n───\n❯ \n───\nfooter")
 	input := tmux.input()
 	if err := input.Interrupt(context.Background()); err != nil {
 		t.Fatal(err)

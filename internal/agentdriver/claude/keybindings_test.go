@@ -99,7 +99,7 @@ func TestCustomKeysTransportAndLiveChangesFence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmux := newFakeTmux("───\n❯\n───")
+	tmux := newFakeTmux(t, "───\n❯\n───")
 	tmux.react = tmux.echo
 	input := tmux.input()
 	input.bindingPath, input.bindings, input.fingerprint = path, keys, fingerprint

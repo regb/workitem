@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -19,22 +20,41 @@ import (
 	"github.com/regb/workitem/internal/testutil"
 )
 
-// ownedPane is tmux's display-message answer for pane, owned by this
-// process group and in no special mode.
-func ownedPane(pane string) string { return fmt.Sprintf("%s|%d|0|0|0", pane, syscall.Getpgrp()) }
+// paneOwner supplies a live process-group leader, independent of the caller's
+// job control. Getpgrp alone can name a group whose leader has already exited.
+func paneOwner(t *testing.T) int {
+	t.Helper()
+	cmd := exec.Command("sleep", "600")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	return cmd.Process.Pid
+}
+
+func ownedPane(pane string, owner int) string { return fmt.Sprintf("%s|%d|0|0|0", pane, owner) }
 
 // fakeTmux answers tmuxInput's tmux calls for pane %7 and records them.
 // react, when set, runs before each answer and may change the state.
 type fakeTmux struct {
+	owner                 int
 	meta, screen, payload string
 	calls                 []string
 	react                 func(args []string)
 }
 
-func newFakeTmux(screen string) *fakeTmux { return &fakeTmux{meta: ownedPane("%7"), screen: screen} }
+func newFakeTmux(t *testing.T, screen string) *fakeTmux {
+	t.Helper()
+	owner := paneOwner(t)
+	return &fakeTmux{owner: owner, meta: ownedPane("%7", owner), screen: screen}
+}
 
 func (f *fakeTmux) input() *tmuxInput {
-	return &tmuxInput{pane: "%7", owner: syscall.Getpgrp(), run: f.run}
+	return &tmuxInput{pane: "%7", owner: f.owner, run: f.run}
 }
 
 func (f *fakeTmux) run(_ context.Context, input io.Reader, args ...string) (string, error) {

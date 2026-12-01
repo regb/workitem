@@ -84,7 +84,7 @@ func TestStagedImagesArePrivateValidatedAndRemoved(t *testing.T) {
 	}
 }
 func TestImageTransportUsesNativePathPasteAndSingleSubmission(t *testing.T) {
-	tmux := newFakeTmux("───\n❯\n───")
+	tmux := newFakeTmux(t, "───\n❯\n───")
 	paths := []string{}
 	tmux.react = func(args []string) {
 		if args[0] != "paste-buffer" {

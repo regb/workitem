@@ -36,7 +36,7 @@ func TestBoundedEditorParsing(t *testing.T) {
 	}
 }
 func TestDelayedEditorAndPasteReadbackBeforeSingleSubmit(t *testing.T) {
-	tmux := newFakeTmux("loading")
+	tmux := newFakeTmux(t, "loading")
 	captures, afterPaste := 0, 0
 	tmux.react = func(args []string) {
 		switch args[0] {
@@ -65,7 +65,7 @@ func TestDelayedEditorAndPasteReadbackBeforeSingleSubmit(t *testing.T) {
 }
 func TestMissingOrChangedPasteReadbackNeverSubmits(t *testing.T) {
 	for _, post := range []string{"───\n❯\n───", "───\n❯ unrelated draft\n───", "───\n❯ [Pasted text #1 +20 lines]\n───"} {
-		tmux := newFakeTmux("───\n❯\n───")
+		tmux := newFakeTmux(t, "───\n❯\n───")
 		tmux.react = func(args []string) {
 			if args[0] == "paste-buffer" {
 				tmux.screen = post
@@ -82,7 +82,7 @@ func TestMissingOrChangedPasteReadbackNeverSubmits(t *testing.T) {
 }
 func TestUnavailableEditorNeverTypesAndOwnershipFailureDoesNotPoll(t *testing.T) {
 	for _, screen := range []string{"loading", "───\n❯ existing draft\n───", "───\n❯\n  continuation draft\n───", "───\n❯ No, exit\nYes, trust\n───"} {
-		tmux := newFakeTmux(screen)
+		tmux := newFakeTmux(t, screen)
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 		err := tmux.input().Send(ctx, "work", false)
 		cancel()
@@ -91,7 +91,7 @@ func TestUnavailableEditorNeverTypesAndOwnershipFailureDoesNotPoll(t *testing.T)
 			t.Fatal(err, mutations)
 		}
 	}
-	tmux := newFakeTmux("───\n❯\n───")
+	tmux := newFakeTmux(t, "───\n❯\n───")
 	tmux.meta = "%8|1|0|0|0"
 	if err := tmux.input().Send(context.Background(), "work", false); err == nil || len(tmux.calls) != 1 {
 		t.Fatal(err, tmux.calls)

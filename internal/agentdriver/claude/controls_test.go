@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -266,7 +265,7 @@ func TestInvalidCustomKeybindingsDisableCapabilities(t *testing.T) {
 }
 
 func TestTmuxInputBracketedPasteOwnershipAndSteerKeys(t *testing.T) {
-	tmux := newFakeTmux("history\n───\n❯\u00a0\n───\nfooter")
+	tmux := newFakeTmux(t, "history\n───\n❯\u00a0\n───\nfooter")
 	tmux.react = tmux.echo
 	transport := tmux.input()
 	if err := transport.Send(context.Background(), "private\nmultiline", true); err != nil {
@@ -279,13 +278,13 @@ func TestTmuxInputBracketedPasteOwnershipAndSteerKeys(t *testing.T) {
 	if !strings.Contains(joined, "paste-buffer -p") || !strings.Contains(joined, "send-keys -t %7 C-x C-s") || !strings.Contains(joined, "delete-buffer") || strings.Contains(joined, "private") {
 		t.Fatal(joined)
 	}
-	for _, wrong := range []string{"%4|1|0|0|0", "%7|1|0|0|0", fmt.Sprintf("%%7|%d|0|1|0", syscall.Getpgrp()), fmt.Sprintf("%%7|%d|1|0|0", syscall.Getpgrp())} {
+	for _, wrong := range []string{"%4|1|0|0|0", "%7|1|0|0|0", fmt.Sprintf("%%7|%d|0|1|0", tmux.owner), fmt.Sprintf("%%7|%d|1|0|0", tmux.owner)} {
 		tmux.meta = wrong
 		if err := transport.Send(context.Background(), "work", false); err == nil {
 			t.Fatal("typed into wrong/mode pane")
 		}
 	}
-	tmux.meta = ownedPane("%7")
+	tmux.meta = ownedPane("%7", tmux.owner)
 	tmux.screen = "───\n❯ existing draft\n───"
 	if err := transport.Send(context.Background(), "work", false); err == nil {
 		t.Fatal("typed over draft")

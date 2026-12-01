@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/regb/workitem/internal/testutil"
@@ -60,13 +59,14 @@ func TestOwnedInputOffPaneReplacement(t *testing.T) {
 
 func TestInputPipeDoesNotReplaceExistingPipe(t *testing.T) {
 	calls := 0
-	input := &tmuxInput{pane: "%1", owner: syscall.Getpgrp(), run: func(_ context.Context, _ io.Reader, args ...string) (string, error) {
+	owner := paneOwner(t)
+	input := &tmuxInput{pane: "%1", owner: owner, run: func(_ context.Context, _ io.Reader, args ...string) (string, error) {
 		calls++
 		if args[0] == "display-message" {
 			if args[len(args)-1] == "#{pane_pipe}" {
 				return "1", nil
 			}
-			return "%1|" + fmt.Sprint(syscall.Getpgrp()) + "|0|0|1", nil
+			return "%1|" + fmt.Sprint(owner) + "|0|0|1", nil
 		}
 		return "", fmt.Errorf("unexpected write")
 	}}
