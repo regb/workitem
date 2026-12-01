@@ -112,6 +112,10 @@ func New(t testing.TB, opts ...Option) *Fixture {
 		self = executable
 		f.Env = append(f.Env, RunAsWi+"=1")
 		env[RunAsWi] = "1"
+		env[HostIdentities] = filepath.Join(root, "host-identities")
+		if err := os.Mkdir(env[HostIdentities], 0700); err != nil {
+			t.Fatal(err)
+		}
 		config = fmt.Sprintf("[drivers.pi]\ncommand = %q\n", f.Binaries.Driver) + config
 	}
 	if err := os.WriteFile(f.Paths.ConfigFile, []byte(config), 0600); err != nil {
@@ -147,11 +151,17 @@ func New(t testing.TB, opts ...Option) *Fixture {
 			if t.Failed() {
 				f.logRuntimes(t)
 			}
+			// Close drains jobs and callbacks and rejects new callbacks before
+			// enumerating agents. Keep the API and coordinator available for stops.
+			f.daemon.API.Close()
 			f.stopAgents(t)
 		}
 		cancel()
 		f.Clients.Close()
 		f.daemon.Close()
+		if o.agents {
+			f.assertHostsStopped(t)
+		}
 		select {
 		case err := <-done:
 			if err != nil {
@@ -352,9 +362,21 @@ func (f *Fixture) WebClients(t testing.TB) *apitransport.Clients {
 
 // AgentClients connects as itemID's agent without starting one: it records
 // a runtime owning the item and the credential that runtime was given, as
-// starting an agent does. It returns the runtime, to stop or replace it.
+// starting an agent does. An existing real host is stopped before its record
+// is replaced. It returns the runtime, to stop or replace it.
 func (f *Fixture) AgentClients(t testing.TB, itemID string) (*apitransport.Clients, model.AgentRuntime) {
 	t.Helper()
+	previous, err := f.App().Store.LoadAgentRuntime(itemID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if previous != nil && previous.HostPID > 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := f.Clients.Agents.StopAgent(ctx, connect.NewRequest(&v1.StopAgentRequest{ItemId: itemID, Force: true, ConfirmAttachedTerminal: true})); err != nil {
+			t.Fatalf("stop real host before replacing fixture runtime: %v", err)
+		}
+	}
 	now := time.Now().UTC()
 	runtime := model.AgentRuntime{ID: fmt.Sprintf("headless-%d", now.UnixNano()), WorkItemID: itemID, Mode: "headless", State: model.AgentRuntimeRunning, StartedAt: now, UpdatedAt: now}
 	if err := f.App().Store.SaveAgentRuntime(context.Background(), itemID, runtime); err != nil {

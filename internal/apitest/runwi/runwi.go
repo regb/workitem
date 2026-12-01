@@ -5,6 +5,7 @@ package runwi
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 
@@ -20,6 +21,12 @@ import (
 // apitest.RunAsWi set, it runs wi instead of the tests.
 func Main(m *testing.M) int {
 	if os.Getenv(apitest.RunAsWi) == "1" {
+		if len(os.Args) > 2 && os.Args[1] == "agent" && os.Args[2] == "exec" {
+			if err := apitest.RecordHost(); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
 		return wimain.Run(context.Background(), os.Args[1:])
 	}
 	return testutil.RunIsolatedTests(m.Run)
