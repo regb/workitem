@@ -52,9 +52,9 @@ func (ExecLauncher) Start(spec LaunchSpec) (int, error) {
 	if err := cmd.Start(); err != nil {
 		return 0, err
 	}
-	pid := cmd.Process.Pid
-	if err := cmd.Process.Release(); err != nil {
-		return 0, err
-	}
-	return pid, nil
+	// The host runs in its own session, but this process stays its parent:
+	// wait for it, so that a host that exits is reaped rather than left a
+	// zombie until this process ends.
+	go func() { _ = cmd.Wait() }()
+	return cmd.Process.Pid, nil
 }
