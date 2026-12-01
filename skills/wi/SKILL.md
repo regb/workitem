@@ -150,6 +150,8 @@ wi merge --item ITEM                # its outstanding request
 wi merge --item ITEM --revision rN  # a specific captured revision
 ```
 
+When you judge that a change needs review, have another item review it, then merge with `--approved --by REVIEWER`, naming that reviewer: the merge fails and nothing moves unless the revision carries its approval and no reviewer's latest verdict asks for changes. Without `--by`, an approval from anyone with message access counts.
+
 ## Closing items
 
 Once an item's work is settled, merged or with nothing to merge (or accounted for in follow-up items), it is closed:
