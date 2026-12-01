@@ -5,6 +5,11 @@
 coverage*.txt
 coverage*.html
 
+# Web client dependencies and build, left behind in checkouts of other branches
+/web/node_modules/
+/web/*.tsbuildinfo
+/internal/web/dist/app/
+
 # Local environment and credentials
 .env
 .env.*
