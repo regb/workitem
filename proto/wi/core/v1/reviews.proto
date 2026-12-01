@@ -394,7 +394,7 @@ message PublishReviewRoundRequest {
   string from_revision_id = 4;
   repeated string draft_ids = 5;
   uint32 expected_version = 6;
-  // Required except for comment-only rounds by the item's own agent.
+  // Required. An item's own agent publishes no rounds on its work.
   ReviewVerdict verdict = 7;
 }
 

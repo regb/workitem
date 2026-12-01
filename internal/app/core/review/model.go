@@ -228,6 +228,54 @@ func (s State) Approved(revision string) bool {
 	}
 	return approved
 }
+// Requirement is a merge's need for reviewers' approval of its revision:
+// an approve from each of Reviewers, or from any reviewer when it is empty.
+// --approved supplies one; rules on a target would supply others.
+type Requirement struct {
+	Reviewers []string
+}
+
+// Unmet says what revision lacks to be merged under requirements, nothing
+// when they are met: each reviewer's latest verdict on the revision counts,
+// and one asking changes blocks it, whoever gave it.
+func (s State) Unmet(revision string, requirements []Requirement) []string {
+	latest := map[string]string{}
+	var order []string
+	for _, a := range s.Approvals {
+		if a.Revision != revision || !ValidVerdict(a.Kind) {
+			continue
+		}
+		if _, seen := latest[a.Actor]; !seen {
+			order = append(order, a.Actor)
+		}
+		latest[a.Actor] = a.Kind
+	}
+	var unmet []string
+	for _, actor := range order {
+		if latest[actor] == "request_changes" {
+			unmet = append(unmet, "changes requested by "+actor)
+		}
+	}
+	for _, requirement := range requirements {
+		if len(requirement.Reviewers) == 0 {
+			approved := false
+			for _, kind := range latest {
+				approved = approved || kind == "approve"
+			}
+			if !approved {
+				unmet = append(unmet, "an approval")
+			}
+			continue
+		}
+		for _, reviewer := range requirement.Reviewers {
+			if latest[reviewer] != "approve" {
+				unmet = append(unmet, "an approval by "+reviewer)
+			}
+		}
+	}
+	return unmet
+}
+
 func ValidRequest(actor string, target Target, repository string) bool {
 	return strings.TrimSpace(actor) != "" && ValidBody(actor) && strings.TrimSpace(target.Branch) != "" && ValidBody(target.Branch) && target.RepositoryID == repository
 }

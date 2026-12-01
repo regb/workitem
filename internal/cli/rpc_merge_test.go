@@ -21,6 +21,8 @@ func TestMergeRejectsConflictingFlagsBeforeContactingDaemon(t *testing.T) {
 		{"--withdraw", "--target", "main"},
 		{"--item", "a", "b"},
 		{"a", "b"},
+		{"--request", "--approved"},
+		{"--withdraw", "--by", "reviewer"},
 		{"--withdraw", "--message", "no"},
 		{"--withdraw", "--revision", "r1"},
 		{"--rebase", "--message", "no"},

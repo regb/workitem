@@ -390,10 +390,12 @@ func (s *Server) authorizeRequest(ctx context.Context, procedure string, message
 			return connect.NewError(connect.CodePermissionDenied, errors.New("an item's own agent cannot give a verdict on its work"))
 		}
 	case *v1.PublishReviewRoundRequest:
-		if own && r.Verdict != nil {
-			return connect.NewError(connect.CodePermissionDenied, errors.New("an item's own agent cannot give a verdict on its work"))
+		// A round is a review: comments with a verdict. An agent does not
+		// review its own work; it replies to the threads of a review.
+		if own {
+			return connect.NewError(connect.CodePermissionDenied, errors.New("an item's own agent does not publish review rounds on its work; reply to the review's threads instead"))
 		}
-		if !own && r.Verdict == nil {
+		if r.Verdict == nil {
 			return invalid("a verdict is required when publishing a review round")
 		}
 	}

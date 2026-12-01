@@ -2453,7 +2453,7 @@ type PublishReviewRoundRequest struct {
 	FromRevisionId  string                 `protobuf:"bytes,4,opt,name=from_revision_id,json=fromRevisionId,proto3" json:"from_revision_id,omitempty"`
 	DraftIds        []string               `protobuf:"bytes,5,rep,name=draft_ids,json=draftIds,proto3" json:"draft_ids,omitempty"`
 	ExpectedVersion uint32                 `protobuf:"varint,6,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
-	// Required except for comment-only rounds by the item's own agent.
+	// Required. An item's own agent publishes no rounds on its work.
 	Verdict       *ReviewVerdict `protobuf:"bytes,7,opt,name=verdict,proto3" json:"verdict,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

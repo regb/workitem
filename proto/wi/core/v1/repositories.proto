@@ -222,6 +222,13 @@ message IntegrateItemRequest {
   reserved "agent_runtime_id";
   // Exact captured input; refuses a checkout with a differing content tree.
   string revision_id = 7;
+  // require_approval merges only a revision that carries an approve from
+  // each principal in approved_by, or from any reviewer when it is empty, and
+  // that no reviewer's latest verdict asks changes on; otherwise the merge
+  // fails and moves nothing. It needs a known revision: revision_id or the
+  // item's merge request.
+  bool require_approval = 8;
+  repeated string approved_by = 9;
 }
 
 message IntegrateItemResponse {

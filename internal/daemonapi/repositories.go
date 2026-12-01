@@ -15,6 +15,7 @@ import (
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/gen/wi/core/v1/corev1connect"
 	"github.com/regb/workitem/internal/app"
+	reviewcore "github.com/regb/workitem/internal/app/core/review"
 	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/credential"
 	"github.com/regb/workitem/internal/model"
@@ -191,6 +192,18 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 			message = requested.Message
 		}
 	}
+	var requirements []reviewcore.Requirement
+	if r.RequireApproval || len(r.ApprovedBy) > 0 {
+		if revision == "" {
+			return nil, precondition("a merge requiring approval needs a known revision: pass --revision rN, or merge the item's merge request")
+		}
+		for _, reviewer := range r.ApprovedBy {
+			if !model.ValidPrincipal(reviewer) {
+				return nil, invalid(fmt.Sprintf("approved_by names principals such as item:ID or user:NAME, not %q", reviewer))
+			}
+		}
+		requirements = append(requirements, reviewcore.Requirement{Reviewers: r.ApprovedBy})
+	}
 	target, err := s.App.ResolveMergeTarget(ctx, source.Manifest, targetName)
 	if err != nil {
 		return nil, rpcError(err)
@@ -233,8 +246,21 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 	}
 	actor := caller(ctx).principal.String()
 	merger := model.ActingOrigin(ctx)
-	job := s.startJobKey(ctx, "integrate_item", "integrate_item:"+target.Branch+revision+fmt.Sprint(r.Local, rebase)+message, r.ItemId, "", func(ctx context.Context, j *jobRun) error {
+	job := s.startJobKey(ctx, "integrate_item", "integrate_item:"+target.Branch+revision+fmt.Sprint(r.Local, rebase, requirements)+message, r.ItemId, "", func(ctx context.Context, j *jobRun) error {
 		unlock := s.lock(req.Msg.ItemId)
+		// Checked under the item's lock, so no verdict lands between the
+		// check and the merge.
+		if len(requirements) > 0 {
+			state, err := s.App.ReviewRecordsFor(ctx, resolve(r.ItemId))
+			if err != nil {
+				unlock()
+				return err
+			}
+			if unmet := state.Unmet(revision, requirements); len(unmet) > 0 {
+				unlock()
+				return precondition(fmt.Sprintf("revision %s is not approved for merging: it lacks %s; nothing was merged", revision, strings.Join(unmet, ", ")))
+			}
+		}
 		result, err := s.App.MergeWorkItem(ctx, app.MergeOptions{Selector: r.ItemId, Target: target.Branch, Local: r.Local, Rebase: rebase, Message: message, RevisionID: revision, Actor: actor, RequireRequest: requireRequest, ByOwnAgent: byOwnAgent})
 		unlock()
 		s.refreshMergeRequestConflicts(ctx, target.RepositoryID, target.Branch)

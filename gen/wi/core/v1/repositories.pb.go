@@ -1254,9 +1254,16 @@ type IntegrateItemRequest struct {
 	// Squash message; defaults to the item title.
 	Message string `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
 	// Exact captured input; refuses a checkout with a differing content tree.
-	RevisionId    string `protobuf:"bytes,7,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	RevisionId string `protobuf:"bytes,7,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
+	// require_approval merges only a revision that carries an approve from
+	// each principal in approved_by, or from any reviewer when it is empty, and
+	// that no reviewer's latest verdict asks changes on; otherwise the merge
+	// fails and moves nothing. It needs a known revision: revision_id or the
+	// item's merge request.
+	RequireApproval bool     `protobuf:"varint,8,opt,name=require_approval,json=requireApproval,proto3" json:"require_approval,omitempty"`
+	ApprovedBy      []string `protobuf:"bytes,9,rep,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *IntegrateItemRequest) Reset() {
@@ -1329,6 +1336,20 @@ func (x *IntegrateItemRequest) GetRevisionId() string {
 		return x.RevisionId
 	}
 	return ""
+}
+
+func (x *IntegrateItemRequest) GetRequireApproval() bool {
+	if x != nil {
+		return x.RequireApproval
+	}
+	return false
+}
+
+func (x *IntegrateItemRequest) GetApprovedBy() []string {
+	if x != nil {
+		return x.ApprovedBy
+	}
+	return nil
 }
 
 type IntegrateItemResponse struct {
@@ -3257,7 +3278,7 @@ const file_wi_core_v1_repositories_proto_rawDesc = "" +
 	"\x04mode\x18\x02 \x01(\x0e2\x14.wi.core.v1.SyncModeR\x04mode\x12\x18\n" +
 	"\aconfirm\x18\x03 \x01(\bR\aconfirm\";\n" +
 	"\x16SyncRepositoryResponse\x12!\n" +
-	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"\xd5\x01\n" +
+	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"\xa1\x02\n" +
 	"\x14IntegrateItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12#\n" +
 	"\rtarget_branch\x18\x02 \x01(\tR\ftargetBranch\x12\x14\n" +
@@ -3265,7 +3286,10 @@ const file_wi_core_v1_repositories_proto_rawDesc = "" +
 	"\x06rebase\x18\x04 \x01(\bR\x06rebase\x12\x18\n" +
 	"\amessage\x18\x05 \x01(\tR\amessage\x12\x1f\n" +
 	"\vrevision_id\x18\a \x01(\tR\n" +
-	"revisionIdJ\x04\b\x06\x10\aR\x10agent_runtime_id\":\n" +
+	"revisionId\x12)\n" +
+	"\x10require_approval\x18\b \x01(\bR\x0frequireApproval\x12\x1f\n" +
+	"\vapproved_by\x18\t \x03(\tR\n" +
+	"approvedByJ\x04\b\x06\x10\aR\x10agent_runtime_id\":\n" +
 	"\x15IntegrateItemResponse\x12!\n" +
 	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"$\n" +
 	"\n" +

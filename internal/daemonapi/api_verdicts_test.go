@@ -1,6 +1,7 @@
 package daemonapi_test
 
 import (
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -8,7 +9,7 @@ import (
 	"github.com/regb/workitem/internal/model"
 )
 
-func TestVerdictsAndCommentOnlyRounds(t *testing.T) {
+func TestVerdictsAndRounds(t *testing.T) {
 	t.Parallel()
 	f, item, checkout := workspacesCheckout(t)
 	own, _ := f.AgentClients(t, item)
@@ -49,13 +50,54 @@ func TestVerdictsAndCommentOnlyRounds(t *testing.T) {
 	if again := call(t, other.Reviews.PublishReviewRound, publish); !again.Result.Reused {
 		t.Fatal("retry republished")
 	}
+	// An item's own agent publishes no round on its work, even without a
+	// verdict: it replies to the review's threads.
 	draft = call(t, own.Reviews.SaveReviewDraft, &v1.SaveReviewDraftRequest{ItemId: item, OperationId: "own-draft", Draft: &v1.ReviewDraft{Anchor: &v1.ReviewAnchor{RevisionId: "r1"}, Body: "Author context"}}).Result.DraftId
-	comment := call(t, own.Reviews.PublishReviewRound, &v1.PublishReviewRoundRequest{ItemId: item, OperationId: "comment-only", RevisionId: "r1", DraftIds: []string{draft}})
-	if comment.Result.RoundId != "q2" || comment.Result.ApprovalId != "" {
-		t.Fatal("author round invented verdict", comment)
-	}
+	refused(t, connect.CodePermissionDenied, own.Reviews.PublishReviewRound, &v1.PublishReviewRoundRequest{ItemId: item, OperationId: "comment-only", RevisionId: "r1", DraftIds: []string{draft}})
 	after := call(t, f.Clients.Reviews.GetReviewIntent, &v1.GetReviewIntentRequest{ItemId: item, RevisionId: "r1"})
 	if len(after.Approvals) != len(intent.Approvals) {
-		t.Fatal("comment-only round changed verdicts")
+		t.Fatal("a refused round changed verdicts")
+	}
+}
+
+// A merge that requires approval merges only an approved revision, and
+// moves nothing otherwise: the latest verdict of each reviewer counts, a
+// request for changes blocks, and --by names whose approval is needed.
+func TestMergeRequiringApproval(t *testing.T) {
+	t.Parallel()
+	f, item, checkout := workspacesCheckout(t)
+	repo := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).Item.Repository.Id
+	reviewer, _ := activeItem(t, f, repo, "reviewer")
+	other, _ := f.AgentClients(t, reviewer.Id)
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(reviewer.Id), Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM, Id: item}, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+	workspacesWrite(t, checkout, "example.txt", "one\n")
+	reviewsCapture(t, f, item, checkout.Claim, "one")
+	main := git(t, checkout.Claim.Path, "rev-parse", "main")
+
+	// Without a known revision there is nothing approval could cover.
+	refused(t, connect.CodeFailedPrecondition, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true, RequireApproval: true})
+	refused(t, connect.CodeInvalidArgument, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true, RevisionId: "r1", ApprovedBy: []string{"reviewer"}})
+	fails := func(by []string, lacks string) {
+		t.Helper()
+		job := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true, RevisionId: "r1", RequireApproval: true, ApprovedBy: by}).Job)
+		if job.State != v1.JobState_JOB_STATE_FAILED || !strings.Contains(job.Error, lacks) {
+			t.Fatalf("want a refusal lacking %q, got %v", lacks, job)
+		}
+		if git(t, checkout.Claim.Path, "rev-parse", "main") != main {
+			t.Fatal("a refused merge moved main")
+		}
+	}
+	verdict := func(kind v1.ApprovalKind) {
+		t.Helper()
+		call(t, other.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: item, OperationId: kind.String(), RevisionId: "r1", Kind: kind})
+	}
+	fails(nil, "an approval")
+	verdict(v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES)
+	fails(nil, "changes requested by "+model.ItemPrincipal(reviewer.Id))
+	verdict(v1.ApprovalKind_APPROVAL_KIND_APPROVE)
+	fails([]string{model.OperatorUser}, "an approval by "+model.OperatorUser)
+	job := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true, RevisionId: "r1", ApprovedBy: []string{model.ItemPrincipal(reviewer.Id)}}).Job)
+	if job.State != v1.JobState_JOB_STATE_SUCCEEDED || job.GetIntegration().GetRevisionId() != "r1" || git(t, checkout.Claim.Path, "rev-parse", "main") == main {
+		t.Fatalf("an approved merge: %v", job)
 	}
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"strings"
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/internal/model"
@@ -18,6 +19,9 @@ func rpcMerge(ctx context.Context, args []string, cfg Config, jsonOut bool) erro
 	withdraw := fs.Bool("withdraw", false, "withdraw your outstanding merge request")
 	revision := fs.String("revision", "", "merge exactly this captured revision")
 	message := fs.String("message", "", "squash message, defaults to item title")
+	approved := fs.Bool("approved", false, "merge only an approved revision")
+	var reviewers repeatFlag
+	fs.Var(&reviewers, "by", "reviewer whose approval is required; repeatable")
 	fs.StringVar(message, "m", "", "squash message")
 	if err := rpcParse(fs, args); err != nil {
 		return err
@@ -33,6 +37,9 @@ func rpcMerge(ctx context.Context, args []string, cfg Config, jsonOut bool) erro
 	}
 	if *requestMerge && (*revision != "" || *local) {
 		return errors.New("--request cannot be combined with --revision or --local")
+	}
+	if (*requestMerge || *withdraw) && (*approved || len(reviewers) > 0) {
+		return errors.New("--approved and --by apply to a merge, not to a request")
 	}
 	if *withdraw && (*target != "" || *message != "" || *rebase || *revision != "" || *local) {
 		return errors.New("--withdraw cannot be combined with merge options")
@@ -63,7 +70,14 @@ func rpcMerge(ctx context.Context, args []string, cfg Config, jsonOut bool) erro
 		}
 		return rpcEmit(cfg, jsonOut, value.Msg)
 	}
-	request := &v1.IntegrateItemRequest{ItemId: id, TargetBranch: *target, Local: *local, Rebase: *rebase, Message: *message, RevisionId: *revision}
+	request := &v1.IntegrateItemRequest{ItemId: id, TargetBranch: *target, Local: *local, Rebase: *rebase, Message: *message, RevisionId: *revision, RequireApproval: *approved || len(reviewers) > 0}
+	for _, reviewer := range reviewers {
+		principal, err := rpcPrincipal(ctx, cfg, reviewer)
+		if err != nil {
+			return err
+		}
+		request.ApprovedBy = append(request.ApprovedBy, principal)
+	}
 	// An agent merging its own item does so from inside its turn; its
 	// credential tells the daemon, and the merge does not wait for that turn.
 	value, err := cfg.API.Repositories.IntegrateItem(ctx, rpcRequest(cfg, request))
@@ -75,4 +89,17 @@ func rpcMerge(ctx context.Context, args []string, cfg Config, jsonOut bool) erro
 		return err
 	}
 	return rpcEmit(cfg, jsonOut, value.Msg)
+}
+
+// rpcPrincipal is the principal a reviewer argument names: user:NAME or
+// item:ID as given, otherwise an item selector.
+func rpcPrincipal(ctx context.Context, cfg Config, value string) (string, error) {
+	if strings.HasPrefix(value, "user:") || strings.HasPrefix(value, "item:") {
+		return value, nil
+	}
+	id, err := rpcSelect(ctx, cfg, value)
+	if err != nil {
+		return "", err
+	}
+	return model.ItemPrincipal(id), nil
 }
