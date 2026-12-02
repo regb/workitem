@@ -285,83 +285,109 @@ func nilIfEmpty(blockers []model.Blocker) []model.Blocker {
 // the scheduled time.
 func (d *Database) SweepBlockers(now time.Time) (int, error) {
 	now = now.UTC()
+	// Most sweeps find nothing to clear. Finding that out needs no write
+	// transaction, which would hold off other writers and sync the file for
+	// no change.
+	due := 0
+	if err := d.db.View(func(tx *bolt.Tx) error {
+		var err error
+		due, err = sweepBlockersTx(tx, now, false)
+		return err
+	}); err != nil || due == 0 {
+		return 0, err
+	}
 	cleared := 0
 	err := d.db.Update(func(tx *bolt.Tx) error {
-		projection := tx.Bucket(bucketProjections).Bucket([]byte(ManifestProjection))
-		if projection == nil {
-			return nil
-		}
-		all, err := manifestsFromProjection(projection)
-		if err != nil {
-			return err
-		}
-		byID := map[string]model.Manifest{}
-		for _, manifest := range all {
-			byID[manifest.ID] = manifest
-		}
-		attention := tx.Bucket(bucketProjections).Bucket([]byte(AttentionActivityProjection))
-		for _, manifest := range all {
-			if manifest.State == model.StateClosed || len(manifest.Blockers) == 0 {
-				continue
-			}
-			var requested *time.Time
-			if attention != nil {
-				if encoded := attention.Get([]byte(manifest.ID)); encoded != nil {
-					var activity AttentionActivity
-					if json.Unmarshal(encoded, &activity) == nil {
-						requested = activity.LastRequestedAt
-					}
-				}
-			}
-			pending := []commandEvent{}
-			remaining := []model.Blocker{}
-			for _, blocker := range manifest.Blockers {
-				data := blockerEventData(blocker)
-				switch {
-				case blocker.Kind == model.BlockerTime && blocker.Until != nil && !blocker.Until.After(now):
-					data["cause"] = BlockerClearedExpired
-				case (blocker.Kind == model.BlockerTime || blocker.Kind == model.BlockerUsage) && requested != nil && requested.After(blocker.CreatedAt):
-					data["cause"] = BlockerClearedPrompted
-					data["prompted_at"] = requested.UTC()
-				case blocker.Kind == model.BlockerItem:
-					target, ok := byID[blocker.ItemID]
-					if !ok {
-						data["cause"] = BlockerClearedItemMissing
-					} else if target.State == model.StateClosed {
-						data["cause"] = BlockerClearedItemClosed
-						data["blocking_item_resolution"] = target.Resolution
-					} else {
-						remaining = append(remaining, blocker)
-						continue
-					}
-				default:
-					remaining = append(remaining, blocker)
-					continue
-				}
-				clearBlocker(&manifest, blocker, data, data["cause"].(string), false, now, func(eventType string, data map[string]any) {
-					payload, _ := json.Marshal(data)
-					pending = append(pending, commandEvent{Type: eventType, Payload: payload})
-				})
-			}
-			if len(pending) == 0 {
-				continue
-			}
-			manifest.Blockers = nilIfEmpty(remaining)
-			manifest.UpdatedAt = now
-			// The global sequence makes repeated sweeps at one instant distinct.
-			sequence := decodeUint64(tx.Bucket(bucketMeta).Get(keyGlobalSequence))
-			causation := fmt.Sprintf("blocker-sweep-%s-%d-%d", manifest.ID, now.UnixNano(), sequence)
-			if _, _, err := commitManifestEvents(tx, manifest, causation, model.Origin{Actor: model.SystemActor}, now, pending); err != nil {
-				return err
-			}
-			cleared += len(pending)
-		}
-		return nil
+		var err error
+		cleared, err = sweepBlockersTx(tx, now, true)
+		return err
 	})
 	if err == nil && cleared > 0 {
 		d.changes.recordAll()
 	}
 	return cleared, err
+}
+
+// sweepBlockersTx clears the blockers SweepBlockers describes and returns how
+// many events that took. Without apply it changes nothing and counts the
+// blockers due to clear, so a read-only transaction can tell whether a
+// sweep has work.
+func sweepBlockersTx(tx *bolt.Tx, now time.Time, apply bool) (int, error) {
+	projection := tx.Bucket(bucketProjections).Bucket([]byte(ManifestProjection))
+	if projection == nil {
+		return 0, nil
+	}
+	all, err := manifestsFromProjection(projection)
+	if err != nil {
+		return 0, err
+	}
+	byID := map[string]model.Manifest{}
+	for _, manifest := range all {
+		byID[manifest.ID] = manifest
+	}
+	attention := tx.Bucket(bucketProjections).Bucket([]byte(AttentionActivityProjection))
+	cleared := 0
+	for _, manifest := range all {
+		if manifest.State == model.StateClosed || len(manifest.Blockers) == 0 {
+			continue
+		}
+		var requested *time.Time
+		if attention != nil {
+			if encoded := attention.Get([]byte(manifest.ID)); encoded != nil {
+				var activity AttentionActivity
+				if json.Unmarshal(encoded, &activity) == nil {
+					requested = activity.LastRequestedAt
+				}
+			}
+		}
+		pending := []commandEvent{}
+		remaining := []model.Blocker{}
+		for _, blocker := range manifest.Blockers {
+			data := blockerEventData(blocker)
+			switch {
+			case blocker.Kind == model.BlockerTime && blocker.Until != nil && !blocker.Until.After(now):
+				data["cause"] = BlockerClearedExpired
+			case (blocker.Kind == model.BlockerTime || blocker.Kind == model.BlockerUsage) && requested != nil && requested.After(blocker.CreatedAt):
+				data["cause"] = BlockerClearedPrompted
+				data["prompted_at"] = requested.UTC()
+			case blocker.Kind == model.BlockerItem:
+				target, ok := byID[blocker.ItemID]
+				if !ok {
+					data["cause"] = BlockerClearedItemMissing
+				} else if target.State == model.StateClosed {
+					data["cause"] = BlockerClearedItemClosed
+					data["blocking_item_resolution"] = target.Resolution
+				} else {
+					remaining = append(remaining, blocker)
+					continue
+				}
+			default:
+				remaining = append(remaining, blocker)
+				continue
+			}
+			if !apply {
+				cleared++
+				continue
+			}
+			clearBlocker(&manifest, blocker, data, data["cause"].(string), false, now, func(eventType string, data map[string]any) {
+				payload, _ := json.Marshal(data)
+				pending = append(pending, commandEvent{Type: eventType, Payload: payload})
+			})
+		}
+		if len(pending) == 0 {
+			continue
+		}
+		manifest.Blockers = nilIfEmpty(remaining)
+		manifest.UpdatedAt = now
+		// The global sequence makes repeated sweeps at one instant distinct.
+		sequence := decodeUint64(tx.Bucket(bucketMeta).Get(keyGlobalSequence))
+		causation := fmt.Sprintf("blocker-sweep-%s-%d-%d", manifest.ID, now.UnixNano(), sequence)
+		if _, _, err := commitManifestEvents(tx, manifest, causation, model.Origin{Actor: model.SystemActor}, now, pending); err != nil {
+			return 0, err
+		}
+		cleared += len(pending)
+	}
+	return cleared, nil
 }
 
 // commitManifestEvents appends compact domain events for one item, advances

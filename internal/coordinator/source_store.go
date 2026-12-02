@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/regb/workitem/internal/model"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -43,6 +45,11 @@ func validSourceKey(source string) bool {
 }
 
 func (d *Database) UpdateProjections(updates []ProjectionUpdate) error {
+	// An empty bbolt commit still rewrites the freelist and meta page and
+	// syncs the file.
+	if len(updates) == 0 {
+		return nil
+	}
 	return d.db.Update(func(tx *bolt.Tx) error {
 		for _, update := range updates {
 			if update.Projection == "" || update.Key == "" {
@@ -80,6 +87,71 @@ func (d *Database) SourceCheckpoint(source string) (SourceCheckpoint, bool, erro
 		return json.Unmarshal(value, &checkpoint)
 	})
 	return checkpoint, found, err
+}
+
+// conversationManifest is the part of a manifest the conversation importer
+// reads.
+type conversationManifest struct {
+	ID                  string              `json:"id"`
+	State               string              `json:"state"`
+	PrimaryConversation *model.Conversation `json:"primary_conversation,omitempty"`
+}
+
+// conversationManifests lists the items with a primary conversation, in ID
+// order, only active ones when asked. The importer runs twice a second, so it
+// decodes only the fields it needs rather than whole manifests.
+func (d *Database) conversationManifests(activeOnly bool) ([]conversationManifest, error) {
+	var manifests []conversationManifest
+	err := d.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(bucketProjections).Bucket([]byte(ManifestProjection))
+		if bucket == nil {
+			return nil
+		}
+		return bucket.ForEach(func(key, value []byte) error {
+			if value == nil {
+				return nil
+			}
+			var manifest conversationManifest
+			if err := json.Unmarshal(value, &manifest); err != nil {
+				return fmt.Errorf("decode manifest projection %s: %w", key, err)
+			}
+			if manifest.PrimaryConversation == nil || activeOnly && manifest.State != model.StateActive {
+				return nil
+			}
+			manifests = append(manifests, manifest)
+			return nil
+		})
+	})
+	return manifests, err
+}
+
+// conversationSourceUnchanged reports whether a conversation file still has
+// the size and modification time its committed checkpoint recorded, with
+// the item's conversation index in place. The checkpoint records them as
+// seen before the import read the file, so such a file has nothing past
+// what was imported.
+func (d *Database) conversationSourceUnchanged(source, itemID string, info os.FileInfo) (bool, error) {
+	if !validSourceKey(source) {
+		return false, errors.New("invalid source key")
+	}
+	unchanged := false
+	err := d.db.View(func(tx *bolt.Tx) error {
+		value := tx.Bucket(bucketSourceOffsets).Get([]byte(source))
+		if value == nil {
+			return nil
+		}
+		var checkpoint SourceCheckpoint
+		if err := json.Unmarshal(value, &checkpoint); err != nil {
+			return err
+		}
+		if checkpoint.Size != info.Size() || !checkpoint.ModifiedAt.Equal(info.ModTime()) {
+			return nil
+		}
+		conversations := tx.Bucket(bucketProjections).Bucket([]byte(ConversationProjection))
+		unchanged = conversations != nil && conversations.Get([]byte(itemID)) != nil
+		return nil
+	})
+	return unchanged, err
 }
 
 // CommitSourceBatch atomically appends compact imported events, updates their

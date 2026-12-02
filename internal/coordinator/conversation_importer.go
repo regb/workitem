@@ -117,17 +117,13 @@ func firstConversationDecoders(registries []ConversationDecoders) ConversationDe
 // drivers decode.
 func importConversations(ctx context.Context, database *Database, dataRoot string, activeOnly bool, decoders ConversationDecoders, apply sync.Locker) (ConversationImportReport, error) {
 	report := ConversationImportReport{Warnings: []string{}}
-	manifests, err := database.ListManifests()
+	manifests, err := database.conversationManifests(activeOnly)
 	if err != nil {
 		return report, err
 	}
-	sort.Slice(manifests, func(i, j int) bool { return manifests[i].ID < manifests[j].ID })
 	for _, manifest := range manifests {
 		if err := ctx.Err(); err != nil {
 			return report, err
-		}
-		if manifest.PrimaryConversation == nil || activeOnly && manifest.State != model.StateActive {
-			continue
 		}
 		relativeSession := filepath.Clean(manifest.PrimaryConversation.NativeLocator())
 		if filepath.IsAbs(relativeSession) || relativeSession == "." || relativeSession == ".." || strings.HasPrefix(relativeSession, ".."+string(filepath.Separator)) {
@@ -180,6 +176,11 @@ var errImportRaced = errors.New("conversation checkpoint changed during import")
 // checking that no other import moved the checkpoint since it was read.
 func importConversationFile(ctx context.Context, database *Database, path, source, itemID string, conversation model.Conversation, info os.FileInfo, decoder ConversationDecoder, apply sync.Locker) (ConversationImportReport, error) {
 	report := ConversationImportReport{Warnings: []string{}}
+	// Imports run every half second over every active conversation; most
+	// files have not changed since the last one and need not be opened.
+	if unchanged, err := database.conversationSourceUnchanged(source, itemID, info); err != nil || unchanged {
+		return report, err
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return report, err

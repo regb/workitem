@@ -178,7 +178,7 @@ func IngestRuntimeEvent(ctx context.Context, database *Database, event RuntimeSe
 		updates = append(updates, ProjectionUpdate{Projection: RuntimeActivityProjection, Key: event.WorkItemID, Value: activityBytes})
 
 		observation := AgentObservation{WorkItemID: event.WorkItemID, Activity: AttentionActivity{WorkItemID: event.WorkItemID}, Warnings: []string{}}
-		_, _ = database.ReadProjection(AgentObservationProjection, event.WorkItemID, &observation)
+		_, _ = database.AgentObservation(event.WorkItemID, &observation)
 		if observation.Runtime != nil && observation.Runtime.ID == owner.ID {
 			// Readers take readiness, such as a pending question, from the
 			// observation's copy of the owner; keep it current with the event.

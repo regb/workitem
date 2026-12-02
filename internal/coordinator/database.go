@@ -44,6 +44,9 @@ type Database struct {
 	db   *bolt.DB
 	// changes wakes readers waiting for item changes (changes_wait).
 	changes *changeLog
+	// observations holds when reconciliation last confirmed each stored agent
+	// observation that it did not need to rewrite.
+	observations observationClock
 }
 
 type DatabaseStatus struct {

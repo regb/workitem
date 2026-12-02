@@ -1,6 +1,7 @@
 package coordinator
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -223,6 +224,8 @@ func (o *ExternalObserver) checkoutKey(ctx context.Context, manifest model.Manif
 
 // ReconcileWith observes runtimes and terminals for active items from an
 // inspection, keeping the last observed worktree where it inspected none.
+// It stores only observations whose content changed; for the others it
+// confirms the stored record's time in memory.
 func (o *ExternalObserver) ReconcileWith(ctx context.Context, inspection *Inspection) error {
 	manifests, err := o.database.ListManifests()
 	if err != nil {
@@ -230,6 +233,8 @@ func (o *ExternalObserver) ReconcileWith(ctx context.Context, inspection *Inspec
 	}
 	updates := []ProjectionUpdate{}
 	changed := []string{}
+	observed := []AgentObservation{}
+	active := map[string]bool{}
 	for _, manifest := range manifests {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -237,10 +242,16 @@ func (o *ExternalObserver) ReconcileWith(ctx context.Context, inspection *Inspec
 		if manifest.State != model.StateActive {
 			continue
 		}
+		active[manifest.ID] = true
 		observation := o.observe(ctx, manifest, inspection)
+		observed = append(observed, observation)
 		var previous AgentObservation
-		if found, _ := o.database.ReadProjection(AgentObservationProjection, manifest.ID, &previous); !found || observationShown(previous) != observationShown(observation) {
+		found, _ := o.database.ReadProjection(AgentObservationProjection, manifest.ID, &previous)
+		if !found || observationShown(previous) != observationShown(observation) {
 			changed = append(changed, manifest.ID)
+		}
+		if found && sameObservation(previous, observation) {
+			continue
 		}
 		encoded, err := json.Marshal(observation)
 		if err != nil {
@@ -251,6 +262,11 @@ func (o *ExternalObserver) ReconcileWith(ctx context.Context, inspection *Inspec
 	if err := o.database.UpdateProjections(updates); err != nil {
 		return err
 	}
+	// Only a committed pass vouches for what is stored.
+	for _, observation := range observed {
+		o.database.observations.confirm(observation.WorkItemID, observation.ObservedAt, observation.WorktreeObservedAt)
+	}
+	o.database.observations.retain(active)
 	// Readers waiting for changes learn of what only observation found, such
 	// as a runtime that exited or a worktree that became dirty, at once
 	// rather than on their fallback beat.
@@ -294,11 +310,18 @@ func (o *ExternalObserver) ReconcileActionability(ctx context.Context) error {
 		observation := AgentObservation{WorkItemID: manifest.ID, Status: "problem", ObservedAt: time.Now().UTC(), Warnings: []string{}, Activity: AttentionActivity{WorkItemID: manifest.ID}}
 		found, _ := o.database.ReadProjection(AgentObservationProjection, manifest.ID, &observation)
 		previous := observationShown(observation)
+		before, err := observationContent(observation)
+		if err != nil {
+			return err
+		}
 		if err := o.applyActionability(manifest.ID, &observation); err != nil {
 			return err
 		}
 		if !found || observationShown(observation) != previous {
 			changed = append(changed, manifest.ID)
+		}
+		if after, err := observationContent(observation); found && err == nil && bytes.Equal(before, after) {
+			continue
 		}
 		encoded, err := json.Marshal(observation)
 		if err != nil {
@@ -640,7 +663,7 @@ func (o *ExternalObserver) observe(ctx context.Context, manifest model.Manifest,
 		observation.WorktreeObservedAt = inspection.at
 	} else {
 		var previous AgentObservation
-		if found, _ := o.database.ReadProjection(AgentObservationProjection, manifest.ID, &previous); found {
+		if found, _ := o.database.AgentObservation(manifest.ID, &previous); found {
 			observation.Worktree = previous.Worktree
 			observation.WorktreeObservedAt = previous.WorktreeObservedAt
 		}

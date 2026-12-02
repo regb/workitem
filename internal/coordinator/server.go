@@ -254,18 +254,29 @@ func (s *Server) acceptConnections(listener *net.UnixListener, access string, fa
 	}
 }
 
+// ConversationFullImportInterval bounds how late the background import
+// indexes records written to the conversation of an item that is not active,
+// such as an agent's last output after its item was shelved or closed. Only
+// active items run agents, so the import covers them on every tick.
+const ConversationFullImportInterval = 30 * time.Second
+
 func (s *Server) reconcilePi(ctx context.Context) {
 	defer s.wg.Done()
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
+	lastFull := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-s.closed:
 			return
-		case <-ticker.C:
-			conversationReport, conversationErr := importConversations(ctx, s.database, s.dataRoot, false, s.conversationDecoders, &s.domainMu)
+		case now := <-ticker.C:
+			full := now.Sub(lastFull) >= ConversationFullImportInterval
+			conversationReport, conversationErr := importConversations(ctx, s.database, s.dataRoot, !full, s.conversationDecoders, &s.domainMu)
+			if full && conversationErr == nil {
+				lastFull = now
+			}
 			if conversationErr == nil {
 				s.importMu.Lock()
 				s.lastConversationImport = conversationReport
@@ -622,7 +633,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 
 		}
 		var observation AgentObservation
-		found, err := s.database.ReadProjection(AgentObservationProjection, itemRequest.ItemID, &observation)
+		found, err := s.database.AgentObservation(itemRequest.ItemID, &observation)
 		if err != nil {
 			return nil, protocolErr("database_error", err)
 
