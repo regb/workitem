@@ -68,6 +68,7 @@ func TestMergeRequestNoticeWaitsForRequestingTurn(t *testing.T) {
 	startAgent(t, f, owner.Id)
 	asOwner := accessRuntimeClients(t, f, owner.Id)
 	child := call(t, asOwner.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "requesting child"}).Item
+	defer logAgentFailure(t, f, owner.Id, child.Id)
 	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: child.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
 	apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: child.Id}).Job)
 	startAgent(t, f, child.Id)

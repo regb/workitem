@@ -302,6 +302,7 @@ func TestRepositoriesIntegrateBesideTheItemsAgent(t *testing.T) {
 	t.Parallel()
 	f := apitest.New(t, apitest.WithAgents())
 	item, agent := startedAgent(t, f)
+	defer logAgentFailure(t, f, item)
 	eventually(t, "settlement capture", func() bool {
 		return !call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).GetObservation().GetCapturing()
 	})
