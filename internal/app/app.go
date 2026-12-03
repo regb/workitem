@@ -40,6 +40,7 @@ type Git interface {
 	WorktreeAdd(ctx context.Context, opts gitpkg.WorktreeAddOptions) error
 	Switch(ctx context.Context, dir, branch, startPoint string, create bool) error
 	CommitAll(ctx context.Context, dir, message string) (string, error)
+	CommitAllExcept(context.Context, string, string, []string) (string, error)
 }
 
 type Tmux interface {

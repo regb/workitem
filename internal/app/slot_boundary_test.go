@@ -17,6 +17,18 @@ var claimPathExceptions = map[string]bool{
 	"internal/store/store.go":    true, // Persistence validation and path lookup.
 }
 
+// Checkout-only adapter methods and their arity, including context and directory.
+// Repository operations such as DiffNameOnly and ref publication stay in app.
+var checkoutGitMethodParams = map[string]int{
+	"ListFiles": 2, "WorktreeSnapshot": 2, "StatusPorcelain": 2,
+	"CurrentBranch": 2, "UntrackedFiles": 2, "StatusPaths": 2,
+	"EnsureClean": 2, "EnsureNoUnmerged": 2, "IgnoredPaths": 2,
+	"UpdateIndexRefresh": 2, "EnsureNoOperationInProgress": 3,
+	"CommitAll": 3, "CommitAllExcept": 4, "ReadTreeMergeUpdate": 4,
+	"RebaseOnto": 3, "ValidateReviewCheckout": 3,
+	"CaptureReviewSnapshot": 4, "CaptureReviewSnapshotExcluding": 5,
+}
+
 func TestWorkspaceClaimPathBoundary(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -36,6 +48,19 @@ func TestWorkspaceClaimPathBoundary(t *testing.T) {
 		}
 		for expr, selection := range pkg.TypesInfo.Selections {
 			obj := selection.Obj()
+			file, err := filepath.Rel(root, pkg.Fset.Position(expr.Pos()).Filename)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file = filepath.ToSlash(file)
+			if strings.HasPrefix(file, "internal/app/") && !strings.HasPrefix(file, "internal/app/core/workspace/") && checkoutGitMethodParams[obj.Name()] != 0 {
+				// Slot operations omit the checkout directory argument. Git
+				// ports, including local interfaces, retain that argument.
+				sig, ok := obj.Type().(*types.Signature)
+				if ok && !sig.Variadic() && sig.Params().Len() == checkoutGitMethodParams[obj.Name()] {
+					t.Errorf("%s: checkout Git operation %s must go through workspace.Slot", pkg.Fset.Position(expr.Pos()), obj.Name())
+				}
+			}
 			if obj.Name() != "Path" || obj.Pkg() == nil || obj.Pkg().Path() != "github.com/regb/workitem/internal/model" {
 				continue
 			}
@@ -50,11 +75,6 @@ func TestWorkspaceClaimPathBoundary(t *testing.T) {
 			if !isClaimPath {
 				continue
 			}
-			file, err := filepath.Rel(root, pkg.Fset.Position(expr.Pos()).Filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			file = filepath.ToSlash(file)
 			if strings.HasPrefix(file, "internal/app/core/workspace/") {
 				continue
 			}

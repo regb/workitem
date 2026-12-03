@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/regb/workitem/internal/app/contract"
 	"github.com/regb/workitem/internal/apperr"
 
 	gitpkg "github.com/regb/workitem/internal/git"
@@ -25,11 +26,11 @@ type ReviewRevision struct {
 	WorkingTree     bool   `json:"working_tree"`
 }
 type Review struct {
-	Revision          ReviewRevision      `json:"revision"`
-	Files             []gitpkg.ReviewPath `json:"files"`
-	Truncated         bool                `json:"truncated"`
-	Branch            string              `json:"branch"`
-	IntegrationBranch string              `json:"integration_branch"`
+	Revision          ReviewRevision        `json:"revision"`
+	Files             []contract.ReviewPath `json:"files"`
+	Truncated         bool                  `json:"truncated"`
+	Branch            string                `json:"branch"`
+	IntegrationBranch string                `json:"integration_branch"`
 }
 
 type reviewGit interface {
@@ -191,7 +192,7 @@ func (a *App) GetItemReview(ctx context.Context, opts ResolveOptions, comparison
 	if err != nil {
 		return Review{}, err
 	}
-	var files []gitpkg.ReviewPath
+	var files []contract.ReviewPath
 	var truncated bool
 	if r.WorkingTree {
 		slot, slotErr := a.workspaceSlots().Slot(ctx, m)
@@ -200,7 +201,11 @@ func (a *App) GetItemReview(ctx context.Context, opts ResolveOptions, comparison
 		}
 		files, truncated, err = slot.ReviewFiles(ctx, r.BaseCommit, r.HeadCommit)
 	} else {
-		files, truncated, err = g.ReviewFiles(ctx, dir, r.BaseCommit, r.HeadCommit, false)
+		var paths []gitpkg.ReviewPath
+		paths, truncated, err = g.ReviewFiles(ctx, dir, r.BaseCommit, r.HeadCommit, false)
+		for _, path := range paths {
+			files = append(files, contract.ReviewPath{Path: path.Path, Change: path.Change})
+		}
 	}
 	target, targetErr := a.ItemUpstreamBranch(ctx, m, false)
 	if targetErr != nil {

@@ -97,15 +97,30 @@ func TestHostSlotCheckoutExchangeAndPreparation(t *testing.T) {
 	if err != nil || snapshot.Commit == "" || snapshot.Head == "" || snapshot.Branch != "wi/item" {
 		t.Fatal(snapshot, err)
 	}
+	if paths, err := slot.StatusPaths(ctx); err != nil || len(paths) == 0 {
+		t.Fatal(paths, err)
+	}
+	if err := slot.UpdateIndexRefresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := slot.ReadTreeMergeUpdate(ctx, head, head); err != nil {
+		t.Fatal(err)
+	}
+	excluded, err := slot.CaptureReviewSnapshot(ctx, "config.txt")
+	if err != nil || len(excluded.Excluded) != 1 || excluded.Excluded[0].Path != "config.txt" || excluded.Excluded[0].Reason != "item attachment" {
+		t.Fatal(excluded, err)
+	}
 	current.Checkout.Claim = nil
 	for name, mutate := range map[string]func() error{
-		"export":  func() error { return slot.Export(ctx) },
-		"import":  func() error { return slot.Import(ctx) },
-		"marker":  func() error { return slot.MarkSetup(ctx) },
-		"remove":  func() error { return slot.RemoveAttachedCopy(ctx, "config.txt") },
-		"copy":    func() error { _, err := slot.CopyRepositoryFiles(ctx, files, nil, &log); return err },
-		"capture": func() error { _, err := slot.CaptureReviewSnapshot(ctx); return err },
-		"rebase":  func() error { return slot.Rebase(ctx, "main") },
+		"export":       func() error { return slot.Export(ctx) },
+		"import":       func() error { return slot.Import(ctx) },
+		"marker":       func() error { return slot.MarkSetup(ctx) },
+		"remove":       func() error { return slot.RemoveAttachedCopy(ctx, "config.txt") },
+		"copy":         func() error { _, err := slot.CopyRepositoryFiles(ctx, files, nil, &log); return err },
+		"capture":      func() error { _, err := slot.CaptureReviewSnapshot(ctx); return err },
+		"rebase":       func() error { return slot.Rebase(ctx, "main") },
+		"refresh":      func() error { return slot.UpdateIndexRefresh(ctx) },
+		"merge update": func() error { return slot.ReadTreeMergeUpdate(ctx, head, head) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := mutate(); !errors.Is(err, apperr.Stale) {

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -14,6 +13,7 @@ import (
 	"github.com/regb/workitem/internal/lock"
 
 	reviewcore "github.com/regb/workitem/internal/app/core/review"
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 
 	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/model"
@@ -23,9 +23,6 @@ type mergeGit interface {
 	DefaultBranch(context.Context, string) (string, error)
 	ResolveBranchSHA(context.Context, string, string) (string, error)
 	RevParse(context.Context, string, string) (string, error)
-	EnsureClean(context.Context, string) error
-	EnsureNoUnmerged(context.Context, string) error
-	EnsureNoOperationInProgress(context.Context, string, string) error
 	StoreMerge(context.Context, string, string, string, string, string, bool, string) (gitpkg.StoreMergeResult, error)
 	PublishMergeRefs(context.Context, string, string, string, string, string, string) error
 	ReviewPatchEqual(context.Context, string, string, string, string, string) (bool, error)
@@ -34,10 +31,6 @@ type mergeGit interface {
 	UpdateRef(context.Context, string, string, string, string, string) error
 	TargetWorktreeForBranch(context.Context, string, string) (*gitpkg.WorktreeInfo, error)
 	DiffNameOnly(context.Context, string, string, string) ([]string, error)
-	StatusPaths(context.Context, string) ([]string, error)
-	IgnoredPaths(context.Context, string) ([]string, error)
-	UpdateIndexRefresh(context.Context, string) error
-	ReadTreeMergeUpdate(context.Context, string, string, string) error
 }
 
 type MergeOptions struct {
@@ -104,6 +97,9 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		m, err := a.ResolveItem(ctx, ResolveOptions{Selector: opts.Selector, CWD: opts.CWD, Env: opts.Env})
 		if err != nil {
 			return MergeResult{}, err
+		}
+		if m.Repository.ID == "" {
+			return MergeResult{}, fmt.Errorf("merge requires an item in a registered repository")
 		}
 		target, err := a.ResolveMergeTarget(ctx, m, "")
 		if err != nil {
@@ -243,27 +239,56 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if err != nil {
 		return res, fmt.Errorf("inspect target worktree: %w", err)
 	}
+	var targetSlot workspacecore.Slot
 	if targetWorktree != nil {
-		if m.Repository.ID != "" && target == m.Repository.IntegrationBranch {
+		if target == m.Repository.IntegrationBranch {
 			return res, fmt.Errorf("integration branch %s is checked out at %s; release that checkout before merging", target, targetWorktree.Path)
 		}
-		if m.Repository.ID != "" && !model.IsManagedSlotPath(a.Store.WorktreesDir(), m.Repository.ID, targetWorktree.Path) {
+		if !model.IsManagedSlotPath(a.Store.WorktreesDir(), m.Repository.ID, targetWorktree.Path) {
 			return res, fmt.Errorf("target branch %s is checked out in external worktree %s; wi will not modify an unmanaged checkout; choose an unchecked-out target or manage that worktree with Git", target, targetWorktree.Path)
 		}
 		res.TargetWorktreePath = targetWorktree.Path
-		info, statErr := os.Stat(targetWorktree.Path)
-		if statErr != nil {
-			return res, fmt.Errorf("target branch %s is registered at unavailable worktree %s; run `git worktree prune` or repair it: %w", target, targetWorktree.Path, statErr)
+		targetItem, err := a.Store.FindByWorktree(targetWorktree.Path)
+		if err != nil {
+			return res, fmt.Errorf("target branch %s has no managed item at worktree %s: %w", target, targetWorktree.Path, err)
 		}
-		if !info.IsDir() {
-			return res, fmt.Errorf("target branch %s is registered at non-directory worktree path %s; repair the Git worktree registration", target, targetWorktree.Path)
+		if targetItem.Checkout.Claim == nil {
+			return res, fmt.Errorf("target item has no workspace claim; retry merge")
 		}
-		if err := mg.EnsureNoOperationInProgress(ctx, targetWorktree.Path, "update target checkout"); err != nil {
+		// Do not wait while holding the source and repository locks: a merge
+		// in the opposite direction may already hold the target item lock.
+		targetOperation, err := lock.TryAcquire(a.Store.LockPath(targetItem.ID) + ".operation")
+		if err != nil {
+			return res, fmt.Errorf("target item is busy; retry merge: %w", err)
+		}
+		defer targetOperation.Release()
+		lockedTarget, err := a.ResolveItem(ctx, ResolveOptions{Selector: targetItem.ID})
+		if err != nil {
 			return res, err
 		}
-		if targetItem, err := a.Store.FindByWorktree(targetWorktree.Path); err == nil {
-			res.TargetManagedWorkItemID = targetItem.ID
+		if !reviewClaimMatches(lockedTarget, targetItem.Checkout.Claim.ID, targetItem.Checkout.Claim.Generation) {
+			return res, fmt.Errorf("target workspace claim changed; retry merge")
 		}
+		if lockedTarget.Repository.ID != m.Repository.ID {
+			return res, fmt.Errorf("target item belongs to another repository")
+		}
+		targetSlot, err = a.workspaceSlots().Slot(ctx, lockedTarget)
+		if err != nil {
+			return res, err
+		}
+		if err := targetSlot.Ensure(ctx); err != nil {
+			return res, fmt.Errorf("target branch %s is registered at unavailable worktree %s; repair it: %w", target, targetWorktree.Path, err)
+		}
+		if err := targetSlot.Export(ctx); err != nil {
+			return res, err
+		}
+		if branch, err := targetSlot.CurrentBranch(ctx); err != nil || branch != target {
+			return res, fmt.Errorf("target checkout branch changed; retry merge")
+		}
+		if err := targetSlot.EnsureNoOperationInProgress(ctx, "update target checkout"); err != nil {
+			return res, err
+		}
+		res.TargetManagedWorkItemID = targetItem.ID
 	}
 
 	if res.SourceOldSHA != input.CapturedHead {
@@ -352,7 +377,7 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		return res, fmt.Errorf("source attached files overlap integration: %s; target unchanged", strings.Join(overlap, ", "))
 	}
 	if len(input.Excluded) > 0 {
-		dirty, err := mg.StatusPaths(ctx, res.SourcePath)
+		dirty, err := slot.StatusPaths(ctx)
 		if err != nil {
 			return res, err
 		}
@@ -396,11 +421,11 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	}
 	res.Commit, res.Tree, res.SourceNewSHA = final, tree, final
 	if res.TargetWorktreePath != "" {
-		dirty, err := mg.StatusPaths(ctx, res.TargetWorktreePath)
+		dirty, err := targetSlot.StatusPaths(ctx)
 		if err != nil {
 			return res, err
 		}
-		ignored, err := mg.IgnoredPaths(ctx, res.TargetWorktreePath)
+		ignored, err := targetSlot.IgnoredPaths(ctx)
 		if err != nil {
 			return res, err
 		}
@@ -420,6 +445,19 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	currentHead, headErr := slot.Head(ctx)
 	if branchErr != nil || headErr != nil || currentBranch != res.SourceBranch || currentHead != source {
 		return res, fmt.Errorf("source branch or HEAD changed before target publication")
+	}
+	if targetSlot != nil {
+		if err := targetSlot.Export(ctx); err != nil {
+			return res, err
+		}
+		branch, branchErr := targetSlot.CurrentBranch(ctx)
+		head, headErr := targetSlot.Head(ctx)
+		if branchErr != nil || headErr != nil || branch != target || head != res.TargetOldSHA {
+			return res, fmt.Errorf("target checkout branch or HEAD changed before publication")
+		}
+		if err := targetSlot.EnsureNoOperationInProgress(ctx, "publish merge"); err != nil {
+			return res, err
+		}
 	}
 	if err := mg.PublishMergeRefs(ctx, repoRoot, "refs/heads/"+res.SourceBranch, source, "refs/heads/"+target, res.TargetOldSHA, final); err != nil {
 		return res, fmt.Errorf("target changed during merge; source work retained, no target update: %w", err)
@@ -454,18 +492,29 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	}
 	// Ref publication changed HEAD but not the source index. A two-tree update
 	// refuses any concurrent edits that overlap the integration, preserving work.
-	if err := mg.ReadTreeMergeUpdate(durableCtx, res.SourcePath, source, final); err != nil {
+	if err := slot.ReadTreeMergeUpdate(durableCtx, source, final); err != nil {
 		return res, fmt.Errorf("target published at %s; source checkout synchronization failed, work preserved: %w", final, err)
 	}
 	if err := slot.Import(durableCtx); err != nil {
 		return res, fmt.Errorf("target published at %s; source import failed: %w", final, err)
 	}
 	if res.TargetWorktreePath != "" && res.TargetAdvanced {
-		if err := mg.UpdateIndexRefresh(durableCtx, res.TargetWorktreePath); err != nil {
+		branch, branchErr := targetSlot.CurrentBranch(durableCtx)
+		head, headErr := targetSlot.Head(durableCtx)
+		if branchErr != nil || headErr != nil || branch != target || head != final {
+			return res, fmt.Errorf("target published at %s; target moved again, checkout synchronization skipped", final)
+		}
+		if err := targetSlot.EnsureNoOperationInProgress(durableCtx, "synchronize merged target"); err != nil {
+			return res, fmt.Errorf("target published at %s; target synchronization skipped: %w", final, err)
+		}
+		if err := targetSlot.UpdateIndexRefresh(durableCtx); err != nil {
 			res.Warnings = append(res.Warnings, "target index refresh: "+err.Error())
 		}
-		if err := mg.ReadTreeMergeUpdate(durableCtx, res.TargetWorktreePath, res.TargetOldSHA, final); err != nil {
+		if err := targetSlot.ReadTreeMergeUpdate(durableCtx, res.TargetOldSHA, final); err != nil {
 			return res, fmt.Errorf("target published at %s; target checkout synchronization failed: %w", final, err)
+		}
+		if err := targetSlot.Import(durableCtx); err != nil {
+			return res, fmt.Errorf("target published at %s; target import failed: %w", final, err)
 		}
 		res.TargetSynced = true
 		if res.TargetManagedWorkItemID != "" && res.TargetManagedWorkItemID != m.ID {
@@ -517,6 +566,9 @@ func (a *App) captureMergeInput(ctx context.Context, opts MergeOptions) (mergeIn
 	m, err := a.ResolveItem(ctx, ResolveOptions{Selector: opts.Selector, CWD: opts.CWD, Env: opts.Env})
 	if err != nil {
 		return mergeInput{}, err
+	}
+	if m.Repository.ID == "" {
+		return mergeInput{}, fmt.Errorf("merge requires an item in a registered repository")
 	}
 	if m.State != model.StateActive || m.Checkout.Claim == nil {
 		return mergeInput{}, fmt.Errorf("merge requires an active item with a checkout")

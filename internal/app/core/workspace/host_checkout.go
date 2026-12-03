@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/regb/workitem/internal/app/contract"
+	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/workspacefiles"
 )
@@ -21,7 +22,10 @@ func (s *hostSlot) Ensure(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	_, err := os.Stat(s.Path())
+	info, err := os.Stat(s.Path())
+	if err == nil && !info.IsDir() {
+		return fmt.Errorf("checkout is not a directory")
+	}
 	return err
 }
 
@@ -41,13 +45,16 @@ func (s *hostSlot) StatusPorcelain(ctx context.Context) (string, error) {
 }
 
 type checkoutGit interface {
+	StatusPaths(context.Context, string) ([]string, error)
+	UpdateIndexRefresh(context.Context, string) error
+	ReadTreeMergeUpdate(context.Context, string, string, string) error
 	EnsureClean(context.Context, string) error
 	EnsureNoOperationInProgress(context.Context, string, string) error
 	EnsureNoUnmerged(context.Context, string) error
 	RebaseOnto(context.Context, string, string) error
 	IgnoredPaths(context.Context, string) ([]string, error)
 	UntrackedFiles(context.Context, string) ([]string, error)
-	ReviewFiles(context.Context, string, string, string, bool) ([]contract.ReviewPath, bool, error)
+	ReviewFiles(context.Context, string, string, string, bool) ([]gitpkg.ReviewPath, bool, error)
 }
 
 func (s *hostSlot) checkoutGit() (checkoutGit, error) {
@@ -56,6 +63,33 @@ func (s *hostSlot) checkoutGit() (checkoutGit, error) {
 		return nil, fmt.Errorf("Git adapter does not support checkout operations")
 	}
 	return g, nil
+}
+func (s *hostSlot) StatusPaths(ctx context.Context) ([]string, error) {
+	g, err := s.checkoutGit()
+	if err != nil {
+		return nil, err
+	}
+	return g.StatusPaths(ctx, s.Path())
+}
+func (s *hostSlot) UpdateIndexRefresh(ctx context.Context) error {
+	if _, err := s.current(ctx); err != nil {
+		return err
+	}
+	g, err := s.checkoutGit()
+	if err != nil {
+		return err
+	}
+	return g.UpdateIndexRefresh(ctx, s.Path())
+}
+func (s *hostSlot) ReadTreeMergeUpdate(ctx context.Context, oldSHA, newSHA string) error {
+	if _, err := s.current(ctx); err != nil {
+		return err
+	}
+	g, err := s.checkoutGit()
+	if err != nil {
+		return err
+	}
+	return g.ReadTreeMergeUpdate(ctx, s.Path(), oldSHA, newSHA)
 }
 func (s *hostSlot) EnsureClean(ctx context.Context) error {
 	g, err := s.checkoutGit()
@@ -109,14 +143,19 @@ func (s *hostSlot) ReviewFiles(ctx context.Context, base, head string) ([]contra
 	if err != nil {
 		return nil, false, err
 	}
-	return g.ReviewFiles(ctx, s.Path(), base, head, true)
+	paths, truncated, err := g.ReviewFiles(ctx, s.Path(), base, head, true)
+	result := make([]contract.ReviewPath, len(paths))
+	for i, path := range paths {
+		result[i] = contract.ReviewPath{Path: path.Path, Change: path.Change}
+	}
+	return result, truncated, err
 }
 
 type SnapshotGit interface {
 	ValidateReviewCheckout(context.Context, string, string) error
 	ReviewResolve(context.Context, string, string) (string, error)
 	CurrentBranch(context.Context, string) (string, error)
-	CaptureReviewSnapshot(context.Context, string, string, string) (contract.CheckoutSnapshot, error)
+	CaptureReviewSnapshotExcluding(context.Context, string, string, string, []string) (gitpkg.ReviewSnapshot, error)
 }
 
 func (s *hostSlot) CaptureReviewSnapshot(ctx context.Context, excluded ...string) (contract.CheckoutSnapshot, error) {
@@ -139,22 +178,18 @@ func (s *hostSlot) CaptureReviewSnapshot(ctx context.Context, excluded ...string
 	if err != nil {
 		return contract.CheckoutSnapshot{}, err
 	}
-	var snapshot contract.CheckoutSnapshot
-	if len(excluded) > 0 {
-		x, ok := g.(interface {
-			CaptureReviewSnapshotExcluding(context.Context, string, string, string, []string) (contract.CheckoutSnapshot, error)
-		})
-		if !ok {
-			return snapshot, fmt.Errorf("snapshot adapter does not support exclusions")
-		}
-		snapshot, err = x.CaptureReviewSnapshotExcluding(ctx, s.Path(), head, branch, excluded)
-	} else {
-		snapshot, err = g.CaptureReviewSnapshot(ctx, s.Path(), head, branch)
+	snapshot, err := g.CaptureReviewSnapshotExcluding(ctx, s.Path(), head, branch, excluded)
+	result := contract.CheckoutSnapshot{
+		Commit: snapshot.Commit, Tree: snapshot.Tree, Head: snapshot.Head,
+		Detached: snapshot.Detached, Branch: snapshot.Branch,
+	}
+	for _, e := range snapshot.Excluded {
+		result.Excluded = append(result.Excluded, contract.SnapshotExclusion{Path: e.Path, Reason: e.Reason})
 	}
 	if err != nil {
-		return snapshot, err
+		return result, err
 	}
-	return snapshot, g.ValidateReviewCheckout(ctx, root, s.Path())
+	return result, g.ValidateReviewCheckout(ctx, root, s.Path())
 }
 func (s *hostSlot) AttachedCopyMatches(ctx context.Context, path string, size int64, digestHex string) (bool, error) {
 	if err := workspacefiles.ValidPath(path); err != nil {

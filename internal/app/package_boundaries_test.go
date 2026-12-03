@@ -20,6 +20,7 @@ var childPackageImports = map[string]map[string]bool{
 		internalImportPrefix + "model":        true,
 	},
 	"core/workspace/": {
+		internalImportPrefix + "git":            true,
 		internalImportPrefix + "workspacefiles": true,
 		internalImportPrefix + "apperr":         true,
 		internalImportPrefix + "app/contract":   true,
@@ -84,6 +85,34 @@ func TestChildPackageDependencyGraph(t *testing.T) {
 			}
 			if declared && !allowed[importPath] {
 				t.Errorf("%s imports disallowed dependency %s", path, importPath)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGitAdapterDoesNotImportApplication(t *testing.T) {
+	err := filepath.WalkDir("../git", func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, spec := range file.Imports {
+			name, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				return err
+			}
+			if name == internalImportPrefix+"app" || strings.HasPrefix(name, internalImportPrefix+"app/") {
+				t.Errorf("%s: Git adapter imports application package %s", path, name)
 			}
 		}
 		return nil

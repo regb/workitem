@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/coordinator"
 	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/lock"
@@ -33,9 +34,6 @@ type startRefreshGit interface {
 	IsAncestor(context.Context, string, string, string) (bool, error)
 	UpdateRef(context.Context, string, string, string, string, string) error
 	TargetWorktreeForBranch(context.Context, string, string) (*gitpkg.WorktreeInfo, error)
-	EnsureClean(context.Context, string) error
-	EnsureNoOperationInProgress(context.Context, string, string) error
-	ReadTreeMergeUpdate(context.Context, string, string, string) error
 	AheadBehind(context.Context, string, string, string) (int, int, error)
 }
 
@@ -140,8 +138,9 @@ func (a *App) RefreshItemStart(ctx context.Context, opts ResolveOptions) (result
 	if err != nil {
 		return result, err
 	}
+	var slot workspacecore.Slot
 	if target != nil {
-		slot, err := a.workspaceSlots().Slot(ctx, m)
+		slot, err = a.workspaceSlots().Slot(ctx, m)
 		if err != nil {
 			return result, err
 		}
@@ -150,10 +149,10 @@ func (a *App) RefreshItemStart(ctx context.Context, opts ResolveOptions) (result
 		if m.Checkout.Claim == nil || targetErr != nil || slotErr != nil || !os.SameFile(targetInfo, slotInfo) {
 			return result, fmt.Errorf("item branch is checked out outside its claimed workspace")
 		}
-		if err := g.EnsureNoOperationInProgress(ctx, target.Path, "refresh start"); err != nil {
+		if err := slot.EnsureNoOperationInProgress(ctx, "refresh start"); err != nil {
 			return result, err
 		}
-		if err := g.EnsureClean(ctx, target.Path); err != nil {
+		if err := slot.EnsureClean(ctx); err != nil {
 			return result, err
 		}
 	}
@@ -168,7 +167,7 @@ func (a *App) RefreshItemStart(ctx context.Context, opts ResolveOptions) (result
 		return result, fmt.Errorf("branch refreshed to %s; recording start failed: %w", result.To, err)
 	}
 	if target != nil && old != result.To {
-		if err := g.ReadTreeMergeUpdate(durableCtx, target.Path, old, result.To); err != nil {
+		if err := slot.ReadTreeMergeUpdate(durableCtx, old, result.To); err != nil {
 			return result, fmt.Errorf("branch refreshed to %s; checkout synchronization failed, work preserved: %w", result.To, err)
 		}
 	}

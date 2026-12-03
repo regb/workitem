@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/regb/workitem/internal/agent"
 	"github.com/regb/workitem/internal/app"
 	reviewcore "github.com/regb/workitem/internal/app/core/review"
+	"github.com/regb/workitem/internal/coordinator"
 	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/lock"
 	"github.com/regb/workitem/internal/model"
@@ -211,36 +211,112 @@ func TestMergeKeepsItemBranchSemantics(t *testing.T) {
 		t.Fatal("target moved")
 	}
 }
+
+// mergeFixtureStore hydrates registered repository references just as the
+// daemon store does, while keeping fixture writes in the native test store.
+type mergeFixtureStore struct {
+	*store.Store
+	repository model.Repository
+}
+
+func (s *mergeFixtureStore) hydrate(m model.Manifest, err error) (model.Manifest, error) {
+	if err == nil && m.Repository.ID == s.repository.ID {
+		repo := s.repository
+		repo.CreatedFromCommit = m.Repository.CreatedFromCommit
+		m.Repository = repo
+	}
+	return m, err
+}
+func (s *mergeFixtureStore) LoadManifest(id string) (model.Manifest, error) {
+	return s.hydrate(s.Store.LoadManifest(id))
+}
+func (s *mergeFixtureStore) Resolve(id string) (model.Manifest, error) {
+	return s.hydrate(s.Store.Resolve(id))
+}
+func (s *mergeFixtureStore) FindByWorktree(path string) (model.Manifest, error) {
+	return s.hydrate(s.Store.FindByWorktree(path))
+}
+
+func createMergeFixtureItem(t *testing.T, a *app.App, branch, slot string) model.Manifest {
+	t.Helper()
+	st := a.Store.(*mergeFixtureStore)
+	id, err := model.NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := mergeGitOutput(t, st.repository.OperationalRoot(), "rev-parse", "main")
+	m := model.NewManifest(id, branch, branch, nil, false, testutil.Time(), model.Repository{ID: st.repository.ID, CreatedFromCommit: head}, model.NewCheckout(model.WorkspaceKindManagedSlot, model.ExecutorLocal, branch))
+	m.State = model.StateActive
+	if branch == "feature" {
+		m.Title = "Merge Feature"
+	}
+	m.Upstream = &model.ItemUpstream{Branch: "main"}
+	parent := filepath.Join(st.WorktreesDir(), st.repository.ID)
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	parent, err = filepath.EvalSymlinks(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(parent, slot)
+	if _, err := m.Checkout.AssignNewClaim(model.ExecutorLocal, st.repository.ID, slot, path); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"worktree", "add"}
+	if branch != "main" {
+		args = append(args, "-b", branch)
+	}
+	args = append(args, path, "main")
+	runMergeGit(t, st.repository.OperationalRoot(), args...)
+	if err := st.CreateItem(t.Context(), m, model.NewEvent(testutil.Time(), "work_item.created", "wi", nil)); err != nil {
+		t.Fatal(err)
+	}
+	m.Repository = st.repository
+	m.Repository.CreatedFromCommit = head
+	return m
+}
+
 func setupMergeWorkItem(t *testing.T) (*app.App, string, string, string) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
 	}
-	repo := t.TempDir()
-	runMergeGit(t, repo, "init", "-b", "main")
-	runMergeGit(t, repo, "config", "user.email", "test@example.com")
-	runMergeGit(t, repo, "config", "user.name", "Test User")
-	writeMergeFile(t, repo, "README.md", "initial\n")
-	runMergeGit(t, repo, "add", "README.md")
-	runMergeGit(t, repo, "commit", "-m", "initial")
+	seed := t.TempDir()
+	runMergeGit(t, seed, "init", "-b", "main")
+	runMergeGit(t, seed, "config", "user.email", "test@example.com")
+	runMergeGit(t, seed, "config", "user.name", "Test User")
+	writeMergeFile(t, seed, "README.md", "initial\n")
+	runMergeGit(t, seed, "add", "README.md")
+	runMergeGit(t, seed, "commit", "-m", "initial")
 	st := store.New(t.TempDir())
-	application := newTestApp(st, gitpkg.New("git"))
-	application.Tmux = &fakeTmux{}
-	application.Clock = fixedClock{testutil.Time()}
-	sequenceIDs(t, application, testutil.ID(t, 91), testutil.ID(t, 92))
-	created, _ := startItem(t, application, app.NewWorkItemOptions{Title: "Merge Feature", CWD: repo}, agent.ModeTUI)
-	source := created.Checkout.Claim.Path
-	runMergeGit(t, source, "config", "user.email", "test@example.com")
-	runMergeGit(t, source, "config", "user.name", "Test User")
-	m, _ := application.Store.LoadManifest(created.ID)
-	m.Repository.CurrentRoot = filepath.Join(repo, ".git")
-	if err := application.Store.SaveManifest(context.Background(), m); err != nil {
+	repoID, _ := model.NewID()
+	bare, _ := model.OwnedRepositoryGitDir(st.Root, repoID)
+	g := gitpkg.New("git")
+	if err := g.ImportBare(t.Context(), model.BareImportOptions{Source: seed, Destination: bare, IntegrationBranch: "main"}); err != nil {
 		t.Fatal(err)
 	}
-	application.ReviewRecords = &mergeRecords{state: reviewcore.New(m.ID, m.Repository.ID)}
-	return application, repo, source, created.ID
+	runMergeGit(t, bare, "config", "user.email", "test@example.com")
+	runMergeGit(t, bare, "config", "user.name", "Test User")
+	runMergeGit(t, bare, "branch", "integration", "main")
+	db, err := coordinator.OpenDatabase(st.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.RegisterRepository(coordinator.RegisterRepositoryCommand{ID: repoID, ProtocolVersion: coordinator.ProtocolVersion, Repository: model.OwnedRepository{ID: repoID, Name: "merge-test", IntegrationBranch: "integration", CreatedAt: testutil.Time()}, CreatedAt: testutil.Time()})
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := newTestApp(st, g)
+	application.Store = &mergeFixtureStore{Store: st, repository: model.Repository{ID: repoID, Name: "merge-test", IntegrationBranch: "integration", CurrentRoot: bare}}
+	application.Tmux = &fakeTmux{}
+	application.Clock = fixedClock{testutil.Time()}
+	target := createMergeFixtureItem(t, application, "main", "slot-0001")
+	source := createMergeFixtureItem(t, application, "feature", "slot-0002")
+	application.ReviewRecords = &mergeRecords{state: reviewcore.New(source.ID, repoID)}
+	return application, target.Checkout.Claim.Path, source.Checkout.Claim.Path, source.ID
 }
-
 func writeMergeFile(t *testing.T, root, name, content string) {
 	t.Helper()
 	path := filepath.Join(root, name)
@@ -309,8 +385,9 @@ func TestMergeFailsClosedWhenTrialFails(t *testing.T) {
 }
 func TestMergeMissingRegisteredTargetRefusesBeforeRebase(t *testing.T) {
 	a, repo, source, item := setupMergeWorkItem(t)
-	target := filepath.Join(t.TempDir(), "missing")
-	runMergeGit(t, repo, "worktree", "add", "-b", "develop", target, "main")
+	_ = repo
+	targetItem := createMergeFixtureItem(t, a, "develop", "slot-0003")
+	target := targetItem.Checkout.Claim.Path
 	if err := os.RemoveAll(target); err != nil {
 		t.Fatal(err)
 	}
@@ -330,9 +407,8 @@ func TestMergeMissingRegisteredTargetRefusesBeforeRebase(t *testing.T) {
 }
 func TestMergeSyncsManagedTargetWorktreeAndRecordsItsEvent(t *testing.T) {
 	a, repo, source, item := setupMergeWorkItem(t)
-	next := 110
-	a.NewID = func() (string, error) { next++; return testutil.ID(t, byte(next)), nil }
-	target, _ := startItem(t, a, app.NewWorkItemOptions{Title: "Managed target", CWD: repo}, agent.ModeTUI)
+	_ = repo
+	target := createMergeFixtureItem(t, a, "managed-target", "slot-0003")
 	targetPath := target.Checkout.Claim.Path
 	branch := target.Checkout.Specification.Branch
 	writeMergeFile(t, targetPath, "target.txt", "target commit\n")
@@ -347,7 +423,7 @@ func TestMergeSyncsManagedTargetWorktreeAndRecordsItsEvent(t *testing.T) {
 	if !result.Rebased || !result.TargetSynced || result.TargetManagedWorkItemID != target.ID || readMergeFile(t, targetPath, "feature.txt") != "feature\n" || readMergeFile(t, targetPath, "local.txt") != "keep dirty target\n" {
 		t.Fatal("managed target not synchronized safely", result)
 	}
-	events, err := a.Store.(*store.Store).ReadEvents(target.ID)
+	events, err := a.Store.(*mergeFixtureStore).ReadEvents(target.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -912,7 +988,7 @@ func TestMergeRequestConsentCheckedUnderLock(t *testing.T) {
 			revision := captureMergeRevision(t, a, item)
 			records := a.ReviewRecords.(*mergeRecords)
 			if kind != "missing" {
-				request := reviewcore.Approval{ID: "a1", Revision: revision.ID, Kind: "request_review", Actor: "item:requester", Target: reviewcore.Target{Branch: "main"}}
+				request := reviewcore.Approval{ID: "a1", Revision: revision.ID, Kind: "request_review", Actor: "item:requester", Target: reviewcore.Target{Branch: "main", RepositoryID: records.state.RepositoryID}}
 				if kind == "different target" {
 					request.Target.Branch = "other"
 				}

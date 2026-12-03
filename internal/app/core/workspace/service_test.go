@@ -20,6 +20,9 @@ func (fakeGit) BranchExists(context.Context, string, string) (bool, error)  { re
 func (fakeGit) WorktreeAdd(context.Context, model.WorktreeAddOptions) error { return nil }
 func (fakeGit) Switch(context.Context, string, string, string, bool) error  { return nil }
 func (fakeGit) CommitAll(context.Context, string, string) (string, error)   { return "", nil }
+func (fakeGit) CommitAllExcept(context.Context, string, string, []string) (string, error) {
+	return "", nil
+}
 
 type recordingStore struct {
 	saved  model.Manifest

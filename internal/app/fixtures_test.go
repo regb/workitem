@@ -216,6 +216,10 @@ func (f *fakeGit) WorktreeAdd(ctx context.Context, opts gitpkg.WorktreeAddOption
 	f.worktrees[opts.Path] = branch
 	return nil
 }
+func (f *fakeGit) CommitAllExcept(ctx context.Context, dir, message string, excluded []string) (string, error) {
+	return f.CommitAll(ctx, dir, message)
+}
+
 func (f *fakeGit) CommitAll(ctx context.Context, dir, message string) (string, error) {
 	f.commits = append(f.commits, dir)
 	f.status = ""

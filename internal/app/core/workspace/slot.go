@@ -39,6 +39,9 @@ type Slot interface {
 	CurrentBranch(context.Context) (string, error)
 	Head(context.Context) (string, error)
 	StatusPorcelain(context.Context) (string, error)
+	StatusPaths(context.Context) ([]string, error)
+	UpdateIndexRefresh(context.Context) error
+	ReadTreeMergeUpdate(context.Context, string, string) error
 	EnsureClean(context.Context) error
 	EnsureNoOperationInProgress(context.Context, string) error
 	EnsureNoUnmerged(context.Context) error
@@ -152,16 +155,10 @@ func (s *hostSlot) CommitAll(ctx context.Context, message string, excluded ...st
 	if _, err := s.current(ctx); err != nil {
 		return "", err
 	}
-	if len(excluded) > 0 {
-		g, ok := s.slots.git.(interface {
-			CommitAllExcept(context.Context, string, string, []string) (string, error)
-		})
-		if !ok {
-			return "", fmt.Errorf("Git adapter does not support commit exclusions")
-		}
-		return g.CommitAllExcept(ctx, s.Path(), message, excluded)
+	if len(excluded) == 0 {
+		return s.slots.git.CommitAll(ctx, s.Path(), message)
 	}
-	return s.slots.git.CommitAll(ctx, s.Path(), message)
+	return s.slots.git.CommitAllExcept(ctx, s.Path(), message, excluded)
 }
 func (s *hostSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 	if _, err := s.current(ctx); err != nil {
