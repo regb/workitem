@@ -16,6 +16,10 @@ const (
 	ScheduleGrace     = 5 * time.Minute
 	maxScheduleTitle  = 200
 	maxSchedulePrompt = 64 << 10
+	// maxScheduleOpen bounds max_open, and maxOpenRuns the runs a schedule
+	// remembers as open.
+	maxScheduleOpen = 100
+	maxOpenRuns     = 200
 )
 
 // Schedule starts a new item in a repository on a cron schedule, or once at
@@ -40,7 +44,10 @@ type Schedule struct {
 	AgentSettings map[string]string `json:"agent_settings,omitempty"`
 	Labels        []string          `json:"labels,omitempty"`
 	Enabled       bool              `json:"enabled"`
-	CreatedAt     time.Time         `json:"created_at"`
+	// MaxOpen, when positive, skips a firing while that many runs this
+	// schedule started are still open (backlog or active).
+	MaxOpen   int       `json:"max_open,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt     time.Time         `json:"updated_at"`
 	// NextRunAt is the next firing of an enabled schedule.
 	NextRunAt *time.Time `json:"next_run_at,omitempty"`
@@ -48,6 +55,45 @@ type Schedule struct {
 	LastRunAt  *time.Time `json:"last_run_at,omitempty"`
 	LastItemID string     `json:"last_item_id,omitempty"`
 	LastError  string     `json:"last_error,omitempty"`
+	// LastSkip says why the latest firing started nothing: runs still open.
+	LastSkip string `json:"last_skip,omitempty"`
+	// OpenRuns are the items this schedule started that were open when last
+	// checked, newest last.
+	OpenRuns []string `json:"open_runs,omitempty"`
+}
+
+// ForgetRuns drops runs that closed.
+func (s *Schedule) ForgetRuns(closed []string) {
+	if len(closed) == 0 {
+		return
+	}
+	gone := map[string]bool{}
+	for _, id := range closed {
+		gone[id] = true
+	}
+	kept := s.OpenRuns[:0:0]
+	for _, id := range s.OpenRuns {
+		if !gone[id] {
+			kept = append(kept, id)
+		}
+	}
+	s.OpenRuns = kept
+}
+
+// AddOpenRun remembers a run the schedule started.
+func (s *Schedule) AddOpenRun(itemID string) {
+	if itemID == "" {
+		return
+	}
+	for _, id := range s.OpenRuns {
+		if id == itemID {
+			return
+		}
+	}
+	s.OpenRuns = append(s.OpenRuns, itemID)
+	if extra := len(s.OpenRuns) - maxOpenRuns; extra > 0 {
+		s.OpenRuns = append([]string(nil), s.OpenRuns[extra:]...)
+	}
 }
 
 var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
@@ -99,6 +145,9 @@ func (s Schedule) Validate() error {
 	}
 	if _, err := NormalizeLabels(s.Labels); err != nil {
 		return err
+	}
+	if s.MaxOpen < 0 || s.MaxOpen > maxScheduleOpen {
+		return fmt.Errorf("invalid max_open: 0 (no limit) to %d", maxScheduleOpen)
 	}
 	return nil
 }

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -21,7 +23,7 @@ import (
 const scheduleTick = 30 * time.Second
 
 func scheduleMessage(value model.Schedule) *v1.Schedule {
-	out := &v1.Schedule{Id: value.ID, Revision: value.Revision, RepositoryId: value.RepositoryID, Cron: value.Cron, TimeZone: value.TimeZone, Title: value.Title, Prompt: value.Prompt, AgentProfile: value.AgentProfile, AgentSettings: value.AgentSettings, Labels: append([]string{}, value.Labels...), Enabled: value.Enabled, CreatedAt: timestamppb.New(value.CreatedAt), UpdatedAt: timestamppb.New(value.UpdatedAt), LastItemId: value.LastItemID, LastError: value.LastError}
+	out := &v1.Schedule{Id: value.ID, Revision: value.Revision, RepositoryId: value.RepositoryID, Cron: value.Cron, TimeZone: value.TimeZone, Title: value.Title, Prompt: value.Prompt, AgentProfile: value.AgentProfile, AgentSettings: value.AgentSettings, Labels: append([]string{}, value.Labels...), Enabled: value.Enabled, CreatedAt: timestamppb.New(value.CreatedAt), UpdatedAt: timestamppb.New(value.UpdatedAt), LastItemId: value.LastItemID, LastError: value.LastError, MaxOpen: uint32(value.MaxOpen), LastSkip: value.LastSkip}
 	if value.NextRunAt != nil {
 		out.NextRunAt = timestamppb.New(*value.NextRunAt)
 	}
@@ -58,7 +60,7 @@ func (s *Server) PutSchedule(ctx context.Context, req *connect.Request[v1.PutSch
 	if r == nil {
 		return nil, invalid("schedule is required")
 	}
-	value := model.Schedule{ID: r.Id, RepositoryID: r.RepositoryId, Cron: r.Cron, TimeZone: r.TimeZone, Title: r.Title, Prompt: r.Prompt, AgentProfile: r.AgentProfile, AgentSettings: r.AgentSettings, Labels: r.Labels, Enabled: r.Enabled}
+	value := model.Schedule{ID: r.Id, RepositoryID: r.RepositoryId, Cron: r.Cron, TimeZone: r.TimeZone, Title: r.Title, Prompt: r.Prompt, AgentProfile: r.AgentProfile, AgentSettings: r.AgentSettings, Labels: r.Labels, Enabled: r.Enabled, MaxOpen: int(r.MaxOpen)}
 	if r.RunAt != nil {
 		if err := r.RunAt.CheckValid(); err != nil {
 			return nil, invalid("invalid run_at: " + err.Error())
@@ -114,7 +116,9 @@ func (s *Server) RunSchedule(ctx context.Context, req *connect.Request[v1.RunSch
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	itemID, err := s.fireSchedule(ctx, value, time.Now().UTC(), "schedule:"+value.ID+":run:"+id)
+	// Running a schedule by hand is a person's explicit request: max_open
+	// limits only the firings the daemon makes on its own.
+	itemID, err := s.fireSchedule(ctx, value, time.Now().UTC(), "schedule:"+value.ID+":run:"+id, false)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +135,18 @@ const scheduleClient = "wi-schedule"
 // create no second item. The outcome is recorded on the schedule: at once
 // when the item cannot be created, and when its start finishes, so a run
 // whose prompt never reached the agent says why.
-func (s *Server) fireSchedule(ctx context.Context, value model.Schedule, at time.Time, key string) (string, error) {
+func (s *Server) fireSchedule(ctx context.Context, value model.Schedule, at time.Time, key string, capped bool) (string, error) {
+	open, closed := s.openScheduleRuns(ctx, value)
+	if capped && value.MaxOpen > 0 && len(open) >= value.MaxOpen {
+		reason := fmt.Sprintf("skipped: %d of its runs still open (%s), and max_open is %d", len(open), strings.Join(open, ", "), value.MaxOpen)
+		if err := s.Core.Database().RecordScheduleSkip(value.ID, at, reason, closed); err != nil {
+			fmt.Fprintf(os.Stderr, "wi: record schedule %s skip: %v\n", value.ID, err)
+		}
+		return "", nil
+	}
+	if err := s.Core.Database().ForgetScheduleRuns(value.ID, closed); err != nil {
+		fmt.Fprintf(os.Stderr, "wi: forget closed schedule %s runs: %v\n", value.ID, err)
+	}
 	// A schedule's run is its owner's standing instruction, delivered later.
 	ctx, done := s.actOnItself(ctx, "", scheduleClient, "schedule", model.Origin{Actor: model.OperatorUser, Cause: "schedule:" + value.ID})
 	repoName := value.RepositoryID
@@ -181,6 +196,25 @@ func (s *Server) fireSchedule(ctx context.Context, value model.Schedule, at time
 	return itemID, err
 }
 
+// openScheduleRuns sorts the runs a schedule remembers into those still open
+// (backlog or active) and those closed or gone. Its latest run counts too,
+// for runs started before schedules remembered them.
+func (s *Server) openScheduleRuns(ctx context.Context, value model.Schedule) (open, closed []string) {
+	runs := append([]string(nil), value.OpenRuns...)
+	if value.LastItemID != "" && !slices.Contains(runs, value.LastItemID) {
+		runs = append(runs, value.LastItemID)
+	}
+	for _, id := range runs {
+		item, err := s.canonical(ctx, id, 0)
+		if err != nil || item.Manifest.State == model.StateClosed {
+			closed = append(closed, id)
+			continue
+		}
+		open = append(open, id)
+	}
+	return open, closed
+}
+
 // runDueSchedules fires every enabled schedule due at now. Each firing is
 // taken once: the schedule moves to its next run before the item is
 // created, so a crash in between skips that run rather than repeating it.
@@ -211,7 +245,7 @@ func (s *Server) runDueSchedules(now time.Time) {
 			defer s.callbacks.Done()
 			ctx, cancel := context.WithTimeout(s.ctx, 2*time.Minute)
 			defer cancel()
-			_, _ = s.fireSchedule(ctx, value, due, "schedule:"+value.ID+":"+strconv.FormatInt(due.Unix(), 10))
+			_, _ = s.fireSchedule(ctx, value, due, "schedule:"+value.ID+":"+strconv.FormatInt(due.Unix(), 10), true)
 		}(value, due)
 	}
 }

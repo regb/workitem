@@ -1,6 +1,7 @@
 package daemonapi_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -82,5 +83,66 @@ func TestOneOffSchedulesFireOnceEvenLate(t *testing.T) {
 	f.API().RunDueSchedules(at.Add(4 * time.Hour))
 	if again := current(); again.LastItemId != fired.LastItemId {
 		t.Fatalf("a one-off ran twice: %v", again)
+	}
+}
+
+// max_open keeps runs from stacking up: while as many runs as it allows are
+// open, a firing starts nothing and says why. Running by hand ignores it.
+// Once runs close, firings start items again.
+func TestScheduleMaxOpenSkipsWhileRunsAreOpen(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t)
+	repository := f.Repository(t, "test")
+	refused(t, connect.CodeInvalidArgument, f.Clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 * * * *", Prompt: "x", AgentProfile: "test", Enabled: true, MaxOpen: 1000}})
+	schedule := call(t, f.Clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 * * * *", Prompt: "Check the queue", AgentProfile: "test", Enabled: true, MaxOpen: 1}}).Schedule
+	if schedule.MaxOpen != 1 {
+		t.Fatalf("saved: %v", schedule)
+	}
+	current := func() *v1.Schedule {
+		t.Helper()
+		return call(t, f.Clients.Schedules.ListSchedules, &v1.ListSchedulesRequest{}).Schedules[0]
+	}
+	fire := func() time.Time {
+		t.Helper()
+		due := current().NextRunAt.AsTime()
+		f.API().RunDueSchedules(due)
+		eventually(t, "the firing", func() bool {
+			s := current()
+			return s.LastRunAt != nil && s.LastRunAt.AsTime().Equal(due) && (s.LastItemId != "" || s.LastSkip != "")
+		})
+		return due
+	}
+	fire()
+	first := current().LastItemId
+	if first == "" {
+		t.Fatalf("first firing: %v", current())
+	}
+	fire()
+	if s := current(); s.LastItemId != "" || !strings.Contains(s.LastSkip, first) || !strings.Contains(s.LastSkip, "max_open is 1") {
+		t.Fatalf("a firing while the run is open: %v", s)
+	}
+	// By hand, it runs anyway.
+	byHand := call(t, f.Clients.Schedules.RunSchedule, &v1.RunScheduleRequest{Id: schedule.Id}).ItemId
+	if byHand == "" || byHand == first {
+		t.Fatalf("run by hand: %q", byHand)
+	}
+	// With both runs closed, the next firing starts an item.
+	for _, id := range []string{first, byHand} {
+		closed := call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: id, Resolution: v1.Resolution_RESOLUTION_COMPLETED})
+		if closed.Job != nil {
+			apitest.Wait(t, f.Clients, closed.Job)
+		}
+	}
+	fire()
+	if s := current(); s.LastItemId == "" || s.LastItemId == first || s.LastItemId == byHand || s.LastSkip != "" {
+		t.Fatalf("a firing once runs closed: %v", s)
+	}
+	// Removing the limit lets runs stack.
+	edited := current()
+	edited.MaxOpen = 0
+	call(t, f.Clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: edited})
+	fire()
+	if s := current(); s.LastItemId == "" || s.LastSkip != "" {
+		t.Fatalf("a firing without a limit: %v", s)
 	}
 }

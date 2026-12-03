@@ -106,7 +106,7 @@ func (d *Database) PutSchedule(value model.Schedule, expectedRevision uint32, no
 				return err
 			}
 			value.ID, value.CreatedAt, value.Revision = id, now, 0
-			value.LastRunAt, value.LastItemID, value.LastError = nil, "", ""
+			value.LastRunAt, value.LastItemID, value.LastError, value.LastSkip, value.OpenRuns = nil, "", "", "", nil
 		} else {
 			current, found, err := readSchedule(bucket, value.ID)
 			if err != nil {
@@ -119,7 +119,7 @@ func (d *Database) PutSchedule(value model.Schedule, expectedRevision uint32, no
 				return ErrScheduleChanged
 			}
 			value.CreatedAt, value.Revision = current.CreatedAt, current.Revision
-			value.LastRunAt, value.LastItemID, value.LastError = current.LastRunAt, current.LastItemID, current.LastError
+			value.LastRunAt, value.LastItemID, value.LastError, value.LastSkip, value.OpenRuns = current.LastRunAt, current.LastItemID, current.LastError, current.LastSkip, current.OpenRuns
 		}
 		value.Revision++
 		value.UpdatedAt = now
@@ -186,7 +186,42 @@ func (d *Database) RecordScheduleRun(id string, at time.Time, itemID, failure st
 			return err
 		}
 		at = at.UTC()
-		current.LastRunAt, current.LastItemID, current.LastError = &at, itemID, failure
+		current.LastRunAt, current.LastItemID, current.LastError, current.LastSkip = &at, itemID, failure, ""
+		current.AddOpenRun(itemID)
+		return writeSchedule(bucket, current)
+	})
+}
+
+// RecordScheduleSkip records a firing that started nothing because runs were
+// still open, forgetting the runs found closed.
+func (d *Database) RecordScheduleSkip(id string, at time.Time, reason string, closed []string) error {
+	return d.updateSchedule(id, func(current *model.Schedule) {
+		at = at.UTC()
+		current.LastRunAt, current.LastItemID, current.LastError, current.LastSkip = &at, "", "", reason
+		current.ForgetRuns(closed)
+	})
+}
+
+// ForgetScheduleRuns drops runs found closed from the schedule's open runs.
+// Runs recorded meanwhile stay.
+func (d *Database) ForgetScheduleRuns(id string, closed []string) error {
+	if len(closed) == 0 {
+		return nil
+	}
+	return d.updateSchedule(id, func(current *model.Schedule) { current.ForgetRuns(closed) })
+}
+
+func (d *Database) updateSchedule(id string, change func(*model.Schedule)) error {
+	return d.updateNotify(func(tx *bolt.Tx) error {
+		bucket, err := scheduleBucket(tx)
+		if err != nil {
+			return err
+		}
+		current, found, err := readSchedule(bucket, id)
+		if err != nil || !found {
+			return err
+		}
+		change(&current)
 		return writeSchedule(bucket, current)
 	})
 }

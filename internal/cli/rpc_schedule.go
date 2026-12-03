@@ -96,6 +96,7 @@ func rpcPutSchedule(ctx context.Context, action string, args []string, cfg Confi
 	modelName := fs.String("model", "", "model for each run; empty uses the profile's")
 	reasoning := fs.String("reasoning", "", "reasoning level for each run; empty uses the profile's")
 	disabled := fs.Bool("disabled", false, "create the schedule disabled")
+	maxOpen := fs.Int("max-open", 0, "skip a firing while this many runs are still open; 0 is no limit")
 	var labels repeatFlag
 	fs.Var(&labels, "label", "label; repeatable")
 	clearLabels := fs.Bool("no-labels", false, "remove all labels")
@@ -191,6 +192,12 @@ func rpcPutSchedule(ctx context.Context, action string, args []string, cfg Confi
 	}
 	if set["disabled"] {
 		value.Enabled = !*disabled
+	}
+	if set["max-open"] {
+		if *maxOpen < 0 {
+			return usageErr{errors.New("--max-open takes 0 (no limit) or more")}
+		}
+		value.MaxOpen = uint32(*maxOpen)
 	}
 	saved, err := cfg.API.Schedules.PutSchedule(ctx, rpcRequest(cfg, &v1.PutScheduleRequest{Schedule: value, ExpectedRevision: revision}))
 	if err != nil {
@@ -342,6 +349,9 @@ func renderSchedules(w io.Writer, schedules []*v1.Schedule) error {
 			prompt = prompt[:97] + "..."
 		}
 		fmt.Fprintf(w, "  Prompt: %s\n", prompt)
+		if s.MaxOpen > 0 {
+			fmt.Fprintf(w, "  Limit:  at most %d open runs\n", s.MaxOpen)
+		}
 		if s.Enabled {
 			fmt.Fprintf(w, "  Next:   %s\n", humanTime(s.NextRunAt))
 		}
@@ -352,6 +362,9 @@ func renderSchedules(w io.Writer, schedules []*v1.Schedule) error {
 			}
 			if s.LastError != "" {
 				last += "  error: " + s.LastError
+			}
+			if s.LastSkip != "" {
+				last += "  " + s.LastSkip
 			}
 			fmt.Fprintf(w, "  Last:   %s\n", last)
 		}

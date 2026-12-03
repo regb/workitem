@@ -63,6 +63,13 @@ type Schedule struct {
 	// agent_settings override the profile's settings for each run's item, as
 	// CreateItemRequest.agent_settings does: model and reasoning.
 	AgentSettings map[string]string `protobuf:"bytes,16,rep,name=agent_settings,json=agentSettings,proto3" json:"agent_settings,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// max_open, when positive, skips a firing while that many items this
+	// schedule started are still open (backlog or active), so runs do not
+	// stack up. Running a schedule by hand ignores it. 0 means no limit.
+	MaxOpen uint32 `protobuf:"varint,19,opt,name=max_open,json=maxOpen,proto3" json:"max_open,omitempty"`
+	// last_skip says why the latest firing started nothing: runs still open.
+	// Empty when it started an item.
+	LastSkip      string `protobuf:"bytes,20,opt,name=last_skip,json=lastSkip,proto3" json:"last_skip,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -221,6 +228,20 @@ func (x *Schedule) GetAgentSettings() map[string]string {
 		return x.AgentSettings
 	}
 	return nil
+}
+
+func (x *Schedule) GetMaxOpen() uint32 {
+	if x != nil {
+		return x.MaxOpen
+	}
+	return 0
+}
+
+func (x *Schedule) GetLastSkip() string {
+	if x != nil {
+		return x.LastSkip
+	}
+	return ""
 }
 
 type ListSchedulesRequest struct {
@@ -576,7 +597,7 @@ var File_wi_core_v1_schedules_proto protoreflect.FileDescriptor
 const file_wi_core_v1_schedules_proto_rawDesc = "" +
 	"\n" +
 	"\x1awi/core/v1/schedules.proto\x12\n" +
-	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x85\x06\n" +
+	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbd\x06\n" +
 	"\bSchedule\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\rR\brevision\x12#\n" +
@@ -600,7 +621,9 @@ const file_wi_core_v1_schedules_proto_rawDesc = "" +
 	"lastItemId\x12\x1d\n" +
 	"\n" +
 	"last_error\x18\x0f \x01(\tR\tlastError\x12N\n" +
-	"\x0eagent_settings\x18\x10 \x03(\v2'.wi.core.v1.Schedule.AgentSettingsEntryR\ragentSettings\x1a@\n" +
+	"\x0eagent_settings\x18\x10 \x03(\v2'.wi.core.v1.Schedule.AgentSettingsEntryR\ragentSettings\x12\x19\n" +
+	"\bmax_open\x18\x13 \x01(\rR\amaxOpen\x12\x1b\n" +
+	"\tlast_skip\x18\x14 \x01(\tR\blastSkip\x1a@\n" +
 	"\x12AgentSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x16\n" +

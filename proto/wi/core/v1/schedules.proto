@@ -70,6 +70,13 @@ message Schedule {
   // agent_settings override the profile's settings for each run's item, as
   // CreateItemRequest.agent_settings does: model and reasoning.
   map<string, string> agent_settings = 16;
+  // max_open, when positive, skips a firing while that many items this
+  // schedule started are still open (backlog or active), so runs do not
+  // stack up. Running a schedule by hand ignores it. 0 means no limit.
+  uint32 max_open = 19;
+  // last_skip says why the latest firing started nothing: runs still open.
+  // Empty when it started an item.
+  string last_skip = 20;
 }
 
 message ListSchedulesRequest {}
