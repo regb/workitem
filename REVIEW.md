@@ -51,8 +51,7 @@ model and the architectural rules are in [AGENTS.md](AGENTS.md).
 - Generated code: `gen/`, `web/src/gen/`. Only check that it matches its
   `proto/` source.
 - Lockfiles: `go.sum`, `flake.lock`, `web/package-lock.json`,
-  `docs/package-lock.json`. Only flag obvious
-  merge damage.
+  `docs/package-lock.json`. Only flag obvious merge damage.
 - Built web assets: `internal/web/dist/`.
 - Design notes under `docs/design/` and `docs/internal/`: comment only on
   factual errors about the current code.
