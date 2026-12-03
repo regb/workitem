@@ -404,6 +404,11 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	if err != nil {
 		return err
 	}
+	// An explicit empty upstream is the integration branch; leaving it unset
+	// lets an agent's item default to its creator.
+	if *noUpstream {
+		upstream = &v1.ItemUpstream{}
+	}
 	request := &v1.CreateItemRequest{Upstream: upstream, RepositoryId: repository, Title: *title, Description: content, Labels: normalized, DeepWork: *deep, Base: revision, AgentProfile: *profile, AgentSettings: agentSettingFlags(*modelName, *reasoning), Slug: *slug, RequestId: newCommandID()}
 	if *start || *prompt != "" {
 		m, err := rpcMode(*mode)
