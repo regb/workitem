@@ -54,6 +54,7 @@ message StartOptions {
   // message. Description and prompt stay separate.
   string prompt = 1;
   // send_nothing starts the agent without a message, as reopening does.
+  // When refresh advances the base, its provenance notice is still delivered.
   bool send_nothing = 2;
   AgentMode mode = 3;
   // skip_setup starts the agent without setting up a new checkout.
@@ -66,6 +67,9 @@ message StartOptions {
   bool override_capacity = 6;
   // images go with the prompt.
   repeated Image images = 7;
+  // refresh fast-forwards an unmodified item branch to its current upstream.
+  // The immutable created_from_commit is retained; history records the new start.
+  bool refresh = 8;
 }
 
 message CreateAndStartItemRequest {

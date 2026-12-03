@@ -52,6 +52,17 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 		if _, err := s.requireActive(ctx, itemID); err != nil {
 			return partial(err, itemID, completed...)
 		}
+		var refreshed app.StartRefreshResult
+		if options.Refresh {
+			j.phase("refreshing from upstream")
+			var err error
+			refreshed, err = s.App.RefreshItemStart(ctx, resolve(itemID))
+			j.change(func(v *v1.Job) { v.Warnings = append(v.Warnings, refreshed.Warnings...) })
+			if err != nil {
+				return partial(err, itemID, completed...)
+			}
+			completed = append(completed, "refreshed branch to "+refreshed.To)
+		}
 		if _, err := s.App.EnsureWorkItemWorkspace(ctx, resolve(itemID)); err != nil {
 			return partial(err, itemID, completed...)
 		}
@@ -68,7 +79,7 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 		if err := s.startAgent(ctx, itemID, options.Mode); err != nil {
 			return partial(err, itemID, completed...)
 		}
-		if options.SendNothing {
+		if options.SendNothing && refreshed.Message() == "" {
 			return nil
 		}
 		// A new agent is busy, or not yet observed, while it starts; its first
@@ -76,6 +87,9 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 		// observation from before the start can look idle a moment too
 		// early, so a prompt refused as busy waits again, within the bound.
 		text := s.App.AgentStartupMessage(options.Prompt)
+		if notice := refreshed.Message(); notice != "" {
+			text = notice + "\n\n" + text
+		}
 		deadline := time.Now().Add(agentStartIdleTimeout)
 		for {
 			j.phase("waiting for the agent")

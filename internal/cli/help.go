@@ -194,7 +194,7 @@ var helpDocs = map[string]helpDoc{
 		Summary: "Create a durable work item",
 		Usage:   []string{"wi new --title <text> [options]", "wi new --untitled [options]"},
 		Description: []string{
-			"Normally creates a work item in backlog. Durable metadata and DESCRIPTION.md are written immediately; no terminal session, conversation or agent process is started. Creation runs in the daemon through the API. Items begin with an absent managed-slot checkout. Select a registered repository with --repo NAME, or inherit the current item’s repository. Without --base, the immutable starting commit comes from --upstream when supplied, otherwise from the registered integration branch, with no fallback to HEAD. When the repository has an upstream and repo.follow_upstream is fast-forward (the default), the branch is first fetched and fast-forwarded like wi repo sync; if that fails or the histories diverged, the item starts from the local branch with a warning. An explicit --base never fetches.",
+			"Normally creates a work item in backlog. Durable metadata and DESCRIPTION.md are written immediately; no terminal session, conversation or agent process is started. Creation runs in the daemon through the API. Items begin with an absent managed-slot checkout. Select a registered repository with --repo NAME, or inherit the current item’s repository. Without --base, the immutable starting commit comes from the resolved upstream, with no fallback to HEAD. An item's agent defaults to its creating item in the same repository; people and cross-repository delegations default to the integration branch. Explicit --upstream wins; --no-upstream selects the integration branch. When the resolved upstream is the integration branch, the repository has a remote upstream and repo.follow_upstream is fast-forward (the default), the branch is first fetched and fast-forwarded like wi repo sync; if that fails or the histories diverged, the item starts from the local branch with a warning. An explicit --base never fetches.",
 			"With --start, the item moves to active and an unattached agent receives the global agent.startup_message through runtime control. --prompt supplies that message and implies --start; it never changes DESCRIPTION.md. --desc-file remains the durable task description. TUI mode is the default (headless when an item's agent runs the command): it creates the normal tmux runtime for later entry but does not switch or attach the caller. Use --agent-mode headless for an explicitly headless runtime. If startup or delivery fails, the command reports the durable partial outcome instead of deleting the item.",
 			"Run by an item's agent, wi new delegates: the new item is owned by the agent's item, whose agent follows it up and is sent a notice when it finishes a turn or waits on a question. It is left out of your list; the owning item's page shows it, and wi edit --owner me takes it.",
 			"Use --desc-file for a backlog item's self-contained multiline description. Labels are repeatable and augment defaults from user config and WI_ITEM_DEFAULT_LABELS; use --no-default-labels to opt out. Deep work is a built-in attribute, not a label.",
@@ -215,7 +215,7 @@ var helpDocs = map[string]helpDoc{
 			{"--deep", "Mark the item as deep work."},
 			{"--repo <name>", "Select a registered repository; overrides the current item’s repository."},
 			{"--upstream <item|branch>", "Record where the item starts and merges back. Items use their usual selectors; branch:NAME disambiguates. An explicit --base wins for creation; an upstream item without a branch supplies its immutable starting commit. Independent of ownership."},
-			{"--no-upstream", "Leave the upstream unset, using the integration branch. Cannot combine with --upstream."},
+			{"--no-upstream", "Explicitly use the integration branch instead of defaulting to the creating item. Cannot combine with --upstream."},
 			{"--base <revision>", "Use a named branch, tag, or commit from the owned store. ^ selects integration. HEAD, @, - and contextual expressions resolve in the current claimed worktree, or fail if context is missing or the repository differs."},
 		},
 		Environment: []helpOption{{"WI_ITEM_DEFAULT_LABELS", "Comma-separated additive default labels."}, {"WI_API_SOCKET", "Use the daemon's socket mounted at this absolute path, as in a sandbox; the daemon is never started from it."}, {"WI_ITEM_CREDENTIAL_FILE", "Set by wi in an agent's environment: calls act as that item's agent."}},
@@ -538,11 +538,12 @@ var helpDocs = map[string]helpDoc{
 	},
 	"start": {
 		Summary: "Start an existing backlog item",
-		Usage:   []string{"wi start [--agent-mode <tui|headless>] [--model <model>] [--reasoning <level>] [--force] [--skip-setup] <slug>"},
+		Usage:   []string{"wi start [--agent-mode <tui|headless>] [--model <model>] [--reasoning <level>] [--force] [--skip-setup] [--refresh] <slug>"},
 		Description: []string{
 			"Resolves the selector through ItemService.ResolveItem. IDs, slugs, --item and current-item context are supported; ambiguous selectors fail rather than choosing a match.",
-			"Transitions backlog -> active, enforces deep-work capacity, materializes the worktree, and ensures the selected primary runtime. TUI mode attaches terminal access; headless mode remains tmux-independent. JSON never attaches. Starting an existing item does not send a message.",
+			"Transitions backlog -> active, enforces deep-work capacity, materializes the worktree, and ensures the selected primary runtime. TUI mode attaches terminal access; headless mode remains tmux-independent. JSON never attaches. Starting an existing item does not send a message unless --refresh advances its base.",
 			"To create and start an item, use wi new --title TEXT --start.",
+			"--refresh synchronizes the resolved upstream where possible and fast-forwards an absent branch or one still at its created-from commit. It refuses own commits or an unrelated upstream history. History records the actual start; the agent receives both commits and the distance.",
 		},
 		Options: []helpOption{
 			{"--agent-mode <tui|headless>", "Start native TUI (default) or headless mode (default for an item's agent)."},
@@ -550,6 +551,7 @@ var helpDocs = map[string]helpDoc{
 			{"--reasoning <level>", "Save the item's reasoning level before starting."},
 			{"--force", "Override the deep-work active limit."},
 			{"--skip-setup", "Start the agent without setting up a new checkout claim."},
+			{"--refresh", "Fast-forward an unmodified item branch to its current upstream before starting."},
 		},
 		Examples: []string{`wi start auth-race`, `wi start --agent-mode headless audit`, `wi start --reasoning high auth-race`},
 	},

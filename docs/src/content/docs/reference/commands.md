@@ -185,7 +185,7 @@ The former title, label, and deep metadata commands have been removed; there are
 
 | Command | Purpose |
 | --- | --- |
-| `wi start` | Activate an existing backlog item by active slug; `--skip-setup` starts the agent without setting up a new checkout |
+| `wi start` | Activate backlog work; `--skip-setup` skips checkout setup; `--refresh` fast-forwards an unmodified branch to its current upstream |
 | `wi resume` | Start an active item's agent |
 | `wi wait` | Wait for a time, another item, or something external; `--then` sends the agent a message once the item no longer waits; `--clear` stops waiting |
 | `wi blocker` | Add, list, or clear individual typed blockers with metadata and follow-ups, including usage blockers |

@@ -229,7 +229,19 @@ func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json
 		if typeName == "" {
 			return "", nil, errors.New("event type is required")
 		}
-		compact, _ = json.Marshal(map[string]any{"event_type": typeName})
+		data := map[string]any{"event_type": typeName}
+		if typeName == "work_item.start_refreshed" {
+			// Keep bounded Git provenance in history, not just the event name.
+			for _, key := range []string{"created_from_commit", "started_from_commit", "upstream"} {
+				if value, ok := event.Data[key].(string); ok {
+					data[key] = compactIdentifier(value, 256)
+				}
+			}
+			if distance, ok := event.Data["distance"].(float64); ok && distance >= 0 {
+				data["distance"] = distance
+			}
+		}
+		compact, _ = json.Marshal(data)
 		if typeName == "attention.deferred" || typeName == "attention.read" || typeName == "attention.unread" {
 			if err := recordAttentionMarkerTx(tx, command.ItemID, typeName, event.Time); err != nil {
 				return "", nil, err

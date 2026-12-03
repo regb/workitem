@@ -87,8 +87,12 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 	modelName := fs.String("model", "", "model")
 	reasoning := fs.String("reasoning", "", "reasoning")
 	noAttach := fs.Bool("no-attach", false, "do not attach")
+	refresh := fs.Bool("refresh", false, "fast-forward an unmodified item to its upstream before starting")
 	if err := rpcParse(fs, args); err != nil {
 		return err
+	}
+	if *refresh && command != "start" {
+		return usageErr{errors.New("--refresh is only supported by wi start")}
 	}
 	if command == "reopen" && *backlog && (*force || *skip || *modelName != "" || *reasoning != "") {
 		return usageErr{errors.New("--force, --skip-setup, --model and --reasoning do not combine with --backlog")}
@@ -112,7 +116,7 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 	}
 	switch command {
 	case "start", "resume":
-		value, err := cfg.API.Lifecycle.StartItem(ctx, rpcRequest(cfg, &v1.StartItemRequest{ItemId: id, Start: &v1.StartOptions{Mode: wanted, Prompt: *prompt, SendNothing: *noSend || *prompt == "", SkipSetup: *skip, OverrideCapacity: *force, ClientMessageId: newCommandID()}}))
+		value, err := cfg.API.Lifecycle.StartItem(ctx, rpcRequest(cfg, &v1.StartItemRequest{ItemId: id, Start: &v1.StartOptions{Mode: wanted, Prompt: *prompt, SendNothing: *noSend || *prompt == "", Refresh: *refresh, SkipSetup: *skip, OverrideCapacity: *force, ClientMessageId: newCommandID()}}))
 		if err != nil {
 			return err
 		}

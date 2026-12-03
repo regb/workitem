@@ -28,6 +28,7 @@ type StartOptions struct {
 	// message. Description and prompt stay separate.
 	Prompt string `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
 	// send_nothing starts the agent without a message, as reopening does.
+	// When refresh advances the base, its provenance notice is still delivered.
 	SendNothing bool      `protobuf:"varint,2,opt,name=send_nothing,json=sendNothing,proto3" json:"send_nothing,omitempty"`
 	Mode        AgentMode `protobuf:"varint,3,opt,name=mode,proto3,enum=wi.core.v1.AgentMode" json:"mode,omitempty"`
 	// skip_setup starts the agent without setting up a new checkout.
@@ -39,7 +40,10 @@ type StartOptions struct {
 	// override_capacity bypasses deep-work capacity only for operator callers.
 	OverrideCapacity bool `protobuf:"varint,6,opt,name=override_capacity,json=overrideCapacity,proto3" json:"override_capacity,omitempty"`
 	// images go with the prompt.
-	Images        []*Image `protobuf:"bytes,7,rep,name=images,proto3" json:"images,omitempty"`
+	Images []*Image `protobuf:"bytes,7,rep,name=images,proto3" json:"images,omitempty"`
+	// refresh fast-forwards an unmodified item branch to its current upstream.
+	// The immutable created_from_commit is retained; history records the new start.
+	Refresh       bool `protobuf:"varint,8,opt,name=refresh,proto3" json:"refresh,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -121,6 +125,13 @@ func (x *StartOptions) GetImages() []*Image {
 		return x.Images
 	}
 	return nil
+}
+
+func (x *StartOptions) GetRefresh() bool {
+	if x != nil {
+		return x.Refresh
+	}
+	return false
 }
 
 type CreateAndStartItemRequest struct {
@@ -881,7 +892,7 @@ var File_wi_core_v1_lifecycle_proto protoreflect.FileDescriptor
 const file_wi_core_v1_lifecycle_proto_rawDesc = "" +
 	"\n" +
 	"\x1awi/core/v1/lifecycle.proto\x12\n" +
-	"wi.core.v1\x1a\x17wi/core/v1/common.proto\x1a\x16wi/core/v1/items.proto\x1a\x15wi/core/v1/jobs.proto\"\x97\x02\n" +
+	"wi.core.v1\x1a\x17wi/core/v1/common.proto\x1a\x16wi/core/v1/items.proto\x1a\x15wi/core/v1/jobs.proto\"\xb1\x02\n" +
 	"\fStartOptions\x12\x16\n" +
 	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12!\n" +
 	"\fsend_nothing\x18\x02 \x01(\bR\vsendNothing\x12)\n" +
@@ -890,7 +901,8 @@ const file_wi_core_v1_lifecycle_proto_rawDesc = "" +
 	"skip_setup\x18\x04 \x01(\bR\tskipSetup\x12*\n" +
 	"\x11client_message_id\x18\x05 \x01(\tR\x0fclientMessageId\x12+\n" +
 	"\x11override_capacity\x18\x06 \x01(\bR\x10overrideCapacity\x12)\n" +
-	"\x06images\x18\a \x03(\v2\x11.wi.core.v1.ImageR\x06images\"~\n" +
+	"\x06images\x18\a \x03(\v2\x11.wi.core.v1.ImageR\x06images\x12\x18\n" +
+	"\arefresh\x18\b \x01(\bR\arefresh\"~\n" +
 	"\x19CreateAndStartItemRequest\x121\n" +
 	"\x04item\x18\x01 \x01(\v2\x1d.wi.core.v1.CreateItemRequestR\x04item\x12.\n" +
 	"\x05start\x18\x02 \x01(\v2\x18.wi.core.v1.StartOptionsR\x05start\"e\n" +

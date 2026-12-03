@@ -55,6 +55,17 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 	if err != nil {
 		return nil, err
 	}
+	// An omitted upstream follows the creating item in the same repository.
+	// An explicit empty upstream deliberately selects the integration branch.
+	if r.Upstream == nil && caller(ctx).principal.itemID != "" {
+		parent, err := s.App.Store.LoadManifest(caller(ctx).principal.itemID)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		if parent.Repository.ID == r.RepositoryId {
+			upstream = &model.ItemUpstream{ItemID: parent.ID}
+		}
+	}
 	base := r.Base
 	source, err := s.Local.RepositorySource(ctx, r.RepositoryId, base)
 	if err != nil {
