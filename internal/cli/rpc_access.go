@@ -43,7 +43,7 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		on := fs.String("on", "", "the item granted on")
 		everything := fs.Bool("everything", false, "grant on every item")
 		branch := fs.String("on-branch", "", "the branch granted on; requires --repo")
-		repo := fs.String("repo", "", "the branch's repository")
+		repo := fs.String("repo", "", "the branch's repository, or the repository --everything is limited to")
 		profile := fs.String("on-profile", "", "the agent profile granted on")
 		onRepo := fs.String("on-repo", "", "the repository granted on")
 		level := fs.String("level", "", "view, message, write, control or manage")
@@ -56,8 +56,8 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 				targets++
 			}
 		}
-		if (*item == "") == !*every || targets != 1 || (*branch != "") != (*repo != "") || *level == "" || fs.NArg() != 0 {
-			return usageErr{errors.New("usage: wi access grant (--item ITEM | --every-item) (--on ITEM | --on-repo REPO | --on-branch BRANCH --repo REPO | --on-profile NAME | --everything) --level view|message|write|control|manage")}
+		if (*item == "") == !*every || targets != 1 || *branch != "" && *repo == "" || *repo != "" && *branch == "" && !*everything || *level == "" || fs.NArg() != 0 {
+			return usageErr{errors.New("usage: wi access grant (--item ITEM | --every-item) (--on ITEM | --on-repo REPO | --on-branch BRANCH --repo REPO | --on-profile NAME | --everything [--repo REPO]) --level view|message|write|control|manage")}
 		}
 		parsed, err := model.ParseAccessLevel(*level)
 		if err != nil {
@@ -77,6 +77,13 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 				return err
 			}
 			request.Target = &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM, Id: id}
+		}
+		if *everything && *repo != "" {
+			repositoryID, err := rpcRepository(ctx, cfg, *repo)
+			if err != nil {
+				return err
+			}
+			request.Target = &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM, RepositoryId: repositoryID}
 		}
 		if *branch != "" {
 			repositoryID, err := rpcRepository(ctx, cfg, *repo)
@@ -145,6 +152,9 @@ func onText(target *v1.AccessTarget) string {
 	case v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY:
 		return "repository " + target.Id
 	case v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM:
+		if target.RepositoryId != "" {
+			return "every item in repository " + target.RepositoryId
+		}
 		return "every item"
 	default:
 		return "unknown target"

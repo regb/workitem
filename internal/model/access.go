@@ -87,8 +87,8 @@ func (t AccessTarget) Validate() error {
 			return fmt.Errorf("repository target requires a valid repository ID and no other repository")
 		}
 	case AccessTargetEveryItem:
-		if t.ID != "" || t.RepositoryID != "" {
-			return fmt.Errorf("every-item target has no ID or repository")
+		if t.ID != "" || t.RepositoryID != "" && !ValidID(t.RepositoryID) {
+			return fmt.Errorf("every-item target has no ID, and optionally a valid repository ID")
 		}
 	default:
 		return fmt.Errorf("unknown access target kind %q", t.Kind)
@@ -97,6 +97,9 @@ func (t AccessTarget) Validate() error {
 }
 func (t AccessTarget) String() string {
 	if t.Kind == AccessTargetEveryItem {
+		if t.RepositoryID != "" {
+			return "every_item:" + t.RepositoryID
+		}
 		return "every_item"
 	}
 	if t.Kind == AccessTargetBranch {
@@ -127,8 +130,33 @@ func (e AccessEntry) Validate() error {
 	}
 	return nil
 }
+// Matches reports whether the entry applies to subject on target. An
+// every-item entry scoped to a repository applies only to that repository's
+// items: use ItemTargetAccess, which knows an item's repository.
 func (e AccessEntry) Matches(subject string, target AccessTarget) bool {
-	return (e.Subject == subject || e.Subject == EveryItemPrincipal && PrincipalItem(subject) != "") && (e.Target == target || e.Target.Kind == AccessTargetEveryItem && target.Kind == AccessTargetItem)
+	return e.matchesSubject(subject) && (e.Target == target || e.Target.Kind == AccessTargetEveryItem && e.Target.RepositoryID == "" && target.Kind == AccessTargetItem)
+}
+
+func (e AccessEntry) matchesSubject(subject string) bool {
+	return e.Subject == subject || e.Subject == EveryItemPrincipal && PrincipalItem(subject) != ""
+}
+
+// ItemTargetAccess checks explicit entries on an item in repositoryID: its
+// own entries, every-item entries, and every-item entries scoped to its
+// repository.
+func ItemTargetAccess(subject, itemID, repositoryID string, entries []AccessEntry) AccessLevel {
+	level := AccessNone
+	for _, e := range entries {
+		if e.Level <= level || !e.matchesSubject(subject) {
+			continue
+		}
+		switch {
+		case e.Target.Kind == AccessTargetItem && e.Target.ID == itemID,
+			e.Target.Kind == AccessTargetEveryItem && (e.Target.RepositoryID == "" || e.Target.RepositoryID == repositoryID):
+			level = e.Level
+		}
+	}
+	return level
 }
 
 // TargetAccess checks explicit entries on a resource. Item defaults and owner
@@ -174,7 +202,7 @@ func ItemAccess(subject string, target Manifest, entries []AccessEntry, lookup f
 	if OwnsItem(subject, target, lookup) {
 		return AccessManage
 	}
-	level := TargetAccess(subject, AccessTarget{Kind: AccessTargetItem, ID: target.ID}, entries)
+	level := ItemTargetAccess(subject, target.ID, target.Repository.ID, entries)
 	// An item's agent works in its item and moves its branch; governing the
 	// item (editing it, driving its own agent, answering its questions) is
 	// its owner's.
@@ -190,7 +218,7 @@ func ItemAccess(subject string, target Manifest, entries []AccessEntry, lookup f
 		return level
 	}
 	for _, owner := range OwnerChain(target, lookup) {
-		if TargetAccess(subject, AccessTarget{Kind: AccessTargetItem, ID: owner.ID}, entries) >= AccessView {
+		if ItemTargetAccess(subject, owner.ID, owner.Repository.ID, entries) >= AccessView {
 			return AccessView
 		}
 	}

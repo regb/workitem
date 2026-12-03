@@ -4419,7 +4419,8 @@ type AccessTarget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Kind  AccessTargetKind       `protobuf:"varint,1,opt,name=kind,proto3,enum=wi.core.v1.AccessTargetKind" json:"kind,omitempty"`
 	Id    string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	// Required only for a branch target.
+	// Required for a branch target. On an every-item target it narrows the
+	// entry to that repository's items; empty means every repository.
 	RepositoryId  string `protobuf:"bytes,3,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -16,6 +16,9 @@ func accessEntryID(subject string, target model.AccessTarget) string {
 	}
 	if target.Kind == model.AccessTargetEveryItem {
 		on = model.EveryItem
+		if target.RepositoryID != "" {
+			on = model.EveryItem + ":" + target.RepositoryID
+		}
 	}
 	return subject + ":" + on
 }

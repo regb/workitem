@@ -560,6 +560,11 @@ func (s *Server) GrantAccess(ctx context.Context, req *connect.Request[v1.GrantA
 	}
 	subject := strings.TrimSpace(r.Subject)
 	level := model.AccessLevel(r.Level)
+	if target.Kind == model.AccessTargetEveryItem && target.RepositoryID != "" {
+		if _, err := s.repo(ctx, target.RepositoryID); err != nil {
+			return nil, err
+		}
+	}
 	if target.Kind == model.AccessTargetRepository && level == model.AccessMessage {
 		return nil, invalid("a repository takes view, write or manage: there is nothing to message")
 	}

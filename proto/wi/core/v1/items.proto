@@ -723,7 +723,8 @@ enum AccessTargetKind {
 message AccessTarget {
   AccessTargetKind kind = 1;
   string id = 2;
-  // Required only for a branch target.
+  // Required for a branch target. On an every-item target it narrows the
+  // entry to that repository's items; empty means every repository.
   string repository_id = 3;
 }
 

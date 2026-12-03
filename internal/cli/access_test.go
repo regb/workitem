@@ -58,6 +58,8 @@ func TestAccessTargetGrants(t *testing.T) {
 		{"branch", []string{"--on-branch", "main", "--repo", "test"}, v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH, "main", f.repo},
 		{"profile", []string{"--on-profile", "test"}, v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE, "test", ""},
 		{"every item", []string{"--everything"}, v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM, "", ""},
+		{"every item in a repository", []string{"--everything", "--repo", "test"}, v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM, "", f.repo},
+		{"repository", []string{"--on-repo", "test"}, v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY, f.repo, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

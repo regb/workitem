@@ -140,6 +140,9 @@ func (s *Server) targetText(ctx context.Context, target model.AccessTarget) stri
 	case model.AccessTargetBranch:
 		return fmt.Sprintf("branch %s of repository %s", target.ID, target.RepositoryID)
 	case model.AccessTargetEveryItem:
+		if target.RepositoryID != "" {
+			return "every item in repository " + target.RepositoryID
+		}
 		return "every item"
 	}
 	return fmt.Sprintf("%s %s", target.Kind, target.ID)
