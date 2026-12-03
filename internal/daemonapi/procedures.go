@@ -140,7 +140,7 @@ var procedures = map[string]procedure{
 	c.ControlServiceReleaseControlProcedure: {item: itemField, optionalItem: true, lock: lockItem},
 
 	// Events and jobs.
-	c.EventServiceWatchProcedure:        readItem,
+	c.EventServiceWatchProcedure:        {item: itemField, optionalItem: true},
 	c.EventServiceWatchChangesProcedure: noItem,
 	c.JobServiceGetJobProcedure:         noItem,
 	c.JobServiceListJobsProcedure:       {item: itemField, optionalItem: true},
