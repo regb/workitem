@@ -215,8 +215,8 @@ Use `--prompt-template NAME` and repeatable `--var key=value` on `new`, `start` 
 | Command | Purpose |
 | --- | --- |
 | `wi schedule [list]` | List schedules with their next and last runs |
-| `wi schedule add --repo NAME (--cron EXPR \| --at TIME \| --in DURATION) (--prompt-template NAME \| --prompt TEXT \| --prompt-file PATH \| --stdin) [--var k=v]...` | Start a new item from a named or inline template; settings belong in template frontmatter. Files and stdin are read once. `--max-open` and `--disabled` are optional |
-| `wi schedule edit ID ...` | Change a schedule's settings; unset flags keep their values |
+| `wi schedule add --repo NAME (--cron EXPR \| --at TIME \| --in DURATION) (--prompt-template NAME \| --prompt TEXT \| --prompt-file PATH \| --stdin) [--var k=v]... [--max-open N] [--disabled]` | Start a new item from a named or inline template; settings belong in template frontmatter. Files and stdin are read once. `--max-open` and `--disabled` are optional |
+| `wi schedule edit ID ... [--max-open N]` | Change a schedule's settings; unset flags keep their values |
 | `wi schedule enable\|disable ID` | Turn a schedule's firings on or off |
 | `wi schedule run ID` | Fire a schedule now without changing its next run |
 | `wi schedule rm ID` | Remove a schedule; items it started are unaffected |
