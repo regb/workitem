@@ -17,7 +17,7 @@ Merging requires write on the resolved target, and on the source item one of: be
 
 ## Choose the upstream
 
-An item's upstream is where it starts and where it merges back. Set it to a branch in the owned repository store, or another item in the same repository:
+An item's upstream is where it starts and where it merges back. Same-repository delegations default to the calling agent's item. Person-created items and cross-repository delegations default to the integration branch. Pass `--no-upstream` at creation to choose integration explicitly, or set `--upstream` to a branch in the owned repository store or another item in the same repository:
 
 ```bash
 wi new --title "Parser changes" --upstream orchestrator

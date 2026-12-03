@@ -26,8 +26,8 @@ func TestCrossRepositoryDelegationsDoNotMerge(t *testing.T) {
 	refused(t, connect.CodePermissionDenied, asParent.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: other, Title: "elsewhere"})
 	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:" + parent.Id, Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY, Id: other}, Level: v1.AccessLevel_ACCESS_LEVEL_WRITE})
 	created := call(t, asParent.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: other, Title: "elsewhere"}).Item
-	if created.Owner != "item:"+parent.Id {
-		t.Fatalf("owner: %s", created.Owner)
+	if created.Owner != "item:"+parent.Id || created.Upstream != nil {
+		t.Fatalf("cross-repository delegation should retain integration upstream: %v", created)
 	}
 	call(t, asParent.Items.SetItemState, &v1.SetItemStateRequest{ItemId: created.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
 	apitest.Wait(t, asParent, call(t, asParent.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: created.Id}).Job)

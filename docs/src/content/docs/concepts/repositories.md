@@ -41,17 +41,18 @@ All items use managed slots. Moving or removing an external onboarding checkout 
 
 ## Select a starting commit
 
-Creation resolves the base immediately and records the resulting commit. It does not copy dirty files. Without `--base`, an integration branch with an upstream first follows it: see [Follow the upstream](#follow-the-upstream). An explicit base never fetches.
+Creation resolves the base immediately and records the resulting commit. It does not copy dirty files. Same-repository delegations default to the calling agent's item as upstream; person-created items and cross-repository delegations default to integration. `--upstream` overrides that choice, and `--no-upstream` explicitly chooses integration. Without `--base`, an integration branch with an upstream first follows it: see [Follow the upstream](#follow-the-upstream). An explicit base never fetches.
 
 | Base | Resolution |
 | --- | --- |
-| Omitted or `^` | Registered integration branch in the owned store |
+| Omitted | Recorded item upstream's branch head, or its immutable starting commit before that branch exists; otherwise the integration branch |
+| `^` | Registered integration branch in the owned store |
 | Branch, tag, commit hash, or `main~1` | Owned store |
 | `HEAD`, `HEAD~1`, `@`, reflog expressions, or pseudo-refs | Current claimed worktree |
 | `-` | Current worktree's `@{-1}` |
 
 ```bash
-wi new --title "Independent task" --base=^
+wi new --title "Independent task" --no-upstream
 wi new --title "Build on this task" --base=HEAD
 wi new --title "Prepare release fix" --base=release-branch
 ```

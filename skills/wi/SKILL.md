@@ -84,14 +84,15 @@ The description should be written in a descriptive style as you would do on a ti
 It should be very actionable and include enough context to be self-contained.
 If you file an item as a related work or follow up work, consider that the person that will work on it might have no context of your current session and all they will know is the repository at the chosen branch along with the item description that you sent.
 
-Every item has an upstream: where it starts and where `wi merge` takes its work back. By default it is the repo's integration branch. Choose it by what the item is:
+Every item has an upstream: where it starts and where `wi merge` takes its work back. A delegation in your repository defaults to your item. Choose it by what the item is:
 
-- Part of your own work, split off to an item: set your item as its upstream. It starts from your branch and merges back into it, and you merge the whole into the integration branch.
-- Independent work, such as a follow-up filed for later: keep the default, so it starts from and merges into the integration branch, whatever happens to your item.
+- Part of your own work, split off to an item: keep the default. It starts from your branch and merges back into it, and you merge the whole into your upstream.
+- Independent work, such as a follow-up filed for later: pass `--no-upstream`, so it starts from and merges into the integration branch, whatever happens to your item. Delegations in another repository and items created by a person also default to the integration branch.
 
 ```bash
-wi new --title "Parse config" --desc-file DESC_FILE --upstream "$WI_ID" --start
-wi edit --item ITEM --upstream OTHER_ITEM_OR_BRANCH   # change where it merges; --no-upstream for the default
+wi new --title "Parse config" --desc-file DESC_FILE --start
+wi new --title "Independent fix" --desc-file DESC_FILE --no-upstream
+wi edit --item ITEM --upstream OTHER_ITEM_OR_BRANCH   # change where it merges; --no-upstream for integration
 ```
 
 An item whose upstream is an item that has not started yet starts from where that item will start. To start an item from the commit in the current worktree instead, use `--base=HEAD`; its upstream still decides where it merges. `wi show` names an item's upstream and how far ahead and behind it is.

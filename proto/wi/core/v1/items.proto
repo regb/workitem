@@ -96,7 +96,8 @@ service ItemService {
 }
 
 // ItemUpstream records where an item starts and merges back. An empty
-// message in an update clears the recorded upstream.
+// message explicitly selects the integration branch on creation, or clears
+// the recorded upstream on update.
 message ItemUpstream {
   oneof target {
     string branch = 1;
@@ -373,7 +374,11 @@ message CreateItemRequest {
   // request_id makes creation idempotent: a retry with the same request_id
   // returns the item the first attempt created instead of a second one.
   string request_id = 11;
-  // upstream supplies the default base when base is empty.
+  // upstream supplies the default base when base is empty and the merge target.
+  // When omitted by an item's agent in the same repository, defaults to that
+  // calling item. Person-created items and cross-repository delegations default
+  // to the integration branch. A present empty message explicitly selects the
+  // integration branch; an explicit target overrides the caller default.
   ItemUpstream upstream = 12;
 }
 

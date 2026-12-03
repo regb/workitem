@@ -21,7 +21,7 @@ func TestRunCredentialLifetimeAndAttribution(t *testing.T) {
 	repo := f.Repository(t, "identity")
 	item, checkout := activeItem(t, f, repo, "run")
 	binary := apitest.Build(t).Wi
-	job := call(t, f.Clients.Workspaces.RunCommand, &v1.RunCommandRequest{ItemId: item.Id, Command: fmt.Sprintf("%q new --title 'from run' --upstream %s; sleep 0.3; echo credential=$WI_ITEM_CREDENTIAL_FILE; sleep 30", binary, item.Id)}).Job
+	job := call(t, f.Clients.Workspaces.RunCommand, &v1.RunCommandRequest{ItemId: item.Id, Command: fmt.Sprintf("%q new --title 'from run'; sleep 0.3; echo credential=$WI_ITEM_CREDENTIAL_FILE; sleep 30", binary)}).Job
 	var path string
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
@@ -67,6 +67,10 @@ func TestRunCredentialLifetimeAndAttribution(t *testing.T) {
 	}
 	found := false
 	childID := strings.Fields(ended.LogTail)[0]
+	child := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: childID}).Item
+	if child.Upstream.GetItemId() != item.Id || child.Owner != model.ItemPrincipal(item.Id) {
+		t.Fatalf("CLI creation under run credential did not default to caller upstream: %v", child)
+	}
 	for _, event := range call(t, f.Clients.Items.ListItemEvents, &v1.ListItemEventsRequest{ItemId: childID}).Events {
 		if event.Actor == model.ItemPrincipal(item.Id) && event.Cause == "run:"+job.Id {
 			found = true

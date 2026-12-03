@@ -386,7 +386,8 @@ func (AccessTargetKind) EnumDescriptor() ([]byte, []int) {
 }
 
 // ItemUpstream records where an item starts and merges back. An empty
-// message in an update clears the recorded upstream.
+// message explicitly selects the integration branch on creation, or clears
+// the recorded upstream on update.
 type ItemUpstream struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Target:
@@ -1820,7 +1821,11 @@ type CreateItemRequest struct {
 	// request_id makes creation idempotent: a retry with the same request_id
 	// returns the item the first attempt created instead of a second one.
 	RequestId string `protobuf:"bytes,11,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	// upstream supplies the default base when base is empty.
+	// upstream supplies the default base when base is empty and the merge target.
+	// When omitted by an item's agent in the same repository, defaults to that
+	// calling item. Person-created items and cross-repository delegations default
+	// to the integration branch. A present empty message explicitly selects the
+	// integration branch; an explicit target overrides the caller default.
 	Upstream      *ItemUpstream `protobuf:"bytes,12,opt,name=upstream,proto3" json:"upstream,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

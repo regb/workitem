@@ -18,13 +18,13 @@ Omit `--agent-mode headless` for an unattached TUI you can enter with `wi switch
 
 ## Merge a delegation back into its parent
 
-Ownership and upstream are separate. An agent-created item is owned by the delegating item, but still starts from and merges into the repository's integration branch unless an upstream is supplied.
+An agent-created item in the same repository defaults to the delegating item as its upstream. It starts from and merges back into that item's branch. An explicit `--upstream` wins; pass `--no-upstream` for independent follow-up work that should start from and merge into the integration branch. Items created by a person, and delegations in another repository, default to the integration branch. Ownership and upstream remain separate after creation.
 
 ```bash
 wi new --title "Parser changes" --desc-file parser.md --upstream orchestrator
 ```
 
-This child starts at the orchestrator item's branch head, or its immutable starting commit if it is still a backlog item without a branch. You can plan both in the backlog; start the orchestrator before merging into it. `wi merge --item parser-changes` merges into that branch; merging the orchestrator later brings the combined work into its own upstream. An explicit `--base` overrides the starting commit without changing the merge destination.
+When run by the orchestrator's agent, the explicit `--upstream orchestrator` above can be omitted. This child starts at the orchestrator item's branch head, or its immutable starting commit if it is still a backlog item without a branch. You can plan both in the backlog; start the orchestrator before merging into it. `wi merge --item parser-changes` merges into that branch; merging the orchestrator later brings the combined work into its own upstream. An explicit `--base` overrides the starting commit without changing the merge destination. The orchestrator's agent can merge its child into itself without an integration-branch grant. To merge its own combined work into integration, it still needs that grant or a merge request for its owner.
 
 `wi edit --upstream ITEM-OR-BRANCH` changes the destination, and `--no-upstream` restores the integration-branch default. Taking ownership with `wi edit --owner me` leaves it unchanged. If the upstream item closes, choose another upstream before merging. See [Merge completed work](../merging/).
 
