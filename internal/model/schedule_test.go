@@ -7,22 +7,21 @@ import (
 )
 
 func TestScheduleValidation(t *testing.T) {
-	valid := Schedule{RepositoryID: "r", Cron: "0 9 * * 1-5", Prompt: "Triage CI", AgentProfile: "claude"}
+	valid := Schedule{RepositoryID: "r", Cron: "0 9 * * 1-5", Template: PromptTemplateUse{Inline: "---\nagent: claude\n---\nTriage CI"}}
 	if err := valid.Validate(); err != nil {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*Schedule){
 		"no repository": func(s *Schedule) { s.RepositoryID = "" },
-		"no agent":      func(s *Schedule) { s.AgentProfile = " " },
-		"no prompt":     func(s *Schedule) { s.Prompt = "\n" },
+		"no template":   func(s *Schedule) { s.Template = PromptTemplateUse{} },
+		"two templates": func(s *Schedule) { s.Template.Name = "other" },
 		"no cron":       func(s *Schedule) { s.Cron = "" },
 		"bad cron":      func(s *Schedule) { s.Cron = "61 * * * *" },
 		"seconds field": func(s *Schedule) { s.Cron = "0 0 9 * * *" },
 		"@every":        func(s *Schedule) { s.Cron = "@every 1m" },
 		"time zone":     func(s *Schedule) { s.Cron = "CRON_TZ=UTC 0 9 * * *" },
-		"long title":    func(s *Schedule) { s.Title = strings.Repeat("x", 201) },
-		"title lines":   func(s *Schedule) { s.Title = "a\nb" },
-		"bad label":     func(s *Schedule) { s.Labels = []string{"semi;colon"} },
+
+		"bad frontmatter": func(s *Schedule) { s.Template.Inline = "---\ninvalid: true\n---\nbody" },
 	} {
 		s := valid
 		change(&s)
@@ -72,7 +71,7 @@ func TestAScheduleReadsItsTimeZone(t *testing.T) {
 	if err != nil {
 		t.Skip("no time zone database")
 	}
-	s := Schedule{RepositoryID: "r", AgentProfile: "a", Prompt: "p", Cron: "0 9 * * *", TimeZone: "Europe/Paris", Enabled: true}
+	s := Schedule{RepositoryID: "r", Template: PromptTemplateUse{Inline: "---\nagent: a\n---\np"}, Cron: "0 9 * * *", TimeZone: "Europe/Paris", Enabled: true}
 	if err := s.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -96,11 +95,11 @@ func TestAScheduleReadsItsTimeZone(t *testing.T) {
 // no next run once it passed.
 func TestOneOffSchedule(t *testing.T) {
 	at := time.Date(2030, 1, 2, 9, 0, 0, 0, time.UTC)
-	s := Schedule{RepositoryID: "r", AgentProfile: "p", Prompt: "x", RunAt: &at, Enabled: true}
+	s := Schedule{RepositoryID: "r", Template: PromptTemplateUse{Inline: "---\nagent: p\n---\nx"}, RunAt: &at, Enabled: true}
 	if err := s.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if both := (Schedule{RepositoryID: "r", AgentProfile: "p", Prompt: "x", RunAt: &at, Cron: "@daily"}); both.Validate() == nil {
+	if both := (Schedule{RepositoryID: "r", Template: PromptTemplateUse{Inline: "---\nagent: p\n---\nx"}, RunAt: &at, Cron: "@daily"}); both.Validate() == nil {
 		t.Fatal("a schedule with both a cron expression and a time")
 	}
 	if next := s.Next(at.Add(-time.Hour)); next == nil || !next.Equal(at) {

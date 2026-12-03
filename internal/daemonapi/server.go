@@ -251,6 +251,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(corev1connect.NewControlServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewRepositoryServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewAgentProfileServiceHandler(s, opts...))
+	mux.Handle(corev1connect.NewPromptTemplateServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewScheduleServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewJobServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewEventServiceHandler(s, opts...))

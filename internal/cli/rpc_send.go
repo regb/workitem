@@ -25,6 +25,7 @@ func rpcSend(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	file := fs.String("file", "", "read the message from a file")
 	fromStdin := fs.Bool("stdin", false, "read the message from standard input")
 	clientMessage := fs.String("client-message-id", "", "message idempotency key")
+	templateFlags := addPromptFlags(fs)
 	var imagePaths repeatFlag
 	fs.Var(&imagePaths, "image", "image path; repeatable")
 	if err := rpcParse(fs, args); err != nil {
@@ -38,6 +39,13 @@ func rpcSend(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 			return usageErr{errors.New("usage: wi send (ITEM | --item ITEM) [--wait] [--follow-up] [--image PATH] [--file PATH | --stdin | MESSAGE...]")}
 		}
 		selector, rest = rest[0], rest[1:]
+	}
+	template, err := templateFlags.selection()
+	if err != nil {
+		return err
+	}
+	if template != nil && (len(rest) > 0 || *file != "" || *fromStdin) {
+		return usageErr{errors.New("--prompt-template conflicts with message text, --file and --stdin")}
 	}
 	id, err := rpcSelect(ctx, cfg, selector)
 	if err != nil {
@@ -56,7 +64,7 @@ func rpcSend(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 		images = append(images, &v1.Image{MimeType: image.MIMEType, Data: data})
 	}
 	message := ""
-	if len(images) == 0 || len(rest) > 0 || *file != "" || *fromStdin {
+	if template == nil && (len(images) == 0 || len(rest) > 0 || *file != "" || *fromStdin) {
 		if message, err = readAgentControlMessage(cfg, rest, *file, *fromStdin); err != nil {
 			return usageErr{err}
 		}
@@ -68,7 +76,7 @@ func rpcSend(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	if *clientMessage == "" {
 		*clientMessage = newCommandID()
 	}
-	value, err := cfg.API.Agents.SendMessage(ctx, rpcRequest(cfg, &v1.SendMessageRequest{ItemId: id, Text: message, Images: images, Delivery: delivery, ClientMessageId: *clientMessage, StartMode: v1.AgentMode_AGENT_MODE_HEADLESS, AwaitsReply: *wait}))
+	value, err := cfg.API.Agents.SendMessage(ctx, rpcRequest(cfg, &v1.SendMessageRequest{ItemId: id, Text: message, PromptTemplate: template, Images: images, Delivery: delivery, ClientMessageId: *clientMessage, StartMode: v1.AgentMode_AGENT_MODE_HEADLESS, AwaitsReply: *wait}))
 	if err != nil {
 		return err
 	}

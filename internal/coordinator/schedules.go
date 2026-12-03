@@ -3,15 +3,123 @@ package coordinator
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/regb/workitem/internal/apperr"
+	"regexp"
 	"sort"
+	"strings"
 	"time"
+	"unicode/utf8"
+
+	"github.com/regb/workitem/internal/apperr"
 
 	"github.com/regb/workitem/internal/model"
 	bolt "go.etcd.io/bbolt"
 )
 
 const maxSchedules = 200
+
+// migrateSchedules rewrites the former prompt/settings records in the same
+// transaction as startup. Revisions and firing bookkeeping do not change.
+func migrateSchedules(tx *bolt.Tx) error {
+	bucket := tx.Bucket(bucketSchedules)
+	if bucket == nil {
+		return nil
+	}
+	type replacement struct{ key, raw []byte }
+	var replacements []replacement
+	err := bucket.ForEach(func(key, raw []byte) error {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+			return fmt.Errorf("decode schedule %s: expected an object: %v", key, err)
+		}
+		if _, current := fields["template"]; current {
+			var value model.Schedule
+			if err := json.Unmarshal(raw, &value); err != nil {
+				return fmt.Errorf("decode schedule %s: %w", key, err)
+			}
+			if err := value.Validate(); err != nil {
+				return fmt.Errorf("invalid schedule %s: %w", key, err)
+			}
+			return nil
+		}
+		var legacy struct {
+			Title         string            `json:"title"`
+			Prompt        string            `json:"prompt"`
+			AgentProfile  string            `json:"agent_profile"`
+			AgentSettings map[string]string `json:"agent_settings"`
+			Labels        []string          `json:"labels"`
+		}
+		if err := json.Unmarshal(raw, &legacy); err != nil {
+			return fmt.Errorf("decode legacy schedule %s: %w", key, err)
+		}
+		if strings.TrimSpace(legacy.Prompt) == "" || len(legacy.Prompt) > 64<<10 || !utf8.ValidString(legacy.Prompt) || strings.TrimSpace(legacy.AgentProfile) == "" || len(legacy.Title) > 200 || strings.ContainsAny(legacy.Title, "\r\n") || !utf8.ValidString(legacy.Title) {
+			return fmt.Errorf("invalid legacy schedule %s: invalid prompt, title or agent profile", key)
+		}
+		labels, err := model.NormalizeLabels(legacy.Labels)
+		if err != nil {
+			return fmt.Errorf("invalid legacy schedule %s: %w", key, err)
+		}
+		// JSON is valid YAML. Always emit frontmatter, so a legacy prompt
+		// beginning with --- remains body text, not template settings.
+		variables := map[string]string{}
+		for setting := range legacy.AgentSettings {
+			if setting != "model" && setting != "reasoning" {
+				return fmt.Errorf("invalid legacy schedule %s: unknown agent setting %q", key, setting)
+			}
+		}
+		metadata := map[string]any{"agent": legacy.AgentProfile, "title": migrateScheduleText(legacy.Title, variables), "labels": labels}
+		for _, setting := range []string{"model", "reasoning"} {
+			if value := legacy.AgentSettings[setting]; value != "" {
+				name := "legacy_setting_" + setting
+				variables[name] = value
+				metadata[setting] = "{{" + name + "}}"
+			}
+		}
+		header, err := json.Marshal(metadata)
+		if err != nil {
+			return err
+		}
+		use := model.PromptTemplateUse{Inline: "---\n" + string(header) + "\n---\n" + migrateScheduleText(legacy.Prompt, variables), Variables: variables}
+		var value model.Schedule
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return fmt.Errorf("decode schedule %s: %w", key, err)
+		}
+		value.Template = use
+		if err := value.Validate(); err != nil {
+			return fmt.Errorf("invalid migrated schedule %s: %w", key, err)
+		}
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		replacements = append(replacements, replacement{append([]byte(nil), key...), encoded})
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, value := range replacements {
+		if err := bucket.Put(value.key, value.raw); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var legacySchedulePlaceholder = regexp.MustCompile(`\{\{[^{}]*\}\}`)
+
+func migrateScheduleText(value string, variables map[string]string) string {
+	return legacySchedulePlaceholder.ReplaceAllStringFunc(value, func(token string) string {
+		switch token {
+		case "{{repo}}", "{{date}}", "{{time}}", "{{datetime}}", "{{weekday}}":
+			return token
+		}
+		// The old renderer left unknown placeholders literal. A variable's
+		// value is inserted once, so even template syntax stays literal.
+		key := fmt.Sprintf("legacy_literal_%d", len(variables))
+		variables[key] = token
+		return "{{" + key + "}}"
+	})
+}
 
 // ErrScheduleChanged means a schedule was edited since the caller read it.
 var ErrScheduleChanged = apperr.Stalef("schedule changed since it was read; reload and try again")
@@ -89,8 +197,6 @@ func (d *Database) PutSchedule(value model.Schedule, expectedRevision uint32, no
 	if err := value.Validate(); err != nil {
 		return model.Schedule{}, err
 	}
-	labels, _ := model.NormalizeLabels(value.Labels)
-	value.Labels = labels
 	var result model.Schedule
 	err := d.updateNotify(func(tx *bolt.Tx) error {
 		bucket, err := scheduleBucket(tx)

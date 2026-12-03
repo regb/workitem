@@ -264,6 +264,8 @@ func Run(ctx context.Context, args []string, cfg Config) int {
 		err = rpcBlockers(ctx, args[0], args[1:], cfg, jsonOut)
 	case "attention":
 		err = rpcAttention(ctx, args[1:], cfg, jsonOut)
+	case "prompt":
+		err = rpcPrompt(ctx, args[1:], cfg, jsonOut)
 	case "schedule", "schedules":
 		err = rpcSchedule(ctx, args[1:], cfg, jsonOut)
 	case "repo":
@@ -353,6 +355,8 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	start := fs.Bool("start", false, "start item")
 	force := fs.Bool("force", false, "override deep-work capacity when starting")
 	prompt := fs.String("prompt", "", "first prompt")
+	templateFlags := addPromptFlags(fs)
+	about := fs.String("about", "", "create an item about this target")
 	mode := fs.String("agent-mode", defaultAgentMode(cfg), "tui or headless")
 	modelName := fs.String("model", "", "model")
 	reasoning := fs.String("reasoning", "", "reasoning")
@@ -372,22 +376,43 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	if *untitled {
 		*title = model.UntitledTitle
 	}
-	if strings.TrimSpace(*title) == "" {
-		return usageErr{errors.New("new requires --title or --untitled")}
+	template, err := templateFlags.selection()
+	if err != nil {
+		return err
 	}
+	if template != nil && (*prompt != "" || *description != "") {
+		return usageErr{errors.New("--prompt-template conflicts with --prompt and --desc-file")}
+	}
+	if strings.TrimSpace(*title) == "" && template == nil {
+		return usageErr{errors.New("new requires --title, --untitled or --prompt-template")}
+	}
+	var defaults []string
 	if !*noDefaults {
 		if cfg.GlobalConfig != nil {
-			labels = append(labels, cfg.GlobalConfig.Item.Defaults.Labels...)
+			defaults = append(defaults, cfg.GlobalConfig.Item.Defaults.Labels...)
 		}
-		labels = append(labels, strings.FieldsFunc(cfg.Env["WI_ITEM_DEFAULT_LABELS"], func(r rune) bool { return r == ',' || r == ' ' })...)
+		defaults = append(defaults, strings.FieldsFunc(cfg.Env["WI_ITEM_DEFAULT_LABELS"], func(r rune) bool { return r == ',' || r == ' ' })...)
 	}
 	normalized, err := model.NormalizeLabels(labels)
 	if err != nil {
 		return usageErr{err}
 	}
-	repository, err := rpcRepository(ctx, cfg, *repo)
+	defaults, err = model.NormalizeLabels(defaults)
 	if err != nil {
-		return err
+		return usageErr{err}
+	}
+	var repository, aboutID string
+	if *about != "" {
+		aboutID, err = rpcSelect(ctx, cfg, *about)
+		if err != nil {
+			return err
+		}
+	}
+	if aboutID == "" || *repo != "" {
+		repository, err = rpcRepository(ctx, cfg, *repo)
+		if err != nil {
+			return err
+		}
 	}
 	content, err := readDescriptionFileFlag(cfg, *description)
 	if err != nil {
@@ -409,7 +434,7 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	if *noUpstream {
 		upstream = &v1.ItemUpstream{}
 	}
-	request := &v1.CreateItemRequest{Upstream: upstream, RepositoryId: repository, Title: *title, Description: content, Labels: normalized, DeepWork: *deep, Base: revision, AgentProfile: *profile, AgentSettings: agentSettingFlags(*modelName, *reasoning), Slug: *slug, RequestId: newCommandID()}
+	request := &v1.CreateItemRequest{Upstream: upstream, RepositoryId: repository, Title: *title, Description: content, Labels: normalized, DefaultLabels: defaults, PromptTemplate: template, AboutItemId: aboutID, DeepWork: *deep, Base: revision, AgentProfile: *profile, AgentSettings: agentSettingFlags(*modelName, *reasoning), Slug: *slug, RequestId: newCommandID()}
 	if *start || *prompt != "" {
 		m, err := rpcMode(*mode)
 		if err != nil {

@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package wi.core.v1;
 
+import "wi/core/v1/prompt_templates.proto";
+
 import "google/protobuf/timestamp.proto";
 import "wi/core/v1/common.proto";
 
@@ -380,6 +382,10 @@ message CreateItemRequest {
   // to the integration branch. A present empty message explicitly selects the
   // integration branch; an explicit target overrides the caller default.
   ItemUpstream upstream = 12;
+  PromptTemplateUse prompt_template = 13;
+  string about_item_id = 14;
+  // default_labels are inherited defaults, combined with explicit or template labels.
+  repeated string default_labels = 15;
 }
 
 message CreateItemResponse {

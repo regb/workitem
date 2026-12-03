@@ -23,12 +23,13 @@ import (
 	"github.com/regb/workitem/internal/itemnotes"
 	itemlock "github.com/regb/workitem/internal/lock"
 	"github.com/regb/workitem/internal/model"
+	"google.golang.org/protobuf/proto"
 )
 
 func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateItemRequest]) (*connect.Response[v1.CreateItemResponse], error) {
 	unlock := s.lock(":create")
 	defer unlock()
-	r := req.Msg
+	r := proto.Clone(req.Msg).(*v1.CreateItemRequest)
 	commandID := id()
 	if r.RequestId != "" {
 		sum := sha256.Sum256([]byte(caller(ctx).principal.String() + ":" + r.RequestId))
@@ -39,6 +40,10 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 			value, err := s.item(ctx, saved.Manifest.ID)
 			return response(&v1.CreateItemResponse{Item: value}, err)
 		}
+	}
+	grantLevel, err := s.prepareTemplateItem(ctx, r)
+	if err != nil {
+		return nil, err
 	}
 	if !model.ValidID(r.RepositoryId) {
 		return nil, invalid("valid repository_id is required")
@@ -122,6 +127,16 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 			return nil, partial(err, retained.Manifest.ID, "created item")
 		}
 		return nil, rpcError(err)
+	}
+	if grantLevel != model.AccessNone {
+		_, err := s.GrantAccess(ctx, connect.NewRequest(&v1.GrantAccessRequest{
+			Subject: "item:" + created.Manifest.ID,
+			Target:  &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM, Id: r.AboutItemId},
+			Level:   v1.AccessLevel(grantLevel),
+		}))
+		if err != nil {
+			return nil, partial(err, created.Manifest.ID, "created item")
+		}
 	}
 	if r.GenerateTitle {
 		s.startJob(ctx, "suggest_title", created.Manifest.ID, r.RepositoryId, func(ctx context.Context, j *jobRun) error {

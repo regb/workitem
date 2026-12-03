@@ -23,7 +23,7 @@ import (
 const scheduleTick = 30 * time.Second
 
 func scheduleMessage(value model.Schedule) *v1.Schedule {
-	out := &v1.Schedule{Id: value.ID, Revision: value.Revision, RepositoryId: value.RepositoryID, Cron: value.Cron, TimeZone: value.TimeZone, Title: value.Title, Prompt: value.Prompt, AgentProfile: value.AgentProfile, AgentSettings: value.AgentSettings, Labels: append([]string{}, value.Labels...), Enabled: value.Enabled, CreatedAt: timestamppb.New(value.CreatedAt), UpdatedAt: timestamppb.New(value.UpdatedAt), LastItemId: value.LastItemID, LastError: value.LastError, MaxOpen: uint32(value.MaxOpen), LastSkip: value.LastSkip}
+	out := &v1.Schedule{Id: value.ID, Revision: value.Revision, RepositoryId: value.RepositoryID, Cron: value.Cron, TimeZone: value.TimeZone, Template: scheduleTemplateMessage(value.Template), Enabled: value.Enabled, CreatedAt: timestamppb.New(value.CreatedAt), UpdatedAt: timestamppb.New(value.UpdatedAt), LastItemId: value.LastItemID, LastError: value.LastError, MaxOpen: uint32(value.MaxOpen), LastSkip: value.LastSkip}
 	if value.NextRunAt != nil {
 		out.NextRunAt = timestamppb.New(*value.NextRunAt)
 	}
@@ -34,6 +34,48 @@ func scheduleMessage(value model.Schedule) *v1.Schedule {
 		out.LastRunAt = timestamppb.New(*value.LastRunAt)
 	}
 	return out
+}
+
+func scheduleTemplateMessage(use model.PromptTemplateUse) *v1.PromptTemplateUse {
+	return &v1.PromptTemplateUse{Name: use.Name, Inline: use.Inline, Variables: use.Variables}
+}
+
+func scheduleTemplateModel(use *v1.PromptTemplateUse) model.PromptTemplateUse {
+	if use == nil {
+		return model.PromptTemplateUse{}
+	}
+	return model.PromptTemplateUse{Name: use.Name, Inline: use.Inline, Variables: use.Variables}
+}
+
+func (s *Server) renderScheduleTemplate(ctx context.Context, value model.Schedule, at time.Time) (*v1.RenderedPromptTemplate, error) {
+	repo, err := s.repo(ctx, value.RepositoryID)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	location, err := value.Location()
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	rendered, err := s.renderPromptTemplate(ctx, scheduleTemplateMessage(value.Template), value.RepositoryID, model.PromptTemplateVariables(repo.Name, at.In(location)))
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(rendered.Body) == "" {
+		return nil, invalid("a schedule requires a template with a nonempty body")
+	}
+	if rendered.AgentProfile != "" {
+		profiles, err := s.Local.AgentProfiles(ctx)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		if _, ok := profiles.Find(rendered.AgentProfile); !ok {
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("no agent profile %s", rendered.AgentProfile))
+		}
+	}
+	if rendered.AgentSettings, err = app.NormalizeAgentSettings(rendered.AgentSettings); err != nil {
+		return nil, invalid(err.Error())
+	}
+	return rendered, nil
 }
 
 func scheduleError(err error) error {
@@ -60,7 +102,7 @@ func (s *Server) PutSchedule(ctx context.Context, req *connect.Request[v1.PutSch
 	if r == nil {
 		return nil, invalid("schedule is required")
 	}
-	value := model.Schedule{ID: r.Id, RepositoryID: r.RepositoryId, Cron: r.Cron, TimeZone: r.TimeZone, Title: r.Title, Prompt: r.Prompt, AgentProfile: r.AgentProfile, AgentSettings: r.AgentSettings, Labels: r.Labels, Enabled: r.Enabled, MaxOpen: int(r.MaxOpen)}
+	value := model.Schedule{ID: r.Id, RepositoryID: r.RepositoryId, Cron: r.Cron, TimeZone: r.TimeZone, Template: scheduleTemplateModel(r.Template), Enabled: r.Enabled, MaxOpen: int(r.MaxOpen)}
 	if r.RunAt != nil {
 		if err := r.RunAt.CheckValid(); err != nil {
 			return nil, invalid("invalid run_at: " + err.Error())
@@ -79,16 +121,8 @@ func (s *Server) PutSchedule(ctx context.Context, req *connect.Request[v1.PutSch
 		return nil, rpcError(err)
 	}
 	value.RepositoryID = repo.Id
-	profiles, err := s.Local.AgentProfiles(ctx)
-	if err != nil {
-		return nil, rpcError(err)
-	}
-	if _, ok := profiles.Find(value.AgentProfile); !ok {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("no agent profile %s", value.AgentProfile))
-	}
-	// A setting each run's item would refuse fails now, not at the run.
-	if value.AgentSettings, err = app.NormalizeAgentSettings(value.AgentSettings); err != nil {
-		return nil, invalid(err.Error())
+	if _, err := s.renderScheduleTemplate(ctx, value, time.Now()); err != nil {
+		return nil, err
 	}
 	saved, err := s.Core.Database().PutSchedule(value, req.Msg.ExpectedRevision, time.Now().UTC())
 	if err != nil {
@@ -149,19 +183,17 @@ func (s *Server) fireSchedule(ctx context.Context, value model.Schedule, at time
 	}
 	// A schedule's run is its owner's standing instruction, delivered later.
 	ctx, done := s.actOnItself(ctx, "", scheduleClient, "schedule", model.Origin{Actor: model.OperatorUser, Cause: "schedule:" + value.ID})
-	repoName := value.RepositoryID
-	if repo, err := s.repo(ctx, value.RepositoryID); err == nil {
-		repoName = repo.Name
-	}
-	location, err := value.Location()
+	rendered, err := s.renderScheduleTemplate(ctx, value, at)
 	if err != nil {
-		location = time.Local
+		done(nil)
+		if recordErr := s.Core.Database().RecordScheduleRun(value.ID, at, "", err.Error()); recordErr != nil {
+			fmt.Fprintf(os.Stderr, "wi: record schedule %s render failure: %v\n", value.ID, recordErr)
+		}
+		return "", err
 	}
-	title := model.RenderScheduleText(value.Title, at, location, repoName)
-	prompt := model.RenderScheduleText(value.Prompt, at, location, repoName)
 	request := &v1.CreateAndStartItemRequest{
-		Item:  &v1.CreateItemRequest{RepositoryId: value.RepositoryID, Title: title, GenerateTitle: title == "", Description: prompt, Labels: value.Labels, AgentProfile: value.AgentProfile, AgentSettings: value.AgentSettings, RequestId: key},
-		Start: &v1.StartOptions{Prompt: prompt, Mode: v1.AgentMode_AGENT_MODE_HEADLESS, ClientMessageId: key},
+		Item:  &v1.CreateItemRequest{RepositoryId: value.RepositoryID, Title: rendered.Title, GenerateTitle: rendered.Title == "", Description: rendered.Body, Labels: rendered.Labels, AgentProfile: rendered.AgentProfile, AgentSettings: rendered.AgentSettings, RequestId: key},
+		Start: &v1.StartOptions{Prompt: rendered.Body, Mode: v1.AgentMode_AGENT_MODE_HEADLESS, ClientMessageId: key},
 	}
 	itemID, failure := "", ""
 	created, err := s.CreateAndStartItem(ctx, connect.NewRequest(request))

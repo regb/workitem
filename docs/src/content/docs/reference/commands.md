@@ -199,12 +199,23 @@ The former title, label, and deep metadata commands have been removed; there are
 
 `wi close` retains the record and its resolution. For unfinished work closed by mistake, run `wi reopen <item-id>`; see [restoration](../../concepts/lifecycle/#composed-workflow-commands). File a new objective as a new item.
 
+## Prompt templates
+
+| Command | Purpose |
+| --- | --- |
+| `wi prompt list [--repo REPO]` | List effective templates, with repository names shadowing global names |
+| `wi prompt show NAME [--repo REPO]` | Print Markdown source |
+| `wi prompt add\|edit NAME [--repo REPO] [--file PATH \| --stdin]` | Store Markdown, opening the editor if input is omitted; person-only |
+| `wi prompt remove NAME [--repo REPO]` | Delete from the exact scope; person-only |
+
+Use `--prompt-template NAME` and repeatable `--var key=value` on `new`, `start` and `send`. New also accepts `--about TARGET`. See [Prompt templates](../../guides/prompt-templates/) for frontmatter defaults and variables.
+
 ## Schedules
 
 | Command | Purpose |
 | --- | --- |
 | `wi schedule [list]` | List schedules with their next and last runs |
-| `wi schedule add --repo NAME (--cron EXPR \| --at TIME \| --in DURATION) --agent PROFILE (--prompt TEXT \| --prompt-file PATH \| --stdin)` | Start a new item on a cron schedule, or once with `--at` or `--in`; `--model`, `--reasoning`, `--title`, `--label` and `--disabled` are optional. The prompt is stored in the schedule: a prompt file or standard input is read once, when the command runs |
+| `wi schedule add --repo NAME (--cron EXPR \| --at TIME \| --in DURATION) (--prompt-template NAME \| --prompt TEXT \| --prompt-file PATH \| --stdin) [--var k=v]...` | Start a new item from a named or inline template; settings belong in template frontmatter. Files and stdin are read once. `--max-open` and `--disabled` are optional |
 | `wi schedule edit ID ...` | Change a schedule's settings; unset flags keep their values |
 | `wi schedule enable\|disable ID` | Turn a schedule's firings on or off |
 | `wi schedule run ID` | Fire a schedule now without changing its next run |

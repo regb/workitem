@@ -46,20 +46,21 @@ func (JSONCodec) Unmarshal(data []byte, value any) error {
 // Clients share one HTTP/2 connection pool. The caller owns Close. Streams
 // have no global timeout; callers set deadlines or cancel their contexts.
 type Clients struct {
-	Items        corev1connect.ItemServiceClient
-	Lifecycle    corev1connect.LifecycleServiceClient
-	Workspaces   corev1connect.WorkspaceServiceClient
-	Reviews      corev1connect.ReviewServiceClient
-	Agents       corev1connect.AgentServiceClient
-	Control      corev1connect.ControlServiceClient
-	Repositories corev1connect.RepositoryServiceClient
-	Schedules    corev1connect.ScheduleServiceClient
-	Profiles     corev1connect.AgentProfileServiceClient
-	Jobs         corev1connect.JobServiceClient
-	Events       corev1connect.EventServiceClient
-	System       corev1connect.SystemServiceClient
-	Views        corev1connect.ViewServiceClient
-	transport    *http.Transport
+	Items           corev1connect.ItemServiceClient
+	Lifecycle       corev1connect.LifecycleServiceClient
+	Workspaces      corev1connect.WorkspaceServiceClient
+	Reviews         corev1connect.ReviewServiceClient
+	Agents          corev1connect.AgentServiceClient
+	Control         corev1connect.ControlServiceClient
+	Repositories    corev1connect.RepositoryServiceClient
+	Schedules       corev1connect.ScheduleServiceClient
+	Profiles        corev1connect.AgentProfileServiceClient
+	PromptTemplates corev1connect.PromptTemplateServiceClient
+	Jobs            corev1connect.JobServiceClient
+	Events          corev1connect.EventServiceClient
+	System          corev1connect.SystemServiceClient
+	Views           corev1connect.ViewServiceClient
+	transport       *http.Transport
 }
 
 // Credential supplies the credential a client presents with every request.
@@ -105,20 +106,21 @@ func NewClients(socketPath string, credential Credential) (*Clients, error) {
 	}
 	opts := []connect.ClientOption{connect.WithProtoJSON(), connect.WithCodec(JSONCodec{})}
 	return &Clients{
-		Items:        corev1connect.NewItemServiceClient(client, baseURL, opts...),
-		Lifecycle:    corev1connect.NewLifecycleServiceClient(client, baseURL, opts...),
-		Workspaces:   corev1connect.NewWorkspaceServiceClient(client, baseURL, opts...),
-		Reviews:      corev1connect.NewReviewServiceClient(client, baseURL, opts...),
-		Agents:       corev1connect.NewAgentServiceClient(client, baseURL, opts...),
-		Control:      corev1connect.NewControlServiceClient(client, baseURL, opts...),
-		Repositories: corev1connect.NewRepositoryServiceClient(client, baseURL, opts...),
-		Schedules:    corev1connect.NewScheduleServiceClient(client, baseURL, opts...),
-		Profiles:     corev1connect.NewAgentProfileServiceClient(client, baseURL, opts...),
-		Jobs:         corev1connect.NewJobServiceClient(client, baseURL, opts...),
-		Events:       corev1connect.NewEventServiceClient(client, baseURL, opts...),
-		System:       corev1connect.NewSystemServiceClient(client, baseURL, opts...),
-		Views:        corev1connect.NewViewServiceClient(client, baseURL, opts...),
-		transport:    t,
+		Items:           corev1connect.NewItemServiceClient(client, baseURL, opts...),
+		Lifecycle:       corev1connect.NewLifecycleServiceClient(client, baseURL, opts...),
+		Workspaces:      corev1connect.NewWorkspaceServiceClient(client, baseURL, opts...),
+		Reviews:         corev1connect.NewReviewServiceClient(client, baseURL, opts...),
+		Agents:          corev1connect.NewAgentServiceClient(client, baseURL, opts...),
+		Control:         corev1connect.NewControlServiceClient(client, baseURL, opts...),
+		Repositories:    corev1connect.NewRepositoryServiceClient(client, baseURL, opts...),
+		Schedules:       corev1connect.NewScheduleServiceClient(client, baseURL, opts...),
+		Profiles:        corev1connect.NewAgentProfileServiceClient(client, baseURL, opts...),
+		PromptTemplates: corev1connect.NewPromptTemplateServiceClient(client, baseURL, opts...),
+		Jobs:            corev1connect.NewJobServiceClient(client, baseURL, opts...),
+		Events:          corev1connect.NewEventServiceClient(client, baseURL, opts...),
+		System:          corev1connect.NewSystemServiceClient(client, baseURL, opts...),
+		Views:           corev1connect.NewViewServiceClient(client, baseURL, opts...),
+		transport:       t,
 	}, nil
 }
 

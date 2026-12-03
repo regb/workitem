@@ -32,7 +32,9 @@ type procedure struct {
 	// repository reads the repository the request names; nil when it
 	// names none.
 	repository func(any) string
-	lock       lockScope
+	// optionalRepository permits global resources with no repository scope.
+	optionalRepository bool
+	lock               lockScope
 	// lockIf, when set, takes the lock only for requests it accepts.
 	lockIf func(any) bool
 	// levelFor refines the access level for request-dependent operations.
@@ -69,8 +71,13 @@ var (
 )
 
 var procedures = map[string]procedure{
+	c.PromptTemplateServiceListPromptTemplatesProcedure:  {repository: repositoryField, optionalRepository: true},
+	c.PromptTemplateServiceGetPromptTemplateProcedure:    {repository: repositoryField, optionalRepository: true},
+	c.PromptTemplateServicePutPromptTemplateProcedure:    changeProfiles,
+	c.PromptTemplateServiceDeletePromptTemplateProcedure: {repository: repositoryField, optionalRepository: true, lock: lockProfiles},
+	c.PromptTemplateServiceRenderPromptTemplateProcedure: {item: itemField, optionalItem: true, repository: repositoryField, optionalRepository: true},
 	// Items.
-	c.ItemServiceCreateItemProcedure:           changeRepo,
+	c.ItemServiceCreateItemProcedure:           {repository: repositoryField, optionalRepository: true, lock: lockRepository},
 	c.ItemServiceGetItemProcedure:              readItem,
 	c.ItemServiceResolveItemProcedure:          noItem,
 	c.ItemServiceListItemsProcedure:            noItem,
@@ -96,7 +103,7 @@ var procedures = map[string]procedure{
 
 	// Lifecycle. A create-and-start holds its repository while it creates,
 	// as a creation does.
-	c.LifecycleServiceCreateAndStartItemProcedure: {repository: createdRepository, lock: lockRepository},
+	c.LifecycleServiceCreateAndStartItemProcedure: {repository: createdRepository, optionalRepository: true, lock: lockRepository},
 	c.LifecycleServiceStartItemProcedure:          changeItem,
 	c.LifecycleServiceShelveItemProcedure:         changeItem,
 	c.LifecycleServicePlanCloseProcedure:          readItem,
@@ -239,6 +246,9 @@ func (p procedure) repositoryOf(message any) (string, error) {
 		return "", nil
 	}
 	id := p.repository(message)
+	if id == "" && p.optionalRepository {
+		return "", nil
+	}
 	if !model.ValidID(id) {
 		return "", invalid("valid repository_id is required")
 	}

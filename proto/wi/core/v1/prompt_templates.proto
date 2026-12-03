@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+package wi.core.v1;
+
+option go_package = "github.com/regb/workitem/gen/wi/core/v1;corev1";
+
+// PromptTemplateService stores Markdown templates and renders them in the daemon.
+service PromptTemplateService {
+  rpc ListPromptTemplates(ListPromptTemplatesRequest) returns (ListPromptTemplatesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc GetPromptTemplate(GetPromptTemplateRequest) returns (GetPromptTemplateResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc PutPromptTemplate(PutPromptTemplateRequest) returns (PutPromptTemplateResponse);
+  rpc DeletePromptTemplate(DeletePromptTemplateRequest) returns (DeletePromptTemplateResponse);
+  rpc RenderPromptTemplate(RenderPromptTemplateRequest) returns (RenderPromptTemplateResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// PromptTemplate is global when repository_id is empty.
+message PromptTemplate {
+  string name = 1;
+  string repository_id = 2;
+  string content = 3;
+  uint32 revision = 4;
+}
+
+// PromptTemplateUse selects exactly one of name and inline.
+message PromptTemplateUse {
+  string name = 1;
+  string inline = 2;
+  map<string, string> variables = 3;
+}
+
+// RenderedPromptTemplate separates the body from optional frontmatter defaults.
+message RenderedPromptTemplate {
+  string body = 1;
+  string title = 2;
+  string description = 3;
+  string agent_profile = 4;
+  map<string, string> agent_settings = 5;
+  repeated string labels = 6;
+  // access is empty, view or message; it applies only to creation about an item.
+  string access = 7;
+  // upstream is empty, default or none.
+  string upstream = 8;
+}
+
+message ListPromptTemplatesRequest {
+  // Empty lists global templates; otherwise returns effective templates with
+  // repository templates shadowing global templates of the same name.
+  string repository_id = 1;
+}
+message ListPromptTemplatesResponse {
+  repeated PromptTemplate templates = 1;
+}
+message GetPromptTemplateRequest {
+  string name = 1;
+  string repository_id = 2;
+  // exact disables fallback to a global template.
+  bool exact = 3;
+}
+message GetPromptTemplateResponse {
+  PromptTemplate template = 1;
+}
+message PutPromptTemplateRequest {
+  PromptTemplate template = 1;
+  uint32 expected_revision = 2;
+}
+message PutPromptTemplateResponse {
+  PromptTemplate template = 1;
+}
+message DeletePromptTemplateRequest {
+  string name = 1;
+  string repository_id = 2;
+  uint32 expected_revision = 3;
+}
+message DeletePromptTemplateResponse {}
+message RenderPromptTemplateRequest {
+  PromptTemplateUse template = 1;
+  string repository_id = 2;
+  string item_id = 3;
+  string about_item_id = 4;
+}
+message RenderPromptTemplateResponse {
+  RenderedPromptTemplate rendered = 1;
+}

@@ -28,12 +28,17 @@ var helpDocs = map[string]helpDoc{
 		Description: []string{"Single-repository commands default to the current item's registered repository when NAME is omitted; explicit names or IDs override context. Rename accepts only NEW for the current repository. Outside an item, pass a selector. List remains global and add requires a new name. Repository names are unique human-facing selectors. Stable repository IDs determine Git store paths and item references. Registering a repository authorizes project-local agent resources in its verified managed worktrees. Pi receives per-launch approval, and a worktree .envrc is loaded unless plugins.direnv.load is false."},
 		SeeAlso:     []string{"repo list", "repo rename", "repo archive", "repo restore", "repo settings", "repo files", "repo env"},
 	},
+	"prompt": {
+		Summary:     "Manage daemon-owned Markdown prompt templates",
+		Usage:       []string{"wi prompt list [--repo REPO]", "wi prompt show NAME [--repo REPO]", "wi prompt <add|edit> NAME [--repo REPO] [--file PATH | --stdin]", "wi prompt remove NAME [--repo REPO]"},
+		Description: []string{"Templates have optional YAML frontmatter. Repository templates shadow global templates of the same name. Only people may change templates; agents may list and use them. add/edit opens VISUAL or EDITOR when no input is supplied. edit/remove address the exact scope, never a global fallback."},
+	},
 	"schedule": {
 		Summary: "Start new items on a cron schedule, or once",
 		Usage: []string{
 			"wi schedule [list]",
-			"wi schedule add --repo NAME (--cron EXPR | --at TIME | --in DURATION) --agent PROFILE [--model MODEL] [--reasoning LEVEL] (--prompt TEXT | --prompt-file PATH | --stdin) [--title TITLE] [--label LABEL]... [--max-open N] [--disabled]",
-			"wi schedule edit ID [--repo NAME] [--cron EXPR | --at TIME | --in DURATION] [--time-zone ZONE] [--agent PROFILE] [--model MODEL] [--reasoning LEVEL] [--prompt TEXT | --prompt-file PATH | --stdin] [--title TITLE] [--label LABEL]... [--no-labels] [--max-open N]",
+			"wi schedule add --repo NAME (--cron EXPR | --at TIME | --in DURATION) (--prompt-template NAME | --prompt TEXT | --prompt-file PATH | --stdin) [--var KEY=VALUE]... [--max-open N] [--disabled]",
+			"wi schedule edit ID [--repo NAME] [--cron EXPR | --at TIME | --in DURATION] [--time-zone ZONE] [--prompt-template NAME | --prompt TEXT | --prompt-file PATH | --stdin] [--var KEY=VALUE]... [--max-open N]",
 			"wi schedule <enable|disable|run|rm> ID",
 		},
 		Description: []string{
@@ -45,7 +50,7 @@ var helpDocs = map[string]helpDoc{
 			"--max-open N keeps runs from stacking up: a firing is skipped while N items this schedule started are still open (backlog or active), and the schedule shows why under Last. --max-open 1 skips while the previous run is open; 0 removes the limit. Running a schedule by hand with run ignores it.",
 			"The daemon fires a schedule at its next run time; a firing up to five minutes late still runs, and one missed by longer is skipped, except a one-off's, which runs late rather than never. run fires a schedule now without changing its next run. IDs may be abbreviated to a unique prefix.",
 		},
-		Examples: []string{`wi schedule add --repo workitem --cron "0 9 * * 1-5" --agent claude --prompt-file triage.md --title "CI triage {{date}}"`, `wi schedule add --repo workitem --in 2h --agent pi --prompt "Remind me to check the deploy"`, `wi schedule disable 01M7`, `wi schedule run 01M7`},
+		Examples: []string{`wi schedule add --repo workitem --cron "0 9 * * 1-5" --prompt-template triage`, `wi schedule add --repo workitem --in 2h --prompt "Remind me to check the deploy"`, `wi schedule disable 01M7`, `wi schedule run 01M7`},
 	},
 	"repo env": {
 		Summary: "Manage a repository's environment variables",
@@ -193,7 +198,7 @@ var helpDocs = map[string]helpDoc{
 	},
 	"new": {
 		Summary: "Create a durable work item",
-		Usage:   []string{"wi new --title <text> [options]", "wi new --untitled [options]"},
+		Usage:   []string{"wi new --title <text> [options]", "wi new --untitled [options]", "wi new --prompt-template NAME [--about TARGET] [--var KEY=VALUE]... [options]"},
 		Description: []string{
 			"Normally creates a work item in backlog. Durable metadata and DESCRIPTION.md are written immediately; no terminal session, conversation or agent process is started. Creation runs in the daemon through the API. Items begin with an absent managed-slot checkout. Select a registered repository with --repo NAME, or inherit the current item’s repository. Without --base, the immutable starting commit comes from the resolved upstream, with no fallback to HEAD. An item's agent defaults to its creating item in the same repository; people and cross-repository delegations default to the integration branch. Explicit --upstream wins; --no-upstream selects the integration branch. When the resolved upstream is the integration branch, the repository has a remote upstream and repo.follow_upstream is fast-forward (the default), the branch is first fetched and fast-forwarded like wi repo sync; if that fails or the histories diverged, the item starts from the local branch with a warning. An explicit --base never fetches.",
 			"With --start, the item moves to active and an unattached agent receives the global agent.startup_message through runtime control. --prompt supplies that message and implies --start; it never changes DESCRIPTION.md. --desc-file remains the durable task description. TUI mode is the default (headless when an item's agent runs the command): it creates the normal tmux runtime for later entry but does not switch or attach the caller. Use --agent-mode headless for an explicitly headless runtime. If startup or delivery fails, the command reports the durable partial outcome instead of deleting the item.",
@@ -201,7 +206,10 @@ var helpDocs = map[string]helpDoc{
 			"Use --desc-file for a backlog item's self-contained multiline description. Labels are repeatable and augment defaults from user config and WI_ITEM_DEFAULT_LABELS; use --no-default-labels to opt out. Deep work is a built-in attribute, not a label.",
 		},
 		Options: []helpOption{
-			{"--title <text>", "Explicit title; required unless --untitled is supplied. Derive the slug unless --slug is supplied; no title inference."},
+			{"--title <text>", "Explicit title; overrides frontmatter. Required without --untitled or --prompt-template."},
+			{"--prompt-template NAME", "Render in the daemon; body becomes the description and, with --start, the first message. An absent title is generated."},
+			{"--var KEY=VALUE", "Custom template variable; repeatable."},
+			{"--about TARGET", "Create in the target repository at its revision or head. Template access may grant view or message if the creator can grant it."},
 			{"--untitled", "Use the editable title Untitled task and an item-<ID suffix> slug unless --slug is supplied. Cannot be combined with --title."},
 			{"--desc-file <path>", "Read DESCRIPTION.md content from a file."},
 			{"--start", "Start an unattached agent and send the configured startup message."},
@@ -293,7 +301,7 @@ var helpDocs = map[string]helpDoc{
 	"send": {
 		Summary:     "Say something to an item's agent, and optionally wait for its answer",
 		Usage:       []string{"wi send (<item> | --item <selector>) [--wait] [--timeout <duration>] [--follow-up] [--image <path>] [--file <path> | --stdin | <message...>]"},
-		Options:     []helpOption{{"--item <selector>", "The item, instead of the first argument."}, {"--wait", "Wait for the turn to settle and print the agent's last reply."}, {"--timeout <duration>", "How long --wait waits; default 30m."}, {"--follow-up", "Deliver only after the current turn fully settles."}, {"--image <path>", "Attach an image; repeatable, up to four files and 8 MiB total. Text is optional with images."}, {"--stdin", "Read the message from standard input."}, {"--file <path>", "Read the message from a file."}},
+		Options:     []helpOption{{"--item <selector>", "The item, instead of the first argument."}, {"--wait", "Wait for the turn to settle and print the agent's last reply."}, {"--timeout <duration>", "How long --wait waits; default 30m."}, {"--follow-up", "Deliver only after the current turn fully settles."}, {"--image <path>", "Attach an image; repeatable, up to four files and 8 MiB total. Text is optional with images."}, {"--stdin", "Read the message from standard input."}, {"--file <path>", "Read the message from a file."}, {"--prompt-template NAME", "Render with item.* variables; conflicts with raw message input."}, {"--var KEY=VALUE", "Custom template variable; repeatable."}},
 		Description: []string{"Sends the message as the dashboard does: a running agent that is busy is steered, an idle one starts a turn, and an item with no agent running starts one, headless, with the message. With --wait the command waits for the turn the message started to settle and prints the agent's last reply: another item's agent asking gets the answer as the command's result. Run by an item's agent, the message reaches the other agent in an envelope naming the sender; you are identified automatically."},
 		Examples:    []string{`wi send parser-fix --wait "Do the checks pass?"`, `wi send reviewer --follow-up --file notes.md`},
 		SeeAlso:     []string{"agent", "access"},
@@ -552,6 +560,8 @@ var helpDocs = map[string]helpDoc{
 			{"--reasoning <level>", "Save the item's reasoning level before starting."},
 			{"--force", "Override the deep-work active limit."},
 			{"--skip-setup", "Start the agent without setting up a new checkout claim."},
+			{"--prompt-template NAME", "Render and send the body with item.* variables; does not change existing item settings."},
+			{"--var KEY=VALUE", "Custom template variable; repeatable."},
 			{"--refresh", "Fast-forward an unmodified item branch to its current upstream before starting."},
 		},
 		Examples: []string{`wi start auth-race`, `wi start --agent-mode headless audit`, `wi start --reasoning high auth-race`},
@@ -860,7 +870,7 @@ func printUsage(w io.Writer) {
 	printCommandRows(w, [][2]string{{"review", "Inspect and capture retained code revisions"}, {"workspace", "Inspect or manage the worktree"}, {"terminal", "Inspect or manage tmux access"}, {"agent", "Inspect or control the primary agent"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Administration:")
-	printCommandRows(w, [][2]string{{"config", "Inspect global settings"}, {"schedule", "Start new items on a cron schedule"}, {"merge", "Request or merge an item's work into its target"}, {"delete", "Delete closed work"}, {"shutdown", "Stop wi processes and terminals"}, {"daemon", "Inspect or control the daemon"}, {"plugin", "List and run optional plugins"}, {"info", "Show resolved paths"}, {"version", "Show version information"}})
+	printCommandRows(w, [][2]string{{"config", "Inspect global settings"}, {"schedule", "Start new items on a cron schedule"}, {"prompt", "Manage prompt templates"}, {"merge", "Request or merge an item's work into its target"}, {"delete", "Delete closed work"}, {"shutdown", "Stop wi processes and terminals"}, {"daemon", "Inspect or control the daemon"}, {"plugin", "List and run optional plugins"}, {"info", "Show resolved paths"}, {"version", "Show version information"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "States:")
 	fmt.Fprintln(w, "  backlog | active | closed   (waiting active work stays out of the attention queue)")

@@ -3,6 +3,7 @@ syntax = "proto3";
 package wi.core.v1;
 
 import "google/protobuf/timestamp.proto";
+import "wi/core/v1/prompt_templates.proto";
 
 option go_package = "github.com/regb/workitem/gen/wi/core/v1;corev1";
 
@@ -48,15 +49,9 @@ message Schedule {
   // expression and the text's date and time are read in; empty is the
   // daemon's local time zone.
   string time_zone = 17;
-  // title is the new item's title; empty generates one from the prompt, as
-  // for a new item started from the dashboard. title and prompt may use
-  // {{date}}, {{time}}, {{datetime}}, {{weekday}} (the firing's time in
-  // time_zone) and {{repo}} (the repository's name).
-  string title = 5;
-  string prompt = 6;
-  // agent_profile names the profile the new item's agent uses.
-  string agent_profile = 7;
-  repeated string labels = 8;
+  reserved 5, 6, 7, 8, 16;
+  reserved "title", "prompt", "agent_profile", "labels", "agent_settings";
+  PromptTemplateUse template = 21;
   bool enabled = 9;
   google.protobuf.Timestamp created_at = 10;
   google.protobuf.Timestamp updated_at = 11;
@@ -67,9 +62,6 @@ message Schedule {
   google.protobuf.Timestamp last_run_at = 13;
   string last_item_id = 14;
   string last_error = 15;
-  // agent_settings override the profile's settings for each run's item, as
-  // CreateItemRequest.agent_settings does: model and reasoning.
-  map<string, string> agent_settings = 16;
   // max_open, when positive, skips a firing while that many items this
   // schedule started are still open (backlog or active), so runs do not
   // stack up. Running a schedule by hand ignores it. 0 means no limit.

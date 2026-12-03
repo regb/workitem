@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package wi.core.v1;
 
+import "wi/core/v1/prompt_templates.proto";
+
 import "google/protobuf/timestamp.proto";
 import "wi/core/v1/common.proto";
 import "wi/core/v1/jobs.proto";
@@ -223,6 +225,7 @@ message SendMessageRequest {
   // daemon then sends no notice of that turn's end to the sender: the reply
   // is its result.
   bool awaits_reply = 10;
+  PromptTemplateUse prompt_template = 11;
 }
 
 message SendMessageResponse {

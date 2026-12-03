@@ -40,19 +40,11 @@ type Schedule struct {
 	// time_zone is the IANA time zone, such as Europe/Paris, the cron
 	// expression and the text's date and time are read in; empty is the
 	// daemon's local time zone.
-	TimeZone string `protobuf:"bytes,17,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
-	// title is the new item's title; empty generates one from the prompt, as
-	// for a new item started from the dashboard. title and prompt may use
-	// {{date}}, {{time}}, {{datetime}}, {{weekday}} (the firing's time in
-	// time_zone) and {{repo}} (the repository's name).
-	Title  string `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
-	Prompt string `protobuf:"bytes,6,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	// agent_profile names the profile the new item's agent uses.
-	AgentProfile string                 `protobuf:"bytes,7,opt,name=agent_profile,json=agentProfile,proto3" json:"agent_profile,omitempty"`
-	Labels       []string               `protobuf:"bytes,8,rep,name=labels,proto3" json:"labels,omitempty"`
-	Enabled      bool                   `protobuf:"varint,9,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	CreatedAt    *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt    *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	TimeZone  string                 `protobuf:"bytes,17,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
+	Template  *PromptTemplateUse     `protobuf:"bytes,21,opt,name=template,proto3" json:"template,omitempty"`
+	Enabled   bool                   `protobuf:"varint,9,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// next_run_at is when an enabled schedule fires next.
 	NextRunAt *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=next_run_at,json=nextRunAt,proto3" json:"next_run_at,omitempty"`
 	// last_run_at, last_item_id and last_error describe the latest firing:
@@ -60,9 +52,6 @@ type Schedule struct {
 	LastRunAt  *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=last_run_at,json=lastRunAt,proto3" json:"last_run_at,omitempty"`
 	LastItemId string                 `protobuf:"bytes,14,opt,name=last_item_id,json=lastItemId,proto3" json:"last_item_id,omitempty"`
 	LastError  string                 `protobuf:"bytes,15,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
-	// agent_settings override the profile's settings for each run's item, as
-	// CreateItemRequest.agent_settings does: model and reasoning.
-	AgentSettings map[string]string `protobuf:"bytes,16,rep,name=agent_settings,json=agentSettings,proto3" json:"agent_settings,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// max_open, when positive, skips a firing while that many items this
 	// schedule started are still open (backlog or active), so runs do not
 	// stack up. Running a schedule by hand ignores it. 0 means no limit.
@@ -146,30 +135,9 @@ func (x *Schedule) GetTimeZone() string {
 	return ""
 }
 
-func (x *Schedule) GetTitle() string {
+func (x *Schedule) GetTemplate() *PromptTemplateUse {
 	if x != nil {
-		return x.Title
-	}
-	return ""
-}
-
-func (x *Schedule) GetPrompt() string {
-	if x != nil {
-		return x.Prompt
-	}
-	return ""
-}
-
-func (x *Schedule) GetAgentProfile() string {
-	if x != nil {
-		return x.AgentProfile
-	}
-	return ""
-}
-
-func (x *Schedule) GetLabels() []string {
-	if x != nil {
-		return x.Labels
+		return x.Template
 	}
 	return nil
 }
@@ -221,13 +189,6 @@ func (x *Schedule) GetLastError() string {
 		return x.LastError
 	}
 	return ""
-}
-
-func (x *Schedule) GetAgentSettings() map[string]string {
-	if x != nil {
-		return x.AgentSettings
-	}
-	return nil
 }
 
 func (x *Schedule) GetMaxOpen() uint32 {
@@ -597,18 +558,15 @@ var File_wi_core_v1_schedules_proto protoreflect.FileDescriptor
 const file_wi_core_v1_schedules_proto_rawDesc = "" +
 	"\n" +
 	"\x1awi/core/v1/schedules.proto\x12\n" +
-	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbd\x06\n" +
+	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!wi/core/v1/prompt_templates.proto\"\xcf\x05\n" +
 	"\bSchedule\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\rR\brevision\x12#\n" +
 	"\rrepository_id\x18\x03 \x01(\tR\frepositoryId\x12\x12\n" +
 	"\x04cron\x18\x04 \x01(\tR\x04cron\x121\n" +
 	"\x06run_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\x05runAt\x12\x1b\n" +
-	"\ttime_zone\x18\x11 \x01(\tR\btimeZone\x12\x14\n" +
-	"\x05title\x18\x05 \x01(\tR\x05title\x12\x16\n" +
-	"\x06prompt\x18\x06 \x01(\tR\x06prompt\x12#\n" +
-	"\ragent_profile\x18\a \x01(\tR\fagentProfile\x12\x16\n" +
-	"\x06labels\x18\b \x03(\tR\x06labels\x12\x18\n" +
+	"\ttime_zone\x18\x11 \x01(\tR\btimeZone\x129\n" +
+	"\btemplate\x18\x15 \x01(\v2\x1d.wi.core.v1.PromptTemplateUseR\btemplate\x12\x18\n" +
 	"\aenabled\x18\t \x01(\bR\aenabled\x129\n" +
 	"\n" +
 	"created_at\x18\n" +
@@ -620,13 +578,9 @@ const file_wi_core_v1_schedules_proto_rawDesc = "" +
 	"\flast_item_id\x18\x0e \x01(\tR\n" +
 	"lastItemId\x12\x1d\n" +
 	"\n" +
-	"last_error\x18\x0f \x01(\tR\tlastError\x12N\n" +
-	"\x0eagent_settings\x18\x10 \x03(\v2'.wi.core.v1.Schedule.AgentSettingsEntryR\ragentSettings\x12\x19\n" +
+	"last_error\x18\x0f \x01(\tR\tlastError\x12\x19\n" +
 	"\bmax_open\x18\x13 \x01(\rR\amaxOpen\x12\x1b\n" +
-	"\tlast_skip\x18\x14 \x01(\tR\blastSkip\x1a@\n" +
-	"\x12AgentSettingsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x16\n" +
+	"\tlast_skip\x18\x14 \x01(\tR\blastSkipJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\b\x10\tJ\x04\b\x10\x10\x11R\x05titleR\x06promptR\ragent_profileR\x06labelsR\x0eagent_settings\"\x16\n" +
 	"\x14ListSchedulesRequest\"K\n" +
 	"\x15ListSchedulesResponse\x122\n" +
 	"\tschedules\x18\x01 \x03(\v2\x14.wi.core.v1.ScheduleR\tschedules\"s\n" +
@@ -660,7 +614,7 @@ func file_wi_core_v1_schedules_proto_rawDescGZIP() []byte {
 	return file_wi_core_v1_schedules_proto_rawDescData
 }
 
-var file_wi_core_v1_schedules_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_wi_core_v1_schedules_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_wi_core_v1_schedules_proto_goTypes = []any{
 	(*Schedule)(nil),               // 0: wi.core.v1.Schedule
 	(*ListSchedulesRequest)(nil),   // 1: wi.core.v1.ListSchedulesRequest
@@ -671,16 +625,16 @@ var file_wi_core_v1_schedules_proto_goTypes = []any{
 	(*DeleteScheduleResponse)(nil), // 6: wi.core.v1.DeleteScheduleResponse
 	(*RunScheduleRequest)(nil),     // 7: wi.core.v1.RunScheduleRequest
 	(*RunScheduleResponse)(nil),    // 8: wi.core.v1.RunScheduleResponse
-	nil,                            // 9: wi.core.v1.Schedule.AgentSettingsEntry
-	(*timestamppb.Timestamp)(nil),  // 10: google.protobuf.Timestamp
+	(*timestamppb.Timestamp)(nil),  // 9: google.protobuf.Timestamp
+	(*PromptTemplateUse)(nil),      // 10: wi.core.v1.PromptTemplateUse
 }
 var file_wi_core_v1_schedules_proto_depIdxs = []int32{
-	10, // 0: wi.core.v1.Schedule.run_at:type_name -> google.protobuf.Timestamp
-	10, // 1: wi.core.v1.Schedule.created_at:type_name -> google.protobuf.Timestamp
-	10, // 2: wi.core.v1.Schedule.updated_at:type_name -> google.protobuf.Timestamp
-	10, // 3: wi.core.v1.Schedule.next_run_at:type_name -> google.protobuf.Timestamp
-	10, // 4: wi.core.v1.Schedule.last_run_at:type_name -> google.protobuf.Timestamp
-	9,  // 5: wi.core.v1.Schedule.agent_settings:type_name -> wi.core.v1.Schedule.AgentSettingsEntry
+	9,  // 0: wi.core.v1.Schedule.run_at:type_name -> google.protobuf.Timestamp
+	10, // 1: wi.core.v1.Schedule.template:type_name -> wi.core.v1.PromptTemplateUse
+	9,  // 2: wi.core.v1.Schedule.created_at:type_name -> google.protobuf.Timestamp
+	9,  // 3: wi.core.v1.Schedule.updated_at:type_name -> google.protobuf.Timestamp
+	9,  // 4: wi.core.v1.Schedule.next_run_at:type_name -> google.protobuf.Timestamp
+	9,  // 5: wi.core.v1.Schedule.last_run_at:type_name -> google.protobuf.Timestamp
 	0,  // 6: wi.core.v1.ListSchedulesResponse.schedules:type_name -> wi.core.v1.Schedule
 	0,  // 7: wi.core.v1.PutScheduleRequest.schedule:type_name -> wi.core.v1.Schedule
 	0,  // 8: wi.core.v1.PutScheduleResponse.schedule:type_name -> wi.core.v1.Schedule
@@ -704,13 +658,14 @@ func file_wi_core_v1_schedules_proto_init() {
 	if File_wi_core_v1_schedules_proto != nil {
 		return
 	}
+	file_wi_core_v1_prompt_templates_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_schedules_proto_rawDesc), len(file_wi_core_v1_schedules_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

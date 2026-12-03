@@ -1,0 +1,155 @@
+package daemonapi
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"connectrpc.com/connect"
+	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/model"
+)
+
+func promptTemplateMessage(t model.PromptTemplate) *v1.PromptTemplate {
+	return &v1.PromptTemplate{Name: t.Name, RepositoryId: t.RepositoryID, Content: t.Content, Revision: t.Revision}
+}
+
+func (s *Server) templateRepository(ctx context.Context, id string) error {
+	if id == "" {
+		return nil
+	}
+	if !model.ValidID(id) {
+		return invalid("invalid repository_id")
+	}
+	if err := s.requireTargetLevel(ctx, "prompt templates", model.AccessTarget{Kind: model.AccessTargetRepository, ID: id}, model.AccessView); err != nil {
+		return err
+	}
+	_, err := s.repo(ctx, id)
+	return err
+}
+
+func (s *Server) ListPromptTemplates(ctx context.Context, req *connect.Request[v1.ListPromptTemplatesRequest]) (*connect.Response[v1.ListPromptTemplatesResponse], error) {
+	if err := s.templateRepository(ctx, req.Msg.RepositoryId); err != nil {
+		return nil, err
+	}
+	values, err := s.Core.Database().ListPromptTemplates(req.Msg.RepositoryId)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	out := &v1.ListPromptTemplatesResponse{Templates: []*v1.PromptTemplate{}}
+	for _, t := range values {
+		out.Templates = append(out.Templates, promptTemplateMessage(t))
+	}
+	return response(out, nil)
+}
+
+func (s *Server) GetPromptTemplate(ctx context.Context, req *connect.Request[v1.GetPromptTemplateRequest]) (*connect.Response[v1.GetPromptTemplateResponse], error) {
+	if err := s.templateRepository(ctx, req.Msg.RepositoryId); err != nil {
+		return nil, err
+	}
+	t, found, err := s.Core.Database().PromptTemplate(req.Msg.RepositoryId, req.Msg.Name, req.Msg.Exact)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	if !found {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("no prompt template %s", req.Msg.Name))
+	}
+	return response(&v1.GetPromptTemplateResponse{Template: promptTemplateMessage(t)}, nil)
+}
+
+func (s *Server) PutPromptTemplate(ctx context.Context, req *connect.Request[v1.PutPromptTemplateRequest]) (*connect.Response[v1.PutPromptTemplateResponse], error) {
+	t := req.Msg.Template
+	if t == nil {
+		return nil, invalid("template is required")
+	}
+	if err := s.templateRepository(ctx, t.RepositoryId); err != nil {
+		return nil, err
+	}
+	value := model.PromptTemplate{Name: t.Name, RepositoryID: t.RepositoryId, Content: t.Content}
+	if err := value.Validate(); err != nil {
+		return nil, invalid(err.Error())
+	}
+	saved, err := s.Core.Database().PutPromptTemplate(value, req.Msg.ExpectedRevision)
+	return response(&v1.PutPromptTemplateResponse{Template: promptTemplateMessage(saved)}, rpcError(err))
+}
+
+func (s *Server) DeletePromptTemplate(ctx context.Context, req *connect.Request[v1.DeletePromptTemplateRequest]) (*connect.Response[v1.DeletePromptTemplateResponse], error) {
+	if err := s.templateRepository(ctx, req.Msg.RepositoryId); err != nil {
+		return nil, err
+	}
+	err := s.Core.Database().DeletePromptTemplate(req.Msg.RepositoryId, req.Msg.Name, req.Msg.ExpectedRevision)
+	return response(&v1.DeletePromptTemplateResponse{}, rpcError(err))
+}
+
+func (s *Server) promptTemplateContent(ctx context.Context, use *v1.PromptTemplateUse, repoID string) (string, error) {
+	if use == nil {
+		return "", invalid("template is required")
+	}
+	value := model.PromptTemplateUse{Name: use.Name, Inline: use.Inline, Variables: use.Variables}
+	if err := value.Validate(); err != nil {
+		return "", invalid(err.Error())
+	}
+	if err := s.templateRepository(ctx, repoID); err != nil {
+		return "", err
+	}
+	if use.Inline != "" {
+		return use.Inline, nil
+	}
+	t, found, err := s.Core.Database().PromptTemplate(repoID, use.Name, false)
+	if err != nil {
+		return "", rpcError(err)
+	}
+	if !found {
+		return "", connect.NewError(connect.CodeNotFound, fmt.Errorf("no prompt template %s", use.Name))
+	}
+	return t.Content, nil
+}
+
+func (s *Server) renderPromptTemplate(ctx context.Context, use *v1.PromptTemplateUse, repoID string, variables map[string]string) (*v1.RenderedPromptTemplate, error) {
+	content, err := s.promptTemplateContent(ctx, use, repoID)
+	if err != nil {
+		return nil, err
+	}
+	repoName := ""
+	if repoID != "" {
+		repo, err := s.repo(ctx, repoID)
+		if err != nil {
+			return nil, err
+		}
+		repoName = repo.Name
+	}
+	values := model.PromptTemplateVariables(repoName, time.Now())
+	for k, v := range variables {
+		values[k] = v
+	}
+	for k, v := range use.Variables {
+		values[k] = v
+	}
+	out, err := model.RenderPromptTemplate(content, values)
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	return &v1.RenderedPromptTemplate{Body: out.Body, Title: out.Title, Description: out.Description, AgentProfile: out.AgentProfile, AgentSettings: out.AgentSettings, Labels: out.Labels, Access: out.Access, Upstream: out.Upstream}, nil
+}
+
+func (s *Server) RenderPromptTemplate(ctx context.Context, req *connect.Request[v1.RenderPromptTemplateRequest]) (*connect.Response[v1.RenderPromptTemplateResponse], error) {
+	repositoryID := req.Msg.RepositoryId
+	for _, itemID := range []string{req.Msg.ItemId, req.Msg.AboutItemId} {
+		if itemID == "" {
+			continue
+		}
+		if err := s.requireLevel(ctx, "render prompt template", itemID, model.AccessView); err != nil {
+			return nil, err
+		}
+		item, err := s.canonical(ctx, itemID, 0)
+		if err != nil {
+			return nil, err
+		}
+		if repositoryID != "" && repositoryID != item.Manifest.Repository.ID {
+			return nil, invalid("template context items must belong to the selected repository")
+		}
+		repositoryID = item.Manifest.Repository.ID
+	}
+	rendered, err := s.renderItemPrompt(ctx, req.Msg.Template, repositoryID, req.Msg.ItemId, req.Msg.AboutItemId)
+	return response(&v1.RenderPromptTemplateResponse{Rendered: rendered}, err)
+}

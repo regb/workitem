@@ -14,6 +14,11 @@ import "github.com/regb/workitem/gen/wi/core/v1/corev1connect"
 
 // webProcedures are the calls wi web makes for its page.
 var webProcedures = map[string]bool{
+	corev1connect.PromptTemplateServiceListPromptTemplatesProcedure:  true,
+	corev1connect.PromptTemplateServiceGetPromptTemplateProcedure:    true,
+	corev1connect.PromptTemplateServicePutPromptTemplateProcedure:    true,
+	corev1connect.PromptTemplateServiceDeletePromptTemplateProcedure: true,
+	corev1connect.PromptTemplateServiceRenderPromptTemplateProcedure: true,
 	corev1connect.AgentProfileServiceDeleteAgentProfileProcedure:     true,
 	corev1connect.AgentProfileServiceGetProfileModelsProcedure:       true,
 	corev1connect.AgentProfileServiceListAgentProfilesProcedure:      true,

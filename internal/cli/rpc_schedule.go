@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -88,24 +87,24 @@ func rpcPutSchedule(ctx context.Context, action string, args []string, cfg Confi
 	at := fs.String("at", "", "run once at this time: 2026-12-01 09:00, 09:00, or RFC 3339")
 	in := fs.String("in", "", "run once after this long: 30m, 2h, 1d")
 	timeZone := fs.String("time-zone", "", "IANA time zone for the cron expression; empty is the daemon's")
-	title := fs.String("title", "", "item title; empty generates one")
+	templateFlags := addPromptFlags(fs)
 	prompt := fs.String("prompt", "", "prompt text")
 	promptFile := fs.String("prompt-file", "", "read the prompt from a file")
 	stdin := fs.Bool("stdin", false, "read the prompt from standard input")
-	agent := fs.String("agent", "", "agent profile")
-	modelName := fs.String("model", "", "model for each run; empty uses the profile's")
-	reasoning := fs.String("reasoning", "", "reasoning level for each run; empty uses the profile's")
 	disabled := fs.Bool("disabled", false, "create the schedule disabled")
 	maxOpen := fs.Int("max-open", 0, "skip a firing while this many runs are still open; 0 is no limit")
-	var labels repeatFlag
-	fs.Var(&labels, "label", "label; repeatable")
-	clearLabels := fs.Bool("no-labels", false, "remove all labels")
 	if err := rpcParse(fs, args); err != nil {
 		return err
 	}
-	set := map[string]bool{}
-	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	set := visitedFlags(fs)
 	text, promptSet, err := schedulePrompt(cfg, *prompt, *promptFile, *stdin, set)
+	if err != nil {
+		return err
+	}
+	if templateFlags.name != "" && promptSet {
+		return usageErr{errors.New("--prompt-template conflicts with inline --prompt, --prompt-file and --stdin")}
+	}
+	variables, err := parsePromptVariables(templateFlags.variables)
 	if err != nil {
 		return err
 	}
@@ -123,7 +122,7 @@ func rpcPutSchedule(ctx context.Context, action string, args []string, cfg Confi
 		if fs.NArg() != 0 {
 			return usageErr{errors.New("schedule add takes no positional arguments")}
 		}
-		for _, required := range []string{"repo", "agent"} {
+		for _, required := range []string{"repo"} {
 			if !set[required] {
 				return usageErr{fmt.Errorf("schedule add requires --%s", required)}
 			}
@@ -131,8 +130,8 @@ func rpcPutSchedule(ctx context.Context, action string, args []string, cfg Confi
 		if !set["cron"] && !set["at"] && !set["in"] {
 			return usageErr{errors.New("schedule add requires --cron, or --at or --in for a one-off")}
 		}
-		if !promptSet {
-			return usageErr{errors.New("schedule add requires --prompt, --prompt-file or --stdin")}
+		if !promptSet && templateFlags.name == "" {
+			return usageErr{errors.New("schedule add requires --prompt-template, --prompt, --prompt-file or --stdin")}
 		}
 	}
 	if set["repo"] {
@@ -161,34 +160,15 @@ func rpcPutSchedule(ctx context.Context, action string, args []string, cfg Confi
 		// A new time is a new run: a one-off that fired runs again.
 		value.Cron, value.RunAt, value.Enabled = "", timestamppb.New(runAt), true
 	}
-	if set["title"] {
-		value.Title = *title
-	}
-	if promptSet {
-		value.Prompt = text
-	}
-	if set["agent"] {
-		value.AgentProfile = *agent
-	}
-	// An empty value resets the setting to the profile's.
-	for name, flagged := range map[string]*string{"model": modelName, "reasoning": reasoning} {
-		if !set[name] {
-			continue
+	if set["prompt-template"] {
+		value.Template = &v1.PromptTemplateUse{Name: templateFlags.name, Variables: variables}
+	} else if promptSet {
+		value.Template = &v1.PromptTemplateUse{Inline: text, Variables: variables}
+	} else if set["var"] {
+		if value.Template == nil {
+			return usageErr{errors.New("--var requires a template")}
 		}
-		if value.AgentSettings == nil {
-			value.AgentSettings = map[string]string{}
-		}
-		if *flagged == "" {
-			delete(value.AgentSettings, name)
-		} else {
-			value.AgentSettings[name] = *flagged
-		}
-	}
-	if *clearLabels {
-		value.Labels = nil
-	}
-	if len(labels) > 0 {
-		value.Labels = append(value.Labels, labels...)
+		value.Template.Variables = variables
 	}
 	if set["disabled"] {
 		value.Enabled = !*disabled
@@ -330,21 +310,10 @@ func renderSchedules(w io.Writer, schedules []*v1.Schedule) error {
 			when += " (" + s.TimeZone + ")"
 		}
 		fmt.Fprintf(w, "%s  %s  %s  %s\n", s.Id, when, state, s.RepositoryId)
-		title := s.Title
-		if title == "" {
-			title = "(generated)"
+		prompt := strings.Join(strings.Fields(s.Template.GetInline()), " ")
+		if name := s.Template.GetName(); name != "" {
+			prompt = "template " + name
 		}
-		agent := s.AgentProfile
-		for _, name := range []string{"model", "reasoning"} {
-			if value := s.AgentSettings[name]; value != "" {
-				agent += ", " + name + " " + value
-			}
-		}
-		fmt.Fprintf(w, "  Title:  %s\n  Agent:  %s\n", title, agent)
-		if len(s.Labels) > 0 {
-			fmt.Fprintf(w, "  Labels: %s\n", strings.Join(s.Labels, ", "))
-		}
-		prompt := strings.Join(strings.Fields(s.Prompt), " ")
 		if len(prompt) > 100 {
 			prompt = prompt[:97] + "..."
 		}

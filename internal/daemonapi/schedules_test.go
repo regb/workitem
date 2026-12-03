@@ -13,11 +13,62 @@ import (
 
 // White-box: the daemon fires due schedules on its own clock, which no API
 // call drives, so the test drives the server's RunDueSchedules.
+func TestScheduleTemplatesResolveAtEachFiring(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t)
+	repository := f.Repository(t, "test")
+	putTemplate := func(content string) {
+		t.Helper()
+		call(t, f.Clients.PromptTemplates.PutPromptTemplate, &v1.PutPromptTemplateRequest{Template: &v1.PromptTemplate{Name: "scheduled", RepositoryId: repository, Content: content}})
+	}
+	putTemplate("---\nagent: test\ntitle: First {{topic}}\nlabels: [nightly]\nreasoning: high\n---\nFirst {{topic}} for {{repo}}")
+	schedule := call(t, f.Clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "@daily", Template: &v1.PromptTemplateUse{Name: "scheduled", Variables: map[string]string{"topic": "{{literal}}"}}, Enabled: true}}).Schedule
+	if schedule.Template.Name != "scheduled" || schedule.Template.Inline != "" || schedule.Template.Variables["topic"] != "{{literal}}" {
+		t.Fatalf("template use did not round-trip: %v", schedule)
+	}
+	// Resolve at firing, not at schedule creation, so edits take effect.
+	putTemplate("---\nagent: test\ntitle: Updated {{topic}}\nlabels: [nightly]\nreasoning: high\n---\nUpdated {{topic}} for {{repo}}")
+	id := call(t, f.Clients.Schedules.RunSchedule, &v1.RunScheduleRequest{Id: schedule.Id}).ItemId
+	item := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: id, IncludeDescription: true})
+	if item.Description != "Updated {{literal}} for test" || item.Item.Title != "Updated {{literal}}" || item.Item.AgentSettings["reasoning"] != "high" || len(item.Item.Labels) != 1 || item.Item.Labels[0] != "nightly" {
+		t.Fatalf("rendered run: %v", item)
+	}
+	call(t, f.Clients.PromptTemplates.DeletePromptTemplate, &v1.DeletePromptTemplateRequest{Name: "scheduled", RepositoryId: repository})
+	refused(t, connect.CodeNotFound, f.Clients.Schedules.RunSchedule, &v1.RunScheduleRequest{Id: schedule.Id})
+	current := call(t, f.Clients.Schedules.ListSchedules, &v1.ListSchedulesRequest{}).Schedules[0]
+	if current.LastError == "" || current.LastItemId != "" || current.LastRunAt == nil {
+		t.Fatalf("render failure not recorded: %v", current)
+	}
+}
+
+func TestScheduleTemplateVariablesUseFiringTimeAndZone(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t)
+	repository := f.Repository(t, "test")
+	schedule := call(t, f.Clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 9 * * *", TimeZone: "Asia/Tokyo", Template: &v1.PromptTemplateUse{Inline: "---\nagent: test\ntitle: Check {{date}} {{time}}\n---\n{{datetime}} {{weekday}} {{repo}}"}, Enabled: true}}).Schedule
+	due := schedule.NextRunAt.AsTime()
+	f.API().RunDueSchedules(due.Add(4 * time.Minute))
+	var id string
+	eventually(t, "rendered firing", func() bool {
+		id = call(t, f.Clients.Schedules.ListSchedules, &v1.ListSchedulesRequest{}).Schedules[0].LastItemId
+		return id != ""
+	})
+	item := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: id, IncludeDescription: true})
+	location, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := due.In(location)
+	if item.Item.Title != "Check "+local.Format("2006-01-02 15:04") || item.Description != local.Format("2006-01-02 15:04")+" "+local.Weekday().String()+" test" {
+		t.Fatalf("firing time/zone not used: %v", item)
+	}
+}
+
 func TestDueSchedulesFireLateAtMostAFewMinutes(t *testing.T) {
 	t.Parallel()
 	f := apitest.New(t)
 	repository := f.Repository(t, "test")
-	schedule := call(t, f.Clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 9 * * *", Prompt: "Look at CI", AgentProfile: "test", Enabled: true}}).Schedule
+	schedule := call(t, f.Clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 9 * * *", Template: &v1.PromptTemplateUse{Inline: "---\nagent: test\n---\nLook at CI"}, Enabled: true}}).Schedule
 	current := func() *v1.Schedule {
 		t.Helper()
 		return call(t, f.Clients.Schedules.ListSchedules, &v1.ListSchedulesRequest{}).Schedules[0]
@@ -56,13 +107,13 @@ func TestOneOffSchedulesFireOnceEvenLate(t *testing.T) {
 		return r.Msg.Schedule, nil
 	}
 	at := time.Now().Add(time.Hour).Truncate(time.Second)
-	if _, err := put(&v1.Schedule{RepositoryId: repository, Cron: "0 9 * * *", RunAt: timestamppb.New(at), Prompt: "x", AgentProfile: "test", Enabled: true}); connect.CodeOf(err) != connect.CodeInvalidArgument {
+	if _, err := put(&v1.Schedule{RepositoryId: repository, Cron: "0 9 * * *", RunAt: timestamppb.New(at), Template: &v1.PromptTemplateUse{Inline: "---\nagent: test\n---\nx"}, Enabled: true}); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("cron and run_at together: %v", err)
 	}
-	if _, err := put(&v1.Schedule{RepositoryId: repository, RunAt: timestamppb.New(time.Now().Add(-time.Minute)), Prompt: "x", AgentProfile: "test", Enabled: true}); connect.CodeOf(err) != connect.CodeInvalidArgument {
+	if _, err := put(&v1.Schedule{RepositoryId: repository, RunAt: timestamppb.New(time.Now().Add(-time.Minute)), Template: &v1.PromptTemplateUse{Inline: "---\nagent: test\n---\nx"}, Enabled: true}); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("a one-off in the past: %v", err)
 	}
-	schedule, err := put(&v1.Schedule{RepositoryId: repository, RunAt: timestamppb.New(at), Prompt: "Remind me", AgentProfile: "test", Enabled: true})
+	schedule, err := put(&v1.Schedule{RepositoryId: repository, RunAt: timestamppb.New(at), Template: &v1.PromptTemplateUse{Inline: "---\nagent: test\n---\nRemind me"}, Enabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,8 +144,8 @@ func TestScheduleMaxOpenSkipsWhileRunsAreOpen(t *testing.T) {
 	t.Parallel()
 	f := apitest.New(t)
 	repository := f.Repository(t, "test")
-	refused(t, connect.CodeInvalidArgument, f.Clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 * * * *", Prompt: "x", AgentProfile: "test", Enabled: true, MaxOpen: 1000}})
-	schedule := call(t, f.Clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 * * * *", Prompt: "Check the queue", AgentProfile: "test", Enabled: true, MaxOpen: 1}}).Schedule
+	refused(t, connect.CodeInvalidArgument, f.Clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 * * * *", Template: &v1.PromptTemplateUse{Inline: "---\nagent: test\n---\nx"}, Enabled: true, MaxOpen: 1000}})
+	schedule := call(t, f.Clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 * * * *", Template: &v1.PromptTemplateUse{Inline: "---\nagent: test\n---\nCheck the queue"}, Enabled: true, MaxOpen: 1}}).Schedule
 	if schedule.MaxOpen != 1 {
 		t.Fatalf("saved: %v", schedule)
 	}

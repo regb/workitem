@@ -436,7 +436,7 @@ func (s *Server) messageEnvelope(ctx context.Context, itemID, sender string) (mo
 }
 
 func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error) {
-	r := req.Msg
+	r := proto.Clone(req.Msg).(*v1.SendMessageRequest)
 	if len(r.ClientMessageId) > 200 || strings.TrimSpace(r.ClientMessageId) != r.ClientMessageId {
 		return nil, invalid("client_message_id must be at most 200 bytes without surrounding whitespace")
 	}
@@ -451,6 +451,21 @@ func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMe
 				return response(&v1.SendMessageResponse{Generation: receipt.Generation}, err)
 			}
 		}
+	}
+	if r.PromptTemplate != nil {
+		if r.Text != "" {
+			return nil, invalid("prompt_template conflicts with message text")
+		}
+		current, err := s.canonical(ctx, r.ItemId, 0)
+		if err != nil {
+			return nil, err
+		}
+		rendered, err := s.renderItemPrompt(ctx, r.PromptTemplate, current.Manifest.Repository.ID, r.ItemId, "")
+		if err != nil {
+			return nil, err
+		}
+		r.Text = rendered.Body
+		r.PromptTemplate = nil
 	}
 	if err := validateMessage(r); err != nil {
 		return nil, err

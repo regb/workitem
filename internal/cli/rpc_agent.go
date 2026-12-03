@@ -81,6 +81,7 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 	commit := fs.Bool("commit-changes", false, "commit changes")
 	backlog := fs.Bool("backlog", false, "reopen without starting")
 	prompt := fs.String("prompt", "", "startup message")
+	templateFlags := addPromptFlags(fs)
 	noSend := fs.Bool("send-nothing", false, "start without sending a message")
 	fs.BoolVar(noSend, "no-send", false, "start without sending a message")
 	confirmed := fs.Bool("confirm-attached-terminal", false, "confirm disconnecting terminal clients")
@@ -90,6 +91,16 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 	refresh := fs.Bool("refresh", false, "fast-forward an unmodified item to its upstream before starting")
 	if err := rpcParse(fs, args); err != nil {
 		return err
+	}
+	template, err := templateFlags.selection()
+	if err != nil {
+		return err
+	}
+	if template != nil && command != "start" {
+		return usageErr{errors.New("--prompt-template is only supported by wi start")}
+	}
+	if template != nil && (*prompt != "" || *noSend) {
+		return usageErr{errors.New("--prompt-template conflicts with --prompt and --send-nothing")}
 	}
 	if *refresh && command != "start" {
 		return usageErr{errors.New("--refresh is only supported by wi start")}
@@ -116,7 +127,7 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 	}
 	switch command {
 	case "start", "resume":
-		value, err := cfg.API.Lifecycle.StartItem(ctx, rpcRequest(cfg, &v1.StartItemRequest{ItemId: id, Start: &v1.StartOptions{Mode: wanted, Prompt: *prompt, SendNothing: *noSend || *prompt == "", Refresh: *refresh, SkipSetup: *skip, OverrideCapacity: *force, ClientMessageId: newCommandID()}}))
+		value, err := cfg.API.Lifecycle.StartItem(ctx, rpcRequest(cfg, &v1.StartItemRequest{ItemId: id, Start: &v1.StartOptions{Mode: wanted, Prompt: *prompt, PromptTemplate: template, SendNothing: *noSend || (*prompt == "" && template == nil), Refresh: *refresh, SkipSetup: *skip, OverrideCapacity: *force, ClientMessageId: newCommandID()}}))
 		if err != nil {
 			return err
 		}

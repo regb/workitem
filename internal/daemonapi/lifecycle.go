@@ -9,7 +9,9 @@ import (
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/internal/app"
+	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/model"
+	"google.golang.org/protobuf/proto"
 )
 
 func (s *Server) startItem(ctx context.Context, itemID string, options *v1.StartOptions, expected uint32) (*v1.StartItemResponse, error) {
@@ -18,10 +20,26 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 	}
 	if options == nil {
 		options = &v1.StartOptions{}
+	} else {
+		options = proto.Clone(options).(*v1.StartOptions)
 	}
 	current, err := s.canonical(ctx, itemID, expected)
 	if err != nil {
 		return nil, err
+	}
+	if options.PromptTemplate != nil {
+		if options.Prompt != "" || options.SendNothing {
+			return nil, invalid("prompt_template conflicts with prompt or send_nothing")
+		}
+		rendered, err := s.renderItemPrompt(ctx, options.PromptTemplate, current.Manifest.Repository.ID, itemID, "")
+		if err != nil {
+			return nil, err
+		}
+		options.Prompt = rendered.Body
+		options.PromptTemplate = nil
+		if err := validateStart(options); err != nil {
+			return nil, err
+		}
 	}
 	if current.Manifest.State == model.StateClosed {
 		return nil, precondition("closed item must be reopened first")
@@ -129,7 +147,21 @@ func (s *Server) CreateAndStartItem(ctx context.Context, req *connect.Request[v1
 	}
 	unlock := s.lock(created.Msg.Item.Id)
 	defer unlock()
-	started, err := s.startItem(ctx, created.Msg.Item.Id, req.Msg.Start, 0)
+	options := req.Msg.Start
+	if req.Msg.Item.PromptTemplate != nil {
+		if options == nil {
+			options = &v1.StartOptions{}
+		} else {
+			options = proto.Clone(options).(*v1.StartOptions)
+		}
+		if options.Prompt == "" && options.PromptTemplate == nil && !options.SendNothing {
+			options.Prompt, err = coordinator.ReadEditDescription(s.App.Store, created.Msg.Item.Id)
+			if err != nil {
+				return nil, partial(err, created.Msg.Item.Id, "created item")
+			}
+		}
+	}
+	started, err := s.startItem(ctx, created.Msg.Item.Id, options, 0)
 	if err != nil {
 		return nil, partial(err, created.Msg.Item.Id, "created item")
 	}

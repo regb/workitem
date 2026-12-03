@@ -141,19 +141,19 @@ func TestSystemSchedulesStartItemsLikeTheDashboard(t *testing.T) {
 
 	t.Run("invalid schedules are refused", func(t *testing.T) {
 		for name, schedule := range map[string]*v1.Schedule{
-			"bad cron":        {Cron: "every morning", Prompt: "p", AgentProfile: profile},
-			"no prompt":       {Cron: "0 9 * * *", AgentProfile: profile},
-			"refused setting": {Cron: "0 9 * * *", Prompt: "p", AgentProfile: profile, AgentSettings: map[string]string{"reasoning": "extreme"}},
+			"bad cron":        {Cron: "every morning", Template: &v1.PromptTemplateUse{Inline: "p"}},
+			"no template":     {Cron: "0 9 * * *"},
+			"refused setting": {Cron: "0 9 * * *", Template: &v1.PromptTemplateUse{Inline: "---\nreasoning: extreme\n---\np"}},
 		} {
 			schedule.RepositoryId, schedule.Enabled = repository, true
 			if _, err := clients.Schedules.PutSchedule(t.Context(), connect.NewRequest(&v1.PutScheduleRequest{Schedule: schedule})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 				t.Errorf("%s: %v", name, err)
 			}
 		}
-		refused(t, connect.CodeNotFound, clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 9 * * *", Prompt: "p", AgentProfile: "missing", Enabled: true}})
+		refused(t, connect.CodeNotFound, clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 9 * * *", Template: &v1.PromptTemplateUse{Inline: "---\nagent: missing\n---\np"}, Enabled: true}})
 	})
 
-	schedule := call(t, clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 9 * * 1-5", Title: "Triage {{date}}", Prompt: "scheduled check of {{repo}}", AgentProfile: profile, AgentSettings: map[string]string{"reasoning": "high"}, Labels: []string{"nightly"}, Enabled: true}}).Schedule
+	schedule := call(t, clients.Schedules.PutSchedule, &v1.PutScheduleRequest{Schedule: &v1.Schedule{RepositoryId: repository, Cron: "0 9 * * 1-5", Template: &v1.PromptTemplateUse{Inline: "---\ntitle: Triage {{date}}\nagent: " + profile + "\nreasoning: high\nlabels: [nightly]\n---\nscheduled check of {{repo}}"}, Enabled: true}}).Schedule
 	if schedule.Id == "" || schedule.NextRunAt == nil || schedule.Revision == 0 {
 		t.Fatalf("put: %v", schedule)
 	}

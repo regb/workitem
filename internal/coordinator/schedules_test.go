@@ -2,6 +2,7 @@ package coordinator
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,7 +12,7 @@ import (
 func TestSchedulesAreStoredEditedAndAdvancedOnce(t *testing.T) {
 	db, _ := itemDatabase(t)
 	now := time.Date(2026, 11, 19, 8, 0, 0, 0, time.Local)
-	created, err := db.PutSchedule(model.Schedule{RepositoryID: "r", Cron: "0 9 * * *", Prompt: "p", AgentProfile: "a", Labels: []string{"ci"}, Enabled: true}, 0, now)
+	created, err := db.PutSchedule(model.Schedule{RepositoryID: "r", Cron: "0 9 * * *", Template: model.PromptTemplateUse{Inline: "---\nagent: a\nlabels: [ci]\n---\np"}, Enabled: true}, 0, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,7 +20,7 @@ func TestSchedulesAreStoredEditedAndAdvancedOnce(t *testing.T) {
 	if created.ID == "" || created.Revision != 1 || created.NextRunAt == nil || !created.NextRunAt.Equal(due) {
 		t.Fatalf("created: %+v", created)
 	}
-	if _, err := db.PutSchedule(model.Schedule{ID: created.ID, RepositoryID: "r", Cron: "0 9 * * *", Prompt: "q", AgentProfile: "a"}, 7, now); !errors.Is(err, ErrScheduleChanged) {
+	if _, err := db.PutSchedule(model.Schedule{ID: created.ID, RepositoryID: "r", Cron: "0 9 * * *", Template: model.PromptTemplateUse{Inline: "---\nagent: a\n---\nq"}}, 7, now); !errors.Is(err, ErrScheduleChanged) {
 		t.Fatalf("stale edit: %v", err)
 	}
 	// The first caller takes the firing; a second finds it taken.
@@ -45,8 +46,8 @@ func TestSchedulesAreStoredEditedAndAdvancedOnce(t *testing.T) {
 		t.Fatalf("outcome: %+v %v", all, err)
 	}
 	// Disabling clears the next run; an edit keeps the last run.
-	edited, err := db.PutSchedule(model.Schedule{ID: created.ID, RepositoryID: "r", Cron: "0 9 * * *", Prompt: "q", AgentProfile: "a"}, 1, now)
-	if err != nil || edited.Revision != 2 || edited.NextRunAt != nil || edited.LastItemID != "item" || edited.Prompt != "q" {
+	edited, err := db.PutSchedule(model.Schedule{ID: created.ID, RepositoryID: "r", Cron: "0 9 * * *", Template: model.PromptTemplateUse{Inline: "---\nagent: a\n---\nq"}}, 1, now)
+	if err != nil || edited.Revision != 2 || edited.NextRunAt != nil || edited.LastItemID != "item" || !strings.HasSuffix(edited.Template.Inline, "\nq") {
 		t.Fatalf("edited: %+v %v", edited, err)
 	}
 	all, err := db.ListSchedules()
@@ -73,7 +74,7 @@ func TestScheduleAndProfileWritesWakeChangeReaders(t *testing.T) {
 		}
 		revision = now.Revision
 	}
-	created, err := db.PutSchedule(model.Schedule{RepositoryID: "r", Cron: "0 9 * * *", Prompt: "p", AgentProfile: "a", Enabled: true}, 0, time.Now())
+	created, err := db.PutSchedule(model.Schedule{RepositoryID: "r", Cron: "0 9 * * *", Template: model.PromptTemplateUse{Inline: "---\nagent: a\n---\np"}, Enabled: true}, 0, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

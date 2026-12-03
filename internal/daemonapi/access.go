@@ -122,6 +122,8 @@ var usersOnly = map[string]string{
 	corev1connect.AgentProfileServiceSetDefaultAgentProfileProcedure: "changing agent profiles",
 	corev1connect.AgentProfileServiceSetTitleModelProcedure:          "changing agent profiles",
 	corev1connect.ScheduleServicePutScheduleProcedure:                "changing schedules",
+	corev1connect.PromptTemplateServicePutPromptTemplateProcedure:    "changing prompt templates",
+	corev1connect.PromptTemplateServiceDeletePromptTemplateProcedure: "changing prompt templates",
 	corev1connect.ScheduleServiceDeleteScheduleProcedure:             "changing schedules",
 	corev1connect.ScheduleServiceRunScheduleProcedure:                "running a schedule",
 	corev1connect.JobServiceCancelJobProcedure:                       "cancelling a job",
@@ -130,6 +132,9 @@ var usersOnly = map[string]string{
 // anyItem calls have no fixed item level. Handlers enforce their resource
 // checks. Creating items delegates them; lists show only viewable items.
 var anyItem = map[string]bool{
+	corev1connect.PromptTemplateServiceListPromptTemplatesProcedure:  true,
+	corev1connect.PromptTemplateServiceGetPromptTemplateProcedure:    true,
+	corev1connect.PromptTemplateServiceRenderPromptTemplateProcedure: true,
 	// Integration checks target write plus source consent or source write.
 	corev1connect.RepositoryServiceIntegrateItemProcedure: true,
 	// Access handlers apply the target-dependent grant rule.

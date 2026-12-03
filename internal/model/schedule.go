@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/robfig/cron/v3"
 )
@@ -13,9 +12,7 @@ import (
 const (
 	// ScheduleGrace is how late a firing may still run: a daemon that was
 	// briefly busy or asleep fires it; a longer outage skips it.
-	ScheduleGrace     = 5 * time.Minute
-	maxScheduleTitle  = 200
-	maxSchedulePrompt = 64 << 10
+	ScheduleGrace = 5 * time.Minute
 	// maxScheduleOpen bounds max_open, and maxOpenRuns the runs a schedule
 	// remembers as open.
 	maxScheduleOpen = 100
@@ -35,20 +32,14 @@ type Schedule struct {
 	RunAt *time.Time `json:"run_at,omitempty"`
 	// TimeZone is the IANA time zone the cron expression and the text's
 	// date and time are read in; empty is the daemon's local one.
-	TimeZone     string `json:"time_zone,omitempty"`
-	Title        string `json:"title,omitempty"`
-	Prompt       string `json:"prompt"`
-	AgentProfile string `json:"agent_profile"`
-	// AgentSettings override the profile's settings, such as the model, for
-	// each run's item.
-	AgentSettings map[string]string `json:"agent_settings,omitempty"`
-	Labels        []string          `json:"labels,omitempty"`
-	Enabled       bool              `json:"enabled"`
+	TimeZone string            `json:"time_zone,omitempty"`
+	Template PromptTemplateUse `json:"template"`
+	Enabled  bool              `json:"enabled"`
 	// MaxOpen, when positive, skips a firing while that many runs this
 	// schedule started are still open (backlog or active).
 	MaxOpen   int       `json:"max_open,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt     time.Time         `json:"updated_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 	// NextRunAt is the next firing of an enabled schedule.
 	NextRunAt *time.Time `json:"next_run_at,omitempty"`
 	// LastRunAt, LastItemID and LastError describe the latest firing.
@@ -120,17 +111,8 @@ func (s Schedule) Validate() error {
 	if strings.TrimSpace(s.RepositoryID) == "" {
 		return errors.New("a schedule requires a repository")
 	}
-	if strings.TrimSpace(s.AgentProfile) == "" {
-		return errors.New("a schedule requires an agent profile")
-	}
-	if strings.TrimSpace(s.Prompt) == "" {
-		return errors.New("a schedule requires a prompt")
-	}
-	if len(s.Prompt) > maxSchedulePrompt || !utf8.ValidString(s.Prompt) {
-		return fmt.Errorf("invalid prompt: at most %d bytes of text", maxSchedulePrompt)
-	}
-	if len(s.Title) > maxScheduleTitle || !utf8.ValidString(s.Title) || strings.ContainsAny(s.Title, "\r\n") {
-		return fmt.Errorf("invalid title: one line of at most %d bytes", maxScheduleTitle)
+	if err := s.Template.Validate(); err != nil {
+		return err
 	}
 	switch {
 	case s.RunAt != nil && strings.TrimSpace(s.Cron) != "":
@@ -141,9 +123,6 @@ func (s Schedule) Validate() error {
 		}
 	}
 	if _, err := s.Location(); err != nil {
-		return err
-	}
-	if _, err := NormalizeLabels(s.Labels); err != nil {
 		return err
 	}
 	if s.MaxOpen < 0 || s.MaxOpen > maxScheduleOpen {

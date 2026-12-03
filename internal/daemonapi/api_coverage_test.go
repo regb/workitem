@@ -15,19 +15,20 @@ import (
 
 // clientServices names the service of each field of apitransport.Clients.
 var clientServices = map[string]string{
-	"Items":        "ItemService",
-	"Lifecycle":    "LifecycleService",
-	"Workspaces":   "WorkspaceService",
-	"Reviews":      "ReviewService",
-	"Agents":       "AgentService",
-	"Control":      "ControlService",
-	"Repositories": "RepositoryService",
-	"Schedules":    "ScheduleService",
-	"Profiles":     "AgentProfileService",
-	"Jobs":         "JobService",
-	"Events":       "EventService",
-	"System":       "SystemService",
-	"Views":        "ViewService",
+	"Items":           "ItemService",
+	"Lifecycle":       "LifecycleService",
+	"Workspaces":      "WorkspaceService",
+	"Reviews":         "ReviewService",
+	"Agents":          "AgentService",
+	"Control":         "ControlService",
+	"Repositories":    "RepositoryService",
+	"Schedules":       "ScheduleService",
+	"Profiles":        "AgentProfileService",
+	"PromptTemplates": "PromptTemplateService",
+	"Jobs":            "JobService",
+	"Events":          "EventService",
+	"System":          "SystemService",
+	"Views":           "ViewService",
 }
 
 // uncovered are the procedures the black-box suite does not call, each with
