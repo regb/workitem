@@ -102,7 +102,10 @@ func (s *Server) PublishReviewRound(ctx context.Context, req *connect.Request[v1
 	// The round is published whatever follows: telling the agent is the best
 	// effort NotifyReviewRound repeats later.
 	response := &v1.PublishReviewRoundResponse{Result: reviewMutation(out)}
-	if !out.Reused {
+	if !out.Reused && verdict != nil {
+		s.noticeReviewVerdict(ctx, r.ItemId, r.RevisionId, verdict.Kind, verdict.Message)
+	}
+	if !out.Reused && verdict == nil {
 		if _, err := s.notifyReviewRound(ctx, r.ItemId, out.Receipt.Round, "review-"+r.OperationId); err != nil {
 			response.Warnings = append(response.Warnings, fmt.Sprintf("review round %s is published, but its agent was not told: %v", out.Receipt.Round, err))
 		}

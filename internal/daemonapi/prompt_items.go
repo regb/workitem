@@ -59,7 +59,7 @@ func (s *Server) renderItemPrompt(ctx context.Context, use *v1.PromptTemplateUse
 
 // prepareTemplateItem resolves all authorization and template failures before
 // creation. A resulting grant is applied only after the durable item exists.
-func (s *Server) prepareTemplateItem(ctx context.Context, r *v1.CreateItemRequest) (model.AccessLevel, error) {
+func (s *Server) prepareTemplateItem(ctx context.Context, r *v1.CreateItemRequest, about *model.ItemAbout) (model.AccessLevel, error) {
 	if r.AboutItemId != "" {
 		if r.PromptTemplate == nil {
 			return model.AccessNone, invalid("about_item_id requires a prompt template")
@@ -81,7 +81,8 @@ func (s *Server) prepareTemplateItem(ctx context.Context, r *v1.CreateItemReques
 		if r.Base != "" {
 			return model.AccessNone, invalid("about_item_id chooses the target revision or head; base cannot also be set")
 		}
-		r.Base, err = s.App.PromptItemBase(ctx, r.AboutItemId)
+		r.Base, about.Revision, err = s.App.PromptItemBase(ctx, r.AboutItemId)
+		about.ItemID = target.Manifest.ID
 		if err != nil {
 			return model.AccessNone, rpcError(err)
 		}

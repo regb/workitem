@@ -11,6 +11,8 @@ import (
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/internal/apitest"
+	"github.com/regb/workitem/internal/daemonapi"
+	"github.com/regb/workitem/internal/model"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -161,9 +163,9 @@ func TestReviewsRoundsRepliesAndIntent(t *testing.T) {
 		}
 	})
 	publish := &v1.PublishReviewRoundRequest{Verdict: &v1.ReviewVerdict{Kind: v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES, Message: "Review summary"}, ItemId: item, OperationId: "publish", RevisionId: "r1", DraftIds: []string{draft}}
-	t.Run("a round is published even when no agent can be notified", func(t *testing.T) {
+	t.Run("a verdict round is published even when agent startup is unavailable", func(t *testing.T) {
 		published := call(t, f.Clients.Reviews.PublishReviewRound, publish)
-		if published.Result.RoundId != "q1" || len(published.Warnings) != 1 || !strings.Contains(published.Warnings[0], "review round q1 is published, but its agent was not told") {
+		if published.Result.RoundId != "q1" || len(published.Warnings) != 0 {
 			t.Fatalf("publishing with no agent running: %v", published)
 		}
 		threads := call(t, f.Clients.Reviews.GetReviewThreads, &v1.GetReviewThreadsRequest{ItemId: item})
@@ -340,9 +342,8 @@ func TestReviewsComparisonsAndCommitGraph(t *testing.T) {
 	})
 }
 
-// A published round reaches the item's agent once: as a prompt when it is
-// idle, as a follow-up when it is busy. Comment bodies stay out of the chat;
-// an explicit notification sends it again.
+// Explicit round notifications still support prompt and follow-up delivery,
+// keep comment bodies out of chat, and record a notification receipt.
 func TestReviewsNotifyTheAgent(t *testing.T) {
 	t.Parallel()
 	f := apitest.New(t, apitest.WithAgents())
@@ -363,10 +364,14 @@ func TestReviewsNotifyTheAgent(t *testing.T) {
 			workspacesWrite(t, checkout, "review.txt", "code\n")
 			revision := reviewsCapture(t, f, item.Id, checkout.Claim, "snapshot").Revision.Id
 			draft := call(t, f.Clients.Reviews.SaveReviewDraft, &v1.SaveReviewDraftRequest{ItemId: item.Id, OperationId: "draft", Draft: &v1.ReviewDraft{Anchor: &v1.ReviewAnchor{RevisionId: revision}, Body: "private concern not copied to chat"}}).Result.DraftId
-			publish := &v1.PublishReviewRoundRequest{Verdict: &v1.ReviewVerdict{Kind: v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES, Message: "Review summary"}, ItemId: item.Id, OperationId: "publish", RevisionId: revision, DraftIds: []string{draft}}
-			if round := call(t, f.Clients.Reviews.PublishReviewRound, publish); round.Result.RoundId != "q1" {
-				t.Fatalf("round: %v", round)
+			publish := &v1.PublishReviewRoundRequest{Verdict: &v1.ReviewVerdict{Kind: v1.ApprovalKind_APPROVAL_KIND_APPROVE}, ItemId: item.Id, OperationId: "publish", RevisionId: revision, DraftIds: []string{draft}}
+			// Self-caused verdicts do not automatically notify their author.
+			ctx := model.WithOrigin(daemonapi.AsItemAgent(t.Context(), item.Id), model.Origin{Actor: model.ItemPrincipal(item.Id)})
+			published, err := f.API().PublishReviewRound(ctx, connect.NewRequest(publish))
+			if err != nil || published.Msg.Result.RoundId != "q1" {
+				t.Fatalf("round: %v, %v", published, err)
 			}
+			call(t, f.Clients.Reviews.NotifyReviewRound, &v1.NotifyReviewRoundRequest{ItemId: item.Id, RoundId: "q1", ClientMessageId: "first-explicit"})
 			history := apitest.WaitHistory(t, f.Clients, item.Id, expected)
 			apitest.WaitIdle(t, f.Clients, item.Id)
 			round := call(t, f.Clients.Reviews.GetReviewThreads, &v1.GetReviewThreadsRequest{ItemId: item.Id}).Rounds[0]
@@ -380,8 +385,8 @@ func TestReviewsNotifyTheAgent(t *testing.T) {
 			if !strings.Contains(chat.String(), "round q1") || strings.Contains(chat.String(), "private concern not copied to chat") {
 				t.Fatalf("notification: %s", chat.String())
 			}
-			if again := call(t, f.Clients.Reviews.PublishReviewRound, publish); !again.Result.Reused {
-				t.Fatalf("retry: %v", again)
+			if again, err := f.API().PublishReviewRound(ctx, connect.NewRequest(publish)); err != nil || !again.Msg.Result.Reused {
+				t.Fatalf("retry: %v, %v", again, err)
 			}
 			notified := call(t, f.Clients.Reviews.NotifyReviewRound, &v1.NotifyReviewRoundRequest{ItemId: item.Id, RoundId: "q1", ClientMessageId: "explicit-resend"})
 			if notified.Round.CommandId == round.CommandId {

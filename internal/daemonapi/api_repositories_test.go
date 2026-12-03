@@ -243,9 +243,9 @@ func TestRepositoriesIntegrateRecordsSquashAndPreservedSeries(t *testing.T) {
 	// Unresolved review feedback warns but does not block the merge.
 	input := call(t, f.Clients.Reviews.CaptureReviewRevision, &v1.CaptureReviewRevisionRequest{ItemId: item.Id, CaptureId: "feedback", ExpectedClaimId: checkout.Claim.Id, ExpectedClaimGeneration: checkout.Claim.Generation}).Revision
 	draft := call(t, f.Clients.Reviews.SaveReviewDraft, &v1.SaveReviewDraftRequest{ItemId: item.Id, OperationId: "draft", Draft: &v1.ReviewDraft{Anchor: &v1.ReviewAnchor{RevisionId: input.Id}, Body: "An unresolved concern"}}).Result
-	// Without an agent to notify, publishing succeeds and says why it did
-	// not tell the agent.
-	if published := call(t, f.Clients.Reviews.PublishReviewRound, &v1.PublishReviewRoundRequest{Verdict: &v1.ReviewVerdict{Kind: v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES, Message: "Review summary"}, ItemId: item.Id, OperationId: "publish", RevisionId: input.Id, DraftIds: []string{draft.DraftId}}); len(published.Warnings) != 1 || !strings.Contains(published.Warnings[0], "is published, but its agent was not told") {
+	// Verdict notices are asynchronous, best-effort wi facts. Publishing
+	// succeeds independently of whether the author can be started.
+	if published := call(t, f.Clients.Reviews.PublishReviewRound, &v1.PublishReviewRoundRequest{Verdict: &v1.ReviewVerdict{Kind: v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES, Message: "Review summary"}, ItemId: item.Id, OperationId: "publish", RevisionId: input.Id, DraftIds: []string{draft.DraftId}}); len(published.Warnings) != 0 {
 		t.Fatalf("publish: %v", published)
 	}
 	integrate := func(request *v1.IntegrateItemRequest) *v1.Job {

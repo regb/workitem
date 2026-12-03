@@ -202,7 +202,11 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 				return nil, invalid(fmt.Sprintf("approved_by names principals such as item:ID or user:NAME, not %q", reviewer))
 			}
 		}
-		requirements = append(requirements, reviewcore.Requirement{Reviewers: r.ApprovedBy})
+		requirement, err := s.mergeApprovalRequirement(ctx, source.Manifest, caller(ctx).principal.String(), r.ApprovedBy)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		requirements = append(requirements, requirement)
 	}
 	target, err := s.App.ResolveMergeTarget(ctx, source.Manifest, targetName)
 	if err != nil {
@@ -246,24 +250,29 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 	}
 	actor := caller(ctx).principal.String()
 	merger := model.ActingOrigin(ctx)
+	var resolveRequirements func(context.Context) ([]reviewcore.Requirement, error)
+	if len(requirements) > 0 {
+		resolveRequirements = func(ctx context.Context) ([]reviewcore.Requirement, error) {
+			current, err := s.canonical(ctx, r.ItemId, 0)
+			if err != nil {
+				return nil, err
+			}
+			requirement, err := s.mergeApprovalRequirement(ctx, current.Manifest, actor, r.ApprovedBy)
+			if err != nil {
+				return nil, err
+			}
+			return []reviewcore.Requirement{requirement}, nil
+		}
+	}
 	job := s.startJobKey(ctx, "integrate_item", "integrate_item:"+target.Branch+revision+fmt.Sprint(r.Local, rebase, requirements)+message, r.ItemId, "", func(ctx context.Context, j *jobRun) error {
 		unlock := s.lock(req.Msg.ItemId)
-		// Checked under the item's lock, so no verdict lands between the
-		// check and the merge.
-		if len(requirements) > 0 {
-			state, err := s.App.ReviewRecordsFor(ctx, resolve(r.ItemId))
-			if err != nil {
-				unlock()
-				return err
-			}
-			if unmet := state.Unmet(revision, requirements); len(unmet) > 0 {
-				unlock()
-				return precondition(fmt.Sprintf("revision %s is not approved for merging: it lacks %s; nothing was merged", revision, strings.Join(unmet, ", ")))
-			}
-		}
-		result, err := s.App.MergeWorkItem(ctx, app.MergeOptions{Selector: r.ItemId, Target: target.Branch, Local: r.Local, Rebase: rebase, Message: message, RevisionID: revision, Actor: actor, RequireRequest: requireRequest, ByOwnAgent: byOwnAgent})
+		result, err := s.App.MergeWorkItem(ctx, app.MergeOptions{Selector: r.ItemId, Target: target.Branch, Local: r.Local, Rebase: rebase, Message: message, RevisionID: revision, Actor: actor, RequireRequest: requireRequest, Requirements: requirements, ResolveRequirements: resolveRequirements, ByOwnAgent: byOwnAgent})
 		unlock()
 		s.refreshMergeRequestConflicts(ctx, target.RepositoryID, target.Branch)
+		var approvalErr *app.MergeApprovalError
+		if errors.As(err, &approvalErr) {
+			err = precondition(approvalErr.Error())
+		}
 		if err != nil && result.RevisionID != "" {
 			completed := []string{"captured merge input " + result.RevisionID}
 			if result.SourceCommitted {

@@ -228,11 +228,14 @@ func (s State) Approved(revision string) bool {
 	}
 	return approved
 }
+
 // Requirement is a merge's need for reviewers' approval of its revision:
 // an approve from each of Reviewers, or from any reviewer when it is empty.
 // --approved supplies one; rules on a target would supply others.
 type Requirement struct {
 	Reviewers []string
+	// ExcludedReviewers cannot satisfy this requirement or block its merge.
+	ExcludedReviewers []string
 }
 
 // Unmet says what revision lacks to be merged under requirements, nothing
@@ -251,16 +254,29 @@ func (s State) Unmet(revision string, requirements []Requirement) []string {
 		latest[a.Actor] = a.Kind
 	}
 	var unmet []string
-	for _, actor := range order {
-		if latest[actor] == "request_changes" {
-			unmet = append(unmet, "changes requested by "+actor)
+	blocked := map[string]bool{}
+	if len(requirements) == 0 {
+		for _, actor := range order {
+			if latest[actor] == "request_changes" {
+				unmet = append(unmet, "changes requested by "+actor)
+			}
 		}
 	}
 	for _, requirement := range requirements {
+		excluded := map[string]bool{}
+		for _, actor := range requirement.ExcludedReviewers {
+			excluded[actor] = true
+		}
+		for _, actor := range order {
+			if !excluded[actor] && latest[actor] == "request_changes" && !blocked[actor] {
+				unmet = append(unmet, "changes requested by "+actor)
+				blocked[actor] = true
+			}
+		}
 		if len(requirement.Reviewers) == 0 {
 			approved := false
-			for _, kind := range latest {
-				approved = approved || kind == "approve"
+			for actor, kind := range latest {
+				approved = approved || !excluded[actor] && kind == "approve"
 			}
 			if !approved {
 				unmet = append(unmet, "an approval")
@@ -268,7 +284,7 @@ func (s State) Unmet(revision string, requirements []Requirement) []string {
 			continue
 		}
 		for _, reviewer := range requirement.Reviewers {
-			if latest[reviewer] != "approve" {
+			if excluded[reviewer] || latest[reviewer] != "approve" {
 				unmet = append(unmet, "an approval by "+reviewer)
 			}
 		}

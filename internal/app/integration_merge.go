@@ -51,9 +51,24 @@ type MergeOptions struct {
 	RevisionID     string
 	Actor          string
 	RequireRequest bool
+	Requirements   []reviewcore.Requirement
+	// ResolveRequirements refreshes reviewer eligibility under the operation
+	// lock, overriding Requirements when set.
+	ResolveRequirements func(context.Context) ([]reviewcore.Requirement, error)
 	// ByOwnAgent means the item's running agent asked, from inside its
 	// turn, which waits on the merge: that turn does not hold it back.
 	ByOwnAgent bool
+}
+
+// MergeApprovalError means the captured revision does not meet the merge's
+// approval requirements. No source or target refs were changed.
+type MergeApprovalError struct {
+	RevisionID string
+	Unmet      []string
+}
+
+func (e *MergeApprovalError) Error() string {
+	return fmt.Sprintf("revision %s is not approved for merging: it lacks %s; nothing was merged", e.RevisionID, strings.Join(e.Unmet, ", "))
 }
 
 type MergeResult struct {
@@ -257,6 +272,21 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	state, err := a.ReviewRecords.LoadReview(ctx, m.ID)
 	if err != nil {
 		return res, err
+	}
+	// Verdict mutations take this same operation lock, held through ref
+	// publication and merge recording. No verdict can land after this check
+	// but before the target publishes.
+	requirements := opts.Requirements
+	if opts.ResolveRequirements != nil {
+		requirements, err = opts.ResolveRequirements(ctx)
+		if err != nil {
+			return res, err
+		}
+	}
+	if len(requirements) > 0 {
+		if unmet := state.Unmet(input.ID, requirements); len(unmet) > 0 {
+			return res, &MergeApprovalError{RevisionID: input.ID, Unmet: unmet}
+		}
 	}
 	if opts.RequireRequest {
 		request := state.OutstandingRequest()

@@ -11,11 +11,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/regb/workitem/internal/agent"
 	"github.com/regb/workitem/internal/app"
 	reviewcore "github.com/regb/workitem/internal/app/core/review"
 	gitpkg "github.com/regb/workitem/internal/git"
+	"github.com/regb/workitem/internal/lock"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/store"
 	"github.com/regb/workitem/internal/testutil"
@@ -758,6 +760,150 @@ func TestMergeRecordsChangedPatchAndActor(t *testing.T) {
 		t.Fatal(state.Merges)
 	}
 }
+func TestMergeApprovalRequirements(t *testing.T) {
+	for _, verdict := range []string{"missing", "approve", "request_changes", "withdraw_approval"} {
+		t.Run(verdict, func(t *testing.T) {
+			a, repo, source, item := setupMergeWorkItem(t)
+			writeMergeFile(t, source, "feature", "reviewed\n")
+			revision := captureMergeRevision(t, a, item)
+			if verdict != "missing" {
+				setMergeVerdict(t, a, context.Background(), item, revision.ID, "approve")
+				if verdict != "approve" {
+					setMergeVerdict(t, a, context.Background(), item, revision.ID, verdict)
+				}
+			}
+			before := mergeGitOutput(t, repo, "rev-parse", "main")
+			result, err := a.MergeWorkItem(context.Background(), app.MergeOptions{Selector: item, RevisionID: revision.ID, Requirements: []reviewcore.Requirement{{}}})
+			if verdict == "approve" {
+				if err != nil || !result.Recorded {
+					t.Fatal(result, err)
+				}
+			} else {
+				var unmet *app.MergeApprovalError
+				if !errors.As(err, &unmet) || unmet.RevisionID != revision.ID || len(unmet.Unmet) == 0 || result.TargetAdvanced || mergeGitOutput(t, repo, "rev-parse", "main") != before {
+					t.Fatal(result, err)
+				}
+			}
+		})
+	}
+}
+
+func TestMergeResolvesRequirementsUnderOperationLock(t *testing.T) {
+	a, repo, source, item := setupMergeWorkItem(t)
+	writeMergeFile(t, source, "feature", "reviewed\n")
+	revision := captureMergeRevision(t, a, item)
+	setMergeVerdict(t, a, context.Background(), item, revision.ID, "approve")
+	before := mergeGitOutput(t, repo, "rev-parse", "main")
+	called := false
+	result, err := a.MergeWorkItem(context.Background(), app.MergeOptions{
+		Selector: item, RevisionID: revision.ID, Requirements: []reviewcore.Requirement{{}},
+		ResolveRequirements: func(context.Context) ([]reviewcore.Requirement, error) {
+			called = true
+			guard, err := lock.TryAcquire(a.Store.LockPath(item) + ".operation")
+			if guard != nil {
+				_ = guard.Release()
+			}
+			if !errors.Is(err, lock.ErrLocked) {
+				return nil, fmt.Errorf("requirements resolved without operation lock: %v", err)
+			}
+			return []reviewcore.Requirement{{Reviewers: []string{"user:independent"}}}, nil
+		},
+	})
+	var unmet *app.MergeApprovalError
+	if !called || !errors.As(err, &unmet) || result.TargetAdvanced || mergeGitOutput(t, repo, "rev-parse", "main") != before {
+		t.Fatal(called, result, err)
+	}
+}
+
+func setMergeVerdict(t *testing.T, a *app.App, ctx context.Context, item, revision, verdict string) {
+	t.Helper()
+	if err := mutateMergeVerdict(a, ctx, item, revision, verdict); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mutateMergeVerdict(a *app.App, ctx context.Context, item, revision, verdict string) error {
+	id, err := model.NewID()
+	if err != nil {
+		return err
+	}
+	_, err = a.MutateReview(ctx, app.ReviewMutationOptions{ResolveOptions: app.ResolveOptions{Selector: item}, Mutation: reviewcore.Mutation{OperationID: id, Kind: "intent", Revision: revision, Intent: verdict, Actor: "user:reviewer"}})
+	return err
+}
+
+// The operation lock's contention select calls Done. Observing that call
+// lets the test wait for actual contention instead of guessing with a sleep.
+type mergeVerdictWaitContext struct {
+	context.Context
+	once    sync.Once
+	waiting chan struct{}
+}
+
+func (c *mergeVerdictWaitContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.waiting) })
+	return c.Context.Done()
+}
+
+type mergePublishBarrier struct {
+	gitpkg.Client
+	beforePublish func() error
+}
+
+func (g mergePublishBarrier) PublishMergeRefs(ctx context.Context, dir, sourceRef, sourceOld, targetRef, targetOld, result string) error {
+	if err := g.beforePublish(); err != nil {
+		return err
+	}
+	return g.Client.PublishMergeRefs(ctx, dir, sourceRef, sourceOld, targetRef, targetOld, result)
+}
+
+func TestMergeSerializesConcurrentVerdictThroughPublication(t *testing.T) {
+	a, repo, source, item := setupMergeWorkItem(t)
+	writeMergeFile(t, source, "feature", "reviewed\n")
+	revision := captureMergeRevision(t, a, item)
+	setMergeVerdict(t, a, context.Background(), item, revision.ID, "approve")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	waiting := &mergeVerdictWaitContext{Context: ctx, waiting: make(chan struct{})}
+	verdictDone := make(chan error, 1)
+	before := mergeGitOutput(t, repo, "rev-parse", "main")
+	a.Git = mergePublishBarrier{Client: gitpkg.New("git"), beforePublish: func() error {
+		// Start request_changes after approval was checked, immediately
+		// before publishing refs. It must wait for the merge's lock.
+		go func() { verdictDone <- mutateMergeVerdict(a, waiting, item, revision.ID, "request_changes") }()
+		select {
+		case <-waiting.waiting:
+		case err := <-verdictDone:
+			return fmt.Errorf("verdict did not wait for merge publication: %v", err)
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		state, err := a.ReviewRecords.LoadReview(ctx, item)
+		if err != nil {
+			return err
+		}
+		if len(state.Unmet(revision.ID, []reviewcore.Requirement{{}})) != 0 || len(state.Merges) != 0 {
+			return errors.New("verdict recorded before publication")
+		}
+		return nil
+	}}
+	result, err := a.MergeWorkItem(ctx, app.MergeOptions{Selector: item, RevisionID: revision.ID, Requirements: []reviewcore.Requirement{{}}})
+	if err != nil || !result.TargetAdvanced || !result.Recorded {
+		t.Fatal(result, err)
+	}
+	select {
+	case err := <-verdictDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	state, err := a.ReviewRecords.LoadReview(ctx, item)
+	if err != nil || len(state.Unmet(revision.ID, []reviewcore.Requirement{{}})) == 0 || len(state.Merges) != 1 || mergeGitOutput(t, repo, "rev-parse", "main") == before {
+		t.Fatal(state, err)
+	}
+}
+
 func TestMergeRequestConsentCheckedUnderLock(t *testing.T) {
 	for _, kind := range []string{"missing", "different target", "different revision", "matching"} {
 		t.Run(kind, func(t *testing.T) {

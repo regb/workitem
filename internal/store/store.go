@@ -245,6 +245,9 @@ func normalizeManifest(m *model.Manifest) error {
 	if !model.ValidID(m.ID) {
 		return fmt.Errorf("invalid work item id %q", m.ID)
 	}
+	if m.About != nil && !model.ValidID(m.About.ItemID) {
+		return fmt.Errorf("invalid about item id %q", m.About.ItemID)
+	}
 	m.Slug = strings.TrimSpace(m.Slug)
 	if m.State != model.StateClosed {
 		m.ClosedSlug = ""

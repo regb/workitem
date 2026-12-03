@@ -41,7 +41,9 @@ wi send parser-fix --prompt-template follow-up --var focus=errors
 
 The CLI sends the template reference and variables to the daemon, which renders it. For new work, the body becomes the description and, with `--start`, the first message. A template does not imply `--start`. Explicit `--title`, `--agent`, `--model` and `--reasoning` override frontmatter. Explicit `--label` values replace template labels; configured and environment default labels remain additive unless `--no-default-labels` is set. Without an explicit or template title, the daemon generates one. Start and send only use the rendered body; template settings do not change an existing item.
 
-`--about TARGET` selects the target's repository and its captured revision, or its head when no revision exists. Frontmatter `access` may grant the new item `view` or `message` on the target only if the creator can grant that level. `upstream: none` uses the repository integration branch; `default` uses the normal upstream. Explicit upstream flags win.
+`--about TARGET` selects the target's repository and the outstanding merge request's revision, otherwise its latest captured revision, or its head when no revision exists. The new item records the target and selected revision as immutable creation context. `wi show` displays them; `wi show --json` exposes `item.about.item_id` and `item.about.revision`. The revision is empty when creation used the target head. Older items and ordinary items have no `about` record. Frontmatter `access` may grant the new item `view` or `message` on the target only if the creator can grant that level. `upstream: none` uses the repository integration branch; `default` uses the normal upstream. Explicit upstream flags win.
+
+API clients can list open items about a target with `ListItemsRequest.about_item_id`. This includes delegations, but only items the caller may view. Set `states` explicitly to include closed items. Ownership and upstream are independent of `about`.
 
 ## Variables
 

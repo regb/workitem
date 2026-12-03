@@ -40,6 +40,19 @@ wi merge --item auth --target develop
 
 `wi show` labels the recorded merge destination and shows ahead/behind against it. When the destination is the integration branch, counts still use its remote tracking ref when configured, as of the last fetch.
 
+## Require review approval
+
+```bash
+wi merge --item auth --approved
+wi merge --item auth --approved --by reviewer
+```
+
+Approval applies to a captured revision. Merge the item's outstanding request or pass `--revision rN`. The latest verdict from each reviewer counts. Requirements are checked under the same operation lock that records verdicts, through target publication.
+
+Without `--by`, the author's own agent, its delegations, and reviewers controlled by its item-owner chain below the merger neither satisfy approval nor block with requests for changes. An independent item with message access, or a person, can approve. Labels do not establish independence.
+
+With `--by`, you choose the required reviewers explicitly, so an orchestrator can name a sibling reviewer it delegated. Naming the source itself or any of its transitive delegations is refused. Other reviewers' requests for changes still block unless they belong to the source's own delegation tree.
+
 ## Remote synchronization and target checkouts
 
 When merging into the repository's integration branch, Wi synchronizes its configured remote upstream first. `--local` skips that synchronization. Merges into another branch, including another item's branch, do not synchronize the integration branch. Wi never pushes.

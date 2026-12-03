@@ -92,6 +92,9 @@ func (s *Server) ListSchedules(ctx context.Context, req *connect.Request[v1.List
 	}
 	out := &v1.ListSchedulesResponse{Schedules: []*v1.Schedule{}}
 	for _, value := range values {
+		if !s.mayViewRepository(ctx, value.RepositoryID) {
+			continue
+		}
 		out.Schedules = append(out.Schedules, scheduleMessage(value))
 	}
 	return connect.NewResponse(out), nil

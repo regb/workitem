@@ -66,6 +66,16 @@ type Manifest struct {
 	Owner string `json:"owner,omitempty"`
 	// Upstream is merge intent, independent of ownership and provenance.
 	Upstream *ItemUpstream `json:"upstream,omitempty"`
+	// About records the target and immutable review revision selected at creation.
+	// It is absent on ordinary items and items created before it was recorded.
+	About *ItemAbout `json:"about,omitempty"`
+}
+
+// ItemAbout records what an item was created about. Revision is empty when
+// creation used the target head rather than a captured review revision.
+type ItemAbout struct {
+	ItemID   string `json:"item_id"`
+	Revision string `json:"revision,omitempty"`
 }
 
 // OwnerPrincipal is the item's owner, the operator when none is recorded.

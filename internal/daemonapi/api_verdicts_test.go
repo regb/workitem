@@ -29,10 +29,17 @@ func TestVerdictsAndRounds(t *testing.T) {
 	}
 	for _, kind := range []v1.ApprovalKind{v1.ApprovalKind_APPROVAL_KIND_APPROVE, v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_APPROVAL, v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES} {
 		refused(t, connect.CodePermissionDenied, own.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: item, OperationId: "self-verdict", RevisionId: "r1", Kind: kind})
-		call(t, other.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: item, OperationId: kind.String(), RevisionId: "r1", Kind: kind})
 	}
+	// Finish author permission checks before external verdict notices may
+	// replace the fixture's synthetic author runtime and its credential.
+	ownDraft := call(t, own.Reviews.SaveReviewDraft, &v1.SaveReviewDraftRequest{ItemId: item, OperationId: "own-draft", Draft: &v1.ReviewDraft{Anchor: &v1.ReviewAnchor{RevisionId: "r1"}, Body: "Author context"}}).Result.DraftId
+	refused(t, connect.CodePermissionDenied, own.Reviews.PublishReviewRound, &v1.PublishReviewRoundRequest{ItemId: item, OperationId: "comment-only", RevisionId: "r1", DraftIds: []string{ownDraft}})
+	call(t, f.Clients.Reviews.DeleteReviewDrafts, &v1.DeleteReviewDraftsRequest{ItemId: item, OperationId: "discard-own", DraftIds: []string{ownDraft}})
 	publish.Verdict = &v1.ReviewVerdict{Kind: v1.ApprovalKind_APPROVAL_KIND_APPROVE, Message: "Summary"}
 	refused(t, connect.CodePermissionDenied, own.Reviews.PublishReviewRound, publish)
+	for _, kind := range []v1.ApprovalKind{v1.ApprovalKind_APPROVAL_KIND_APPROVE, v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_APPROVAL, v1.ApprovalKind_APPROVAL_KIND_REQUEST_CHANGES} {
+		call(t, other.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: item, OperationId: kind.String(), RevisionId: "r1", Kind: kind})
+	}
 	publish.Verdict.Kind = v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW
 	if _, err := other.Reviews.PublishReviewRound(t.Context(), connect.NewRequest(publish)); err == nil {
 		t.Fatal("merge request accepted as verdict")
@@ -49,14 +56,6 @@ func TestVerdictsAndRounds(t *testing.T) {
 	}
 	if again := call(t, other.Reviews.PublishReviewRound, publish); !again.Result.Reused {
 		t.Fatal("retry republished")
-	}
-	// An item's own agent publishes no round on its work, even without a
-	// verdict: it replies to the review's threads.
-	draft = call(t, own.Reviews.SaveReviewDraft, &v1.SaveReviewDraftRequest{ItemId: item, OperationId: "own-draft", Draft: &v1.ReviewDraft{Anchor: &v1.ReviewAnchor{RevisionId: "r1"}, Body: "Author context"}}).Result.DraftId
-	refused(t, connect.CodePermissionDenied, own.Reviews.PublishReviewRound, &v1.PublishReviewRoundRequest{ItemId: item, OperationId: "comment-only", RevisionId: "r1", DraftIds: []string{draft}})
-	after := call(t, f.Clients.Reviews.GetReviewIntent, &v1.GetReviewIntentRequest{ItemId: item, RevisionId: "r1"})
-	if len(after.Approvals) != len(intent.Approvals) {
-		t.Fatal("a refused round changed verdicts")
 	}
 }
 

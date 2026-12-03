@@ -43,6 +43,8 @@ type heldNotice struct {
 	// For, when set, is the person who did what a fact notice reports. The
 	// notice itself is wi's, never written in their name.
 	For string `json:"for,omitempty"`
+	// Start permits a request_changes verdict to wake its stopped author.
+	Start bool `json:"start,omitempty"`
 }
 
 func heldKey(receiver, sender string) string { return receiver + "/" + sender }
@@ -155,8 +157,8 @@ func (s *Server) sendNotice(ctx context.Context, notice heldNotice) error {
 		return nil
 	}
 	text := notice.Text
-	if factNotice(notice.Kind) {
-		// A fact never starts an agent: one stopped since sees it no more.
+	if factNotice(notice.Kind) && !notice.Start {
+		// Only a request_changes verdict to its author may start an agent.
 		if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(notice.Receiver)); !running.Online {
 			return nil
 		}
@@ -189,6 +191,13 @@ func (s *Server) sendNotice(ctx context.Context, notice heldNotice) error {
 	}
 	unlock := s.lock(notice.Receiver)
 	if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(notice.Receiver)); !running.Online {
+		// Recheck under the item lock: a stop between the earlier check
+		// and delivery must not turn a running-only fact into a startup.
+		if factNotice(notice.Kind) && !notice.Start {
+			unlock()
+			done(nil)
+			return nil
+		}
 		delivery = v1.Delivery_DELIVERY_UNSPECIFIED
 	}
 	sent, err := s.SendMessage(ctx, connect.NewRequest(&v1.SendMessageRequest{ItemId: notice.Receiver, Text: text, Delivery: delivery, ClientMessageId: noticePrefix + notice.EventID, StartMode: v1.AgentMode_AGENT_MODE_HEADLESS}))

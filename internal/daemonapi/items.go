@@ -41,7 +41,8 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 			return response(&v1.CreateItemResponse{Item: value}, err)
 		}
 	}
-	grantLevel, err := s.prepareTemplateItem(ctx, r)
+	about := &model.ItemAbout{}
+	grantLevel, err := s.prepareTemplateItem(ctx, r, about)
 	if err != nil {
 		return nil, err
 	}
@@ -119,6 +120,9 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 	}
 	if !upstream.Empty() {
 		prepared.Manifest.Upstream = upstream
+	}
+	if about.ItemID != "" {
+		prepared.Manifest.About = about
 	}
 	origin := model.ActingOrigin(ctx)
 	created, err := s.Local.CreateItem(ctx, coordinator.CreateItemRequest{Command: coordinator.CreateItemCommand{ID: commandID, ProtocolVersion: coordinator.ProtocolVersion, Manifest: prepared.Manifest, DescriptionDigest: coordinator.DescriptionDigest(r.Description), Actor: origin.Actor, For: origin.For, Cause: origin.Cause, CreatedAt: prepared.Manifest.CreatedAt}, Description: r.Description})
@@ -419,6 +423,9 @@ func (s *Server) ListItems(ctx context.Context, req *connect.Request[v1.ListItem
 		if !allowedState(r.States, m, true) || !labelMatch(r.LabelRules, m.Labels) {
 			continue
 		}
+		if r.AboutItemId != "" && (m.About == nil || m.About.ItemID != r.AboutItemId) {
+			continue
+		}
 		if r.Owner != "" && m.OwnerPrincipal() != r.Owner {
 			continue
 		}
@@ -435,7 +442,7 @@ func (s *Server) ListItems(ctx context.Context, req *connect.Request[v1.ListItem
 		}
 		// Items an item owns are its agent's to follow up: their attention
 		// goes to it, as notices.
-		if r.Owner == "" && m.Delegated() {
+		if r.Owner == "" && r.AboutItemId == "" && m.Delegated() {
 			continue
 		}
 		row := s.summary(ctx, m)

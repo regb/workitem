@@ -93,16 +93,17 @@ func (a *App) PromptItemVariables(ctx context.Context, itemID, prefix string, re
 func resolvePromptItem(id string) ResolveOptions { return ResolveOptions{Selector: id} }
 
 // PromptItemBase selects an immutable review snapshot when one exists, or
-// the branch head otherwise. It does not capture or modify a workspace.
-func (a *App) PromptItemBase(ctx context.Context, itemID string) (string, error) {
+// the branch head otherwise. It returns the selected revision ID alongside
+// its commit, empty for a head fallback. It does not modify a workspace.
+func (a *App) PromptItemBase(ctx context.Context, itemID string) (string, string, error) {
 	m, err := a.ResolveItem(ctx, resolvePromptItem(itemID))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if a.ReviewRecords != nil {
 		state, err := a.ReviewRecords.LoadReview(ctx, m.ID)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		revision := ""
 		if request := state.OutstandingRequest(); request != nil {
@@ -113,17 +114,17 @@ func (a *App) PromptItemBase(ctx context.Context, itemID string) (string, error)
 		if revision != "" {
 			captured, err := state.Find(revision)
 			if err != nil {
-				return "", err
+				return "", "", err
 			}
-			return captured.Commit, nil
+			return captured.Commit, revision, nil
 		}
 	}
 	values, err := a.PromptItemVariables(ctx, itemID, "target", []string{"target.head"})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if head := values["target.head"]; head != "" {
-		return head, nil
+		return head, "", nil
 	}
-	return "", errors.New("target item has no starting commit or branch head")
+	return "", "", errors.New("target item has no starting commit or branch head")
 }

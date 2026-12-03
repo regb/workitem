@@ -226,6 +226,12 @@ func renderItem(w io.Writer, item *v1.Item, description string) error {
 	if item.Owner != "" && item.Owner != "user:operator" {
 		fmt.Fprintln(w, "Owner:", item.Owner)
 	}
+	if item.About != nil {
+		fmt.Fprintln(w, "About item:", item.About.ItemId)
+		if item.About.Revision != "" {
+			fmt.Fprintln(w, "About revision:", item.About.Revision)
+		}
+	}
 	if description != "" {
 		fmt.Fprintln(w, "Description:", description)
 	}

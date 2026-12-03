@@ -42,6 +42,14 @@ Use `--file review.md` for longer feedback. Add `--follow-up` to wait for a busy
 
 Keep corrections within this task. File independent improvements as separate items instead of expanding its objective. Use `wi wait` for an external dependency, or `shelve` to return work to backlog; see [Lifecycle](../../concepts/lifecycle/).
 
+## Review verdict notices
+
+Recording `approve`, `request_changes`, or `withdraw_approval`, either directly or when publishing a review round, sends a wi notice to the author's agent and to its owner when the owner is an item. The notice identifies the reviewer, item and revision, and includes the review summary. It reports a fact, not instructions in the reviewer's name. A receiver does not hear notices for verdicts its own agent caused.
+
+Busy agents receive joined verdict notices after their turn ends. Approval and withdrawal notices go only to running agents. A changes request may start a stopped author's agent in headless mode, but never starts a stopped owner. It tells the author to read and address the threads, reply with evidence, and request the merge again. Thread bodies stay in the review records rather than being copied into chat. Retrying the same review operation does not send another verdict notice.
+
+`wi review notify` explicitly resends the round's generic feedback reminder to a running agent. It does not start an agent and is separate from automatic verdict notices.
+
 ## Finish
 
 Commit intended changes and ensure the checkout is clean:

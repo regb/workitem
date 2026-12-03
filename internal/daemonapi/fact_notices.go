@@ -16,16 +16,17 @@ import (
 // command from its reply, merged its request, granted it access. They are
 // written by wi, not in the name of whoever acted, so the agent reads them as
 // facts rather than as its user's instructions. They go only to a running
-// agent, never start one, and wait while it is busy, joined with the facts of
-// the same kind that arrive meanwhile.
+// agent, except a request_changes verdict may start its author. They wait
+// while it is busy, joined with facts of the same kind that arrive meanwhile.
 const (
 	noticeRan     = "ran"
 	noticeMerged  = "merged"
 	noticeGranted = "granted"
+	noticeVerdict = "verdict"
 )
 
 func factNotice(kind string) bool {
-	return kind == noticeRan || kind == noticeMerged || kind == noticeGranted
+	return kind == noticeRan || kind == noticeMerged || kind == noticeGranted || kind == noticeVerdict
 }
 
 // noticeOutputTail bounds the output a Run notice quotes.
@@ -55,10 +56,11 @@ func (s *Server) deliverFact(ctx context.Context, notice heldNotice) {
 	if receiver, err := s.canonical(ctx, notice.Receiver, 0); err != nil || receiver.Manifest.State == model.StateClosed {
 		return
 	}
-	if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(notice.Receiver)); !running.Online {
+	running, _ := s.App.AgentRuntimeStatus(ctx, resolve(notice.Receiver))
+	if !running.Online && !notice.Start {
 		return
 	}
-	if s.App.AgentBusy(ctx, notice.Receiver) {
+	if running.Online && s.App.AgentBusy(ctx, notice.Receiver) {
 		s.holdFact(notice)
 		return
 	}
@@ -76,6 +78,7 @@ func (s *Server) holdFact(notice heldNotice) {
 	var held heldNotice
 	if found, err := database.ReadProjection(heldNoticesProjection, notice.key(), &held); err == nil && found && held.Text != "" {
 		notice.Text = held.Text + "\n\n" + strings.Replace(notice.Text, "wi notice: ", "", 1)
+		notice.Start = notice.Start || held.Start
 	}
 	value, err := json.Marshal(notice)
 	if err != nil {

@@ -48,7 +48,7 @@ func TestPromptAboutUsesSnapshotsAndGrantRules(t *testing.T) {
 		t.Fatal("expected distinct snapshots")
 	}
 	latest := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{AboutItemId: target.Id, PromptTemplate: use}).Item
-	if latest.CreatedFromCommit != second.Revision.Commit {
+	if latest.CreatedFromCommit != second.Revision.Commit || latest.About.GetItemId() != target.Id || latest.About.GetRevision() != second.Revision.Id {
 		t.Fatalf("without a request, about must use latest captured revision: %v", latest)
 	}
 	// An outstanding request wins over a later independently captured revision.
@@ -68,11 +68,14 @@ func TestPromptAboutUsesSnapshotsAndGrantRules(t *testing.T) {
 	}
 	actor, _ := f.AgentClients(t, target.Id)
 	child := call(t, actor.Items.CreateItem, &v1.CreateItemRequest{AboutItemId: target.Id, PromptTemplate: use}).Item
-	if child.Repository.Id != repo || child.CreatedFromCommit != requestCommit || child.Upstream != nil || child.Owner != "item:"+target.Id {
+	if child.Repository.Id != repo || child.CreatedFromCommit != requestCommit || child.Upstream != nil || child.Owner != "item:"+target.Id || child.About.GetItemId() != target.Id || child.About.GetRevision() != request.RevisionId {
 		t.Fatalf("about item: %v request commit=%s", child, requestCommit)
 	}
 	shown := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id, IncludeDescription: true})
 	wantBody := strings.Join([]string{target.Id, request.RevisionId, git(t, checkout.Claim.Path, "rev-parse", "HEAD"), target.CreatedFromCommit, target.CreatedFromCommit, target.CreatedFromCommit}, " ")
+	if shown.Item.About.GetItemId() != target.Id || shown.Item.About.GetRevision() != request.RevisionId {
+		t.Fatalf("persisted about: %v", shown.Item.About)
+	}
 	if shown.Description != wantBody {
 		t.Fatalf("about variables: %q, want %q", shown.Description, wantBody)
 	}

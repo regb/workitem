@@ -147,6 +147,16 @@ message Item {
   ItemUpstream upstream = 24;
   // merge_request is absent after withdrawal or consumption by a merge.
   MergeRequest merge_request = 25;
+  // about is the target and revision selected when this item was created.
+  // Absent on ordinary items and items created before it was recorded.
+  ItemAbout about = 26;
+}
+
+// ItemAbout records creation context, independent of ownership and upstream.
+message ItemAbout {
+  string item_id = 1;
+  // revision is empty when creation used the target head without a snapshot.
+  string revision = 2;
 }
 
 // MergeRequestTarget is the branch and item identity resolved at request time.
@@ -455,8 +465,12 @@ message ListItemsRequest {
   string page_token = 8;
   // owner lists only the items this principal owns, such as an item's
   // delegations ("item:<id>"). Without it the list leaves out items owned by
-  // items: their owner follows them up.
+  // items, unless about_item_id is set: their owner follows them up.
   string owner = 9;
+  // about_item_id lists items created about this target, including delegations.
+  // Normal state defaults still apply: only open items unless states is set.
+  // Only items visible to the caller are returned.
+  string about_item_id = 10;
 }
 
 message ListItemsResponse {

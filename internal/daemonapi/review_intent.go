@@ -41,6 +41,9 @@ func (s *Server) SetReviewIntent(ctx context.Context, req *connect.Request[v1.Se
 	if err != nil {
 		return nil, checkpointError(err)
 	}
+	if !out.Reused {
+		s.noticeReviewVerdict(ctx, r.ItemId, r.RevisionId, coreApprovalKind(r.Kind), r.Message)
+	}
 	if r.Kind == v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW && !out.Reused {
 		if err := s.noticeMergeRequest(ctx, r.ItemId); err != nil {
 			return nil, partial(err, r.ItemId, "recorded merge request")

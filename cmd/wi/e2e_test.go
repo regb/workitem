@@ -205,6 +205,55 @@ func TestCLIUpstreamMerge(t *testing.T) {
 	}
 }
 
+func TestCLIItemAboutSurvivesDaemonRestart(t *testing.T) {
+	f := newBinaryFixture(t)
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "test", "--from", f.source, "--local")
+	var target v1.CreateItemResponse
+	f.json(&target, "new", "--repo", added.Repository.Id, "--title", "Target")
+	path := filepath.Join(f.root, "review.md")
+	if err := os.WriteFile(path, []byte("---\ntitle: Review\n---\nReview {{target.id}}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.run("prompt", "add", "review", "--file", path)
+	var head v1.CreateItemResponse
+	f.json(&head, "new", "--about", target.Item.Id, "--prompt-template", "review")
+	if head.Item.About.GetItemId() != target.Item.Id || head.Item.About.GetRevision() != "" {
+		t.Fatalf("head about: %v", head.Item.About)
+	}
+	f.run("state", "set", "active", "--item", target.Item.Id)
+	f.run("workspace", "ensure", target.Item.Id)
+	var workspace v1.GetWorkspaceResponse
+	f.json(&workspace, "workspace", "status", target.Item.Id)
+	claim := workspace.Checkout.Claim
+	captured, err := f.clients.Reviews.CaptureReviewRevision(context.Background(), connect.NewRequest(&v1.CaptureReviewRevisionRequest{ItemId: target.Item.Id, CaptureId: "about-snapshot", ExpectedClaimId: claim.Id, ExpectedClaimGeneration: claim.Generation}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshot v1.CreateItemResponse
+	f.json(&snapshot, "new", "--about", target.Item.Id, "--prompt-template", "review")
+	if snapshot.Item.About.GetRevision() != captured.Msg.Revision.Id || snapshot.Item.CreatedFromCommit != captured.Msg.Revision.Commit {
+		t.Fatalf("snapshot about: %v", snapshot.Item)
+	}
+	f.run("daemon", "stop")
+	f.run("daemon", "start")
+	for _, item := range []*v1.Item{head.Item, snapshot.Item} {
+		var shown v1.GetItemResponse
+		f.json(&shown, "show", item.Id)
+		if shown.Item.About.GetItemId() != target.Item.Id || shown.Item.About.GetRevision() != item.About.Revision {
+			t.Fatalf("about after restart: %v", shown.Item.About)
+		}
+		out := string(f.run("show", item.Id))
+		if !strings.Contains(out, "About item: "+target.Item.Id) || item.About.Revision != "" && !strings.Contains(out, "About revision: "+item.About.Revision) {
+			t.Fatalf("show about: %s", out)
+		}
+	}
+	list, err := f.clients.Items.ListItems(context.Background(), connect.NewRequest(&v1.ListItemsRequest{AboutItemId: target.Item.Id}))
+	if err != nil || len(list.Msg.Items) != 2 {
+		t.Fatalf("open about list after restart: %v %v", list, err)
+	}
+}
+
 func TestCLIAPIEndToEnd(t *testing.T) {
 	f := newBinaryFixture(t)
 	var added v1.AddRepositoryResponse
