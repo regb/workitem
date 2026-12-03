@@ -1,40 +1,30 @@
 package testutil
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
+
+	"github.com/regb/workitem/internal/privateprocess"
 )
 
 const testProcessRoot = "WI_TEST_PROCESS_ROOT"
 
-// IsolatedEnvironment keeps tooling available but removes live Wi, Pi, tmux,
-// and direnv context. All filesystem namespaces belong to the supplied root.
+// IsolatedEnvironment removes live context and puts filesystem namespaces under root.
 func IsolatedEnvironment(base []string, root string) []string {
-	env := make([]string, 0, len(base)+8)
-	for _, entry := range base {
-		key, _, _ := strings.Cut(entry, "=")
-		if key == "HOME" || strings.HasPrefix(key, "XDG_") || strings.HasPrefix(key, "WI_") || strings.HasPrefix(key, "PI_") || strings.HasPrefix(key, "DIRENV_") || strings.HasPrefix(key, "GIT_") || key == "GOBIN" || key == "GOPATH" || key == "TMUX" || key == "TMUX_PANE" || key == "TMUX_TMPDIR" {
-			continue
-		}
-		env = append(env, entry)
-	}
-	for _, pair := range [][2]string{
-		{"HOME", "home"}, {"XDG_DATA_HOME", "data"}, {"XDG_CONFIG_HOME", "config"},
-		{"XDG_CACHE_HOME", "cache"}, {"XDG_STATE_HOME", "state"}, {"XDG_RUNTIME_DIR", "run"},
-		{"PI_CODING_AGENT_DIR", "pi"}, {"GOBIN", "bin"}, {"GOPATH", "go"}, {"TMUX_TMPDIR", "tmux"},
-	} {
-		env = append(env, pair[0]+"="+filepath.Join(root, pair[1]))
-	}
-	return append(env, testProcessRoot+"="+root, "GIT_CONFIG_NOSYSTEM=1")
+	return append(privateprocess.Environment(base, root), testProcessRoot+"="+root)
 }
 
 // RunIsolatedTests is a TestMain guard against accidental use of an operator's
-// data root or sockets. Explicit helper-process children reuse the parent's
-// namespace so their test bootstrap and runtime variables remain intact.
-func RunIsolatedTests(run func() int) int {
+// data root or sockets. The outer process supervises a private executable copy
+// so even a test timeout or panic cannot bypass cleanup. Explicit helper-process
+// children reuse the parent's namespace and do not start another supervisor.
+func RunIsolatedTests(run func() int) (code int) {
 	if _, ok := isolatedRoot(); ok {
 		return run()
 	}
@@ -43,7 +33,15 @@ func RunIsolatedTests(run func() int) int {
 		fmt.Fprintln(os.Stderr, "isolate tests:", err)
 		return 1
 	}
-	defer os.RemoveAll(root)
+	defer func() {
+		if err := privateprocess.CleanupTest(root, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, "isolated tests: process cleanup failed:", err)
+			// Preserve evidence and executable files when cleanup cannot finish.
+			code = 1
+			return
+		}
+		_ = os.RemoveAll(root)
+	}()
 	for _, part := range []string{"home", "data", "config", "cache", "state", "run", "pi", "tmux"} {
 		if err := os.Mkdir(filepath.Join(root, part), 0700); err != nil {
 			fmt.Fprintln(os.Stderr, "isolate tests:", err)
@@ -73,7 +71,29 @@ func RunIsolatedTests(run func() int) int {
 			return 1
 		}
 	}
-	return run()
+	self, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "isolate tests:", err)
+		return 1
+	}
+	binary := filepath.Join(root, "test-runner")
+	if err := privateprocess.CopyExecutable(self, binary); err != nil {
+		fmt.Fprintln(os.Stderr, "isolate tests:", err)
+		return 1
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer cancel()
+	child := exec.CommandContext(ctx, binary, os.Args[1:]...)
+	child.Env = os.Environ()
+	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := child.Run(); err != nil {
+		if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() > 0 {
+			return exit.ExitCode()
+		}
+		fmt.Fprintln(os.Stderr, "isolated test runner:", err)
+		return 1
+	}
+	return 0
 }
 
 // isolatedRoot reports the private root RunIsolatedTests created for this test

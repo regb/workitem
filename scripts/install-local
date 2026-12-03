@@ -70,10 +70,12 @@ fi
 if [ -n "${WI_ITEM_CREDENTIAL_FILE:-}" ] && [ "$shared" -eq 0 ]; then
     private="${XDG_STATE_HOME:-$HOME/.local/state}/wi/builds/${WI_ID:-item}/bin"
     mkdir -p "$private"
-    GOBIN="$private" go install -ldflags "$ldflags" ./cmd/wi ./cmd/wi-github ./cmd/wi-usage
+    GOBIN="$private" go install -ldflags "$ldflags" ./cmd/wi ./cmd/wi-github ./cmd/wi-usage ./cmd/wi-smoke
     echo "built: $private/wi ($("$private/wi" version 2>/dev/null | head -1 || true))"
-    echo "The shared wi and its daemon are unchanged: run that build by its path,"
-    echo "with its own HOME and XDG roots, or install it with --shared."
+    echo "The shared wi and its daemon are unchanged. Smoke-test in disposable roots:"
+    echo "  $private/wi-smoke sh -c 'wi version; wi daemon start'"
+    echo "wi-smoke stops its private daemon, hosts, and children when the command exits."
+    echo "Do not launch background smoke tests directly from the build directory."
     exit 0
 fi
 

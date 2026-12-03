@@ -5,9 +5,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/regb/workitem/internal/process"
 	"github.com/regb/workitem/internal/xdg"
 )
 
@@ -38,6 +41,14 @@ func TestIsolatedEnvironment(t *testing.T) {
 }
 
 func TestIsolatedTestProcessDoesNotReachCallerSocket(t *testing.T) {
+	for _, crash := range []bool{false, true} {
+		t.Run("crash="+strconv.FormatBool(crash), func(t *testing.T) {
+			testIsolatedProcessCleanup(t, crash)
+		})
+	}
+}
+
+func testIsolatedProcessCleanup(t *testing.T, crash bool) {
 	root := ShortTempDir(t)
 	socket := filepath.Join(root, "live.sock")
 	listener, err := net.Listen("unix", socket)
@@ -61,7 +72,7 @@ func TestIsolatedTestProcessDoesNotReachCallerSocket(t *testing.T) {
 		}
 		env = append(env, entry)
 	}
-	env = append(env, "HOME="+root, "XDG_DATA_HOME="+root, "XDG_RUNTIME_DIR="+root, "WI_DAEMON_SOCKET="+socket, "WI_AGENT_DAEMON_SOCKET="+socket, "WI_ID=live", "PI_CODING_AGENT_DIR="+root, "GO_WANT_WI_ISOLATION_HELPER=1", "ISOLATION_REPORT="+filepath.Join(root, "report"))
+	env = append(env, "HOME="+root, "XDG_DATA_HOME="+root, "XDG_RUNTIME_DIR="+root, "WI_DAEMON_SOCKET="+socket, "WI_AGENT_DAEMON_SOCKET="+socket, "WI_ID=live", "PI_CODING_AGENT_DIR="+root, "GO_WANT_WI_ISOLATION_HELPER=1", "ISOLATION_CRASH="+strconv.FormatBool(crash), "ISOLATION_REPORT="+filepath.Join(root, "report"))
 	child := exec.Command(os.Args[0], "-test.run=^TestIsolatedEnvironmentHelper$")
 	child.Env = env
 	if output, err := child.CombinedOutput(); err != nil {
@@ -80,6 +91,14 @@ func TestIsolatedTestProcessDoesNotReachCallerSocket(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "wi")); !os.IsNotExist(err) {
 		t.Fatalf("test touched caller data root: %v", err)
+	}
+	pidText, err := os.ReadFile(filepath.Join(root, "report.pid"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, _ := strconv.Atoi(string(pidText))
+	if pid <= 0 || process.New().Alive(pid) {
+		t.Fatalf("isolated helper leaked process %d", pid)
 	}
 }
 
@@ -104,9 +123,47 @@ func TestIsolatedEnvironmentHelper(t *testing.T) {
 		if err := os.WriteFile(os.Getenv("ISOLATION_REPORT"), []byte(root), 0600); err != nil {
 			t.Fatal(err)
 		}
-		return 0
+		// Deliberately omit fixture cleanup. TestMain's backstop must reap this
+		// detached private executable before deleting its namespace.
+		self, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(self)
+		if err != nil {
+			t.Fatal(err)
+		}
+		binary := filepath.Join(root, "leaked-helper")
+		if err := os.WriteFile(binary, data, 0700); err != nil {
+			t.Fatal(err)
+		}
+		child := exec.Command(binary, "-test.run=^TestIsolationLeakChild$")
+		child.Env = os.Environ()
+		if err := child.Start(); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(os.Getenv("ISOLATION_REPORT") + ".pid"); err == nil {
+				// Wait cannot run before RunIsolatedTests performs cleanup.
+				go child.Wait()
+				if os.Getenv("ISOLATION_CRASH") == "true" {
+					os.Exit(23) // No defers run in the supervised test process.
+				}
+				return 0
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		_ = child.Process.Kill()
+		_ = child.Wait()
+		t.Fatal("leaked helper did not start")
+		return 1
 	})
-	if code != 0 {
-		t.Fatalf("isolated tests failed: %d", code)
+	want := 0
+	if os.Getenv("ISOLATION_CRASH") == "true" {
+		want = 23
+	}
+	if code != want {
+		t.Fatalf("isolated tests exited %d, want %d", code, want)
 	}
 }

@@ -49,6 +49,26 @@ func (i Inspector) darwin() bool {
 
 func New() Inspector { return Inspector{ProcRoot: "/proc"} }
 
+// List reads the process table. Callers must recheck identity before signalling.
+func (i Inspector) List() (map[int]Info, error) { return i.snapshot() }
+
+// Executable reads the kernel's executable path, not argv[0], which a caller
+// can replace. A removed Linux executable retains its original pathname.
+func (i Inspector) Executable(pid int) (string, error) {
+	if pid <= 0 {
+		return "", fmt.Errorf("invalid process id %d", pid)
+	}
+	if i.darwin() {
+		return darwinExecutable(pid)
+	}
+	root := i.ProcRoot
+	if root == "" {
+		root = "/proc"
+	}
+	path, err := os.Readlink(filepath.Join(root, strconv.Itoa(pid), "exe"))
+	return strings.TrimSuffix(path, " (deleted)"), err
+}
+
 func (i Inspector) Alive(pid int) bool {
 	info, err := i.Info(pid)
 	return err == nil && info.State != "Z"
