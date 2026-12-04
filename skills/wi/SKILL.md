@@ -105,6 +105,21 @@ wi config agents
 wi new --title "Fix issue 23" --prompt "Please look up issue 23 and fix it" --agent claude
 ```
 
+Your user may keep prompt templates for recurring work, such as a review. A template supplies the description and first message, and may set the agent, title and labels; check what it needs before using it. For work about another item, `--about` creates it in that item's repository, at the revision under review, with the access the template asks for on it, if you may pass that access on:
+
+```bash
+wi prompt list                                  # templates, with their inputs
+wi prompt show review --expanded --about ITEM   # preview without creating anything
+wi new --about ITEM --prompt-template review --start
+wi new --prompt-template triage --var area=parser --start
+```
+
+A backlog item filed long ago starts from the commit it was filed at. If it has no commits of its own yet, start it from its upstream's latest commit instead:
+
+```bash
+wi start --refresh ITEM
+```
+
 ## Talking to other items
 
 Ask another item's agent, and get its answer as the command's result:
