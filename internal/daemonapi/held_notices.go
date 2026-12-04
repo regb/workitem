@@ -45,6 +45,12 @@ type heldNotice struct {
 	For string `json:"for,omitempty"`
 	// Start permits a request_changes verdict to wake its stopped author.
 	Start bool `json:"start,omitempty"`
+	// followUp queues the notice behind a prompt delivered just before it,
+	// whose turn the agent's observed status may not show yet.
+	followUp bool
+	// Attempts counts failed deliveries; a notice is dropped after
+	// maxNoticeAttempts.
+	Attempts int `json:"attempts,omitempty"`
 }
 
 func heldKey(receiver, sender string) string { return receiver + "/" + sender }
@@ -110,19 +116,60 @@ func (s *Server) deliverHeld(ctx context.Context, receiver string) {
 	if err != nil || len(held) == 0 {
 		return
 	}
+	sent := false
 	for _, notice := range held {
 		// A merge request waits for its requesting turn as well as the
 		// receiver's. Delivering it earlier invites a merge that must fail.
 		if notice.Kind == "merge_request" && s.App.AgentBusy(ctx, notice.Sender) {
 			continue
 		}
-		if err := s.Core.Database().UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Delete: true}}); err != nil {
+		if err := s.deleteHeld(notice); err != nil {
 			return
 		}
+		// The first notice starts a turn; the others follow it, even
+		// before the agent is observed busy.
+		notice.followUp = sent
 		if err := s.sendNotice(ctx, notice); err != nil {
-			fmt.Fprintf(os.Stderr, "wi: deliver held notice from %s to %s: %v\n", notice.Sender, notice.Receiver, err)
+			fmt.Fprintf(os.Stderr, "wi: deliver held notice from %s to %s: %v; held again\n", notice.Sender, notice.Receiver, err)
+			// A notice that could not be delivered is held again, for the
+			// next settle or sweep, rather than lost.
+			s.rehold(notice)
+			continue
 		}
+		sent = true
 	}
+}
+
+// deleteHeld removes a held notice.
+func (s *Server) deleteHeld(notice heldNotice) error {
+	return s.Core.Database().UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Delete: true}})
+}
+
+// maxNoticeAttempts bounds how often a notice whose delivery fails is held
+// again: a failure that persists, such as a refusal, is not retried forever.
+const maxNoticeAttempts = 5
+
+// rehold keeps a notice whose delivery failed, unless one from the same
+// sender is held meanwhile: that one is newer.
+func (s *Server) rehold(notice heldNotice) {
+	notice.Attempts++
+	if notice.Attempts >= maxNoticeAttempts {
+		fmt.Fprintf(os.Stderr, "wi: dropped notice from %s to %s after %d failed deliveries\n", notice.Sender, notice.Receiver, notice.Attempts)
+		return
+	}
+	s.notices.mu.Lock()
+	defer s.notices.mu.Unlock()
+	database := s.Core.Database()
+	var newer heldNotice
+	if found, err := database.ReadProjection(heldNoticesProjection, notice.key(), &newer); err == nil && found {
+		return
+	}
+	notice.followUp = false
+	value, err := json.Marshal(notice)
+	if err != nil {
+		return
+	}
+	_ = database.UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Value: value}})
 }
 
 // deliverHeldSoon delivers what is held for an agent that just settled,
@@ -186,7 +233,7 @@ func (s *Server) sendNotice(ctx context.Context, notice heldNotice) error {
 	origin.For = notice.For
 	ctx, done := s.actOnItself(ctx, notice.Receiver, noticeClient, "notice", origin)
 	delivery := v1.Delivery_DELIVERY_PROMPT
-	if s.App.AgentBusy(ctx, notice.Receiver) {
+	if notice.followUp || s.App.AgentBusy(ctx, notice.Receiver) {
 		delivery = v1.Delivery_DELIVERY_FOLLOW_UP
 	}
 	unlock := s.lock(notice.Receiver)
