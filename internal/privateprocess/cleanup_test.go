@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -104,9 +105,12 @@ func TestCleanupPrivateExecutableAndDescendantsOnly(t *testing.T) {
 	var childPID int
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
+		// The file can exist before the child has written its PID.
 		if content, err := os.ReadFile(ready); err == nil {
-			childPID, _ = strconv.Atoi(string(content))
-			break
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(content))); err == nil && pid > 0 {
+				childPID = pid
+				break
+			}
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
