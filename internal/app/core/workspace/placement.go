@@ -124,6 +124,13 @@ type PlacementReleaseError struct{ Err error }
 func (e *PlacementReleaseError) Error() string { return "destroy placement: " + e.Err.Error() }
 func (e *PlacementReleaseError) Unwrap() error { return e.Err }
 
+// SlotDestroying reports a claim whose release passed its checks and began
+// destroying the driver's slot. Its slot no longer runs commands.
+func SlotDestroying(m model.Manifest) bool {
+	c := m.Checkout.Claim
+	return c != nil && c.Placement != nil && c.Placement.Driver != "host" && c.Placement.State == "destroying"
+}
+
 func (s *Service) destroyPlacement(ctx context.Context, m model.Manifest) error {
 	c := m.Checkout.Claim
 	if c == nil || c.Placement == nil || c.Placement.Driver == "host" {

@@ -66,6 +66,12 @@ func (a *App) ReleaseWorkItemWorkspace(ctx context.Context, opts ResolveOptions)
 // attachments, then checks that nothing uncommitted is left. It returns what
 // it removed.
 func (a *App) ensureCheckoutReleasable(ctx context.Context, m model.Manifest) ([]string, error) {
+	if workspacecore.SlotDestroying(m) {
+		// An earlier release found the checkout releasable, then failed to
+		// destroy its slot, which no longer runs commands. Releasing checks the
+		// host worktree again; only the destroy remains.
+		return nil, nil
+	}
 	removed, err := a.removeAttachedCopies(ctx, m)
 	if err != nil {
 		return removed, err
