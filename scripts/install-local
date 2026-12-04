@@ -79,30 +79,56 @@ if [ -n "${WI_ITEM_CREDENTIAL_FILE:-}" ] && [ "$shared" -eq 0 ]; then
     exit 0
 fi
 
-# The daemon accepts only agents of its own build: stop it with the build
-# that started it, and start it again with the new one.
-running=0
-if [ -x "$gobin/wi" ] && "$gobin/wi" daemon status >/dev/null 2>&1; then
-    running=1
-    "$gobin/wi" daemon stop >/dev/null
-fi
+# Build into a staging directory first: compiling takes a while, and a
+# client (an agent's wi call) would auto-start the old daemon if it were
+# already stopped.
+stage="$gobin/.wi-stage.$$"
+trap 'rm -rf "$stage"' EXIT HUP INT TERM
+mkdir -p "$stage"
+GOBIN="$stage" go install -ldflags "$ldflags" ./cmd/wi ./cmd/wi-github ./cmd/wi-usage
 
-go install -ldflags "$ldflags" ./cmd/wi ./cmd/wi-github ./cmd/wi-usage
+# The daemon accepts only agents of its own build: stop it with the build
+# that started it, swap the binaries in at once, and start it with the new
+# one. The previous wi is kept in the stage to stop an old daemon a client
+# may still have started in between.
+running=0
+if [ -x "$gobin/wi" ]; then
+    cp -p "$gobin/wi" "$stage/wi-previous"
+    if "$gobin/wi" daemon status >/dev/null 2>&1; then
+        running=1
+        "$gobin/wi" daemon stop >/dev/null
+    fi
+fi
+for name in wi wi-github wi-usage; do
+    mv -f "$stage/$name" "$gobin/$name"
+done
+
+# daemon_current says whether the running daemon is this build: wi version
+# adds a line when the daemon runs another build.
+daemon_current() {
+    ! "$gobin/wi" version 2>/dev/null | grep -q "another build"
+}
 
 if [ "$running" -eq 1 ]; then
     started=0
     for _ in 1 2 3 4 5 6; do
         if "$gobin/wi" daemon start >/dev/null 2>&1; then
-            started=1
-            break
+            if daemon_current; then
+                started=1
+                break
+            fi
+            # An old daemon was started meanwhile: stop it with its own build.
+            "$stage/wi-previous" daemon stop >/dev/null 2>&1 || "$gobin/wi" daemon stop >/dev/null 2>&1 || true
         fi
         sleep 2
     done
     if [ "$started" -eq 0 ]; then
-        echo "install-local: the daemon did not start again; run wi daemon start" >&2
+        echo "install-local: the daemon is not running this build; run wi daemon stop with the build it runs, then wi daemon start" >&2
         exit 1
     fi
 fi
+rm -rf "$stage"
+trap - EXIT HUP INT TERM
 
 # A sandbox's copy of wi follows the installed one.
 if [ -d "$HOME/.agentbox/tools/bin" ]; then
