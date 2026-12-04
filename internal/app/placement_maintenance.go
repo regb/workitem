@@ -152,18 +152,21 @@ func (a *App) CollectPlacementSlots(ctx context.Context, log io.Writer, phase fu
 		boundSources[key] = bound{key: key, backend: backend}
 		return nil
 	}
+	// A source that can no longer be invoked, such as a driver removed from
+	// the configuration, is reported and skipped: its slots are left alone.
+	destroyed, warnings := []string{}, []string{}
 	if err := add("host", nil, nil, ""); err != nil {
 		return nil, nil, err
 	}
 	for _, source := range sources {
 		if err := add(source.Driver, source.Config, source.Command, source.Path); err != nil {
-			return nil, nil, err
+			warnings = append(warnings, fmt.Sprintf("skipped a remembered %s driver source: %v", source.Driver, err))
 		}
 	}
 	for _, profile := range profiles.Profiles {
 		raw, _ := json.Marshal(profile.Config)
 		if err := add(profile.Driver, raw, nil, ""); err != nil {
-			return nil, nil, err
+			warnings = append(warnings, fmt.Sprintf("skipped profile %s: %v", profile.Name, err))
 		}
 	}
 	keys := make([]string, 0, len(boundSources))
@@ -181,7 +184,11 @@ func (a *App) CollectPlacementSlots(ctx context.Context, log io.Writer, phase fu
 		src := boundSources[key]
 		slots, err := src.backend.List(ctx, registry.Owner)
 		if err != nil {
-			return nil, nil, err
+			if ctx.Err() != nil {
+				return nil, warnings, ctx.Err()
+			}
+			warnings = append(warnings, fmt.Sprintf("could not list %s slots: %v", src.backend.Name(), err))
+			continue
 		}
 		for _, slot := range slots {
 			if slot.SlotID == "" || slot.Labels[slotprotocol.LabelOwner] != registry.Owner || slot.Labels[slotprotocol.LabelSlot] != slot.SlotID {
@@ -199,7 +206,7 @@ func (a *App) CollectPlacementSlots(ctx context.Context, log io.Writer, phase fu
 	phase("reading live claims")
 	manifests, errs := a.Store.ListManifests()
 	if len(errs) > 0 {
-		return nil, nil, fmt.Errorf("cannot read every claim; no slot collected: %w", errors.Join(errs...))
+		return nil, warnings, fmt.Errorf("cannot read every claim; no slot collected: %w", errors.Join(errs...))
 	}
 	// Slot identity is installation-wide. Never collect an ID a claim names,
 	// even if a profile was edited or a driver reported conflicting metadata.
@@ -209,7 +216,6 @@ func (a *App) CollectPlacementSlots(ctx context.Context, log io.Writer, phase fu
 			known[c.Placement.SlotID] = true
 		}
 	}
-	destroyed, warnings := []string{}, []string{}
 	seen := map[string]bool{}
 	phase("destroying orphan slots")
 	for _, candidate := range candidates {

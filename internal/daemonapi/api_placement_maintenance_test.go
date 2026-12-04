@@ -202,3 +202,39 @@ func TestDirectoryCreateFailureKeepsPinnedReservation(t *testing.T) {
 		t.Fatal(failed, ready)
 	}
 }
+
+// A remembered driver that can no longer run must not stop collection from
+// other drivers; its slots are left alone and reported.
+func TestCollectSkipsUnreachableDriverSource(t *testing.T) {
+	t.Parallel()
+	directory := apitest.Command(t, "./internal/apitest/directory")
+	root := t.TempDir()
+	wrapper := filepath.Join(root, "gone-driver")
+	if err := os.WriteFile(wrapper, []byte(fmt.Sprintf("#!/bin/sh\nexec %q \"$@\"\n", directory)), 0700); err != nil {
+		t.Fatal(err)
+	}
+	f := apitest.New(t, apitest.WithConfig(fmt.Sprintf("[slot_drivers.gone]\ncommand=[%q]\n[slot_drivers.directory]\ncommand=[%q]\n", wrapper, directory)))
+	slots := filepath.Join(root, "slots")
+	settings, _ := structpb.NewStruct(map[string]any{"dir": filepath.Join(root, "gone-slots")})
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "gone", Driver: "gone", Config: settings}})
+	apitest.Wait(t, f.Clients, call(t, f.Clients.Placements.CheckPlacementProfile, &v1.CheckPlacementProfileRequest{Profile: "gone"}).Job)
+	call(t, f.Clients.Placements.DeletePlacementProfile, &v1.DeletePlacementProfileRequest{Name: "gone"})
+	if err := os.Remove(wrapper); err != nil {
+		t.Fatal(err)
+	}
+	settings, _ = structpb.NewStruct(map[string]any{"dir": slots})
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "directory", Driver: "directory", Config: settings}})
+	profiles, err := f.Core().Database().PlacementProfiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, _ := json.Marshal(map[string]string{"dir": slots})
+	orphan, err := (slotdriver.Client{Driver: "directory", Path: directory, Config: config}).Create(t.Context(), slotprotocol.CreateRequest{SlotID: "wi-orphan", Owner: profiles.Owner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	collected := apitest.Wait(t, f.Clients, call(t, f.Clients.Placements.CollectSlots, &v1.CollectSlotsRequest{}).Job)
+	if got := collected.GetCollectSlots().GetDestroyed(); len(got) != 1 || got[0] != orphan.SlotID || len(collected.Warnings) == 0 {
+		t.Fatal(collected)
+	}
+}

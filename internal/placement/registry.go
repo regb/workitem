@@ -33,6 +33,14 @@ type Backend struct {
 	Command []string
 }
 
+// Name names the driver in messages.
+func (b *Backend) Name() string {
+	if b.Client != nil {
+		return b.Client.Driver
+	}
+	return b.Native.Describe().Name
+}
+
 func (b *Backend) Describe(ctx context.Context) (slotprotocol.Description, error) {
 	if b.Client != nil {
 		return b.Client.Describe(ctx)
