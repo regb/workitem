@@ -46,6 +46,8 @@ func (c *Client) ChangePlacementProfile(ctx context.Context, command ChangePlace
 	return result, err
 }
 
+// The profiles record is canonical state kept in the projections bucket, as
+// agent profiles are; its events record only which profile changed.
 func readPlacementProfilesTx(tx *bolt.Tx) (model.PlacementProfiles, error) {
 	record := model.PlacementProfiles{Profiles: []model.PlacementProfile{}}
 	bucket := tx.Bucket(bucketProjections).Bucket([]byte(PlacementProfilesProjection))

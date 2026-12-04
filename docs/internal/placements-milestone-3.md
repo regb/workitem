@@ -148,3 +148,98 @@ Left as they are, for later milestones or a decision:
   home then (milestone 4).
 - `wi start --place` writes the manifest from the API handler, under the item
   lock and after the revision check, rather than through a use case.
+
+## Fixes before milestone 4
+
+The placements item reviewed the merged milestone against its design. Each
+point was checked against the code before it was changed.
+
+Fixed:
+
+- **Collection raced claims.** Collection read the claims once and then
+  destroyed, holding no lock against claiming. With `reuse = slot` a slot ID
+  is deterministic, a forced close can leave the resource alive, and create
+  returns the existing slot for its ID, so a claim reserving that ID after the
+  read got the orphan back and collection then destroyed it. Claims save their
+  reservation under the repository's slot-assignment lock; collection now
+  reads the claims again and destroys under that same lock. Create asks the
+  driver for a new `wi.repository` label naming the lock; a slot without it
+  holds back every repository (the per-repository locks share a reader lock
+  that collection then takes exclusively). The test holds the lock while
+  collection runs, reserves the slot once collection has read the claims,
+  and fails without the fix.
+- **Large environments failed.** The exec request travelled in one
+  environment variable capped at 96 KiB, smaller than an agent's environment
+  commonly is. Protocol version 3 sends it on file descriptor 3, bounded at
+  4 MiB like other requests; the driver reads it to end of file and closes it
+  before running the process. `slotprotocol.StartExec` and `Run` implement
+  both sides; version 2 drivers are refused. The conformance kit checks a
+  256 KiB environment and that the descriptor does not reach the process, and
+  client and direct-slot tests pass a 400 KiB agent environment.
+- **An exec without an environment inherited the daemon's.** A direct slot
+  now sends an empty environment then; only explicit variables cross. The
+  host slot is unchanged: it is the daemon's own host.
+- **Direct slot identity.** `Kind` and `Isolation` come from the claim's
+  pinned placement, not host constants.
+- **Embedding.** `directSlot` implements `Slot` explicitly. Each operation
+  states where it runs: files, status, snapshots, review capture and the
+  setup marker in the daemon on the shared worktree's host path; processes,
+  including checkout Git commands through `GitOperations`, through the
+  driver. The end-to-end test's comment claimed every process went through
+  the driver; it now says which do.
+- **Path readers.** `checkoutPath` is now the path in the slot (the agent's
+  working directory, its conversation directory, the checkout snapshot);
+  `checkoutHostPath` serves host consumers (tmux sessions and pane checks,
+  the supervising `wi agent exec` process, direnv). Project trust and the
+  merge source use the in-slot path; project trust accepts only host slots,
+  where both are equal. Plugin `Subject.CheckoutPath` and `BoundaryPath`
+  stay host paths, documented as such: direnv reads host files, and an empty
+  host path makes it do nothing, which is the intended behaviour for
+  enclosed slots. The boundary test now counts `HostPath` readers per
+  function as it did `Path` readers, so a new reader of either needs a
+  classification.
+- **Reuse.** `reuse = slot` kept nothing for drivers. `Registry.Profile`
+  refuses it for drivers other than `host`, and a driver profile's reuse
+  defaults to `none`. Existing pinned claims are untouched.
+- **Isolation rules.** "Slot reuse cannot claim isolation" moved from
+  `PlacementProfile.Validate` to `Registry.Profile` with the other not-yet
+  checks, since milestone 7 may let reuse that resets the home directory
+  claim isolation. The model keeps "a shared worktree cannot claim
+  isolation", which holds for every driver.
+- **Removing a named profile.** Removal is refused while open items without
+  a claim name the profile, and the refusal lists them. Claimed items keep
+  their pinned settings; closed items do not hold a profile back.
+- **`-C` arguments.** `GitOperations` refuses a Git command naming a
+  directory other than `.` (or a working directory other than the slot root)
+  instead of dropping it.
+- **Documentation.** `wi help placement` and the slot driver notes state that
+  only the host worktree is reused, terminals are refused and
+  `pass_environment` is not applied on driver slots, and that a pinned
+  driver command keeps running, for its claims and for collection, after the
+  driver leaves `slot_drivers`.
+
+Decided:
+
+- **Declared isolation against the driver.** Cheap, so added:
+  `Registry.Profile` refuses a profile claiming more isolation than the
+  driver's description. Worktree mode on an enclosing driver is held at
+  `none` by the model's shared-worktree rule, whatever the driver.
+- **Placement profile storage.** Placement profiles are stored exactly as
+  agent profiles are: one canonical record in the projections bucket, with a
+  revision fence and a compact `*.changed` event carrying name, kind of
+  change and revision. Nothing rebuilds that bucket from events, so neither
+  record is lost, and they are consistent with each other already. Making
+  either rebuildable from events would mean events carrying whole profiles,
+  for both kinds together; that is not needed for milestone 4 and was not
+  done.
+
+Notes:
+
+- Checkout Git commands through `GitOperations` still pass the daemon's
+  repository environment explicitly, as `cmd.Env`. That is an explicit
+  environment, so it crosses into a host-kind driver slot; an enclosing
+  driver (milestone 5) needs Git's environment from the slot instead.
+- Removal checks unclaimed items inside the profile transaction, but item
+  creation checks the profile in a separate transaction, so an item created
+  concurrently with removal can still name a removed profile; its claim then
+  fails with "not found", as before.
