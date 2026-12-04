@@ -151,7 +151,7 @@ wi merge --item ITEM                # its outstanding request
 wi merge --item ITEM --revision rN  # a specific captured revision
 ```
 
-When you judge that a change needs review, have another item review it, then merge with `--approved --by REVIEWER`, naming that reviewer: the merge fails and nothing moves unless the revision carries its approval and no reviewer's latest verdict asks for changes. Without `--by`, an approval from anyone with message access counts.
+When you judge that a change needs review, have another item review it, then merge with `--approved --by REVIEWER`, naming that reviewer: the merge fails and nothing moves unless the revision carries its approval and no reviewer's latest verdict asks for changes. Without `--by`, an approval counts only from a reviewer outside the item's own tree: the item's agent, its delegations, and items in its owner chain below you cannot approve it. `--by` cannot name the item or its delegations. When a reviewer requests changes on your item's revision, you are told; address the threads and request the merge again.
 
 ## Closing items
 
