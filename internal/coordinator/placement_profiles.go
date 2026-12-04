@@ -218,8 +218,8 @@ func (d *Database) ChangePlacementProfile(command ChangePlacementProfileCommand)
 
 // unclaimedItemsNamingPlacementTx lists open items that would claim their
 // next workspace with the named profile. Claimed items keep their pinned
-// settings; closed items are not refused, and reopening one whose profile is
-// gone fails until it is given another.
+// settings. Closed items do not hold a profile back: reopening one whose
+// profile is gone fails with "not found".
 func unclaimedItemsNamingPlacementTx(tx *bolt.Tx, name string) ([]string, error) {
 	bucket := tx.Bucket(bucketProjections).Bucket([]byte(ManifestProjection))
 	if bucket == nil {

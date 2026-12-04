@@ -24,9 +24,15 @@ wi new --place development --title 'Test the environment' --start --agent-mode h
 ```
 
 For this milestone only `host` kinds with isolation `none`, mounted host
-paths and shared Unix sockets are accepted. Only `worktree` checkout mode
-and `slot` or `none` reuse are accepted. The built-in host profile requires
-`slot`. Clone exchange, enclosing drivers, relayed transports and prepared
+paths and shared Unix sockets are accepted. Only `worktree` checkout mode is
+accepted. Only the host worktree is reused: the built-in host profile
+requires `slot`, and other drivers require `none`, their default, since their
+slot is destroyed at every release until slot reuse is implemented. A profile
+cannot claim more isolation than its driver describes, and a shared worktree
+claims none whatever the driver. `pass_environment` is validated and pinned
+but not applied yet: a process in a driver slot receives only the variables
+wi sets for it. Terminals are refused on driver slots, so their agents run
+headless. Clone exchange, enclosing drivers, relayed transports and prepared
 images belong to later milestones. The directory driver does not allocate a
 terminal. The supported directory-agent test uses headless mode; local TUI
 behavior is unchanged.
@@ -84,7 +90,17 @@ The claim pins driver command, settings, PATH, platform, handle and slot
 identity before use. The reservation is saved before create. Retrying an
 interrupted create finds the same driver resource even if the profile was
 edited or removed. A ready claim uses its pinned settings, not the current
-profile.
+profile. The pinned command keeps running for that claim, and collection
+keeps invoking it, after the driver is removed from `slot_drivers` or
+pointed at another executable: removing a driver from the configuration does
+not stop existing claims from using it. Release or close those claims first
+to stop using a driver.
+
+A profile that unclaimed open items name cannot be removed; the refusal names
+them. Claimed items keep their pinned settings, and closed items do not hold
+a profile back: reopening one whose profile is gone fails with "not found",
+and moving an item that held a claim to another profile is a later
+milestone.
 
 `doctor` and `collect` are daemon jobs. Doctor requires write on its placement
 profile and checks a throwaway slot, then destroys it even after cancellation.
@@ -95,7 +111,9 @@ may observe doctor jobs, and profile writers may cancel them. Other job
 cancellation rules are unchanged.
 
 Collect requires installation administration. It lists driver resources
-before rereading claims, preserves every reservation, skips active doctor
+before rereading claims, preserves every reservation (reading the claims
+again under the slot's repository's slot-assignment lock just before each
+destroy, so a claim reserving a deterministic slot ID meanwhile keeps it), skips active doctor
 slots, and never collects another installation's resources. Sources are
 remembered transactionally before create, so profile deletion or a forced
 close cannot hide an orphan. Source history is bounded to 1024 distinct

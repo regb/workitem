@@ -549,14 +549,14 @@ var helpDocs = map[string]helpDoc{
 	"placement": {
 		Summary:     "Manage placement profiles and inspect slot drivers",
 		Usage:       []string{"wi placement profile list", "wi placement profile add|put NAME [--driver DRIVER] [options] [KEY=VALUE...]", "wi placement profile remove NAME", "wi placement drivers", "wi placement default [PROFILE] --repo NAME", "wi placement doctor PROFILE [--command NAME]", "wi placement collect"},
-		Description: []string{"Placement profiles select where checkouts and agents run. They are separate from agent profiles. add refuses an existing name; put replaces the complete profile. Mutations use the list revision to reject concurrent changes. default reads or sets a repository's placement profile; an empty PROFILE clears it to local.", "doctor checks a profile in a throwaway slot, and collect destroys slots no claim names; both run as jobs. Collecting needs the installation admin."},
+		Description: []string{"Placement profiles select where checkouts and agents run. They are separate from agent profiles. add refuses an existing name; put replaces the complete profile. Mutations use the list revision to reject concurrent changes. default reads or sets a repository's placement profile; an empty PROFILE clears it to local.", "doctor checks a profile in a throwaway slot, and collect destroys slots no claim names; both run as jobs. Collecting needs the installation admin.", "Limits of slot drivers other than host: they run in the shared host worktree with isolation none; only the host worktree is reused, so their slot is destroyed at every release and their reuse must be none; terminals are refused, so their agents run headless; pass_environment is validated and pinned but not applied yet. A claim keeps the driver command it was pinned with, even after the driver is removed from slot_drivers. A profile that unclaimed items name cannot be removed."},
 		Options: []helpOption{
 			{"--driver DRIVER", "Slot driver; defaults to host. wi placement drivers lists them."},
 			{"--label LABEL", "Display label."},
 			{"--checkout-mode MODE", "Checkout mode."},
-			{"--isolation POLICY", "Isolation policy."},
-			{"--reuse POLICY", "Slot reuse policy."},
-			{"--pass-environment NAME", "Pass this environment variable; repeatable."},
+			{"--isolation POLICY", "Isolation policy: none, process, container or vm, no more than the driver enforces."},
+			{"--reuse POLICY", "Slot reuse: slot keeps the slot for the next claim, none destroys it. Defaults to slot for host and none for other drivers, which cannot reuse yet."},
+			{"--pass-environment NAME", "Pass this environment variable; repeatable. Not applied yet."},
 			{"--set KEY=VALUE", "Driver config value, parsed as JSON when valid; repeatable."},
 		},
 		SeeAlso: []string{"new", "start", "access"},
