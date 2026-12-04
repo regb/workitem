@@ -130,6 +130,7 @@ func (e AccessEntry) Validate() error {
 	}
 	return nil
 }
+
 // Matches reports whether the entry applies to subject on target. An
 // every-item entry scoped to a repository applies only to that repository's
 // items: use ItemTargetAccess, which knows an item's repository.

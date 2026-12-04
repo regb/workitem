@@ -82,6 +82,7 @@ func TestAccessMigrationRefusesMalformedRecords(t *testing.T) {
 		})
 	}
 }
+
 // Agents request merges and their owners merge: registering a repository
 // gives no agent write on its integration branch, and the defaults step 1
 // created are removed when the database opens, while a person's own grant

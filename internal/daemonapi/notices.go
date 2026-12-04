@@ -159,7 +159,13 @@ func (s *Server) deliverTurnNotice(ctx context.Context, receiverID string, answe
 			return s.holdNotice(receiverID, answering.ID, kind, eventID)
 		}
 	}
-	return s.sendNotice(ctx, heldNotice{Receiver: receiverID, Sender: answering.ID, Kind: kind, EventID: eventID, Turns: 1})
+	if err := s.sendNotice(ctx, heldNotice{Receiver: receiverID, Sender: answering.ID, Kind: kind, EventID: eventID, Turns: 1}); err != nil {
+		// The agent may have started a turn since it was seen idle: hold the
+		// notice for its next settle rather than lose it.
+		fmt.Fprintf(os.Stderr, "wi: notice to %s of %s's turn: %v; held\n", receiverID, answering.ID, err)
+		return s.holdNotice(receiverID, answering.ID, kind, eventID)
+	}
+	return nil
 }
 
 // noticePrefix begins a notice's message ID.

@@ -336,6 +336,7 @@ func (s *Server) deliverAccessNotice(ctx context.Context, subject, ownerID, send
 		}
 	}
 	if err := s.sendNotice(ctx, notice); err != nil {
-		fmt.Fprintf(os.Stderr, "wi: notice refusal of %s to %s: %v\n", subject, ownerID, err)
+		fmt.Fprintf(os.Stderr, "wi: notice refusal of %s to %s: %v; held\n", subject, ownerID, err)
+		s.rehold(notice)
 	}
 }

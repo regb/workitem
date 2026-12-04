@@ -336,7 +336,9 @@ func TestRepositoriesIntegrateBesideTheItemsAgent(t *testing.T) {
 	eventually(t, "a running turn", func() bool {
 		return call(t, f.Clients.Agents.GetAgent, &v1.GetAgentRequest{ItemId: item}).Agent.Status == v1.AgentStatus_AGENT_STATUS_BUSY
 	})
-	if job := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true}).Job); job.State != v1.JobState_JOB_STATE_FAILED || !strings.Contains(job.Error, "busy running a turn") {
+	// Either refusal holds the merge back while the agent works: its turn, or
+	// a capture its turn started, whichever the merge checks first.
+	if job := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true}).Job); job.State != v1.JobState_JOB_STATE_FAILED || !strings.Contains(job.Error, "busy running a turn") && !strings.Contains(job.Error, "capture is in progress") {
 		t.Fatalf("a merge under a running turn: %v", job)
 	}
 	forged := f.ClientsWith(t, func() (string, error) { return "wi_item_" + item + "_" + strings.Repeat("A", 43), nil })
