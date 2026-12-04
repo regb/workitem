@@ -326,6 +326,12 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 					_ = emit(p.RuntimeEvent{Type: p.EventAgentSettled, Outcome: "failed", Failed: true, ReasonCode: "usage_limit", UsageProvider: "test", Readiness: "ready"})
 					continue
 				}
+				if _, rest, ok := strings.Cut(c.Message, "write file "); ok {
+					// An edit in the agent's working directory, wherever it runs.
+					if name := strings.Fields(rest); len(name) > 0 && filepath.IsLocal(name[0]) {
+						_ = os.WriteFile(filepath.Join(r.Runtime.CWD, name[0]), []byte("written by the agent\n"), 0644)
+					}
+				}
 				answer := "Echo: " + c.Message
 				content.Update(p.EventMessageDelta, answer, "")
 				mu.Lock()

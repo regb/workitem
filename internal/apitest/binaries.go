@@ -107,3 +107,7 @@ func build(pkgs ...string) ([]string, error) {
 	}
 	return paths, nil
 }
+
+// DirectoryExecLog is the file in a directory profile's configured directory
+// where ./internal/apitest/directory records the argv of every exec.
+const DirectoryExecLog = "exec.log"
