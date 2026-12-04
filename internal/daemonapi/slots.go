@@ -16,12 +16,22 @@ func checkoutPath(checkout model.Checkout) string {
 	if err != nil {
 		return ""
 	}
-	return slot.Path()
+	return slot.HostPath()
+}
+
+type observationSlot struct{ workspacecore.Slot }
+
+func (s observationSlot) Head(ctx context.Context) (string, error) {
+	return workspacecore.GitOperations(s.Slot).Head(ctx)
 }
 
 func observationSlots(a *app.App) coordinator.ObservationSlots {
 	slots := workspacecore.NewSlots(a.Git, a.ResolveItem)
 	return func(ctx context.Context, m model.Manifest) (coordinator.ObservationSlot, error) {
-		return slots.Slot(ctx, m)
+		slot, err := slots.Slot(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		return observationSlot{Slot: slot}, nil
 	}
 }

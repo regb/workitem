@@ -109,8 +109,10 @@ type realClock struct{}
 func (realClock) Now() time.Time { return time.Now() }
 
 type App struct {
-	Store                Store
-	Git                  Git
+	Store Store
+	Git   Git
+	// WorkspaceSlots overrides host slots, for other placements and tests.
+	WorkspaceSlots       workspacecore.SlotProvider
 	Tmux                 Tmux
 	ConversationBackends map[string]ConversationBackend
 	Preparation          plugin.Pipeline

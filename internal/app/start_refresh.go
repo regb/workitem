@@ -145,14 +145,14 @@ func (a *App) RefreshItemStart(ctx context.Context, opts ResolveOptions) (result
 			return result, err
 		}
 		targetInfo, targetErr := os.Stat(target.Path)
-		slotInfo, slotErr := os.Stat(slot.Path())
+		slotInfo, slotErr := os.Stat(slot.HostPath())
 		if m.Checkout.Claim == nil || targetErr != nil || slotErr != nil || !os.SameFile(targetInfo, slotInfo) {
 			return result, fmt.Errorf("item branch is checked out outside its claimed workspace")
 		}
-		if err := slot.EnsureNoOperationInProgress(ctx, "refresh start"); err != nil {
+		if err := workspacecore.GitOperations(slot).EnsureNoOperationInProgress(ctx, "refresh start"); err != nil {
 			return result, err
 		}
-		if err := slot.EnsureClean(ctx); err != nil {
+		if err := workspacecore.GitOperations(slot).EnsureClean(ctx); err != nil {
 			return result, err
 		}
 	}
@@ -167,7 +167,7 @@ func (a *App) RefreshItemStart(ctx context.Context, opts ResolveOptions) (result
 		return result, fmt.Errorf("branch refreshed to %s; recording start failed: %w", result.To, err)
 	}
 	if target != nil && old != result.To {
-		if err := slot.ReadTreeMergeUpdate(durableCtx, old, result.To); err != nil {
+		if err := workspacecore.GitOperations(slot).ReadTreeMergeUpdate(durableCtx, old, result.To); err != nil {
 			return result, fmt.Errorf("branch refreshed to %s; checkout synchronization failed, work preserved: %w", result.To, err)
 		}
 	}

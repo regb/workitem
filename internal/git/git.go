@@ -28,6 +28,36 @@ type WorktreeInfo struct {
 
 type Client struct {
 	Path string
+	// RunCommand and PathExists let checkout helpers execute in a slot rather
+	// than assuming that its paths name files on the daemon's host.
+	RunCommand func(context.Context, *exec.Cmd) error
+	PathExists func(context.Context, string, string) (bool, error)
+}
+
+func (c Client) run(ctx context.Context, cmd *exec.Cmd) error {
+	if c.RunCommand != nil {
+		return c.RunCommand(ctx, cmd)
+	}
+	return cmd.Run()
+}
+
+func (c Client) pathExists(ctx context.Context, dir, path string) (bool, error) {
+	if c.PathExists != nil {
+		return c.PathExists(ctx, dir, path)
+	}
+	_, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Executable is the configured Git binary, also used by slot command helpers.
+func (c Client) Executable() string {
+	if c.Path == "" {
+		return "git"
+	}
+	return c.Path
 }
 
 func New(path string) Client {
@@ -325,9 +355,9 @@ func (c Client) EnsureNoOperationInProgress(ctx context.Context, dir, action str
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(dir, path)
 		}
-		if _, err := os.Stat(path); err == nil {
+		if exists, err := c.pathExists(ctx, dir, path); err == nil && exists {
 			return fmt.Errorf("cannot %s while Git operation marker %s exists", action, marker)
-		} else if !os.IsNotExist(err) {
+		} else if err != nil {
 			return fmt.Errorf("inspect Git operation marker %s: %w", marker, err)
 		}
 	}
@@ -514,13 +544,16 @@ func (c Client) output(ctx context.Context, dir string, args ...string) (string,
 	}
 	cmd := exec.CommandContext(ctx, path, append([]string{"-C", dir}, args...)...)
 	cmd.Env = repositoryEnvironment()
-	b, err := cmd.CombinedOutput()
+	var output strings.Builder
+	cmd.Stdout, cmd.Stderr = &output, &output
+	err := c.run(ctx, cmd)
+	b := output.String()
 	if err != nil {
-		text := strings.TrimSpace(string(b))
+		text := strings.TrimSpace(b)
 		if text != "" {
 			return "", fmt.Errorf("git %s: %s: %w", strings.Join(args, " "), text, err)
 		}
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
-	return string(b), nil
+	return b, nil
 }

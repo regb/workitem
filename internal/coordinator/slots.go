@@ -12,6 +12,7 @@ import (
 // together, rather than combining separate Git observations.
 type ObservationSlot interface {
 	Path() string
+	HostPath() string
 	Ensure(context.Context) error
 	Head(context.Context) (string, error)
 	Snapshot(context.Context) (head, branch, status string, err error)

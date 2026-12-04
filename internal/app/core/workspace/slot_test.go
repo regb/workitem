@@ -18,17 +18,10 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(testutil.RunIsolatedTests(m.Run)) }
 
-type slotGit struct {
-	fakeGit
-	commits int
-}
+type slotGit struct{ fakeGit }
 
 func (g *slotGit) ListFiles(context.Context, string) ([]string, error) {
 	return []string{"file.txt", "report.pdf"}, nil
-}
-func (g *slotGit) CommitAll(context.Context, string, string) (string, error) {
-	g.commits++
-	return "commit", nil
 }
 
 func TestHostSlotOperationsAndFences(t *testing.T) {
@@ -87,9 +80,6 @@ func TestHostSlotOperationsAndFences(t *testing.T) {
 	if status, err := slot.Status(ctx); err != nil || !status.Git.Dirty || !status.Git.BranchMatches {
 		t.Fatalf("status %+v %v", status, err)
 	}
-	if commit, err := slot.CommitAll(ctx, "message"); err != nil || commit != "commit" {
-		t.Fatalf("commit %q %v", commit, err)
-	}
 	var out bytes.Buffer
 	code, err := slot.Exec(ctx, ExecRequest{Argv: []string{"/bin/sh", "-c", "printf '%s' \"$VALUE\"; exit 3"}, Environment: []string{"VALUE=slot"}, Stdout: &out})
 	if err != nil || code != 3 || out.String() != "slot" {
@@ -130,7 +120,7 @@ func TestHostSlotOperationsAndFences(t *testing.T) {
 		if _, err := slot.Save(ctx, "file.txt", "bad", saved.SHA256); !errors.Is(err, apperr.Stale) {
 			t.Fatalf("stale save: %v", err)
 		}
-		if _, err := slot.CommitAll(ctx, "bad"); !errors.Is(err, apperr.Stale) {
+		if _, err := GitOperations(slot).CommitAll(ctx, "bad"); !errors.Is(err, apperr.Stale) {
 			t.Fatalf("stale commit: %v", err)
 		}
 		if _, err := slot.Exec(ctx, ExecRequest{Argv: []string{"/bin/sh", "-c", "touch stale"}}); !errors.Is(err, apperr.Stale) {
@@ -139,9 +129,6 @@ func TestHostSlotOperationsAndFences(t *testing.T) {
 		if _, err := slot.Read(ctx, "file.txt"); err != nil {
 			t.Fatalf("read should not fence: %v", err)
 		}
-	}
-	if git.commits != 1 {
-		t.Fatalf("stale commit reached git: %d", git.commits)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "stale")); !os.IsNotExist(err) {
 		t.Fatal("stale exec ran")

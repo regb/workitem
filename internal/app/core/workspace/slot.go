@@ -18,44 +18,45 @@ import (
 )
 
 // Slot is the checkout and process access for one workspace claim.
-// Save and CommitAll require the caller to hold the item's resource-operation
+// Save and mutating helpers require the caller to hold the item's resource-operation
 // lock. Exec checks the fence before starting, but does not hold a lock while
 // the command runs: commands may themselves call wi.
 type Slot interface {
+	// Identity. Path is inside the slot and is suitable for command environments.
+	// HostPath is for host consumers such as tmux and rendering. It may be empty.
 	Path() string
 	HostPath() string
-	Ensure(context.Context) error
+
+	// Files. These operations do not require a host-visible checkout.
 	List(context.Context) ([]string, bool, error)
 	Read(context.Context, string) (workspacefiles.File, error)
 	ReadDocument(context.Context, string) ([]byte, string, error)
 	Save(context.Context, string, string, string) (workspacefiles.File, error)
 	Search(context.Context, string) ([]string, error)
-	Status(context.Context) (StatusResult, error)
-	Snapshot(context.Context) (head, branch, status string, err error)
-	CommitAll(context.Context, string, ...string) (string, error)
-	Exec(context.Context, ExecRequest) (int, error)
-	Export(context.Context) error
-	Import(context.Context) error
-	CurrentBranch(context.Context) (string, error)
-	Head(context.Context) (string, error)
-	StatusPorcelain(context.Context) (string, error)
-	StatusPaths(context.Context) ([]string, error)
-	UpdateIndexRefresh(context.Context) error
-	ReadTreeMergeUpdate(context.Context, string, string) error
-	EnsureClean(context.Context) error
-	EnsureNoOperationInProgress(context.Context, string) error
-	EnsureNoUnmerged(context.Context) error
-	Rebase(context.Context, string) error
-	IgnoredPaths(context.Context) ([]string, error)
-	UntrackedFiles(context.Context) ([]string, error)
-	CaptureReviewSnapshot(context.Context, ...string) (contract.CheckoutSnapshot, error)
-	ReviewResolve(context.Context, string) (string, error)
-	ReviewFiles(context.Context, string, string) ([]contract.ReviewPath, bool, error)
 	AttachedCopyMatches(context.Context, string, int64, string) (bool, error)
 	RemoveAttachedCopy(context.Context, string) error
+	CopyRepositoryFiles(context.Context, string, map[string]bool, io.Writer) ([]string, error)
+
+	// Status. Snapshot reads HEAD, branch and status together.
+	Status(context.Context) (StatusResult, error)
+	Snapshot(context.Context) (head, branch, status string, err error)
+
+	// Commands. Checkout Git operations are helpers over Exec.
+	Exec(context.Context, ExecRequest) (int, error)
+
+	// Exchange with the repository store, including private snapshot objects.
+	Export(context.Context) error
+	Import(context.Context) error
+	CaptureReviewSnapshot(context.Context, ...string) (contract.CheckoutSnapshot, error)
+
+	// Lifecycle and checkout preparation.
+	Ensure(context.Context) error
 	SetupClaim(context.Context) (string, error)
 	MarkSetup(context.Context) error
-	CopyRepositoryFiles(context.Context, string, map[string]bool, io.Writer) ([]string, error)
+}
+
+type SlotProvider interface {
+	Slot(context.Context, model.Manifest) (Slot, error)
 }
 
 type TerminalSize = contract.TerminalSize
@@ -150,15 +151,6 @@ func (s *hostSlot) Search(ctx context.Context, query string) ([]string, error) {
 }
 func (s *hostSlot) Status(ctx context.Context) (StatusResult, error) {
 	return inspectStatus(ctx, s.slots.git, s.manifest)
-}
-func (s *hostSlot) CommitAll(ctx context.Context, message string, excluded ...string) (string, error) {
-	if _, err := s.current(ctx); err != nil {
-		return "", err
-	}
-	if len(excluded) == 0 {
-		return s.slots.git.CommitAll(ctx, s.Path(), message)
-	}
-	return s.slots.git.CommitAllExcept(ctx, s.Path(), message, excluded)
 }
 func (s *hostSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 	if _, err := s.current(ctx); err != nil {

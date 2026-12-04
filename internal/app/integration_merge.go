@@ -133,7 +133,7 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if err != nil {
 		return res, err
 	}
-	res.SourcePath = slot.Path()
+	res.SourcePath = slot.HostPath()
 	if input.Head == "" {
 		return res, fmt.Errorf("merge input snapshot required")
 	}
@@ -141,10 +141,10 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if !ok {
 		return res, fmt.Errorf("configured Git adapter does not support merge operations")
 	}
-	if err := slot.EnsureNoOperationInProgress(ctx, "merge"); err != nil {
+	if err := workspacecore.GitOperations(slot).EnsureNoOperationInProgress(ctx, "merge"); err != nil {
 		return res, err
 	}
-	branch, err := slot.CurrentBranch(ctx)
+	branch, err := workspacecore.GitOperations(slot).CurrentBranch(ctx)
 	if err != nil {
 		return res, fmt.Errorf("inspect source branch: %w", err)
 	}
@@ -154,7 +154,7 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if branch != res.SourceBranch {
 		return res, fmt.Errorf("checkout branch mismatch at %s: expected %s, found %s; repair the worktree before continuing", res.SourcePath, res.SourceBranch, branch)
 	}
-	if err := slot.EnsureNoUnmerged(ctx); err != nil {
+	if err := workspacecore.GitOperations(slot).EnsureNoUnmerged(ctx); err != nil {
 		return res, err
 	}
 	repoRoot := m.Repository.OperationalRoot()
@@ -215,19 +215,19 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 				}
 			}
 		}
-		if err := slot.EnsureNoOperationInProgress(ctx, "merge"); err != nil {
+		if err := workspacecore.GitOperations(slot).EnsureNoOperationInProgress(ctx, "merge"); err != nil {
 			return res, err
 		}
-		if branch, err := slot.CurrentBranch(ctx); err != nil {
+		if branch, err := workspacecore.GitOperations(slot).CurrentBranch(ctx); err != nil {
 			return res, err
 		} else if branch != res.SourceBranch {
 			return res, fmt.Errorf("source branch changed during integration preflight; expected %s, found %s", res.SourceBranch, branch)
 		}
-		if err := slot.EnsureNoUnmerged(ctx); err != nil {
+		if err := workspacecore.GitOperations(slot).EnsureNoUnmerged(ctx); err != nil {
 			return res, err
 		}
 	}
-	res.SourceOldSHA, err = slot.Head(ctx)
+	res.SourceOldSHA, err = workspacecore.GitOperations(slot).Head(ctx)
 	if err != nil {
 		return res, fmt.Errorf("resolve source HEAD: %w", err)
 	}
@@ -282,10 +282,10 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		if err := targetSlot.Export(ctx); err != nil {
 			return res, err
 		}
-		if branch, err := targetSlot.CurrentBranch(ctx); err != nil || branch != target {
+		if branch, err := workspacecore.GitOperations(targetSlot).CurrentBranch(ctx); err != nil || branch != target {
 			return res, fmt.Errorf("target checkout branch changed; retry merge")
 		}
-		if err := targetSlot.EnsureNoOperationInProgress(ctx, "update target checkout"); err != nil {
+		if err := workspacecore.GitOperations(targetSlot).EnsureNoOperationInProgress(ctx, "update target checkout"); err != nil {
 			return res, err
 		}
 		res.TargetManagedWorkItemID = targetItem.ID
@@ -349,10 +349,10 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if res.NotWhatWasReviewed {
 		res.Warnings = append(res.Warnings, "merged patch is not what was reviewed")
 	}
-	if head, err := slot.Head(ctx); err != nil || head != res.SourceOldSHA {
+	if head, err := workspacecore.GitOperations(slot).Head(ctx); err != nil || head != res.SourceOldSHA {
 		return res, fmt.Errorf("source branch or HEAD changed during trial merge; target unchanged")
 	}
-	ignored, err := slot.IgnoredPaths(ctx)
+	ignored, err := workspacecore.GitOperations(slot).IgnoredPaths(ctx)
 	if err != nil {
 		return res, err
 	}
@@ -377,7 +377,7 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		return res, fmt.Errorf("source attached files overlap integration: %s; target unchanged", strings.Join(overlap, ", "))
 	}
 	if len(input.Excluded) > 0 {
-		dirty, err := slot.StatusPaths(ctx)
+		dirty, err := workspacecore.GitOperations(slot).StatusPaths(ctx)
 		if err != nil {
 			return res, err
 		}
@@ -397,7 +397,7 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		return res, err
 	}
 	if len(changes.Files) > 0 {
-		if _, err := slot.CommitAll(ctx, "wi: uncommitted changes at merge", attachedPaths...); err != nil {
+		if _, err := workspacecore.GitOperations(slot).CommitAll(ctx, "wi: uncommitted changes at merge", attachedPaths...); err != nil {
 			return res, fmt.Errorf("commit merge input: %w", err)
 		}
 		res.SourceCommitted = true
@@ -405,7 +405,7 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if err := slot.Export(ctx); err != nil {
 		return res, err
 	}
-	source, err := slot.Head(ctx)
+	source, err := workspacecore.GitOperations(slot).Head(ctx)
 	if err != nil {
 		return res, err
 	}
@@ -421,11 +421,11 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	}
 	res.Commit, res.Tree, res.SourceNewSHA = final, tree, final
 	if res.TargetWorktreePath != "" {
-		dirty, err := targetSlot.StatusPaths(ctx)
+		dirty, err := workspacecore.GitOperations(targetSlot).StatusPaths(ctx)
 		if err != nil {
 			return res, err
 		}
-		ignored, err := targetSlot.IgnoredPaths(ctx)
+		ignored, err := workspacecore.GitOperations(targetSlot).IgnoredPaths(ctx)
 		if err != nil {
 			return res, err
 		}
@@ -441,8 +441,8 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if err := a.ensureMergeClean(ctx, m); err != nil {
 		return res, err
 	}
-	currentBranch, branchErr := slot.CurrentBranch(ctx)
-	currentHead, headErr := slot.Head(ctx)
+	currentBranch, branchErr := workspacecore.GitOperations(slot).CurrentBranch(ctx)
+	currentHead, headErr := workspacecore.GitOperations(slot).Head(ctx)
 	if branchErr != nil || headErr != nil || currentBranch != res.SourceBranch || currentHead != source {
 		return res, fmt.Errorf("source branch or HEAD changed before target publication")
 	}
@@ -450,12 +450,12 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		if err := targetSlot.Export(ctx); err != nil {
 			return res, err
 		}
-		branch, branchErr := targetSlot.CurrentBranch(ctx)
-		head, headErr := targetSlot.Head(ctx)
+		branch, branchErr := workspacecore.GitOperations(targetSlot).CurrentBranch(ctx)
+		head, headErr := workspacecore.GitOperations(targetSlot).Head(ctx)
 		if branchErr != nil || headErr != nil || branch != target || head != res.TargetOldSHA {
 			return res, fmt.Errorf("target checkout branch or HEAD changed before publication")
 		}
-		if err := targetSlot.EnsureNoOperationInProgress(ctx, "publish merge"); err != nil {
+		if err := workspacecore.GitOperations(targetSlot).EnsureNoOperationInProgress(ctx, "publish merge"); err != nil {
 			return res, err
 		}
 	}
@@ -482,35 +482,35 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		return res, fmt.Errorf("target published at %s; recording merge failed: %w", final, err)
 	}
 	res.Recorded = true
-	currentBranch, branchErr = slot.CurrentBranch(durableCtx)
-	currentHead, headErr = slot.Head(durableCtx)
+	currentBranch, branchErr = workspacecore.GitOperations(slot).CurrentBranch(durableCtx)
+	currentHead, headErr = workspacecore.GitOperations(slot).Head(durableCtx)
 	if branchErr != nil || headErr != nil || currentBranch != res.SourceBranch || currentHead != final {
 		return res, fmt.Errorf("target published at %s; source moved again, checkout synchronization skipped", final)
 	}
-	if err := slot.EnsureNoOperationInProgress(durableCtx, "synchronize merged source"); err != nil {
+	if err := workspacecore.GitOperations(slot).EnsureNoOperationInProgress(durableCtx, "synchronize merged source"); err != nil {
 		return res, fmt.Errorf("target published at %s; source synchronization skipped: %w", final, err)
 	}
 	// Ref publication changed HEAD but not the source index. A two-tree update
 	// refuses any concurrent edits that overlap the integration, preserving work.
-	if err := slot.ReadTreeMergeUpdate(durableCtx, source, final); err != nil {
+	if err := workspacecore.GitOperations(slot).ReadTreeMergeUpdate(durableCtx, source, final); err != nil {
 		return res, fmt.Errorf("target published at %s; source checkout synchronization failed, work preserved: %w", final, err)
 	}
 	if err := slot.Import(durableCtx); err != nil {
 		return res, fmt.Errorf("target published at %s; source import failed: %w", final, err)
 	}
 	if res.TargetWorktreePath != "" && res.TargetAdvanced {
-		branch, branchErr := targetSlot.CurrentBranch(durableCtx)
-		head, headErr := targetSlot.Head(durableCtx)
+		branch, branchErr := workspacecore.GitOperations(targetSlot).CurrentBranch(durableCtx)
+		head, headErr := workspacecore.GitOperations(targetSlot).Head(durableCtx)
 		if branchErr != nil || headErr != nil || branch != target || head != final {
 			return res, fmt.Errorf("target published at %s; target moved again, checkout synchronization skipped", final)
 		}
-		if err := targetSlot.EnsureNoOperationInProgress(durableCtx, "synchronize merged target"); err != nil {
+		if err := workspacecore.GitOperations(targetSlot).EnsureNoOperationInProgress(durableCtx, "synchronize merged target"); err != nil {
 			return res, fmt.Errorf("target published at %s; target synchronization skipped: %w", final, err)
 		}
-		if err := targetSlot.UpdateIndexRefresh(durableCtx); err != nil {
+		if err := workspacecore.GitOperations(targetSlot).UpdateIndexRefresh(durableCtx); err != nil {
 			res.Warnings = append(res.Warnings, "target index refresh: "+err.Error())
 		}
-		if err := targetSlot.ReadTreeMergeUpdate(durableCtx, res.TargetOldSHA, final); err != nil {
+		if err := workspacecore.GitOperations(targetSlot).ReadTreeMergeUpdate(durableCtx, res.TargetOldSHA, final); err != nil {
 			return res, fmt.Errorf("target published at %s; target checkout synchronization failed: %w", final, err)
 		}
 		if err := targetSlot.Import(durableCtx); err != nil {
@@ -577,7 +577,7 @@ func (a *App) captureMergeInput(ctx context.Context, opts MergeOptions) (mergeIn
 	if err != nil {
 		return mergeInput{}, err
 	}
-	branch, err := slot.CurrentBranch(ctx)
+	branch, err := workspacecore.GitOperations(slot).CurrentBranch(ctx)
 	if err != nil {
 		return mergeInput{}, err
 	}

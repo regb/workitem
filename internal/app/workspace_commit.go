@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+
 	"fmt"
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 )
 
 // CommitWorkItemWorkspace retains checkout changes before a later release.
@@ -52,6 +54,6 @@ func (a *App) CommitWorkItemWorkspace(ctx context.Context, opts ResolveOptions, 
 	if message == "" {
 		message = "wi: retain workspace changes"
 	}
-	commit, err := slot.CommitAll(ctx, message)
+	commit, err := workspacecore.GitOperations(slot).CommitAll(ctx, message)
 	return commit, removed, err
 }

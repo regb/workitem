@@ -25,7 +25,10 @@ var (
 	ErrNotActive = errors.New("item is not active")
 )
 
-func (a *App) workspaceSlots() *workspacecore.Slots {
+func (a *App) workspaceSlots() workspacecore.SlotProvider {
+	if a.WorkspaceSlots != nil {
+		return a.WorkspaceSlots
+	}
 	return workspacecore.NewSlots(a.Git, a.ResolveItem).WithSnapshotGit(gitpkg.New("git")).WithRepositoryFiles(repofiles.CopyInto)
 }
 

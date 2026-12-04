@@ -51,20 +51,20 @@ func TestHostSlotCheckoutExchangeAndPreparation(t *testing.T) {
 	if err := slot.Import(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if branch, err := slot.CurrentBranch(ctx); err != nil || branch != "wi/item" {
+	if branch, err := GitOperations(slot).CurrentBranch(ctx); err != nil || branch != "wi/item" {
 		t.Fatal(branch, err)
 	}
 	head, branch, status, err := slot.Snapshot(ctx)
 	if err != nil || head == "" || branch != "wi/item" || status != "" {
 		t.Fatal(head, branch, status, err)
 	}
-	if err := slot.EnsureClean(ctx); err != nil {
+	if err := GitOperations(slot).EnsureClean(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := slot.EnsureNoOperationInProgress(ctx, "test"); err != nil {
+	if err := GitOperations(slot).EnsureNoOperationInProgress(ctx, "test"); err != nil {
 		t.Fatal(err)
 	}
-	if err := slot.EnsureNoUnmerged(ctx); err != nil {
+	if err := GitOperations(slot).EnsureNoUnmerged(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := slot.MarkSetup(ctx); err != nil {
@@ -97,13 +97,13 @@ func TestHostSlotCheckoutExchangeAndPreparation(t *testing.T) {
 	if err != nil || snapshot.Commit == "" || snapshot.Head == "" || snapshot.Branch != "wi/item" {
 		t.Fatal(snapshot, err)
 	}
-	if paths, err := slot.StatusPaths(ctx); err != nil || len(paths) == 0 {
+	if paths, err := GitOperations(slot).StatusPaths(ctx); err != nil || len(paths) == 0 {
 		t.Fatal(paths, err)
 	}
-	if err := slot.UpdateIndexRefresh(ctx); err != nil {
+	if err := GitOperations(slot).UpdateIndexRefresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := slot.ReadTreeMergeUpdate(ctx, head, head); err != nil {
+	if err := GitOperations(slot).ReadTreeMergeUpdate(ctx, head, head); err != nil {
 		t.Fatal(err)
 	}
 	excluded, err := slot.CaptureReviewSnapshot(ctx, "config.txt")
@@ -118,9 +118,9 @@ func TestHostSlotCheckoutExchangeAndPreparation(t *testing.T) {
 		"remove":       func() error { return slot.RemoveAttachedCopy(ctx, "config.txt") },
 		"copy":         func() error { _, err := slot.CopyRepositoryFiles(ctx, files, nil, &log); return err },
 		"capture":      func() error { _, err := slot.CaptureReviewSnapshot(ctx); return err },
-		"rebase":       func() error { return slot.Rebase(ctx, "main") },
-		"refresh":      func() error { return slot.UpdateIndexRefresh(ctx) },
-		"merge update": func() error { return slot.ReadTreeMergeUpdate(ctx, head, head) },
+		"rebase":       func() error { return GitOperations(slot).Rebase(ctx, head) },
+		"refresh":      func() error { return GitOperations(slot).UpdateIndexRefresh(ctx) },
+		"merge update": func() error { return GitOperations(slot).ReadTreeMergeUpdate(ctx, head, head) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := mutate(); !errors.Is(err, apperr.Stale) {

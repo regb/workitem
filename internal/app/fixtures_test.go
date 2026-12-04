@@ -24,6 +24,7 @@ import (
 
 func newTestApp(st *store.Store, git app.Git) *app.App {
 	application := app.New(st, git)
+	application.WorkspaceSlots = fixtureSlots{app: application}
 	application.StaticAgentProfiles.Default = "pi"
 	application.StaticAgentProfiles.Profiles = append(application.StaticAgentProfiles.Profiles, model.AgentProfile{Name: "pi", Driver: "pi", Config: map[string]any{}})
 	application.ConversationBackends["pi"] = fakeConversationBackend{}

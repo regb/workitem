@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"github.com/regb/workitem/internal/app/contract"
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/apperr"
 
 	gitpkg "github.com/regb/workitem/internal/git"
@@ -123,14 +125,14 @@ func (a *App) reviewRevision(ctx context.Context, m model.Manifest, g reviewGit,
 		if err != nil {
 			return r, "", err
 		}
-		branch, err := slot.CurrentBranch(ctx)
+		branch, err := workspacecore.GitOperations(slot).CurrentBranch(ctx)
 		if err != nil {
 			return r, "", err
 		}
 		if branch != expectedCheckoutBranch(m) {
 			return r, "", errors.New("checkout branch does not match its claim")
 		}
-		actual, err := slot.ReviewResolve(ctx, "HEAD")
+		actual, err := workspacecore.GitOperations(slot).ReviewResolve(ctx, "HEAD")
 		if err != nil {
 			return r, "", err
 		}
@@ -199,7 +201,7 @@ func (a *App) GetItemReview(ctx context.Context, opts ResolveOptions, comparison
 		if slotErr != nil {
 			return Review{}, slotErr
 		}
-		files, truncated, err = slot.ReviewFiles(ctx, r.BaseCommit, r.HeadCommit)
+		files, truncated, err = workspacecore.GitOperations(slot).ReviewFiles(ctx, r.BaseCommit, r.HeadCommit)
 	} else {
 		var paths []gitpkg.ReviewPath
 		paths, truncated, err = g.ReviewFiles(ctx, dir, r.BaseCommit, r.HeadCommit, false)

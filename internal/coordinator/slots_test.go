@@ -22,7 +22,8 @@ type testObservationSlot struct {
 	realGit   bool
 }
 
-func (s *testObservationSlot) Path() string { return s.path }
+func (s *testObservationSlot) Path() string     { return s.path }
+func (s *testObservationSlot) HostPath() string { return s.path }
 func (s *testObservationSlot) Ensure(context.Context) error {
 	_, err := os.Stat(s.path)
 	return err
@@ -66,6 +67,30 @@ func TestWorktreeObservationUsesSlotSnapshot(t *testing.T) {
 	slot.err = errors.New("snapshot failed")
 	if got := o.observeWorktree(context.Background(), m); got.Status != "problem" || got.Reason != "could not inspect checkout: snapshot failed" {
 		t.Fatalf("failure=%+v", got)
+	}
+}
+
+type nonHostObservationSlot struct{ *testObservationSlot }
+
+func (nonHostObservationSlot) Path() string                 { return "/inside/slot" }
+func (nonHostObservationSlot) HostPath() string             { return "" }
+func (nonHostObservationSlot) Ensure(context.Context) error { return nil }
+
+func TestObservationDoesNotRequireHostPath(t *testing.T) {
+	m := testManifest(importTestID, "remote", "Remote", time.Now().UTC())
+	m.Checkout = model.Checkout{Specification: model.CheckoutSpecification{Kind: model.WorkspaceKindManagedSlot, Branch: "expected"}, Claim: &model.WorkspaceClaim{ID: "claim", Generation: 1, Path: "/inside/slot"}}
+	m.Repository.CreatedFromCommit = "base"
+	slot := nonHostObservationSlot{&testObservationSlot{head: "base", branch: "expected"}}
+	o := NewExternalObserver(nil, t.TempDir())
+	o.slots.resolve = func(context.Context, model.Manifest) (ObservationSlot, error) { return slot, nil }
+	if path, _ := o.checkoutKey(t.Context(), m); path != "/inside/slot" {
+		t.Fatal(path)
+	}
+	if got := o.observeWorktree(t.Context(), m); got.Status != "clean" || got.CheckoutPath != "" || got.Head != "base" {
+		t.Fatalf("observation=%+v", got)
+	}
+	if head := (&Server{observer: o}).worktreeHead(t.Context(), m); head != "base" {
+		t.Fatal(head)
 	}
 }
 

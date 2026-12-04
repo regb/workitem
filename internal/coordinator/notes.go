@@ -112,7 +112,7 @@ func (s *Server) worktreeHead(ctx context.Context, manifest model.Manifest) stri
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	slot, err := s.observer.slots.get(ctx, manifest)
-	if err != nil || slot == nil || strings.TrimSpace(slot.Path()) == "" {
+	if err != nil || slot == nil {
 		return ""
 	}
 	head, err := slot.Head(ctx)

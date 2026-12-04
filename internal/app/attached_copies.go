@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+
 	"fmt"
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"strings"
 
 	"github.com/regb/workitem/internal/itemnotes"
@@ -20,7 +22,7 @@ func (a *App) attachedCopies(ctx context.Context, m model.Manifest) ([]attachedC
 	if err != nil {
 		return nil, nil, err
 	}
-	untracked, err := slot.UntrackedFiles(ctx)
+	untracked, err := workspacecore.GitOperations(slot).UntrackedFiles(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list untracked files: %w", err)
 	}
@@ -95,7 +97,7 @@ func (a *App) uncommittedChanges(ctx context.Context, m model.Manifest) (Uncommi
 	if err != nil {
 		return result, err
 	}
-	status, err := slot.StatusPorcelain(ctx)
+	status, err := workspacecore.GitOperations(slot).StatusPorcelain(ctx)
 	if err != nil {
 		return result, fmt.Errorf("could not inspect checkout status: %w", err)
 	}

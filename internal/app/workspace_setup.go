@@ -175,7 +175,7 @@ func (a *App) runSetupHooks(ctx context.Context, m model.Manifest, claim model.W
 	if err != nil {
 		return nil, err
 	}
-	subject := plugin.Subject{ItemID: m.ID, RepositoryID: m.Repository.ID, CheckoutPath: slot.Path(), BoundaryPath: slot.Path(), ClaimID: claim.ID, Generation: claim.Generation, Mode: string(agent.ModeHeadless)}
+	subject := plugin.Subject{ItemID: m.ID, RepositoryID: m.Repository.ID, CheckoutPath: slot.HostPath(), BoundaryPath: slot.HostPath(), ClaimID: claim.ID, Generation: claim.Generation, Mode: string(agent.ModeHeadless)}
 	env, _, warnings, err := a.baseRuntimeEnvironment(ctx, agent.ModeHeadless, subject)
 	if err != nil {
 		return warnings, err

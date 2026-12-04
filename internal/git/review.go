@@ -29,7 +29,7 @@ func (c Client) reviewOutput(ctx context.Context, dir string, args ...string) ([
 	stderr := limitedReviewBuffer{limit: 64 << 10}
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := c.run(ctx, cmd); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}

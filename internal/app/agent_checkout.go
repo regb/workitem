@@ -17,7 +17,7 @@ func (a *App) checkoutPath(m model.Manifest) string {
 	if err != nil {
 		return ""
 	}
-	return slot.Path()
+	return slot.HostPath()
 }
 
 func (a *App) checkoutSnapshot(ctx context.Context, m model.Manifest) (contract.WorktreeSnapshot, error) {
@@ -25,7 +25,7 @@ func (a *App) checkoutSnapshot(ctx context.Context, m model.Manifest) (contract.
 	if err != nil {
 		return contract.WorktreeSnapshot{}, err
 	}
-	result := contract.WorktreeSnapshot{Path: slot.Path(), Warnings: []string{}}
+	result := contract.WorktreeSnapshot{Path: slot.HostPath(), Warnings: []string{}}
 	if a.Git == nil {
 		result.Unavailable = "git adapter is not configured"
 		return result, nil

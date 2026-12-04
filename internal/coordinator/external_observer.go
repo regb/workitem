@@ -688,10 +688,10 @@ func (o *ExternalObserver) observeWorktree(ctx context.Context, manifest model.M
 		result.Reason = "could not inspect checkout: " + err.Error()
 		return result
 	}
-	if slot == nil || strings.TrimSpace(slot.Path()) == "" {
+	if slot == nil {
 		return result
 	}
-	result.CheckoutPath = slot.Path()
+	result.CheckoutPath = slot.HostPath()
 	if err := slot.Ensure(ctx); err != nil {
 		result.Status = "problem"
 		result.Reason = "checkout path is unavailable: " + err.Error()
