@@ -21,6 +21,7 @@ type PlacementProfile struct {
 	Reuse           string         `json:"reuse"`
 }
 type PlacementProfiles struct {
+	Owner              string             `json:"owner,omitempty"`
 	RepositoryDefaults map[string]string  `json:"repository_defaults,omitempty"`
 	Revision           uint64             `json:"revision"`
 	Profiles           []PlacementProfile `json:"profiles"`
@@ -89,8 +90,18 @@ func (p PlacementProfile) Validate() error {
 	return nil
 }
 
+type PlacementSource struct {
+	Driver  string          `json:"driver"`
+	Config  json.RawMessage `json:"config"`
+	Command []string        `json:"command"`
+	Path    string          `json:"path,omitempty"`
+}
+
 // Placement pins the resolved profile and driver identity for one claim.
 type Placement struct {
+	DriverCommand   []string        `json:"driver_command,omitempty"`
+	Handle          json.RawMessage `json:"handle,omitempty"`
+	Root            string          `json:"root,omitempty"`
 	Profile         string          `json:"profile"`
 	Driver          string          `json:"driver"`
 	Kind            string          `json:"kind"`

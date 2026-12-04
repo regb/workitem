@@ -79,6 +79,8 @@ message Job {
   // even when execution fails or is cancelled. Calls it makes use run:<job id>
   // as their origin cause.
   CommandExecution command_execution = 20;
+  // placement_profile names the access target of a placement doctor job.
+  string placement_profile = 21;
   oneof result {
     // integration is an integrate_item's merge.
     IntegrationResult integration = 15;
@@ -91,8 +93,25 @@ message Job {
     TitleResult title = 18;
     // command is how a run_command's command ended.
     CommandResult command = 19;
+    PlacementCheckResult placement_check = 22;
+    CollectSlotsResult collect_slots = 23;
   }
 }
+
+// PlacementCheck is one capability a doctor job checked in a throwaway slot.
+message PlacementCheck {
+  string name = 1;
+  bool ok = 2;
+  bool required = 3;
+  string detail = 4;
+}
+message PlacementCheckResult {
+  bool ok = 1;
+  repeated PlacementCheck checks = 2;
+  string os = 3;
+  string arch = 4;
+}
+message CollectSlotsResult { repeated string destroyed = 1; }
 
 // CommandExecution is a command's attribution, not its outcome.
 message CommandExecution {

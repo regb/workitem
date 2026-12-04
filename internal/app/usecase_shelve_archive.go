@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"strings"
 	"time"
 
@@ -287,7 +289,13 @@ func (a *App) closeWorkspace(ctx context.Context, m model.Manifest, force bool, 
 	hadCheckout := m.Checkout.Present() && m.Checkout.Claim != nil
 	released, err := a.releaseCheckout(ctx, m)
 	if err != nil {
-		return m, warnings, changed, err
+		var driverFailure *workspacecore.PlacementReleaseError
+		if !force || !errors.As(err, &driverFailure) {
+			return m, warnings, changed, err
+		}
+		m.Checkout.ClearClaim()
+		warnings = append(warnings, "forced close released the placement claim; the unreachable slot remains for collection: "+err.Error())
+		return m, warnings, true, nil
 	}
 	m = released.Manifest
 	warnings = append(warnings, released.Warnings...)

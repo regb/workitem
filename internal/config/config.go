@@ -33,6 +33,7 @@ type Config struct {
 	Daemon      DaemonConfig                      `json:"daemon"`
 	Repo        RepoConfig                        `json:"repo"`
 	Drivers     map[string]DriverDefinitionConfig `json:"drivers"`
+	SlotDrivers map[string]SlotDriverConfig       `json:"slot_drivers,omitempty"`
 	Plugins     map[string]plugin.Registration    `json:"plugins,omitempty"`
 	// PluginSettings holds the registered options from [plugins.NAME] tables,
 	// resolved with schema defaults. Registration fields are in Plugins.
@@ -71,6 +72,12 @@ type AgentConfig struct {
 	// Empty sets the blocker without a follow-up.
 	UsageLimitMessage string `json:"usage_limit_message"`
 }
+
+// SlotDriverConfig registers trusted operator-owned driver executables.
+type SlotDriverConfig struct {
+	Command []string `json:"command"`
+}
+
 type DriverDefinitionConfig struct {
 	Command  string         `json:"command,omitempty"`
 	Defaults map[string]any `json:"defaults,omitempty"`
@@ -210,7 +217,7 @@ func LoadWithRegistry(path string, registry *options.Registry) (Config, []string
 			continue
 		}
 		switch section {
-		case "drivers", "plugins", "repositories", "agents", "default_agent":
+		case "drivers", "slot_drivers", "plugins", "repositories", "agents", "default_agent":
 		default:
 			warnings = append(warnings, "ignored unknown key "+section)
 		}
@@ -334,6 +341,19 @@ func (cfg Config) ResolvedPluginSettings(registry *options.Registry) map[string]
 	return registry.Resolve(cfg.PluginSettings, nil)
 }
 func Validate(cfg Config) error {
+	for name, driver := range cfg.SlotDrivers {
+		if !model.ValidPlacementProfileName(name) || name == "host" {
+			return fmt.Errorf("slot driver name %q is invalid or built in", name)
+		}
+		if len(driver.Command) == 0 || len(driver.Command) > 32 || strings.TrimSpace(driver.Command[0]) == "" {
+			return fmt.Errorf("slot_drivers.%s.command must name an executable", name)
+		}
+		for _, arg := range driver.Command {
+			if strings.ContainsRune(arg, 0) {
+				return fmt.Errorf("slot driver command contains NUL")
+			}
+		}
+	}
 	if strings.ContainsRune(cfg.Agent.AppendSystemPrompt, 0) {
 		return fmt.Errorf("agent.append_system_prompt must not contain NUL")
 	}

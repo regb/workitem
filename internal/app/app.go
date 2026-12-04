@@ -22,6 +22,7 @@ import (
 	"github.com/regb/workitem/internal/coordinator"
 	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/placement"
 	"github.com/regb/workitem/internal/plugin"
 	processpkg "github.com/regb/workitem/internal/process"
 	"github.com/regb/workitem/internal/store"
@@ -112,14 +113,17 @@ type App struct {
 	Store Store
 	Git   Git
 	// WorkspaceSlots overrides host slots, for other placements and tests.
-	WorkspaceSlots       workspacecore.SlotProvider
-	Tmux                 Tmux
-	ConversationBackends map[string]ConversationBackend
-	Preparation          plugin.Pipeline
-	Process              ProcessInspector
-	Clock                Clock
-	NewID                func() (string, error)
-	SelfPath             string
+	WorkspaceSlots          workspacecore.SlotProvider
+	PlacementRegistry       *placement.Registry
+	LoadPlacementSources    func(context.Context) ([]model.PlacementSource, error)
+	RememberPlacementSource func(context.Context, model.PlacementSource) error
+	Tmux                    Tmux
+	ConversationBackends    map[string]ConversationBackend
+	Preparation             plugin.Pipeline
+	Process                 ProcessInspector
+	Clock                   Clock
+	NewID                   func() (string, error)
+	SelfPath                string
 	// Environment is the daemon's own environment, the base of an agent
 	// runtime's outside tmux. When nil, the process environment is used.
 	Environment           map[string]string
@@ -216,7 +220,7 @@ func (a *App) itemService() *itemcore.Service {
 func (a *App) workspaceService() *workspacecore.Service {
 	return workspacecore.New(a.Store, a.Git, a.Tmux, a.Preparation.PrepareCheckout, a.ResolveItem, func(runtime *model.AgentRuntime) bool {
 		return a.primaryAgentService().ObserveOwnership(runtime).ProcessAlive
-	}, a.now).WithPlacementProfiles(a.LoadPlacementProfiles)
+	}, a.now).WithPlacementProfiles(a.LoadPlacementProfiles).WithPlacementRegistry(a.PlacementRegistry)
 }
 func (a *App) primaryAgentService() *agentcore.Service {
 	service := agentcore.New(a.Store, a.Process, a.Git, a.Tmux, a.ResolveItem, func() (string, error) { return a.NewID() }, a.now, func(ctx context.Context, itemID string) (bool, error) {

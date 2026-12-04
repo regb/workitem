@@ -1,0 +1,232 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/placement"
+	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
+)
+
+type PlacementCheck struct {
+	Name, Detail string
+	OK, Required bool
+}
+type PlacementCheckResult struct {
+	Checks   []PlacementCheck
+	OK       bool
+	OS, Arch string
+}
+
+type placementCheckOutput struct{ buffer *bytes.Buffer }
+
+func (w *placementCheckOutput) Write(p []byte) (int, error) {
+	n := len(p)
+	remaining := (64 << 10) - w.buffer.Len()
+	if remaining > 0 {
+		if len(p) > remaining {
+			p = p[:remaining]
+		}
+		_, _ = w.buffer.Write(p)
+	}
+	return n, nil
+}
+
+const doctorSlotPrefix = "wi-doctor-"
+const slotCreatedLabel = "wi.created"
+
+// CheckPlacementProfile pins one profile for its throwaway slot, reports its
+// checks, and destroys the slot even if the job is cancelled.
+func (a *App) CheckPlacementProfile(ctx context.Context, name string, commands []string, log io.Writer, phase func(string)) (result PlacementCheckResult, err error) {
+	result.OK = true
+	profiles, err := a.LoadPlacementProfiles(ctx)
+	if err != nil {
+		return result, err
+	}
+	profile, ok := profiles.Find(name)
+	if !ok {
+		return result, fmt.Errorf("placement profile %q not found", name)
+	}
+	phase("validating slot driver")
+	backend, description, err := a.PlacementRegistry.Profile(ctx, profile)
+	if err != nil {
+		return result, err
+	}
+	if backend.Client != nil && a.RememberPlacementSource != nil {
+		if err := a.RememberPlacementSource(ctx, model.PlacementSource{Driver: profile.Driver, Config: backend.Config, Command: backend.Command, Path: a.ownEnvironment()["PATH"]}); err != nil {
+			return result, err
+		}
+	}
+	add := func(check PlacementCheck) {
+		result.Checks = append(result.Checks, check)
+		if check.Required && !check.OK {
+			result.OK = false
+		}
+		fmt.Fprintf(log, "%s: %t %s\n", check.Name, check.OK, check.Detail)
+	}
+	add(PlacementCheck{Name: "driver", OK: true, Required: true, Detail: description.Name + ": environment, not isolation"})
+	var nonce [8]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return result, err
+	}
+	phase("creating throwaway slot")
+	slot, err := backend.Create(ctx, slotprotocol.CreateRequest{SlotID: doctorSlotPrefix + hex.EncodeToString(nonce[:]), Owner: a.PlacementRegistry.Owner, Labels: map[string]string{slotCreatedLabel: strconv.FormatInt(time.Now().Unix(), 10)}})
+	if err != nil {
+		return result, err
+	}
+	defer func() {
+		phase("destroying throwaway slot")
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		if cleanupErr := backend.Destroy(cleanup, slot.Handle); cleanupErr != nil {
+			err = errors.Join(err, fmt.Errorf("destroy doctor slot %s: %w", slot.SlotID, cleanupErr))
+		}
+	}()
+	result.OS, result.Arch = slot.Platform.OS, slot.Platform.Arch
+	add(PlacementCheck{Name: "create", OK: true, Required: true, Detail: slot.Platform.OS + "/" + slot.Platform.Arch})
+	phase("checking slot commands")
+	run := func(argv []string) (string, error) {
+		var out bytes.Buffer
+		code, err := backend.Exec(ctx, slot.Handle, slotprotocol.ExecRequest{Argv: argv, Dir: slot.Root, StopProcessGroup: true}, slotprotocol.Stdio{Stdout: &placementCheckOutput{buffer: &out}, Stderr: log})
+		if err == nil && code != 0 {
+			err = fmt.Errorf("exit status %d", code)
+		}
+		return strings.TrimSpace(out.String()), err
+	}
+	for _, check := range append([]string{"sh", "git"}, commands...) {
+		out, runErr := run([]string{"sh", "-c", `command -v "$1"`, "sh", check})
+		detail := out
+		if runErr != nil {
+			detail = runErr.Error()
+		}
+		add(PlacementCheck{Name: check, OK: runErr == nil && out != "", Required: true, Detail: detail})
+	}
+	out, runErr := run([]string{"sh", "-c", `printf slot-check > check && cat check && rm check`})
+	detail := out
+	if runErr != nil {
+		detail = runErr.Error()
+	}
+	add(PlacementCheck{Name: "files", OK: runErr == nil && out == "slot-check", Required: true, Detail: detail})
+	if ctx.Err() != nil {
+		return result, ctx.Err()
+	}
+	return result, nil
+}
+
+// CollectPlacementSlots lists resources before the authoritative claim read.
+// Reservations are saved before create, so an in-flight create cannot become
+// a collection candidate. Sources survive forced release and profile deletion.
+func (a *App) CollectPlacementSlots(ctx context.Context, log io.Writer, phase func(string)) ([]string, []string, error) {
+	registry := a.PlacementRegistry
+	sources, err := a.LoadPlacementSources(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	profiles, err := a.LoadPlacementProfiles(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	type bound struct {
+		key     string
+		backend *placement.Backend
+	}
+	boundSources := map[string]bound{}
+	add := func(driver string, config json.RawMessage, command []string, path string) error {
+		backend, err := registry.Driver(driver, config, command, path)
+		if err != nil {
+			return err
+		}
+		raw, _ := json.Marshal(model.PlacementSource{Driver: driver, Config: backend.Config, Command: backend.Command, Path: path})
+		key := string(raw)
+		boundSources[key] = bound{key: key, backend: backend}
+		return nil
+	}
+	if err := add("host", nil, nil, ""); err != nil {
+		return nil, nil, err
+	}
+	for _, source := range sources {
+		if err := add(source.Driver, source.Config, source.Command, source.Path); err != nil {
+			return nil, nil, err
+		}
+	}
+	for _, profile := range profiles.Profiles {
+		raw, _ := json.Marshal(profile.Config)
+		if err := add(profile.Driver, raw, nil, ""); err != nil {
+			return nil, nil, err
+		}
+	}
+	keys := make([]string, 0, len(boundSources))
+	for key := range boundSources {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	type candidate struct {
+		slot   slotprotocol.Slot
+		source bound
+	}
+	candidates := []candidate{}
+	phase("listing slot drivers")
+	for _, key := range keys {
+		src := boundSources[key]
+		slots, err := src.backend.List(ctx, registry.Owner)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, slot := range slots {
+			if slot.SlotID == "" || slot.Labels[slotprotocol.LabelOwner] != registry.Owner || slot.Labels[slotprotocol.LabelSlot] != slot.SlotID {
+				continue
+			}
+			if strings.HasPrefix(slot.SlotID, doctorSlotPrefix) {
+				created, e := strconv.ParseInt(slot.Labels[slotCreatedLabel], 10, 64)
+				if e != nil || time.Since(time.Unix(created, 0)) < time.Hour {
+					continue
+				}
+			}
+			candidates = append(candidates, candidate{slot: slot, source: src})
+		}
+	}
+	phase("reading live claims")
+	manifests, errs := a.Store.ListManifests()
+	if len(errs) > 0 {
+		return nil, nil, fmt.Errorf("cannot read every claim; no slot collected: %w", errors.Join(errs...))
+	}
+	// Slot identity is installation-wide. Never collect an ID a claim names,
+	// even if a profile was edited or a driver reported conflicting metadata.
+	known := map[string]bool{}
+	for _, m := range manifests {
+		if c := m.Checkout.Claim; c != nil && c.Placement != nil {
+			known[c.Placement.SlotID] = true
+		}
+	}
+	destroyed, warnings := []string{}, []string{}
+	seen := map[string]bool{}
+	phase("destroying orphan slots")
+	for _, candidate := range candidates {
+		if err := ctx.Err(); err != nil {
+			return destroyed, warnings, err
+		}
+		key := candidate.slot.Root + "\x00" + candidate.slot.SlotID
+		if known[candidate.slot.SlotID] || seen[key] {
+			continue
+		}
+		seen[key] = true
+		if err := candidate.source.backend.Destroy(ctx, candidate.slot.Handle); err != nil {
+			warnings = append(warnings, fmt.Sprintf("destroy %s: %v", candidate.slot.SlotID, err))
+			continue
+		}
+		fmt.Fprintf(log, "destroyed %s\n", candidate.slot.SlotID)
+		destroyed = append(destroyed, candidate.slot.SlotID)
+	}
+	return destroyed, warnings, nil
+}

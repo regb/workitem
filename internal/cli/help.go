@@ -548,7 +548,7 @@ var helpDocs = map[string]helpDoc{
 	},
 	"placement": {
 		Summary:     "Manage placement profiles and inspect slot drivers",
-		Usage:       []string{"wi placement profile list", "wi placement profile add|put NAME [--driver DRIVER] [options] [KEY=VALUE...]", "wi placement profile remove NAME", "wi placement drivers", "wi placement default [PROFILE] --repo NAME"},
+		Usage:       []string{"wi placement profile list", "wi placement profile add|put NAME [--driver DRIVER] [options] [KEY=VALUE...]", "wi placement profile remove NAME", "wi placement drivers", "wi placement default [PROFILE] --repo NAME", "wi placement doctor PROFILE [--command NAME]", "wi placement collect"},
 		Description: []string{"Placement profiles select where checkouts and agents run. They are separate from agent profiles. add refuses an existing name; put replaces the complete profile. Mutations use the list revision to reject concurrent changes. default reads or sets a repository's placement profile; an empty PROFILE clears it to local."},
 		Options: []helpOption{
 			{"--driver DRIVER", "Slot driver; defaults to local."},

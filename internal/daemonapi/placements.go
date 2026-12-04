@@ -61,9 +61,8 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 	if err := s.requireTargetLevel(ctx, corev1connect.PlacementProfileServicePutPlacementProfileProcedure, model.AccessTarget{Kind: model.AccessTargetPlacementProfile, ID: value.Name}, model.AccessManage); err != nil {
 		return nil, err
 	}
-	// Until external slot drivers are enabled only host environments are valid.
-	if value.Driver != "host" || value.CheckoutMode != "worktree" || value.Isolation != "none" || value.Reuse != "slot" || len(value.Config) > 0 {
-		return nil, invalid("host requires worktree, isolation none, reuse slot and no driver settings")
+	if _, _, err := s.App.PlacementRegistry.Profile(ctx, value); err != nil {
+		return nil, invalid(err.Error())
 	}
 	result, err := s.Local.ChangePlacementProfile(ctx, coordinator.ChangePlacementProfileCommand{Actor: model.ActorFrom(ctx), ExpectedRevision: req.Msg.ExpectedRevision, Put: &value})
 	return response(&v1.PutPlacementProfileResponse{Profiles: s.visiblePlacementProfiles(ctx, result), Revision: result.Revision}, err)
@@ -79,7 +78,19 @@ func (s *Server) DeletePlacementProfile(ctx context.Context, req *connect.Reques
 	return response(&v1.DeletePlacementProfileResponse{Profiles: s.visiblePlacementProfiles(ctx, result), Revision: result.Revision}, err)
 }
 func (s *Server) ListSlotDrivers(ctx context.Context, req *connect.Request[v1.ListSlotDriversRequest]) (*connect.Response[v1.ListSlotDriversResponse], error) {
-	return response(&v1.ListSlotDriversResponse{Drivers: []*v1.SlotDriver{{Name: "host", Kind: "host", Isolation: "none"}}}, nil)
+	out := &v1.ListSlotDriversResponse{Drivers: []*v1.SlotDriver{}}
+	for _, name := range s.App.PlacementRegistry.Names() {
+		backend, err := s.App.PlacementRegistry.Driver(name, nil, nil, "")
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		description, err := backend.Describe(ctx)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		out.Drivers = append(out.Drivers, &v1.SlotDriver{Name: name, Kind: description.Kind, Isolation: description.Capabilities.Isolation, Version: description.Version, Mount: description.Capabilities.Mount, Sockets: description.Capabilities.Sockets, Stop: description.Capabilities.Stop, Persistent: description.Capabilities.Persistent, Tty: description.Capabilities.TTY})
+	}
+	return response(out, nil)
 }
 func (s *Server) GetRepositoryPlacement(ctx context.Context, req *connect.Request[v1.GetRepositoryPlacementRequest]) (*connect.Response[v1.GetRepositoryPlacementResponse], error) {
 	if _, err := s.repo(ctx, req.Msg.RepositoryId); err != nil {

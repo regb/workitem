@@ -17,8 +17,11 @@ func (s *Server) startJob(request context.Context, kind, item, repo string, run 
 // startJobKey runs work that outlives the request as a job. The job acts as
 // the request did: what it records names the request's origin.
 func (s *Server) startJobKey(request context.Context, kind, key, item, repo string, run func(context.Context, *jobRun) error) *v1.Job {
+	return s.startJobTargetKey(request, kind, key, item, repo, "", run)
+}
+func (s *Server) startJobTargetKey(request context.Context, kind, key, item, repo, profile string, run func(context.Context, *jobRun) error) *v1.Job {
 	origin := model.OriginFrom(request)
-	return s.jobs.startKey(kind, key, item, repo, func(ctx context.Context, j *jobRun) error {
+	return s.jobs.startTargetKey(kind, key, item, repo, profile, func(ctx context.Context, j *jobRun) error {
 		ctx = model.WithOrigin(ctx, origin)
 		ctx, giveBack := s.withTransientLeases(ctx)
 		defer giveBack()

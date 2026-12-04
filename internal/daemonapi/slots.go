@@ -33,7 +33,7 @@ func (s observationSlot) Head(ctx context.Context) (string, error) {
 }
 
 func observationSlots(a *app.App) coordinator.ObservationSlots {
-	slots := workspacecore.NewSlots(a.Git, a.ResolveItem)
+	slots := workspacecore.NewSlots(a.Git, a.ResolveItem).WithPlacementRegistry(a.PlacementRegistry)
 	return func(ctx context.Context, m model.Manifest) (coordinator.ObservationSlot, error) {
 		slot, err := slots.Slot(ctx, m)
 		if err != nil {

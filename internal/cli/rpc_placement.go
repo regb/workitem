@@ -15,6 +15,9 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 	if len(args) == 0 {
 		return usageErr{errors.New("usage: wi placement profile list|add|put|remove, or wi placement drivers")}
 	}
+	if args[0] == "doctor" || args[0] == "collect" {
+		return rpcPlacementMaintenance(ctx, args, cfg, jsonOut)
+	}
 	if args[0] == "default" {
 		return rpcPlacementDefault(ctx, args[1:], cfg, jsonOut)
 	}

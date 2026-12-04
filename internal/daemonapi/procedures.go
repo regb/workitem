@@ -71,6 +71,8 @@ var (
 )
 
 var procedures = map[string]procedure{
+	c.PlacementProfileServiceCheckPlacementProfileProcedure:  noItem,
+	c.PlacementProfileServiceCollectSlotsProcedure:           noItem,
 	c.PlacementProfileServiceListPlacementProfilesProcedure:  noItem,
 	c.PlacementProfileServicePutPlacementProfileProcedure:    changeProfiles,
 	c.PlacementProfileServiceDeletePlacementProfileProcedure: changeProfiles,

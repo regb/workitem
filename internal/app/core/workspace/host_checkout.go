@@ -29,8 +29,12 @@ func (s *hostSlot) Ensure(ctx context.Context) error {
 	return err
 }
 
-func (s *Service) slot(m model.Manifest) *hostSlot {
-	return &hostSlot{slots: &Slots{git: s.git, resolve: s.resolve}, claim: *m.Checkout.Claim, manifest: m}
+func (s *Service) slot(m model.Manifest) Slot {
+	host := &hostSlot{slots: &Slots{git: s.git, resolve: s.resolve, registry: s.registry}, claim: *m.Checkout.Claim, manifest: m}
+	if p := m.Checkout.Claim.Placement; p != nil && p.Driver != "host" {
+		return &directSlot{hostSlot: host, registry: s.registry}
+	}
+	return host
 }
 
 // Worktrees share the store's objects and refs. There is nothing to transfer.

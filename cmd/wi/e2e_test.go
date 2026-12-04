@@ -141,6 +141,92 @@ func (f *binaryFixture) historyReady(item string, count int) {
 // files, the socket speaking Connect to curl, TUI agents in tmux, and a
 // daemon restart keeping state. Behaviour reachable through the API is
 // tested in internal/daemonapi.
+// A directory profile uses the real driver protocol while retaining a shared
+// worktree. It must not silently fall back to launching processes on the host.
+func TestCLIDirectoryPlacementEndToEnd(t *testing.T) {
+	f := newBinaryFixture(t)
+	directory := apitest.Command(t, "./internal/apitest/directory")
+	f.run("daemon", "stop")
+	configPath := filepath.Join(f.root, "config", "wi", "config.toml")
+	file, err := os.OpenFile(configPath, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = fmt.Fprintf(file, "\n[slot_drivers.directory]\ncommand = [%q]\n", directory)
+	file.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.run("daemon", "start")
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "placed", "--from", f.source, "--local")
+	metadata := filepath.Join(f.root, "directory-slots")
+	f.run("placement", "profile", "add", "test-directory", "--driver", "directory", "--reuse", "none", "--set", "dir="+metadata)
+	var doctor v1.CheckPlacementProfileResponse
+	f.json(&doctor, "placement", "doctor", "test-directory")
+	if doctor.Job.GetPlacementCheck() == nil || !doctor.Job.GetPlacementCheck().Ok {
+		t.Fatal(doctor.String())
+	}
+	var started v1.CreateAndStartItemResponse
+	f.json(&started, "new", "--repo", added.Repository.Id, "--title", "Directory work", "--place", "test-directory", "--start", "--agent-mode", "headless", "--prompt", "directory prompt")
+	item := started.Item.Id
+	f.historyReady(item, 2)
+	f.idle(item)
+	var shown v1.GetItemResponse
+	f.json(&shown, "show", item)
+	claim := shown.Item.Checkout.Claim
+	if claim.GetPlacement().GetDriver() != "directory" || claim.GetPlacement().GetState() != "ready" || claim.GetHostPath() != claim.GetPath() {
+		t.Fatal(shown.String())
+	}
+	running, err := f.clients.Workspaces.RunCommand(t.Context(), connect.NewRequest(&v1.RunCommandRequest{ItemId: item, Command: "printf 'through slot driver\\n' > from-slot.txt; wi version", TimeoutSeconds: 10}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	apitest.Wait(t, f.clients, running.Msg.Job)
+	var captured v1.CaptureReviewRevisionResponse
+	f.json(&captured, "review", "checkpoint", "--item", item, "--capture-id", "directory-capture")
+	if captured.Revision == nil {
+		t.Fatal(captured.String())
+	}
+	// The runtime's credential makes this an agent's merge request, not an
+	// operator merge disguised as one.
+	credentials, _ := filepath.Glob(filepath.Join(f.root, "state", "wi", "*", "items", item, "runtimes", "*", "credential"))
+	if len(credentials) != 1 {
+		t.Fatal(credentials)
+	}
+	request := exec.Command(f.wi, "merge", "--request", "--item", item, "--message", "Directory work", "--json")
+	request.Env = append(append([]string(nil), f.env...), "WI_ITEM_CREDENTIAL_FILE="+credentials[0], "WI_ID="+item)
+	request.Dir = f.root
+	if out, err := request.CombinedOutput(); err != nil {
+		t.Fatalf("request merge: %v %s", err, out)
+	}
+	var collected v1.CollectSlotsResponse
+	f.json(&collected, "placement", "collect")
+	if len(collected.Job.GetCollectSlots().GetDestroyed()) != 0 {
+		t.Fatal("collected a claimed slot", collected.String())
+	}
+	f.run("merge", "--item", item, "--local")
+	check := exec.Command("git", "-C", claim.HostPath, "show", "main:from-slot.txt")
+	check.Env = f.env
+	if out, err := check.CombinedOutput(); err != nil || string(out) != "through slot driver\n" {
+		t.Fatalf("merged file: %v %q", err, out)
+	}
+	f.run("close", item, "--resolution", "completed", "--force")
+	f.json(&shown, "show", item)
+	if shown.Item.State != v1.ItemState_ITEM_STATE_CLOSED || shown.Item.Checkout.Claim != nil {
+		t.Fatal(shown.String())
+	}
+	entries, err := os.ReadDir(metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			t.Fatalf("closed placement left slot %s", entry.Name())
+		}
+	}
+}
+
 func TestCLIUpstreamMerge(t *testing.T) {
 	f := newBinaryFixture(t)
 	var added v1.AddRepositoryResponse

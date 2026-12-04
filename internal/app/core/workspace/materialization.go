@@ -49,6 +49,10 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 	}
 	warnings := []string{}
 	if m.Checkout.Present() && m.Checkout.Claim != nil {
+		m, err = s.ensurePlacement(ctx, m)
+		if err != nil {
+			return CheckoutCreateResult{}, err
+		}
 		if err := s.slot(m).Ensure(ctx); err == nil {
 			if err := s.ensureCheckoutBranch(ctx, m); err != nil {
 				warnings = append(warnings, err.Error())
@@ -71,7 +75,13 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 		return CheckoutCreateResult{}, err
 	}
 	m, warnings = assigned.Manifest, append(warnings, assigned.Warnings...)
-	pinHostPlacement(m.Checkout.Claim, profile)
+	if err := s.pinPlacement(ctx, &m, profile); err != nil {
+		return CheckoutCreateResult{}, err
+	}
+	m, err = s.ensurePlacement(ctx, m)
+	if err != nil {
+		return CheckoutCreateResult{}, err
+	}
 	// A slot is never saved as two items' checkout.
 	if taken, err := s.hostPool().assignedCheckoutPaths(m.ID); err != nil {
 		return CheckoutCreateResult{}, err
@@ -107,6 +117,13 @@ func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptio
 	}
 
 	warnings := []string{}
+	if m.Checkout.Claim != nil {
+		var err error
+		m, err = s.ensurePlacement(ctx, m)
+		if err != nil {
+			return m, warnings, err
+		}
+	}
 	if !m.Checkout.Present() || m.Checkout.Claim == nil {
 		if !create {
 			return model.Manifest{}, warnings, fmt.Errorf("checkout is absent; run `wi workspace ensure` first")
@@ -189,7 +206,7 @@ func (s *Service) CommitChanges(ctx context.Context, m model.Manifest, message s
 		return "", nil
 	}
 	slot := s.slot(m)
-	if _, err := slot.current(ctx); err != nil {
+	if err := slot.Export(ctx); err != nil {
 		return "", err
 	}
 	return s.hostPool().commitChanges(ctx, m, message)
@@ -208,5 +225,12 @@ func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest) (Checko
 			return CheckoutRelease{}, err
 		}
 	}
-	return s.hostPool().releaseCheckout(ctx, m)
+	released, err := s.hostPool().releaseCheckout(ctx, m)
+	if err != nil {
+		return released, err
+	}
+	if err := s.destroyPlacement(ctx, m); err != nil {
+		return CheckoutRelease{}, &PlacementReleaseError{Err: err}
+	}
+	return released, nil
 }

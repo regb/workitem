@@ -98,6 +98,7 @@ var itemLevels = map[string]model.AccessLevel{
 // usersOnly are decisions a person makes: what agents may do, whose items
 // are whose, what is filed or deleted, and the installation itself.
 var usersOnly = map[string]string{
+	corev1connect.PlacementProfileServiceCollectSlotsProcedure:       "collecting orphan slots",
 	corev1connect.ItemServiceDeleteItemProcedure:                     "deleting an item",
 	corev1connect.ItemServiceCheckAccessProcedure:                    "reading access",
 	corev1connect.WorkspaceServiceRunCommandAsMeProcedure:            "running a command as a person",
@@ -126,12 +127,13 @@ var usersOnly = map[string]string{
 	corev1connect.PromptTemplateServiceDeletePromptTemplateProcedure: "changing prompt templates",
 	corev1connect.ScheduleServiceDeleteScheduleProcedure:             "changing schedules",
 	corev1connect.ScheduleServiceRunScheduleProcedure:                "running a schedule",
-	corev1connect.JobServiceCancelJobProcedure:                       "cancelling a job",
 }
 
 // anyItem calls have no fixed item level. Handlers enforce their resource
 // checks. Creating items delegates them; lists show only viewable items.
 var anyItem = map[string]bool{
+	corev1connect.JobServiceCancelJobProcedure:                           true,
+	corev1connect.PlacementProfileServiceCheckPlacementProfileProcedure:  true,
 	corev1connect.PlacementProfileServiceListPlacementProfilesProcedure:  true,
 	corev1connect.PlacementProfileServicePutPlacementProfileProcedure:    true,
 	corev1connect.PlacementProfileServiceDeletePlacementProfileProcedure: true,
@@ -677,7 +679,7 @@ func (s *Server) viewableJobs(ctx context.Context, jobs []*v1.Job) []*v1.Job {
 	}
 	out := []*v1.Job{}
 	for _, job := range jobs {
-		if ids[job.ItemId] {
+		if ids[job.ItemId] || job.PlacementProfile != "" && s.jobVisible(ctx, job) {
 			out = append(out, job)
 		}
 	}

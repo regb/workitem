@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/internal/coordinator"
+	"github.com/regb/workitem/internal/model"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -202,6 +203,10 @@ func (r *jobRegistry) start(kind, item, repo string, run func(context.Context, *
 	return r.startKey(kind, kind, item, repo, run)
 }
 func (r *jobRegistry) startKey(kind, key, item, repo string, run func(context.Context, *jobRun) error) *v1.Job {
+	return r.startTargetKey(kind, key, item, repo, "", run)
+}
+
+func (r *jobRegistry) startTargetKey(kind, key, item, repo, profile string, run func(context.Context, *jobRun) error) *v1.Job {
 	r.mu.Lock()
 	if r.closed || r.ctx.Err() != nil {
 		value := &v1.Job{Id: id(), Kind: kind, ItemId: item, RepositoryId: repo, State: v1.JobState_JOB_STATE_CANCELLED, Error: "daemon is stopping", CreatedAt: stamp(time.Now()), FinishedAt: stamp(time.Now())}
@@ -222,7 +227,7 @@ func (r *jobRegistry) startKey(kind, key, item, repo string, run func(context.Co
 		}
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
-	job := &jobRun{key: key, value: &v1.Job{Id: id(), Kind: kind, ItemId: item, RepositoryId: repo, State: v1.JobState_JOB_STATE_QUEUED, CreatedAt: stamp(time.Now())}, notify: make(chan struct{}), cancel: cancel, save: r.persist, changed: r.itemChanged, moved: r.signal}
+	job := &jobRun{key: key, value: &v1.Job{Id: id(), Kind: kind, ItemId: item, RepositoryId: repo, PlacementProfile: profile, State: v1.JobState_JOB_STATE_QUEUED, CreatedAt: stamp(time.Now())}, notify: make(chan struct{}), cancel: cancel, save: r.persist, changed: r.itemChanged, moved: r.signal}
 	job.published.Store(job.value)
 	if err := r.persist(job.value); err != nil {
 		r.mu.Unlock()
@@ -358,6 +363,9 @@ func (s *Server) WatchJob(ctx context.Context, req *connect.Request[v1.WatchJobR
 	}
 	for {
 		value, changed := job.snapshot()
+		if value.PlacementProfile != "" && !s.jobVisible(ctx, value) {
+			return connect.NewError(connect.CodeNotFound, fmt.Errorf("job %s not found", req.Msg.JobId))
+		}
 		if err := stream.Send(&v1.WatchJobResponse{Job: value}); err != nil {
 			return err
 		}
@@ -375,10 +383,22 @@ func (s *Server) WatchJob(ctx context.Context, req *connect.Request[v1.WatchJobR
 func (s *Server) CancelJob(ctx context.Context, req *connect.Request[v1.CancelJobRequest]) (*connect.Response[v1.CancelJobResponse], error) {
 	job, err := s.jobs.get(req.Msg.JobId)
 	if err != nil {
+		if !s.installationAdmin(caller(ctx).principal) {
+			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("cancelling a job requires write on its placement profile or installation admin"))
+		}
 		return nil, err
 	}
-	job.cancel()
 	value, _ := job.snapshot()
+	if !s.installationAdmin(caller(ctx).principal) {
+		if value.PlacementProfile == "" {
+			return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("cancelling this job requires installation admin"))
+		}
+		if err := s.requireTargetLevel(ctx, "cancel placement doctor", model.AccessTarget{Kind: model.AccessTargetPlacementProfile, ID: value.PlacementProfile}, model.AccessWrite); err != nil {
+			return nil, err
+		}
+	}
+	job.cancel()
+	value, _ = job.snapshot()
 	return response(&v1.CancelJobResponse{Job: value}, nil)
 }
 
@@ -408,5 +428,15 @@ func partial(err error, item string, completed ...string) error {
 // item's agent follows the jobs of items it may view, and those of no item,
 // such as a repository sync it started.
 func (s *Server) jobVisible(ctx context.Context, job *v1.Job) bool {
+	if s.installationAdmin(caller(ctx).principal) {
+		return true
+	}
+	if job.PlacementProfile != "" {
+		level, err := s.targetAccess(ctx, caller(ctx).principal.String(), model.AccessTarget{Kind: model.AccessTargetPlacementProfile, ID: job.PlacementProfile})
+		return err == nil && level >= model.AccessView
+	}
+	if job.Kind == "collect_slots" {
+		return false
+	}
 	return job.ItemId == "" || len(s.viewable(ctx, []string{job.ItemId})) == 1
 }

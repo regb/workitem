@@ -51,6 +51,12 @@ const (
 	// PlacementProfileServiceSetRepositoryPlacementProcedure is the fully-qualified name of the
 	// PlacementProfileService's SetRepositoryPlacement RPC.
 	PlacementProfileServiceSetRepositoryPlacementProcedure = "/wi.core.v1.PlacementProfileService/SetRepositoryPlacement"
+	// PlacementProfileServiceCheckPlacementProfileProcedure is the fully-qualified name of the
+	// PlacementProfileService's CheckPlacementProfile RPC.
+	PlacementProfileServiceCheckPlacementProfileProcedure = "/wi.core.v1.PlacementProfileService/CheckPlacementProfile"
+	// PlacementProfileServiceCollectSlotsProcedure is the fully-qualified name of the
+	// PlacementProfileService's CollectSlots RPC.
+	PlacementProfileServiceCollectSlotsProcedure = "/wi.core.v1.PlacementProfileService/CollectSlots"
 )
 
 // PlacementProfileServiceClient is a client for the wi.core.v1.PlacementProfileService service.
@@ -61,6 +67,10 @@ type PlacementProfileServiceClient interface {
 	ListSlotDrivers(context.Context, *connect.Request[v1.ListSlotDriversRequest]) (*connect.Response[v1.ListSlotDriversResponse], error)
 	GetRepositoryPlacement(context.Context, *connect.Request[v1.GetRepositoryPlacementRequest]) (*connect.Response[v1.GetRepositoryPlacementResponse], error)
 	SetRepositoryPlacement(context.Context, *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error)
+	// CheckPlacementProfile checks a profile in a throwaway slot as a daemon job.
+	CheckPlacementProfile(context.Context, *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error)
+	// CollectSlots collects this installation\x27s orphan slots as an administrator job.
+	CollectSlots(context.Context, *connect.Request[v1.CollectSlotsRequest]) (*connect.Response[v1.CollectSlotsResponse], error)
 }
 
 // NewPlacementProfileServiceClient constructs a client for the wi.core.v1.PlacementProfileService
@@ -113,6 +123,18 @@ func NewPlacementProfileServiceClient(httpClient connect.HTTPClient, baseURL str
 			connect.WithSchema(placementProfileServiceMethods.ByName("SetRepositoryPlacement")),
 			connect.WithClientOptions(opts...),
 		),
+		checkPlacementProfile: connect.NewClient[v1.CheckPlacementProfileRequest, v1.CheckPlacementProfileResponse](
+			httpClient,
+			baseURL+PlacementProfileServiceCheckPlacementProfileProcedure,
+			connect.WithSchema(placementProfileServiceMethods.ByName("CheckPlacementProfile")),
+			connect.WithClientOptions(opts...),
+		),
+		collectSlots: connect.NewClient[v1.CollectSlotsRequest, v1.CollectSlotsResponse](
+			httpClient,
+			baseURL+PlacementProfileServiceCollectSlotsProcedure,
+			connect.WithSchema(placementProfileServiceMethods.ByName("CollectSlots")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -124,6 +146,8 @@ type placementProfileServiceClient struct {
 	listSlotDrivers        *connect.Client[v1.ListSlotDriversRequest, v1.ListSlotDriversResponse]
 	getRepositoryPlacement *connect.Client[v1.GetRepositoryPlacementRequest, v1.GetRepositoryPlacementResponse]
 	setRepositoryPlacement *connect.Client[v1.SetRepositoryPlacementRequest, v1.SetRepositoryPlacementResponse]
+	checkPlacementProfile  *connect.Client[v1.CheckPlacementProfileRequest, v1.CheckPlacementProfileResponse]
+	collectSlots           *connect.Client[v1.CollectSlotsRequest, v1.CollectSlotsResponse]
 }
 
 // ListPlacementProfiles calls wi.core.v1.PlacementProfileService.ListPlacementProfiles.
@@ -156,6 +180,16 @@ func (c *placementProfileServiceClient) SetRepositoryPlacement(ctx context.Conte
 	return c.setRepositoryPlacement.CallUnary(ctx, req)
 }
 
+// CheckPlacementProfile calls wi.core.v1.PlacementProfileService.CheckPlacementProfile.
+func (c *placementProfileServiceClient) CheckPlacementProfile(ctx context.Context, req *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error) {
+	return c.checkPlacementProfile.CallUnary(ctx, req)
+}
+
+// CollectSlots calls wi.core.v1.PlacementProfileService.CollectSlots.
+func (c *placementProfileServiceClient) CollectSlots(ctx context.Context, req *connect.Request[v1.CollectSlotsRequest]) (*connect.Response[v1.CollectSlotsResponse], error) {
+	return c.collectSlots.CallUnary(ctx, req)
+}
+
 // PlacementProfileServiceHandler is an implementation of the wi.core.v1.PlacementProfileService
 // service.
 type PlacementProfileServiceHandler interface {
@@ -165,6 +199,10 @@ type PlacementProfileServiceHandler interface {
 	ListSlotDrivers(context.Context, *connect.Request[v1.ListSlotDriversRequest]) (*connect.Response[v1.ListSlotDriversResponse], error)
 	GetRepositoryPlacement(context.Context, *connect.Request[v1.GetRepositoryPlacementRequest]) (*connect.Response[v1.GetRepositoryPlacementResponse], error)
 	SetRepositoryPlacement(context.Context, *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error)
+	// CheckPlacementProfile checks a profile in a throwaway slot as a daemon job.
+	CheckPlacementProfile(context.Context, *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error)
+	// CollectSlots collects this installation\x27s orphan slots as an administrator job.
+	CollectSlots(context.Context, *connect.Request[v1.CollectSlotsRequest]) (*connect.Response[v1.CollectSlotsResponse], error)
 }
 
 // NewPlacementProfileServiceHandler builds an HTTP handler from the service implementation. It
@@ -213,6 +251,18 @@ func NewPlacementProfileServiceHandler(svc PlacementProfileServiceHandler, opts 
 		connect.WithSchema(placementProfileServiceMethods.ByName("SetRepositoryPlacement")),
 		connect.WithHandlerOptions(opts...),
 	)
+	placementProfileServiceCheckPlacementProfileHandler := connect.NewUnaryHandler(
+		PlacementProfileServiceCheckPlacementProfileProcedure,
+		svc.CheckPlacementProfile,
+		connect.WithSchema(placementProfileServiceMethods.ByName("CheckPlacementProfile")),
+		connect.WithHandlerOptions(opts...),
+	)
+	placementProfileServiceCollectSlotsHandler := connect.NewUnaryHandler(
+		PlacementProfileServiceCollectSlotsProcedure,
+		svc.CollectSlots,
+		connect.WithSchema(placementProfileServiceMethods.ByName("CollectSlots")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/wi.core.v1.PlacementProfileService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PlacementProfileServiceListPlacementProfilesProcedure:
@@ -227,6 +277,10 @@ func NewPlacementProfileServiceHandler(svc PlacementProfileServiceHandler, opts 
 			placementProfileServiceGetRepositoryPlacementHandler.ServeHTTP(w, r)
 		case PlacementProfileServiceSetRepositoryPlacementProcedure:
 			placementProfileServiceSetRepositoryPlacementHandler.ServeHTTP(w, r)
+		case PlacementProfileServiceCheckPlacementProfileProcedure:
+			placementProfileServiceCheckPlacementProfileHandler.ServeHTTP(w, r)
+		case PlacementProfileServiceCollectSlotsProcedure:
+			placementProfileServiceCollectSlotsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -258,4 +312,12 @@ func (UnimplementedPlacementProfileServiceHandler) GetRepositoryPlacement(contex
 
 func (UnimplementedPlacementProfileServiceHandler) SetRepositoryPlacement(context.Context, *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.PlacementProfileService.SetRepositoryPlacement is not implemented"))
+}
+
+func (UnimplementedPlacementProfileServiceHandler) CheckPlacementProfile(context.Context, *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.PlacementProfileService.CheckPlacementProfile is not implemented"))
+}
+
+func (UnimplementedPlacementProfileServiceHandler) CollectSlots(context.Context, *connect.Request[v1.CollectSlotsRequest]) (*connect.Response[v1.CollectSlotsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.PlacementProfileService.CollectSlots is not implemented"))
 }

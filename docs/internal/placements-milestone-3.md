@@ -66,17 +66,46 @@ The first full run caught a host-only trust check comparing the executor
 name with `local`. It now checks the pinned host placement and retains the
 registered-store and managed-slot path verification.
 
-## Next delivery and later milestones
+## Second delivery: drivers and setup
 
-Still in milestone 3: slot driver protocol and conformance kit, the
-`directory` test driver, doctor and collect jobs, setup plugins using slot
-`Exec` and `Put`, and the directory-profile end-to-end test. The source is
-the boxes spike at `32ea0ab`, renamed without merging that branch.
+The slot driver protocol, executable client, conformance kit and directory
+test driver were taken from the boxes spike at `32ea0ab`, renamed without
+merging that branch. Protocol version 2 rejects box peers and adds declared
+kind, isolation, sockets and optional status address. Host and directory run
+the same conformance kit. The directory profile exercises the existing host
+worktree pool but routes command and agent execution through its pinned driver.
+
+Doctor and collect are durable daemon jobs. Doctor is profile-write scoped;
+its progress, results and cancellation follow profile access. Collection is
+installation-admin scoped. Remembered driver sources survive profile deletion
+and forced release, so they remain discoverable. Collection lists resources
+before it reads claims and preserves creating reservations and current doctor
+slots. Forced close can report an unreachable driver resource and leave it
+for collection, but never treats dirty work as releasable.
+
+Setup and files plugins now use slot `Exec` and `Put`, with no host checkout
+fallback. `WI_FILES` is staged inside the slot, excluded before upload and
+cleaned after setup. `Put` is claim-fenced and uses rooted, no-follow file
+operations and atomic replacement. Repository configuration and source files
+remain host-owned inputs. This is not the separate plugin redesign.
+
+The real-binary directory-profile test covers create, headless fake-agent
+startup, command execution, file changes, revision capture, an agent's merge
+request, owner merge, and close. API tests also cover interrupted create,
+claim preservation during collection, deleted-profile discovery, maintenance
+job access and forced-close recovery. Existing local TUI and headless tests
+remain in the full suite.
+
+The direct implementation accepts only host kind, isolation none, worktree
+mode and mounted paths/sockets. Directory terminal allocation is unsupported;
+its agent test is headless. Source discovery is bounded and is not a pool.
+See [Slot drivers](../slot-drivers.md) for the protocol, configuration and
+maintenance behavior.
 
 Later milestones retain clone-mode bundle exchange and quarantine, enforcing
 sandboxes, relayed execution, containers and VMs, pooling, remote recovery,
 and moving existing items between profiles. No current profile claims
-isolation and no setup-plugin redesign is included here.
+isolation.
 
 Protected documentation was not changed. AGENTS.md's access-target list now
 omits the new placement-profile kind and needs an explicitly authorized

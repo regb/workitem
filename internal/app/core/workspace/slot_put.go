@@ -9,9 +9,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/regb/workitem/internal/repofiles"
+	"github.com/regb/workitem/internal/workspacefiles"
 	"golang.org/x/sys/unix"
 )
+
+// MaxUploadBytes allows repository configuration and certificates, not data.
+const MaxUploadBytes = 4 << 20
 
 // Put uploads a bounded regular file relative to the current checkout. Pinned
 // directory descriptors reject symlinks, including a concurrent substitution.
@@ -23,7 +26,10 @@ func (s *hostSlot) Put(ctx context.Context, path string, content []byte, mode fs
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := repofiles.ValidPath(path); err != nil {
+	if len(path) > 512 || strings.ContainsAny(path, "\n\r") {
+		return fmt.Errorf("upload path must be at most 512 bytes and contain no newlines")
+	}
+	if err := workspacefiles.ValidPath(path); err != nil {
 		return err
 	}
 	for _, part := range strings.Split(path, "/") {
@@ -34,8 +40,8 @@ func (s *hostSlot) Put(ctx context.Context, path string, content []byte, mode fs
 	if mode != 0o600 && mode != 0o644 && mode != 0o700 && mode != 0o755 {
 		return fmt.Errorf("unsupported upload mode %v", mode)
 	}
-	if len(content) > repofiles.MaxBytes {
-		return fmt.Errorf("upload exceeds %d bytes", repofiles.MaxBytes)
+	if len(content) > MaxUploadBytes {
+		return fmt.Errorf("upload exceeds %d bytes", MaxUploadBytes)
 	}
 	root, err := os.OpenRoot(s.Path())
 	if err != nil {

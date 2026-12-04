@@ -14,7 +14,7 @@ const AccessRuntimeHost = "runtime-host"
 // exposed on this endpoint.
 func hostMethodAllowed(method string) bool {
 	switch method {
-	case MethodPing, MethodStatus, MethodCanonicalManifest, MethodListManifests, MethodRepositorySource, MethodItemResources, MethodAgentProfiles, MethodRepositorySettings, MethodRepositoryEnvironment, MethodStoreCommand, MethodRuntimeEvent:
+	case MethodPing, MethodStatus, MethodCanonicalManifest, MethodListManifests, MethodRepositorySource, MethodItemResources, MethodAgentProfiles, MethodPlacementProfiles, MethodRepositorySettings, MethodRepositoryEnvironment, MethodStoreCommand, MethodRuntimeEvent:
 		return true
 	}
 	return false

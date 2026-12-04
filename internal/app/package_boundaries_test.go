@@ -20,6 +20,8 @@ var childPackageImports = map[string]map[string]bool{
 		internalImportPrefix + "model":        true,
 	},
 	"core/workspace/": {
+		// Slot implementations may invoke trusted driver adapters, as host slots invoke Git.
+		internalImportPrefix + "placement":      true,
 		internalImportPrefix + "git":            true,
 		internalImportPrefix + "workspacefiles": true,
 		internalImportPrefix + "apperr":         true,

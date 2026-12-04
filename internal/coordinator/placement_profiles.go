@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/regb/workitem/internal/apperr"
@@ -24,6 +25,7 @@ const (
 // ChangePlacementProfileCommand adds or replaces one placement profile (Put) or removes
 // one (Remove). Placementes already created keep the settings they were made with.
 type ChangePlacementProfileCommand struct {
+	InitializeOwner  bool                    `json:"initialize_owner,omitempty"`
 	Actor            string                  `json:"actor"`
 	RepositoryID     string                  `json:"repository_id,omitempty"`
 	DefaultProfile   string                  `json:"default_profile,omitempty"`
@@ -59,6 +61,9 @@ func readPlacementProfilesTx(tx *bolt.Tx) (model.PlacementProfiles, error) {
 	}
 	if err := json.Unmarshal(raw, &record); err != nil {
 		return record, fmt.Errorf("decode placement profiles: %w", err)
+	}
+	if record.Owner != "" && (!strings.HasPrefix(record.Owner, "wi-") || !model.ValidID(strings.ToUpper(strings.TrimPrefix(record.Owner, "wi-")))) {
+		return record, fmt.Errorf("invalid placement owner")
 	}
 	if record.Revision == 0 || len(record.Profiles) > maxPlacementProfiles {
 		return record, fmt.Errorf("invalid placement profiles revision or count")
@@ -101,7 +106,7 @@ func (d *Database) PlacementProfiles() (model.PlacementProfiles, error) {
 // ChangePlacementProfile applies one change and records which profile changed.
 func (d *Database) ChangePlacementProfile(command ChangePlacementProfileCommand) (model.PlacementProfiles, error) {
 	changes := 0
-	for _, set := range []bool{command.Put != nil, command.Remove != "", command.RepositoryID != ""} {
+	for _, set := range []bool{command.Put != nil, command.Remove != "", command.RepositoryID != "", command.InitializeOwner} {
 		if set {
 			changes++
 		}
@@ -130,7 +135,18 @@ func (d *Database) ChangePlacementProfile(command ChangePlacementProfileCommand)
 			return apperr.Stalef("the placement profiles changed since they were read; reload and try again")
 		}
 		name, action := "", ""
-		if command.RepositoryID != "" {
+		if command.InitializeOwner {
+			if profiles.Owner != "" {
+				result = profiles
+				return nil
+			}
+			owner, err := model.NewID()
+			if err != nil {
+				return err
+			}
+			profiles.Owner = "wi-" + strings.ToLower(owner)
+			name, action = profiles.Owner, "owner"
+		} else if command.RepositoryID != "" {
 			if !model.ValidID(command.RepositoryID) {
 				return fmt.Errorf("invalid repository ID")
 			}

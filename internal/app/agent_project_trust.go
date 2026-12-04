@@ -26,7 +26,7 @@ func (a *App) agentProjectTrusted(ctx context.Context, itemID, cwd string) (bool
 	}
 	host := claim.Executor == model.ExecutorLocal
 	if p := claim.Placement; p != nil {
-		host = p.Driver == "host" && p.Kind == "host" && p.CheckoutMode == "worktree"
+		host = p.Kind == "host" && p.Isolation == "none" && p.CheckoutMode == "worktree"
 	}
 	if claim.RepositoryKey != m.Repository.ID || !workspacecore.IsSlotPathName(claim.Slot) || filepath.Base(claim.Slot) != claim.Slot || !host {
 		return false, fmt.Errorf("checkout is not a local registered managed slot")

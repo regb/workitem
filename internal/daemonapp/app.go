@@ -11,10 +11,12 @@ import (
 	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/placement"
 	"github.com/regb/workitem/internal/plugin"
 	"github.com/regb/workitem/internal/store"
 	"github.com/regb/workitem/internal/tmux"
 	"github.com/regb/workitem/internal/xdg"
+	"path/filepath"
 )
 
 func New(ctx context.Context, server *coordinator.Server, paths xdg.Paths, cfg config.Config, host *plugin.Host, self string, env map[string]string) (*app.App, error) {
@@ -43,6 +45,23 @@ func withClient(ctx context.Context, local *coordinator.Client, paths xdg.Paths,
 	Bind(a, native, local)
 	a.LoadAgentProfiles = local.AgentProfiles
 	a.LoadPlacementProfiles = local.PlacementProfiles
+	a.LoadPlacementSources = local.PlacementSources
+	a.RememberPlacementSource = local.RememberPlacementSource
+	profiles, err := local.PlacementProfiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if seed && profiles.Owner == "" {
+		profiles, err = local.ChangePlacementProfile(ctx, coordinator.ChangePlacementProfileCommand{InitializeOwner: true, Actor: model.SystemActor})
+		if err != nil {
+			return nil, err
+		}
+	}
+	commands := map[string][]string{}
+	for name, driver := range cfg.SlotDrivers {
+		commands[name] = append([]string(nil), driver.Command...)
+	}
+	a.PlacementRegistry = &placement.Registry{Commands: commands, Environment: env, HostDir: filepath.Join(paths.DataRoot, "slot-driver-host"), Owner: profiles.Owner}
 	discoverers := map[string]configDiscoverer{}
 	for name, client := range clients {
 		discoverers[name] = client

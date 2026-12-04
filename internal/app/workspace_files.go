@@ -29,7 +29,7 @@ func (a *App) workspaceSlots() workspacecore.SlotProvider {
 	if a.WorkspaceSlots != nil {
 		return a.WorkspaceSlots
 	}
-	return workspacecore.NewSlots(a.Git, a.ResolveItem).WithSnapshotGit(gitpkg.New("git")).WithRepositoryFiles(repofiles.CopyInto)
+	return workspacecore.NewSlots(a.Git, a.ResolveItem).WithSnapshotGit(gitpkg.New("git")).WithRepositoryFiles(repofiles.CopyInto).WithPlacementRegistry(a.PlacementRegistry)
 }
 
 func (a *App) SearchWorkspaceFiles(ctx context.Context, opts ResolveOptions, query string) ([]string, error) {

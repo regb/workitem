@@ -2,21 +2,28 @@ package workspace
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/regb/workitem/internal/model"
 	"os"
 	"runtime"
+	"strings"
+
+	"github.com/regb/workitem/internal/model"
+	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
 func (s *Service) placementProfile(ctx context.Context, m model.Manifest) (model.PlacementProfile, error) {
-	// A live claim uses its pinned settings even when its profile was removed.
 	if c := m.Checkout.Claim; c != nil && c.Placement != nil {
 		p := c.Placement
-		if p.Driver != "host" {
-			return model.PlacementProfile{}, fmt.Errorf("slot driver %q is not supported", p.Driver)
+		profile := model.PlacementProfile{Name: p.Profile, Driver: p.Driver, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PassEnvironment: p.PassEnvironment}
+		if len(p.Config) > 0 {
+			if err := json.Unmarshal(p.Config, &profile.Config); err != nil {
+				return profile, err
+			}
 		}
-		return model.PlacementProfile{Name: p.Profile, Driver: p.Driver, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PassEnvironment: p.PassEnvironment}, nil
+		return profile, nil
 	}
 	profiles := model.PlacementProfiles{}
 	if s.loadPlacementProfiles != nil {
@@ -30,13 +37,128 @@ func (s *Service) placementProfile(ctx context.Context, m model.Manifest) (model
 	if !ok {
 		return profile, fmt.Errorf("placement profile %q not found", m.PlacementProfileName())
 	}
-	if profile.Driver != "host" || profile.CheckoutMode != "worktree" || profile.Isolation != "none" || profile.Reuse != "slot" {
-		return profile, fmt.Errorf("placement profile %q is not supported by the host driver", profile.Name)
+	if s.registry == nil {
+		if profile.Driver != "host" || profile.CheckoutMode != "worktree" || profile.Isolation != "none" || profile.Reuse != "slot" {
+			return profile, fmt.Errorf("placement registry is not configured")
+		}
+	} else if _, _, err := s.registry.Profile(ctx, profile); err != nil {
+		return profile, err
 	}
 	return profile, nil
 }
-func pinHostPlacement(c *model.WorkspaceClaim, p model.PlacementProfile) {
-	config, _ := json.Marshal(p.Config)
+func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile model.PlacementProfile) error {
+	c := m.Checkout.Claim
+	config, err := json.Marshal(profile.Config)
+	if err != nil {
+		return err
+	}
+	path := os.Getenv("PATH")
+	if s.registry != nil && s.registry.Environment != nil {
+		path = s.registry.Environment["PATH"]
+	}
 	c.HostPath = c.Path
-	c.Placement = &model.Placement{Profile: p.Name, Driver: p.Driver, Kind: "host", Isolation: p.Isolation, CheckoutMode: p.CheckoutMode, Reuse: p.Reuse, Config: config, PassEnvironment: append([]string(nil), p.PassEnvironment...), DriverPath: os.Getenv("PATH"), SlotID: c.Slot, State: "ready", OS: runtime.GOOS, Arch: runtime.GOARCH}
+	c.Placement = &model.Placement{Profile: profile.Name, Driver: profile.Driver, Kind: "host", Isolation: profile.Isolation, CheckoutMode: profile.CheckoutMode, Reuse: profile.Reuse, Config: config, PassEnvironment: append([]string(nil), profile.PassEnvironment...), DriverPath: path, SlotID: c.Slot, State: "ready", OS: runtime.GOOS, Arch: runtime.GOARCH}
+	if profile.Driver == "host" {
+		return nil
+	}
+	backend, description, err := s.registry.Profile(ctx, profile)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256([]byte(c.RepositoryKey + "\x00" + profile.Name + "\x00" + c.Slot))
+	c.Placement.SlotID = "wi-" + hex.EncodeToString(sum[:12])
+	// No-reuse placements reserve a fresh resource for each claim. A forced
+	// release may have left the previous resource alive for collection.
+	if profile.Reuse == "none" {
+		c.Placement.SlotID = "wi-" + strings.ToLower(c.ID)
+	}
+	c.Placement.Kind = description.Kind
+	c.Placement.DriverCommand = backend.Command
+	c.Placement.State = "creating"
+	return nil
+}
+
+// ensurePlacement persists its reservation before create. A failed create is
+// retryable by the same slot identity and uses only the claim's pinned settings.
+func (s *Service) ensurePlacement(ctx context.Context, m model.Manifest) (model.Manifest, error) {
+	c := m.Checkout.Claim
+	if c == nil || c.Placement == nil || c.Placement.Driver == "host" {
+		return m, nil
+	}
+	if s.registry == nil {
+		return m, fmt.Errorf("placement registry is not configured")
+	}
+	p := c.Placement
+	if p.State == "destroying" {
+		return m, fmt.Errorf("slot %s is being destroyed; retry release before claiming it again", p.SlotID)
+	}
+	backend, err := s.registry.Driver(p.Driver, p.Config, p.DriverCommand, p.DriverPath)
+	if err != nil {
+		return m, err
+	}
+	if p.State == "ready" && len(p.Handle) > 0 {
+		return m, nil
+	}
+	if err := s.store.SaveManifest(ctx, m); err != nil {
+		return m, err
+	}
+	placed, err := backend.Create(ctx, slotprotocol.CreateRequest{SlotID: p.SlotID, Owner: s.registry.Owner, Mounts: []slotprotocol.Mount{{Path: c.HostPath}, {Path: m.Repository.OperationalRoot()}}})
+	if err != nil {
+		return m, fmt.Errorf("create slot %s: %w", p.SlotID, err)
+	}
+	if placed.Platform.OS != runtime.GOOS || placed.Platform.Arch != runtime.GOARCH {
+		return m, fmt.Errorf("a direct host slot must run on this host's platform")
+	}
+	p.Handle, p.Root, p.OS, p.Arch, p.State = placed.Handle, placed.Root, placed.Platform.OS, placed.Platform.Arch, "ready"
+	if err := s.store.SaveManifest(ctx, m); err != nil {
+		return m, err
+	}
+	return m, nil
+}
+
+// PlacementReleaseError means the checkout was releasable, but its driver
+// resource could not be removed. Forced close may clear the claim and leave it
+// for collection without treating dirty work as releasable.
+type PlacementReleaseError struct{ Err error }
+
+func (e *PlacementReleaseError) Error() string { return "destroy placement: " + e.Err.Error() }
+func (e *PlacementReleaseError) Unwrap() error { return e.Err }
+
+func (s *Service) destroyPlacement(ctx context.Context, m model.Manifest) error {
+	c := m.Checkout.Claim
+	if c == nil || c.Placement == nil || c.Placement.Driver == "host" {
+		return nil
+	}
+	if s.registry == nil {
+		return fmt.Errorf("placement registry is not configured")
+	}
+	p := c.Placement
+	if p.State != "destroying" {
+		p.State = "destroying"
+		if err := s.store.SaveManifest(ctx, m); err != nil {
+			return err
+		}
+	}
+	backend, err := s.registry.Driver(p.Driver, p.Config, p.DriverCommand, p.DriverPath)
+	if err != nil {
+		return err
+	}
+	handle := p.Handle
+	if len(handle) == 0 {
+		// An interrupted create may have succeeded without publishing its handle.
+		slots, err := backend.List(ctx, s.registry.Owner)
+		if err != nil {
+			return err
+		}
+		for _, slot := range slots {
+			if slot.SlotID == p.SlotID {
+				handle = slot.Handle
+				break
+			}
+		}
+		if len(handle) == 0 {
+			return nil
+		}
+	}
+	return backend.Destroy(ctx, handle)
 }

@@ -1,0 +1,109 @@
+# Slot drivers
+
+A placement profile selects a driver and settings for future claims. `local`
+is the immutable profile over the built-in `host` driver. Other drivers are
+trusted operator executables registered in the installation configuration:
+
+```toml
+[slot_drivers.directory]
+command = ["/absolute/path/to/directory"]
+```
+
+`directory` is a test driver, built with
+`go build -o /tmp/directory ./internal/apitest/directory`. It isolates nothing.
+Its settings are `dir`, an absolute directory holding per-slot metadata and
+scratch roots. The managed Git worktree stays in wi's existing worktree pool.
+Commands run through the driver in that shared worktree.
+
+```
+wi placement drivers
+wi placement profile add development --driver directory --set dir=/tmp/wi-slots
+wi placement doctor development --command go
+wi placement collect
+wi new --place development --title 'Test the environment' --start --agent-mode headless
+```
+
+For this milestone only `host` kinds with isolation `none`, mounted host
+paths and shared Unix sockets are accepted. Only `worktree` checkout mode
+and `slot` or `none` reuse are accepted. The built-in host profile requires
+`slot`. Clone exchange, enclosing drivers, relayed transports and prepared
+images belong to later milestones. The directory driver does not allocate a
+terminal. The supported directory-agent test uses headless mode; local TUI
+behavior is unchanged.
+
+## Protocol
+
+The public contract is `slotdriver/protocol`, package `slotprotocol`, version
+2. It rejects the former box protocol. Invoke an executable as
+`COMMAND... OPERATION`. Control operations receive one bounded JSON request
+on stdin and return one bounded JSON response on stdout. Both carry the
+protocol version; diagnostics go to stderr.
+
+Operations are `describe`, `config.validate`, `create`, `status`, `start`,
+`stop`, `destroy`, `list`, and `exec`. Validation is stateless. Every request
+carries the profile settings. Create is idempotent by slot ID, destroy is
+idempotent, and missing is an ordinary status. List is scoped to the random,
+durable installation owner. Slot labels identify owner and slot, not item or
+claim generation.
+
+For `exec`, JSON is in `WI_SLOT_REQUEST` so stdin, stdout and stderr remain
+process streams. Exit status is preserved; 255 means driver failure. The
+request includes argv, optional argv0, environment, working directory, TTY
+choice and whether to stop descendants after the foreground exits. On
+cancellation the client sends TERM to the driver process group, then KILL
+after a grace period. The driver must stop its slot-side process group too.
+
+A description declares kind, platform-independent capabilities, and
+isolation. Capabilities include mounts, sockets, stopping with files retained,
+persistence and terminal allocation. Platform OS and architecture come from
+create. Status may report an address.
+
+Use `slotdriver/slotdrivertest.Run` against a driver executable. The host and
+directory implementations run this same kit. Tests cover lifecycle
+idempotency, owner-scoped listing, stream and exit-status preservation,
+capability behavior and cancellation. Driver-specific tests also cover
+malformed responses, size limits, path escape, symlink substitution and
+process descendants.
+
+## Claims and maintenance
+
+The claim pins driver command, settings, PATH, platform, handle and slot
+identity before use. The reservation is saved before create. Retrying an
+interrupted create finds the same driver resource even if the profile was
+edited or removed. A ready claim uses its pinned settings, not the current
+profile.
+
+`doctor` and `collect` are daemon jobs. Doctor requires write on its placement
+profile and checks a throwaway slot, then destroys it even after cancellation.
+The job reports structured checks and bounded logs. Additional `--command`
+arguments check command availability; they are not shell code. A completed
+check can have `ok = false`; the CLI reports that as failure. Profile readers
+may observe doctor jobs, and profile writers may cancel them. Other job
+cancellation rules are unchanged.
+
+Collect requires installation administration. It lists driver resources
+before rereading claims, preserves every reservation, skips active doctor
+slots, and never collects another installation's resources. Sources are
+remembered transactionally before create, so profile deletion or a forced
+close cannot hide an orphan. Source history is bounded to 1024 distinct
+configurations; hitting that bound refuses new source registration rather
+than forgetting collection information. This is source discovery, not the
+pool records planned for milestone 7.
+
+A normal close fails if driver cleanup fails. Forced close of a clean
+worktree may clear the claim and report a warning, leaving the driver
+resource for collection. Dirty work is still refused.
+
+## Setup
+
+Bundled setup and files plugins use slot `Exec` and `Put`. Repository
+configuration still comes from the integration branch in the owned store.
+Repository files are read from host-owned storage and uploaded through `Put`.
+`WI_FILES` points at a private staging directory inside the slot. It is
+excluded from capture and commits before upload and cleaned with a bounded,
+non-cancelled cleanup context. An interrupted staging directory stays
+excluded. `Put` fences the claim and rejects path escape, symlink traversal,
+Git metadata, unsupported modes and oversized uploads.
+
+This changes setup capabilities only. It does not implement the separate
+plugin redesign or make an operator's plugin executable untrusted.

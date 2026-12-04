@@ -218,6 +218,9 @@ func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json
 		if err := validateCanonicalCreateClaims(normalized, all); err != nil {
 			return "", nil, err
 		}
+		if err := recordPlacementSourceTx(tx, normalized); err != nil {
+			return "", nil, err
+		}
 		encoded, _ := json.Marshal(normalized)
 		if err := projection.Put([]byte(command.ItemID), encoded); err != nil {
 			return "", nil, err

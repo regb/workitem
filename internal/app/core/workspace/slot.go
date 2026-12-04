@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/regb/workitem/internal/placement"
 	"io"
+	"io/fs"
 	"os/exec"
 	"path/filepath"
 	"syscall"
@@ -26,8 +28,11 @@ type Slot interface {
 	// HostPath is for host consumers such as tmux and rendering. It may be empty.
 	Path() string
 	HostPath() string
+	Kind() string
+	Isolation() string
 
 	// Files. These operations do not require a host-visible checkout.
+	Put(context.Context, string, []byte, fs.FileMode) error
 	List(context.Context) ([]string, bool, error)
 	Read(context.Context, string) (workspacefiles.File, error)
 	ReadDocument(context.Context, string) ([]byte, string, error)
@@ -68,6 +73,7 @@ type SlotGit interface {
 }
 
 type Slots struct {
+	registry  *placement.Registry
 	git       Git
 	resolve   Resolver
 	snapshot  SnapshotGit
@@ -77,6 +83,8 @@ type Slots struct {
 func NewSlots(git SlotGit, resolve Resolver) *Slots {
 	return &Slots{git: git, resolve: resolve}
 }
+
+func (s *Slots) WithPlacementRegistry(r *placement.Registry) *Slots { s.registry = r; return s }
 
 // WithSnapshotGit supplies the host checkout snapshot adapter.
 func (s *Slots) WithSnapshotGit(g SnapshotGit) *Slots { s.snapshot = g; return s }
@@ -94,7 +102,11 @@ func (s *Slots) Slot(ctx context.Context, m model.Manifest) (Slot, error) {
 	if m.Checkout.Claim == nil {
 		return nil, fmt.Errorf("item has no workspace claim")
 	}
-	return &hostSlot{slots: s, claim: *m.Checkout.Claim, manifest: m}, nil
+	host := &hostSlot{slots: s, claim: *m.Checkout.Claim, manifest: m}
+	if p := m.Checkout.Claim.Placement; p != nil && p.Driver != "host" {
+		return &directSlot{hostSlot: host, registry: s.registry}, nil
+	}
+	return host, nil
 }
 
 type hostSlot struct {
@@ -103,8 +115,10 @@ type hostSlot struct {
 	manifest model.Manifest
 }
 
-func (s *hostSlot) Path() string     { return s.claim.Path }
-func (s *hostSlot) HostPath() string { return s.claim.Path }
+func (s *hostSlot) Kind() string      { return "host" }
+func (s *hostSlot) Isolation() string { return "none" }
+func (s *hostSlot) Path() string      { return s.claim.Path }
+func (s *hostSlot) HostPath() string  { return s.claim.Path }
 func (s *hostSlot) current(ctx context.Context) (model.Manifest, error) {
 	m, err := s.slots.resolve(ctx, contract.ResolveOptions{Selector: s.manifest.ID})
 	if err != nil {

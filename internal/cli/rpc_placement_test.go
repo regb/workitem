@@ -31,10 +31,12 @@ func TestPlacementAccessTarget(t *testing.T) {
 
 type placementClient struct {
 	corev1connect.PlacementProfileServiceClient
-	profiles []*v1.PlacementProfile
-	put      *v1.PutPlacementProfileRequest
-	deleted  *v1.DeletePlacementProfileRequest
-	set      *v1.SetRepositoryPlacementRequest
+	profiles  []*v1.PlacementProfile
+	put       *v1.PutPlacementProfileRequest
+	deleted   *v1.DeletePlacementProfileRequest
+	set       *v1.SetRepositoryPlacementRequest
+	doctor    *v1.CheckPlacementProfileRequest
+	collected bool
 }
 
 func (c *placementClient) ListPlacementProfiles(context.Context, *connect.Request[v1.ListPlacementProfilesRequest]) (*connect.Response[v1.ListPlacementProfilesResponse], error) {
@@ -58,6 +60,33 @@ func (c *placementClient) GetRepositoryPlacement(context.Context, *connect.Reque
 func (c *placementClient) SetRepositoryPlacement(_ context.Context, r *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error) {
 	c.set = r.Msg
 	return connect.NewResponse(&v1.SetRepositoryPlacementResponse{Profile: r.Msg.Profile, Revision: 10}), nil
+}
+
+func (c *placementClient) CheckPlacementProfile(_ context.Context, r *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error) {
+	c.doctor = r.Msg
+	return connect.NewResponse(&v1.CheckPlacementProfileResponse{}), nil
+}
+func (c *placementClient) CollectSlots(context.Context, *connect.Request[v1.CollectSlotsRequest]) (*connect.Response[v1.CollectSlotsResponse], error) {
+	c.collected = true
+	return connect.NewResponse(&v1.CollectSlotsResponse{}), nil
+}
+func TestPlacementMaintenanceCLI(t *testing.T) {
+	f := newClientFixture(t)
+	c := &placementClient{}
+	f.cfg.API.Placements = c
+	f.run(t, "placement", "doctor", "development", "--command", "go", "--json")
+	if c.doctor.GetProfile() != "development" || len(c.doctor.Commands) != 1 || c.doctor.Commands[0] != "go" {
+		t.Fatal(c.doctor)
+	}
+	f.run(t, "placement", "collect", "--json")
+	if !c.collected {
+		t.Fatal("collection not requested")
+	}
+	for _, args := range [][]string{{"placement", "doctor"}, {"placement", "doctor", "a", "b"}, {"placement", "collect", "extra"}} {
+		if code := Run(t.Context(), args, f.cfg); code != ExitUsage {
+			t.Fatal(args, code)
+		}
+	}
 }
 
 func TestPlacementProfileCLI(t *testing.T) {

@@ -14,6 +14,8 @@ import "github.com/regb/workitem/gen/wi/core/v1/corev1connect"
 
 // webProcedures are the calls wi web makes for its page.
 var webProcedures = map[string]bool{
+	corev1connect.PlacementProfileServiceCheckPlacementProfileProcedure:  true,
+	corev1connect.PlacementProfileServiceCollectSlotsProcedure:           true,
 	corev1connect.PlacementProfileServiceListPlacementProfilesProcedure:  true,
 	corev1connect.PlacementProfileServicePutPlacementProfileProcedure:    true,
 	corev1connect.PlacementProfileServiceDeletePlacementProfileProcedure: true,

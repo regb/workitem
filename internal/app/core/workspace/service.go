@@ -7,6 +7,7 @@ import (
 
 	"github.com/regb/workitem/internal/app/contract"
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/placement"
 )
 
 type Store interface {
@@ -38,6 +39,7 @@ type Resolver func(context.Context, contract.ResolveOptions) (model.Manifest, er
 type OwnershipObserver func(*model.AgentRuntime) bool
 
 type Service struct {
+	registry              *placement.Registry
 	loadPlacementProfiles func(context.Context) (model.PlacementProfiles, error)
 	store                 Store
 	git                   Git
@@ -56,6 +58,8 @@ func (s *Service) WithPlacementProfiles(load func(context.Context) (model.Placem
 	s.loadPlacementProfiles = load
 	return s
 }
+
+func (s *Service) WithPlacementRegistry(r *placement.Registry) *Service { s.registry = r; return s }
 
 type GitStatus struct {
 	// Retain inspection failures for mutations, while read-only status still

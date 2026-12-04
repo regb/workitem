@@ -1,0 +1,186 @@
+// Package placement resolves trusted slot drivers and pins their invocation.
+package placement
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/slotdriver"
+	"github.com/regb/workitem/internal/slotdrivers/host"
+	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
+)
+
+// Registry is daemon-owned configuration. Driver processes are trusted operator
+// code, never commands selected by repository contents.
+type Registry struct {
+	Commands    map[string][]string
+	Environment map[string]string
+	HostDir     string
+	Owner       string
+}
+
+type Backend struct {
+	Native  slotprotocol.Driver
+	Client  *slotdriver.Client
+	Config  json.RawMessage
+	Command []string
+}
+
+func (b *Backend) Describe(ctx context.Context) (slotprotocol.Description, error) {
+	if b.Client != nil {
+		return b.Client.Describe(ctx)
+	}
+	return b.Native.Describe(), nil
+}
+func (b *Backend) Validate(ctx context.Context) error {
+	if b.Client != nil {
+		return b.Client.ValidateConfig(ctx)
+	}
+	return b.Native.ValidateConfig(ctx, b.Config)
+}
+func (b *Backend) Create(ctx context.Context, req slotprotocol.CreateRequest) (slotprotocol.Slot, error) {
+	if b.Client != nil {
+		return b.Client.Create(ctx, req)
+	}
+	return b.Native.Create(ctx, b.Config, req)
+}
+func (b *Backend) Status(ctx context.Context, h json.RawMessage) (slotprotocol.Status, error) {
+	if b.Client != nil {
+		return b.Client.Status(ctx, h)
+	}
+	return b.Native.Status(ctx, b.Config, h)
+}
+func (b *Backend) Start(ctx context.Context, h json.RawMessage) error {
+	if b.Client != nil {
+		return b.Client.Start(ctx, h)
+	}
+	return b.Native.Start(ctx, b.Config, h)
+}
+func (b *Backend) Destroy(ctx context.Context, h json.RawMessage) error {
+	if b.Client != nil {
+		return b.Client.Destroy(ctx, h)
+	}
+	return b.Native.Destroy(ctx, b.Config, h)
+}
+func (b *Backend) List(ctx context.Context, owner string) ([]slotprotocol.Slot, error) {
+	if b.Client != nil {
+		return b.Client.List(ctx, owner)
+	}
+	return b.Native.List(ctx, b.Config, owner)
+}
+func (b *Backend) Exec(ctx context.Context, h json.RawMessage, req slotprotocol.ExecRequest, stdio slotprotocol.Stdio) (int, error) {
+	if b.Client != nil {
+		return b.Client.Exec(ctx, h, req, stdio)
+	}
+	return b.Native.Exec(ctx, b.Config, h, req, stdio)
+}
+
+func (r *Registry) Names() []string {
+	names := []string{"host"}
+	for name := range r.Commands {
+		if name != "host" {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+func (r *Registry) environment(path string) []string {
+	env := map[string]string{}
+	if r.Environment == nil {
+		for _, entry := range os.Environ() {
+			key, value, ok := strings.Cut(entry, "=")
+			if ok {
+				env[key] = value
+			}
+		}
+	} else {
+		for k, v := range r.Environment {
+			env[k] = v
+		}
+	}
+	if path != "" {
+		env["PATH"] = path
+	}
+	out := make([]string, 0, len(env))
+	for k, v := range env {
+		out = append(out, k+"="+v)
+	}
+	sort.Strings(out)
+	return out
+}
+func (r *Registry) Driver(name string, config json.RawMessage, pinnedCommand []string, path string) (*Backend, error) {
+	if name == "host" {
+		if len(config) == 0 || string(config) == "null" || string(config) == "{}" {
+			config, _ = json.Marshal(map[string]string{"dir": r.HostDir})
+		}
+		return &Backend{Native: host.Driver{}, Config: config}, nil
+	}
+	command := append([]string(nil), pinnedCommand...)
+	if len(command) == 0 {
+		command = append(command, r.Commands[name]...)
+	}
+	if len(command) == 0 {
+		return nil, fmt.Errorf("slot driver %q is not configured", name)
+	}
+	env := r.environment(path)
+	executable := command[0]
+	if !filepath.IsAbs(executable) {
+		search := ""
+		for _, entry := range env {
+			if strings.HasPrefix(entry, "PATH=") {
+				search = strings.TrimPrefix(entry, "PATH=")
+			}
+		}
+		found := ""
+		if !strings.ContainsRune(executable, filepath.Separator) {
+			for _, dir := range filepath.SplitList(search) {
+				candidate := filepath.Join(dir, executable)
+				if p, err := exec.LookPath(candidate); err == nil {
+					found, _ = filepath.Abs(p)
+					break
+				}
+			}
+		}
+		if found == "" {
+			return nil, fmt.Errorf("slot driver %q executable %q not found on daemon PATH", name, executable)
+		}
+		command[0] = found
+	}
+	client := &slotdriver.Client{Driver: name, Path: command[0], Args: command[1:], Env: env, Config: config}
+	return &Backend{Client: client, Config: config, Command: command}, nil
+}
+func (r *Registry) Profile(ctx context.Context, p model.PlacementProfile) (*Backend, slotprotocol.Description, error) {
+	config, err := json.Marshal(p.Config)
+	if err != nil {
+		return nil, slotprotocol.Description{}, err
+	}
+	backend, err := r.Driver(p.Driver, config, nil, "")
+	if err != nil {
+		return nil, slotprotocol.Description{}, err
+	}
+	description, err := backend.Describe(ctx)
+	if err != nil {
+		return nil, description, err
+	}
+	if p.CheckoutMode != "worktree" || p.Isolation != "none" || description.Kind != "host" || description.Capabilities.Isolation != "none" || !description.Capabilities.Mount || !description.Capabilities.Sockets {
+		return nil, description, fmt.Errorf("milestone 3 supports only non-isolating host drivers with mounted worktrees and sockets")
+	}
+	if p.Reuse != "slot" && p.Reuse != "none" {
+		return nil, description, fmt.Errorf("prepared-image reuse is not implemented")
+	}
+	if p.Driver == "host" && (p.Reuse != "slot" || len(p.Config) > 0) {
+		return nil, description, fmt.Errorf("host requires reuse slot and no driver settings")
+	}
+	if err := backend.Validate(ctx); err != nil {
+		return nil, description, err
+	}
+	return backend, description, nil
+}
