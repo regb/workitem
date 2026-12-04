@@ -43,7 +43,8 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 	}
 	about := &model.ItemAbout{}
 	record := &model.PromptRenderRecord{}
-	grantLevel, err := s.prepareTemplateItem(ctx, r, about, record)
+	var templateWarnings []string
+	grantLevel, err := s.prepareTemplateItem(ctx, r, about, record, &templateWarnings)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +180,7 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 		})
 	}
 	value, err := s.item(ctx, created.Manifest.ID)
-	return response(&v1.CreateItemResponse{Item: value, Warnings: append(prepared.Warnings, syncWarnings...)}, err)
+	return response(&v1.CreateItemResponse{Item: value, Warnings: append(append(prepared.Warnings, syncWarnings...), templateWarnings...)}, err)
 }
 func (s *Server) ResolveItem(ctx context.Context, req *connect.Request[v1.ResolveItemRequest]) (*connect.Response[v1.ResolveItemResponse], error) {
 	if req.Msg.Path != "" && !filepath.IsAbs(req.Msg.Path) {

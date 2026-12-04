@@ -25,6 +25,18 @@ message PromptTemplate {
   string repository_id = 2;
   string content = 3;
   uint32 revision = 4;
+  string description = 5;
+  repeated PromptTemplateInput inputs = 6;
+  repeated string includes = 7;
+}
+
+// PromptTemplateInput describes an effective input, including included templates.
+message PromptTemplateInput {
+  string name = 1;
+  string description = 2;
+  optional string default = 3;
+  bool required = 4;
+  string declared_in = 5;
 }
 
 // PromptTemplateUse selects exactly one of name and inline.
@@ -47,6 +59,7 @@ message RenderedPromptTemplate {
   // upstream is empty, default or none.
   string upstream = 8;
   PromptRenderRecord render_record = 9;
+  repeated string warnings = 10;
 }
 
 // PromptRenderSource identifies a template as read at rendering time.
@@ -87,11 +100,13 @@ message PutPromptTemplateRequest {
 }
 message PutPromptTemplateResponse {
   PromptTemplate template = 1;
+  repeated string warnings = 2;
 }
 message DeletePromptTemplateRequest {
   string name = 1;
   string repository_id = 2;
   uint32 expected_revision = 3;
+  bool force = 4;
 }
 message DeletePromptTemplateResponse {}
 message RenderPromptTemplateRequest {

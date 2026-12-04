@@ -32,7 +32,7 @@ func TestPromptCLIManagement(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.run(t, "prompt", "add", "review", "--file", path)
-	if got := f.run(t, "prompt", "show", "review"); got != source {
+	if got := f.run(t, "prompt", "show", "review"); got != "input focus (required, from review): \n\n"+source {
 		t.Fatalf("%q", got)
 	}
 	f.cfg.Stdin = strings.NewReader("Repository version")
@@ -46,10 +46,36 @@ func TestPromptCLIManagement(t *testing.T) {
 	f.cfg.Stdin = strings.NewReader("Updated")
 	f.run(t, "prompt", "edit", "review", "--repo", f.repo, "--stdin")
 	f.run(t, "prompt", "remove", "review", "--repo", f.repo)
-	if got := f.run(t, "prompt", "show", "review", "--repo", f.repo); got != source {
+	if got := f.run(t, "prompt", "show", "review", "--repo", f.repo); got != "input focus (required, from review): \n\n"+source {
 		t.Fatal(got)
 	}
 	f.run(t, "prompt", "remove", "review")
+}
+
+func TestPromptCLIInputsAndExpansion(t *testing.T) {
+	f := newClientFixture(t)
+	f.cfg.Stdin = strings.NewReader("---\ninputs:\n  focus:\n    description: What to review\n    default: ignored\n---\nCheck {{focus}} in {{repo}}")
+	f.run(t, "prompt", "add", "method", "--stdin")
+	f.cfg.Stdin = strings.NewReader(`{{include "method"}}`)
+	f.run(t, "prompt", "add", "wrapper", "--stdin")
+	if got := f.run(t, "prompt", "show", "wrapper"); !strings.Contains(got, "input focus (required, from method): What to review") {
+		t.Fatal(got)
+	}
+	if got := f.run(t, "prompt", "show", "wrapper", "--expanded", "--repo", f.repo, "--var", "focus={{inert}}"); got != "Check {{inert}} in test" {
+		t.Fatal(got)
+	}
+	var rendered v1.RenderPromptTemplateResponse
+	f.decode(t, f.run(t, "prompt", "show", "wrapper", "--expanded", "--var", "focus=tests", "--json"), &rendered)
+	if len(rendered.Rendered.RenderRecord.Sources) != 2 {
+		t.Fatal(&rendered)
+	}
+	if code := Run(context.Background(), []string{"prompt", "remove", "method"}, f.cfg); code == ExitOK {
+		t.Fatal("deleted included method")
+	}
+	f.run(t, "prompt", "remove", "method", "--force")
+	if code := Run(context.Background(), []string{"prompt", "show", "wrapper", "--var", "focus=tests"}, f.cfg); code == ExitOK {
+		t.Fatal("accepted --var without --expanded")
+	}
 }
 
 type captureTemplateItems struct {

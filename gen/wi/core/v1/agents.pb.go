@@ -1206,6 +1206,7 @@ type SendMessageResponse struct {
 	// when it is ready.
 	Job           *Job                `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
 	RenderRecord  *PromptRenderRecord `protobuf:"bytes,3,opt,name=render_record,json=renderRecord,proto3" json:"render_record,omitempty"`
+	Warnings      []string            `protobuf:"bytes,4,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1257,6 +1258,13 @@ func (x *SendMessageResponse) GetJob() *Job {
 func (x *SendMessageResponse) GetRenderRecord() *PromptRenderRecord {
 	if x != nil {
 		return x.RenderRecord
+	}
+	return nil
+}
+
+func (x *SendMessageResponse) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
 	}
 	return nil
 }
@@ -4613,13 +4621,14 @@ const file_wi_core_v1_agents_proto_rawDesc = "" +
 	"\x0erequire_online\x18\t \x01(\bR\rrequireOnline\x12!\n" +
 	"\fawaits_reply\x18\n" +
 	" \x01(\bR\vawaitsReply\x12F\n" +
-	"\x0fprompt_template\x18\v \x01(\v2\x1d.wi.core.v1.PromptTemplateUseR\x0epromptTemplate\"\x9d\x01\n" +
+	"\x0fprompt_template\x18\v \x01(\v2\x1d.wi.core.v1.PromptTemplateUseR\x0epromptTemplate\"\xb9\x01\n" +
 	"\x13SendMessageResponse\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x01 \x01(\rR\n" +
 	"generation\x12!\n" +
 	"\x03job\x18\x02 \x01(\v2\x0f.wi.core.v1.JobR\x03job\x12C\n" +
-	"\rrender_record\x18\x03 \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\"F\n" +
+	"\rrender_record\x18\x03 \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\x12\x1a\n" +
+	"\bwarnings\x18\x04 \x03(\tR\bwarnings\"F\n" +
 	"\x10AbortTurnRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x19\n" +
 	"\blease_id\x18\x02 \x01(\tR\aleaseId\"\x13\n" +

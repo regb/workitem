@@ -84,6 +84,7 @@ message CreateAndStartItemResponse {
   Item item = 1;
   Job job = 2;
   PromptRenderRecord render_record = 3;
+  repeated string warnings = 4;
 }
 
 message StartItemRequest {
@@ -96,6 +97,7 @@ message StartItemResponse {
   Item item = 1;
   Job job = 2;
   PromptRenderRecord render_record = 3;
+  repeated string warnings = 4;
 }
 
 message ShelveItemRequest {

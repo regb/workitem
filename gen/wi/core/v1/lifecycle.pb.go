@@ -199,6 +199,7 @@ type CreateAndStartItemResponse struct {
 	Item          *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
 	Job           *Job                   `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
 	RenderRecord  *PromptRenderRecord    `protobuf:"bytes,3,opt,name=render_record,json=renderRecord,proto3" json:"render_record,omitempty"`
+	Warnings      []string               `protobuf:"bytes,4,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -250,6 +251,13 @@ func (x *CreateAndStartItemResponse) GetJob() *Job {
 func (x *CreateAndStartItemResponse) GetRenderRecord() *PromptRenderRecord {
 	if x != nil {
 		return x.RenderRecord
+	}
+	return nil
+}
+
+func (x *CreateAndStartItemResponse) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
 	}
 	return nil
 }
@@ -319,6 +327,7 @@ type StartItemResponse struct {
 	Item          *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
 	Job           *Job                   `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
 	RenderRecord  *PromptRenderRecord    `protobuf:"bytes,3,opt,name=render_record,json=renderRecord,proto3" json:"render_record,omitempty"`
+	Warnings      []string               `protobuf:"bytes,4,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -370,6 +379,13 @@ func (x *StartItemResponse) GetJob() *Job {
 func (x *StartItemResponse) GetRenderRecord() *PromptRenderRecord {
 	if x != nil {
 		return x.RenderRecord
+	}
+	return nil
+}
+
+func (x *StartItemResponse) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
 	}
 	return nil
 }
@@ -930,19 +946,21 @@ const file_wi_core_v1_lifecycle_proto_rawDesc = "" +
 	"\x0fprompt_template\x18\t \x01(\v2\x1d.wi.core.v1.PromptTemplateUseR\x0epromptTemplate\"~\n" +
 	"\x19CreateAndStartItemRequest\x121\n" +
 	"\x04item\x18\x01 \x01(\v2\x1d.wi.core.v1.CreateItemRequestR\x04item\x12.\n" +
-	"\x05start\x18\x02 \x01(\v2\x18.wi.core.v1.StartOptionsR\x05start\"\xaa\x01\n" +
+	"\x05start\x18\x02 \x01(\v2\x18.wi.core.v1.StartOptionsR\x05start\"\xc6\x01\n" +
 	"\x1aCreateAndStartItemResponse\x12$\n" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12!\n" +
 	"\x03job\x18\x02 \x01(\v2\x0f.wi.core.v1.JobR\x03job\x12C\n" +
-	"\rrender_record\x18\x03 \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\"\x88\x01\n" +
+	"\rrender_record\x18\x03 \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\x12\x1a\n" +
+	"\bwarnings\x18\x04 \x03(\tR\bwarnings\"\x88\x01\n" +
 	"\x10StartItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12.\n" +
 	"\x05start\x18\x02 \x01(\v2\x18.wi.core.v1.StartOptionsR\x05start\x12+\n" +
-	"\x11expected_revision\x18\x03 \x01(\rR\x10expectedRevision\"\xa1\x01\n" +
+	"\x11expected_revision\x18\x03 \x01(\rR\x10expectedRevision\"\xbd\x01\n" +
 	"\x11StartItemResponse\x12$\n" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12!\n" +
 	"\x03job\x18\x02 \x01(\v2\x0f.wi.core.v1.JobR\x03job\x12C\n" +
-	"\rrender_record\x18\x03 \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\"\x95\x01\n" +
+	"\rrender_record\x18\x03 \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\x12\x1a\n" +
+	"\bwarnings\x18\x04 \x03(\tR\bwarnings\"\x95\x01\n" +
 	"\x11ShelveItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12:\n" +
 	"\x19confirm_attached_terminal\x18\x02 \x01(\bR\x17confirmAttachedTerminal\x12+\n" +

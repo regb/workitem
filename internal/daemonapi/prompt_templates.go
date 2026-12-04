@@ -12,8 +12,16 @@ import (
 	"github.com/regb/workitem/internal/model"
 )
 
-func promptTemplateMessage(t model.PromptTemplate) *v1.PromptTemplate {
-	return &v1.PromptTemplate{Name: t.Name, RepositoryId: t.RepositoryID, Content: t.Content, Revision: t.Revision}
+func (s *Server) promptTemplateMessage(t model.PromptTemplate) *v1.PromptTemplate {
+	out := &v1.PromptTemplate{Name: t.Name, RepositoryId: t.RepositoryID, Content: t.Content, Revision: t.Revision}
+	plan, err := s.Core.Database().PlanPromptTemplate(t, t.RepositoryID)
+	if err == nil {
+		out.Description, out.Includes = plan.Root.Description, plan.Includes
+		for _, input := range plan.Inputs {
+			out.Inputs = append(out.Inputs, &v1.PromptTemplateInput{Name: input.Name, Description: input.Description, Default: input.Default, Required: input.Default == nil, DeclaredIn: input.DeclaredIn})
+		}
+	}
+	return out
 }
 
 func (s *Server) templateRepository(ctx context.Context, id string) error {
@@ -40,7 +48,7 @@ func (s *Server) ListPromptTemplates(ctx context.Context, req *connect.Request[v
 	}
 	out := &v1.ListPromptTemplatesResponse{Templates: []*v1.PromptTemplate{}}
 	for _, t := range values {
-		out.Templates = append(out.Templates, promptTemplateMessage(t))
+		out.Templates = append(out.Templates, s.promptTemplateMessage(t))
 	}
 	return response(out, nil)
 }
@@ -56,7 +64,7 @@ func (s *Server) GetPromptTemplate(ctx context.Context, req *connect.Request[v1.
 	if !found {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("no prompt template %s", req.Msg.Name))
 	}
-	return response(&v1.GetPromptTemplateResponse{Template: promptTemplateMessage(t)}, nil)
+	return response(&v1.GetPromptTemplateResponse{Template: s.promptTemplateMessage(t)}, nil)
 }
 
 func (s *Server) PutPromptTemplate(ctx context.Context, req *connect.Request[v1.PutPromptTemplateRequest]) (*connect.Response[v1.PutPromptTemplateResponse], error) {
@@ -72,14 +80,41 @@ func (s *Server) PutPromptTemplate(ctx context.Context, req *connect.Request[v1.
 		return nil, invalid(err.Error())
 	}
 	saved, err := s.Core.Database().PutPromptTemplate(value, req.Msg.ExpectedRevision)
-	return response(&v1.PutPromptTemplateResponse{Template: promptTemplateMessage(saved)}, rpcError(err))
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	out := &v1.PutPromptTemplateResponse{Template: s.promptTemplateMessage(saved)}
+	schedules, err := s.Core.Database().ListSchedules()
+	if err != nil {
+		out.Warnings = append(out.Warnings, "saved template, but could not check schedules: "+err.Error())
+		return response(out, nil)
+	}
+	for _, schedule := range schedules {
+		source, err := s.promptTemplateSource(ctx, scheduleTemplateMessage(schedule.Template), schedule.RepositoryID)
+		if err != nil {
+			continue
+		}
+		plan, err := s.Core.Database().PlanPromptTemplate(source, schedule.RepositoryID)
+		if err != nil {
+			continue
+		}
+		for _, used := range plan.Sources {
+			if used.Name == saved.Name && used.RepositoryID == saved.RepositoryID {
+				if _, err := s.renderScheduleTemplate(ctx, schedule, time.Now()); err != nil {
+					out.Warnings = append(out.Warnings, fmt.Sprintf("schedule %s: %v", schedule.ID, err))
+				}
+				break
+			}
+		}
+	}
+	return response(out, nil)
 }
 
 func (s *Server) DeletePromptTemplate(ctx context.Context, req *connect.Request[v1.DeletePromptTemplateRequest]) (*connect.Response[v1.DeletePromptTemplateResponse], error) {
 	if err := s.templateRepository(ctx, req.Msg.RepositoryId); err != nil {
 		return nil, err
 	}
-	err := s.Core.Database().DeletePromptTemplate(req.Msg.RepositoryId, req.Msg.Name, req.Msg.ExpectedRevision)
+	err := s.Core.Database().DeletePromptTemplate(req.Msg.RepositoryId, req.Msg.Name, req.Msg.ExpectedRevision, req.Msg.Force)
 	return response(&v1.DeletePromptTemplateResponse{}, rpcError(err))
 }
 
@@ -116,6 +151,14 @@ func (s *Server) renderPromptTemplate(ctx context.Context, use *v1.PromptTemplat
 }
 
 func (s *Server) renderPromptSource(ctx context.Context, use *v1.PromptTemplateUse, repoID string, variables map[string]string, source model.PromptTemplate) (*v1.RenderedPromptTemplate, error) {
+	plan, err := s.Core.Database().PlanPromptTemplate(source, repoID)
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	return s.renderPromptPlan(ctx, use, repoID, variables, plan)
+}
+
+func (s *Server) renderPromptPlan(ctx context.Context, use *v1.PromptTemplateUse, repoID string, variables map[string]string, plan *model.PromptPlan) (*v1.RenderedPromptTemplate, error) {
 	repoName := ""
 	if repoID != "" {
 		repo, err := s.repo(ctx, repoID)
@@ -131,11 +174,15 @@ func (s *Server) renderPromptSource(ctx context.Context, use *v1.PromptTemplateU
 	for k, v := range use.Variables {
 		values[k] = v
 	}
-	out, err := model.RenderPromptTemplate(source.Content, values)
+	out, warnings, err := plan.Render(values)
 	if err != nil {
 		return nil, invalid(err.Error())
 	}
-	return &v1.RenderedPromptTemplate{Body: out.Body, Title: out.Title, Description: out.Description, AgentProfile: out.AgentProfile, AgentSettings: out.AgentSettings, Labels: out.Labels, Access: out.Access, Upstream: out.Upstream, RenderRecord: &v1.PromptRenderRecord{Sources: []*v1.PromptRenderSource{{Name: source.Name, RepositoryId: source.RepositoryID, Revision: source.Revision, Inline: use.Inline != "", ContentSha256: promptHash(source.Content)}}, BodySha256: promptHash(out.Body)}}, nil
+	sources := make([]*v1.PromptRenderSource, 0, len(plan.Sources))
+	for i, t := range plan.Sources {
+		sources = append(sources, &v1.PromptRenderSource{Name: t.Name, RepositoryId: t.RepositoryID, Revision: t.Revision, Inline: i == 0 && use.Inline != "", ContentSha256: promptHash(t.Content)})
+	}
+	return &v1.RenderedPromptTemplate{Warnings: warnings, Body: out.Body, Title: out.Title, Description: out.Description, AgentProfile: out.AgentProfile, AgentSettings: out.AgentSettings, Labels: out.Labels, Access: out.Access, Upstream: out.Upstream, RenderRecord: &v1.PromptRenderRecord{Sources: sources, BodySha256: promptHash(out.Body)}}, nil
 }
 
 func promptHash(content string) string {

@@ -131,6 +131,7 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 		if err != nil {
 			return err
 		}
+		printPromptWarnings(cfg, jsonOut, value.Msg.Warnings)
 		value.Msg.Job, err = rpcWaitJob(ctx, cfg, value.Msg.Job, jsonOut)
 		if err != nil {
 			return err

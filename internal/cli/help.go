@@ -30,7 +30,7 @@ var helpDocs = map[string]helpDoc{
 	},
 	"prompt": {
 		Summary:     "Manage daemon-owned Markdown prompt templates",
-		Usage:       []string{"wi prompt list [--repo REPO]", "wi prompt show NAME [--repo REPO]", "wi prompt <add|edit> NAME [--repo REPO] [--file PATH | --stdin]", "wi prompt remove NAME [--repo REPO]"},
+		Usage:       []string{"wi prompt list [--repo REPO]", "wi prompt show NAME [--repo REPO] [--expanded [--var KEY=VALUE]...]", "wi prompt <add|edit> NAME [--repo REPO] [--file PATH | --stdin]", "wi prompt remove NAME [--repo REPO] [--force]"},
 		Description: []string{"Templates have optional YAML frontmatter. Repository templates shadow global templates of the same name. Only people may change templates; agents may list and use them. add/edit opens VISUAL or EDITOR when no input is supplied. edit/remove address the exact scope, never a global fallback."},
 	},
 	"schedule": {
@@ -301,7 +301,7 @@ var helpDocs = map[string]helpDoc{
 	"send": {
 		Summary:     "Say something to an item's agent, and optionally wait for its answer",
 		Usage:       []string{"wi send (<item> | --item <selector>) [--wait] [--timeout <duration>] [--follow-up] [--image <path>] [--file <path> | --stdin | <message...>]"},
-		Options:     []helpOption{{"--item <selector>", "The item, instead of the first argument."}, {"--wait", "Wait for the turn to settle and print the agent's last reply."}, {"--timeout <duration>", "How long --wait waits; default 30m."}, {"--follow-up", "Deliver only after the current turn fully settles."}, {"--image <path>", "Attach an image; repeatable, up to four files and 8 MiB total. Text is optional with images."}, {"--stdin", "Read the message from standard input."}, {"--file <path>", "Read the message from a file."}, {"--prompt-template NAME", "Render with item.* variables; conflicts with raw message input."}, {"--var KEY=VALUE", "Custom template variable; repeatable."}},
+		Options:     []helpOption{{"--item <selector>", "The item, instead of the first argument."}, {"--wait", "Wait for the turn to settle and print the agent's last reply."}, {"--timeout <duration>", "How long --wait waits; default 30m."}, {"--follow-up", "Deliver only after the current turn fully settles."}, {"--image <path>", "Attach an image; repeatable, up to four files and 8 MiB total. Text is optional with images."}, {"--stdin", "Read the message from standard input."}, {"--file <path>", "Read the message from a file."}, {"--prompt-template NAME", "Render with item.* and recorded about target.* variables; conflicts with raw message input."}, {"--var KEY=VALUE", "Custom template variable; repeatable."}},
 		Description: []string{"Sends the message as the dashboard does: a running agent that is busy is steered, an idle one starts a turn, and an item with no agent running starts one, headless, with the message. With --wait the command waits for the turn the message started to settle and prints the agent's last reply: another item's agent asking gets the answer as the command's result. Run by an item's agent, the message reaches the other agent in an envelope naming the sender; you are identified automatically."},
 		Examples:    []string{`wi send parser-fix --wait "Do the checks pass?"`, `wi send reviewer --follow-up --file notes.md`},
 		SeeAlso:     []string{"agent", "access"},

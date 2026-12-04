@@ -55,7 +55,11 @@ func (s *Server) renderItemPromptFacts(ctx context.Context, use *v1.PromptTempla
 	if err != nil {
 		return nil, err
 	}
-	requested := model.PromptTemplateVariableNames(source.Content)
+	plan, err := s.Core.Database().PlanPromptTemplate(source, repositoryID)
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	requested := plan.VariableNames()
 	// Fixed revision facts also choose the creation base and about record.
 	// Do not load a second revision while resolving the remaining branch facts.
 	filtered := []string{}
@@ -81,12 +85,12 @@ func (s *Server) renderItemPromptFacts(ctx context.Context, use *v1.PromptTempla
 	for key, value := range facts {
 		variables[key] = value
 	}
-	return s.renderPromptSource(ctx, use, repositoryID, variables, source)
+	return s.renderPromptPlan(ctx, use, repositoryID, variables, plan)
 }
 
 // prepareTemplateItem resolves all authorization and template failures before
 // creation. A resulting grant is applied only after the durable item exists.
-func (s *Server) prepareTemplateItem(ctx context.Context, r *v1.CreateItemRequest, about *model.ItemAbout, record *model.PromptRenderRecord) (model.AccessLevel, error) {
+func (s *Server) prepareTemplateItem(ctx context.Context, r *v1.CreateItemRequest, about *model.ItemAbout, record *model.PromptRenderRecord, warnings *[]string) (model.AccessLevel, error) {
 	facts := map[string]string{}
 	if r.AboutRevisionId != "" && r.AboutItemId == "" {
 		return model.AccessNone, invalid("about_revision_id requires about_item_id")
@@ -131,6 +135,7 @@ func (s *Server) prepareTemplateItem(ctx context.Context, r *v1.CreateItemReques
 		return model.AccessNone, err
 	}
 	*record = promptRenderRecordModel(rendered.RenderRecord)
+	*warnings = rendered.Warnings
 	r.Description = rendered.Body
 	if r.Title == "" {
 		r.Title = rendered.Title

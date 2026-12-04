@@ -453,6 +453,7 @@ func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMe
 		}
 	}
 	var record *v1.PromptRenderRecord
+	var warnings []string
 	if r.PromptTemplate != nil {
 		if r.Text != "" {
 			return nil, invalid("prompt_template conflicts with message text")
@@ -461,11 +462,12 @@ func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMe
 		if err != nil {
 			return nil, err
 		}
-		rendered, err := s.renderItemPrompt(ctx, r.PromptTemplate, current.Manifest.Repository.ID, r.ItemId, "", "")
+		rendered, err := s.renderRecordedItemPrompt(ctx, r.PromptTemplate, current.Manifest.Repository.ID, r.ItemId, current.Manifest.About)
 		if err != nil {
 			return nil, err
 		}
 		record = rendered.RenderRecord
+		warnings = rendered.Warnings
 		r.Text = rendered.Body
 		r.PromptTemplate = nil
 	}
@@ -490,7 +492,7 @@ func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMe
 			if err != nil {
 				return nil, err
 			}
-			return response(&v1.SendMessageResponse{Job: started.Job, RenderRecord: record}, nil)
+			return response(&v1.SendMessageResponse{Job: started.Job, RenderRecord: record, Warnings: warnings}, nil)
 		}
 	}
 	m, err := s.requireActive(ctx, r.ItemId)
@@ -509,7 +511,7 @@ func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMe
 	}
 	if current.Online {
 		err = s.send(ctx, r)
-		return response(&v1.SendMessageResponse{Generation: current.Generation, RenderRecord: record}, err)
+		return response(&v1.SendMessageResponse{Generation: current.Generation, RenderRecord: record, Warnings: warnings}, err)
 	}
 	if r.Delivery == v1.Delivery_DELIVERY_STEER || r.Delivery == v1.Delivery_DELIVERY_FOLLOW_UP {
 		return nil, precondition("delivery requires a running, busy agent")
@@ -545,7 +547,7 @@ func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMe
 		copy.ExpectedGeneration = 0
 		return s.send(ctx, copy)
 	})
-	return response(&v1.SendMessageResponse{Generation: current.Generation, Job: job, RenderRecord: record}, nil)
+	return response(&v1.SendMessageResponse{Generation: current.Generation, Job: job, RenderRecord: record, Warnings: warnings}, nil)
 }
 
 // AnswerQuestion answers the agent's pending question through its driver.

@@ -444,6 +444,7 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 		if err != nil {
 			return err
 		}
+		printPromptWarnings(cfg, jsonOut, value.Msg.Warnings)
 		value.Msg.Job, err = rpcWaitJob(ctx, cfg, value.Msg.Job, jsonOut)
 		if err != nil {
 			return err
@@ -462,6 +463,7 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	if err != nil {
 		return err
 	}
+	printPromptWarnings(cfg, jsonOut, value.Msg.Warnings)
 	if jsonOut {
 		return rpcEmit(cfg, true, value.Msg)
 	}

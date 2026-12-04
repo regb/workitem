@@ -21,6 +21,10 @@ func rpcPrompt(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 	repo := fs.String("repo", "", "repository name or ID; omitted means global")
 	file := fs.String("file", "", "read Markdown template from a file")
 	stdin := fs.Bool("stdin", false, "read Markdown template from standard input")
+	expanded := fs.Bool("expanded", false, "render the expanded body without creating an item")
+	force := fs.Bool("force", false, "delete even if other templates include this template")
+	var variables repeatFlag
+	fs.Var(&variables, "var", "template input KEY=VALUE; repeatable")
 	if err := rpcParse(fs, args); err != nil {
 		return err
 	}
@@ -33,6 +37,15 @@ func rpcPrompt(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 	}
 	if (set["file"] || set["stdin"]) && action != "add" && action != "edit" {
 		return usageErr{errors.New("--file and --stdin apply only to prompt add/edit")}
+	}
+	if (*expanded || len(variables) > 0) && action != "show" {
+		return usageErr{errors.New("--expanded and --var apply only to prompt show")}
+	}
+	if len(variables) > 0 && !*expanded {
+		return usageErr{errors.New("--var requires --expanded")}
+	}
+	if *force && action != "remove" {
+		return usageErr{errors.New("--force applies only to prompt remove")}
 	}
 	repository := ""
 	var err error
@@ -61,12 +74,40 @@ func rpcPrompt(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		}
 		return nil
 	case "show":
+		if *expanded {
+			values, err := parsePromptVariables(variables)
+			if err != nil {
+				return err
+			}
+			value, err := cfg.API.PromptTemplates.RenderPromptTemplate(ctx, rpcRequest(cfg, &v1.RenderPromptTemplateRequest{RepositoryId: repository, Template: &v1.PromptTemplateUse{Name: name, Variables: values}}))
+			if err != nil {
+				return err
+			}
+			if jsonOut {
+				return rpcEmit(cfg, true, value.Msg)
+			}
+			for _, warning := range value.Msg.Rendered.Warnings {
+				fmt.Fprintln(cfg.Stderr, "warning: "+warning)
+			}
+			_, err = fmt.Fprint(cfg.Stdout, value.Msg.Rendered.Body)
+			return err
+		}
 		value, err := cfg.API.PromptTemplates.GetPromptTemplate(ctx, rpcRequest(cfg, &v1.GetPromptTemplateRequest{Name: name, RepositoryId: repository}))
 		if err != nil {
 			return err
 		}
 		if jsonOut {
 			return rpcEmit(cfg, true, value.Msg)
+		}
+		for _, input := range value.Msg.Template.Inputs {
+			status := "required"
+			if !input.Required {
+				status = fmt.Sprintf("default %q", input.GetDefault())
+			}
+			fmt.Fprintf(cfg.Stdout, "input %s (%s, from %s): %s\n", input.Name, status, input.DeclaredIn, input.Description)
+		}
+		if len(value.Msg.Template.Inputs) > 0 {
+			fmt.Fprintln(cfg.Stdout)
 		}
 		_, err = fmt.Fprint(cfg.Stdout, value.Msg.Template.Content)
 		return err
@@ -80,7 +121,7 @@ func rpcPrompt(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		current = value.Msg.Template
 	}
 	if action == "remove" {
-		value, err := cfg.API.PromptTemplates.DeletePromptTemplate(ctx, rpcRequest(cfg, &v1.DeletePromptTemplateRequest{Name: name, RepositoryId: repository, ExpectedRevision: current.Revision}))
+		value, err := cfg.API.PromptTemplates.DeletePromptTemplate(ctx, rpcRequest(cfg, &v1.DeletePromptTemplateRequest{Name: name, RepositoryId: repository, ExpectedRevision: current.Revision, Force: *force}))
 		if err != nil {
 			return err
 		}
@@ -115,8 +156,19 @@ func rpcPrompt(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 	if jsonOut {
 		return rpcEmit(cfg, true, value.Msg)
 	}
+	for _, warning := range value.Msg.Warnings {
+		fmt.Fprintln(cfg.Stderr, "warning: "+warning)
+	}
 	fmt.Fprintf(cfg.Stdout, "saved prompt %s\n", name)
 	return nil
+}
+
+func printPromptWarnings(cfg Config, jsonOut bool, warnings []string) {
+	if !jsonOut {
+		for _, warning := range warnings {
+			fmt.Fprintln(cfg.Stderr, "warning: "+warning)
+		}
+	}
 }
 
 func editPromptDocument(ctx context.Context, cfg Config, content string) (string, string, error) {

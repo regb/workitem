@@ -28,15 +28,17 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 		return nil, err
 	}
 	var record *v1.PromptRenderRecord
+	var warnings []string
 	if options.PromptTemplate != nil {
 		if options.Prompt != "" || options.SendNothing {
 			return nil, invalid("prompt_template conflicts with prompt or send_nothing")
 		}
-		rendered, err := s.renderItemPrompt(ctx, options.PromptTemplate, current.Manifest.Repository.ID, itemID, "", "")
+		rendered, err := s.renderRecordedItemPrompt(ctx, options.PromptTemplate, current.Manifest.Repository.ID, itemID, current.Manifest.About)
 		if err != nil {
 			return nil, err
 		}
 		record = rendered.RenderRecord
+		warnings = rendered.Warnings
 		options.Prompt = rendered.Body
 		options.PromptTemplate = nil
 		if err := validateStart(options); err != nil {
@@ -130,7 +132,7 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 	if err != nil {
 		return nil, partial(err, itemID, activated...)
 	}
-	return &v1.StartItemResponse{Item: value, Job: job, RenderRecord: record}, nil
+	return &v1.StartItemResponse{Item: value, Job: job, RenderRecord: record, Warnings: warnings}, nil
 }
 func (s *Server) StartItem(ctx context.Context, req *connect.Request[v1.StartItemRequest]) (*connect.Response[v1.StartItemResponse], error) {
 	out, err := s.startItem(ctx, req.Msg.ItemId, req.Msg.Start, req.Msg.ExpectedRevision)
@@ -167,7 +169,10 @@ func (s *Server) CreateAndStartItem(ctx context.Context, req *connect.Request[v1
 	if err != nil {
 		return nil, partial(err, created.Msg.Item.Id, "created item")
 	}
-	return response(&v1.CreateAndStartItemResponse{Item: started.Item, Job: started.Job, RenderRecord: started.RenderRecord}, nil)
+	if started.RenderRecord == nil {
+		started.RenderRecord = created.Msg.Item.RenderRecord
+	}
+	return response(&v1.CreateAndStartItemResponse{Item: started.Item, Job: started.Job, RenderRecord: started.RenderRecord, Warnings: append(created.Msg.Warnings, started.Warnings...)}, nil)
 }
 func (s *Server) shelveItem(ctx context.Context, req *connect.Request[v1.ShelveItemRequest]) (*connect.Response[v1.ShelveItemResponse], error) {
 	if err := s.confirmTerminal(ctx, req.Msg.ItemId, req.Msg.ConfirmAttachedTerminal); err != nil {

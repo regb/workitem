@@ -80,6 +80,7 @@ func rpcSend(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	if err != nil {
 		return err
 	}
+	printPromptWarnings(cfg, jsonOut, value.Msg.Warnings)
 	if value.Msg.Job, err = rpcWaitJob(ctx, cfg, value.Msg.Job, jsonOut); err != nil {
 		return err
 	}

@@ -234,6 +234,7 @@ message SendMessageResponse {
   // when it is ready.
   Job job = 2;
   PromptRenderRecord render_record = 3;
+  repeated string warnings = 4;
 }
 
 message AbortTurnRequest {

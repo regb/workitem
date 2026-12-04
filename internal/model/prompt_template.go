@@ -41,15 +41,16 @@ type PromptTemplateUse struct {
 
 type RenderedPromptTemplate struct {
 	Body          string
-	Title         string            `yaml:"title"`
-	Description   string            `yaml:"description"`
-	AgentProfile  string            `yaml:"agent"`
-	Model         string            `yaml:"model"`
-	Reasoning     string            `yaml:"reasoning"`
-	AgentSettings map[string]string `yaml:"-"`
-	Labels        []string          `yaml:"labels"`
-	Access        string            `yaml:"access"`
-	Upstream      string            `yaml:"upstream"`
+	Inputs        map[string]PromptInput `yaml:"inputs"`
+	Title         string                 `yaml:"title"`
+	Description   string                 `yaml:"description"`
+	AgentProfile  string                 `yaml:"agent"`
+	Model         string                 `yaml:"model"`
+	Reasoning     string                 `yaml:"reasoning"`
+	AgentSettings map[string]string      `yaml:"-"`
+	Labels        []string               `yaml:"labels"`
+	Access        string                 `yaml:"access"`
+	Upstream      string                 `yaml:"upstream"`
 }
 
 var promptTemplateName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
@@ -106,11 +107,6 @@ func parsePromptTemplate(content string) (RenderedPromptTemplate, error) {
 	if len(content) > MaxPromptTemplateBytes {
 		return out, fmt.Errorf("template exceeds %d bytes", MaxPromptTemplateBytes)
 	}
-	for _, key := range PromptTemplateVariableNames(content) {
-		if !ValidPromptVariableKey(key) {
-			return out, fmt.Errorf("invalid template variable key %q", key)
-		}
-	}
 	out.Body = content
 	if strings.HasPrefix(content, "---\n") || strings.HasPrefix(content, "---\r\n") {
 		lines := strings.Split(content, "\n")
@@ -127,14 +123,15 @@ func parsePromptTemplate(content string) (RenderedPromptTemplate, error) {
 		header := strings.Join(lines[1:end], "\n")
 		// Decode only declared metadata, never body or derived settings.
 		var meta struct {
-			Title       string   `yaml:"title"`
-			Description string   `yaml:"description"`
-			Agent       string   `yaml:"agent"`
-			Model       string   `yaml:"model"`
-			Reasoning   string   `yaml:"reasoning"`
-			Labels      []string `yaml:"labels"`
-			Access      string   `yaml:"access"`
-			Upstream    string   `yaml:"upstream"`
+			Inputs      yaml.Node `yaml:"inputs"`
+			Title       string    `yaml:"title"`
+			Description string    `yaml:"description"`
+			Agent       string    `yaml:"agent"`
+			Model       string    `yaml:"model"`
+			Reasoning   string    `yaml:"reasoning"`
+			Labels      []string  `yaml:"labels"`
+			Access      string    `yaml:"access"`
+			Upstream    string    `yaml:"upstream"`
 		}
 		dec := yaml.NewDecoder(strings.NewReader(header))
 		dec.KnownFields(true)
@@ -145,7 +142,45 @@ func parsePromptTemplate(content string) (RenderedPromptTemplate, error) {
 		if err := dec.Decode(&extra); err != io.EOF {
 			return out, fmt.Errorf("template frontmatter must be one YAML document")
 		}
-		out = RenderedPromptTemplate{Body: strings.Join(lines[end+1:], "\n"), Title: meta.Title, Description: meta.Description, AgentProfile: meta.Agent, Model: meta.Model, Reasoning: meta.Reasoning, Labels: meta.Labels, Access: meta.Access, Upstream: meta.Upstream}
+		var inputs map[string]PromptInput
+		if meta.Inputs.Kind != 0 {
+			if meta.Inputs.Kind != yaml.MappingNode {
+				return out, fmt.Errorf("template inputs must be a mapping")
+			}
+			for i := 1; i < len(meta.Inputs.Content); i += 2 {
+				if meta.Inputs.Content[i].Kind != yaml.MappingNode {
+					return out, fmt.Errorf("template input must be a mapping")
+				}
+			}
+			if err := meta.Inputs.Decode(&inputs); err != nil {
+				return out, fmt.Errorf("template inputs: %w", err)
+			}
+		}
+		out = RenderedPromptTemplate{Inputs: inputs, Body: strings.Join(lines[end+1:], "\n"), Title: meta.Title, Description: meta.Description, AgentProfile: meta.Agent, Model: meta.Model, Reasoning: meta.Reasoning, Labels: meta.Labels, Access: meta.Access, Upstream: meta.Upstream}
+	}
+	metadata := strings.Join([]string{out.Title, out.Description, out.AgentProfile, out.Model, out.Reasoning, out.Access, out.Upstream, strings.Join(out.Labels, "\n")}, "\n")
+	if err := validatePromptIncludeSyntax(out.Body); err != nil {
+		return out, err
+	}
+	if promptIncludeStart.MatchString(metadata) {
+		return out, fmt.Errorf("includes are allowed only in the template body")
+	}
+	for _, key := range PromptTemplateVariableNames(out.Body + "\n" + metadata) {
+		if isPromptInclude(key) {
+			if !promptInclude.MatchString(key) {
+				return out, fmt.Errorf("include requires a literal template name")
+			}
+		} else if !ValidPromptVariableKey(key) {
+			return out, fmt.Errorf("invalid template variable key %q", key)
+		}
+	}
+	for _, key := range PromptTemplateVariableNames(metadata) {
+		if isPromptInclude(key) {
+			return out, fmt.Errorf("includes are allowed only in the template body")
+		}
+	}
+	if err := validatePromptInputs(out); err != nil {
+		return out, err
 	}
 	return out, nil
 }
@@ -157,6 +192,16 @@ func RenderPromptTemplate(content string, variables map[string]string) (Rendered
 	if err != nil {
 		return out, err
 	}
+	variables, _, err = promptInputValues(out, nil, variables)
+	if err != nil {
+		return out, err
+	}
+	return renderParsedPrompt(out, variables)
+}
+
+func renderParsedPrompt(out RenderedPromptTemplate, variables map[string]string) (RenderedPromptTemplate, error) {
+	out.Labels = append([]string(nil), out.Labels...)
+	var err error
 	for field, value := range map[string]string{"access": out.Access, "labels": strings.Join(out.Labels, "\n"), "agent": out.AgentProfile, "model": out.Model, "reasoning": out.Reasoning, "upstream": out.Upstream} {
 		for _, key := range PromptTemplateVariableNames(value) {
 			if !ReservedPromptTemplateVariable(key) {

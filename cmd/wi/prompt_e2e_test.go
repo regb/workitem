@@ -13,12 +13,19 @@ func TestBinaryPromptTemplates(t *testing.T) {
 	f := newBinaryFixture(t)
 	f.run("repo", "add", "project", "--from", f.source, "--branch", "main")
 	path := filepath.Join(f.root, "prompt.md")
-	source := "---\ntitle: Task {{focus}}\nlabels: [template-label]\n---\nInvestigate {{focus}} in {{repo}}.\n"
+	if err := os.WriteFile(path, []byte("Investigate {{focus}} in {{repo}}.\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.run("prompt", "add", "method", "--file", path)
+	source := "---\ntitle: Task {{focus}}\nlabels: [template-label]\ninputs:\n  focus:\n    default: correctness\n---\n{{include \"method\"}}"
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
 	f.run("prompt", "add", "investigate", "--file", path)
-	if got := string(f.run("prompt", "show", "investigate")); got != source {
+	if got := string(f.run("prompt", "show", "investigate")); got != "input focus (default \"correctness\", from investigate): \n\n"+source {
+		t.Fatal(got)
+	}
+	if got := string(f.run("prompt", "show", "investigate", "--repo", "project", "--expanded")); got != "Investigate correctness in project.\n" {
 		t.Fatal(got)
 	}
 	var created v1.CreateItemResponse
@@ -38,4 +45,5 @@ func TestBinaryPromptTemplates(t *testing.T) {
 	}
 	f.run("schedule", "rm", schedule.Schedule.Id)
 	f.run("prompt", "remove", "investigate")
+	f.run("prompt", "remove", "method")
 }

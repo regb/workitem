@@ -204,11 +204,11 @@ The former title, label, and deep metadata commands have been removed; there are
 | Command | Purpose |
 | --- | --- |
 | `wi prompt list [--repo REPO]` | List effective templates, with repository names shadowing global names |
-| `wi prompt show NAME [--repo REPO]` | Print Markdown source |
+| `wi prompt show NAME [--repo REPO] [--expanded [--var key=value]...]` | Print effective inputs and Markdown source, or preview the rendered body without creating anything |
 | `wi prompt add\|edit NAME [--repo REPO] [--file PATH \| --stdin]` | Store Markdown, opening the editor if input is omitted; person-only |
-| `wi prompt remove NAME [--repo REPO]` | Delete from the exact scope; person-only |
+| `wi prompt remove NAME [--repo REPO] [--force]` | Delete from the exact scope; refuses includers unless forced; person-only |
 
-Use `--prompt-template NAME` and repeatable `--var key=value` on `new`, `start` and `send`. New also accepts `--about TARGET`. See [Prompt templates](../../guides/prompt-templates/) for frontmatter defaults and variables.
+Use `--prompt-template NAME` and repeatable `--var key=value` on `new`, `start` and `send`. New also accepts `--about TARGET`. Start and send resolve `target.*` from the item's recorded `about`, including its recorded revision. Templates may declare required inputs and literal defaults, and include named templates. See [Prompt templates](../../guides/prompt-templates/) for frontmatter defaults and variables.
 
 ## Schedules
 
