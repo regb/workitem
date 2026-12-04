@@ -110,3 +110,41 @@ isolation.
 Protected documentation was not changed. AGENTS.md's access-target list now
 omits the new placement-profile kind and needs an explicitly authorized
 update. README.md and the wi skill have not been edited.
+
+## Review of both deliveries
+
+Reviewed against the design before merging. Fixed:
+
+- A close whose slot destroy failed left the claim in `destroying`, and the
+  forced close meant to recover it then failed: removing attached copies runs
+  Git through the slot, which refuses commands once destroying. A destroying
+  claim now skips that step; release checks the host worktree again and
+  retries only the destroy. (`TestDirectoryForcedCloseLeavesOrphanForCollection`
+  failed on the unreviewed commit.)
+- Collection stopped at the first remembered source that could no longer run
+  or list. It now skips such a source with a warning and leaves its slots.
+- The end-to-end test did not show that processes went through the driver,
+  the agent edited nothing, and it closed with `--force`. The directory test
+  driver now logs every exec, the fake agent writes the file its prompt
+  names, and the item closes normally. Its doc comment had displaced another
+  test's; that pre-existing misplacement is fixed too.
+- The conformance kit now checks that a driver refuses another protocol
+  version and stops descendants for `stop_process_group`.
+- The `--driver` help said the default was `local`; it is `host`. A proto
+  comment carried a literal `\x27`.
+
+Left as they are, for later milestones or a decision:
+
+- `pass_environment` is validated and pinned but not applied: host-kind slots
+  inherit the daemon's environment anyway. It matters from the first
+  enclosing driver (milestone 5).
+- The built-in `host` driver reuses the `directory` package's implementation
+  for doctor and the conformance kit; host claims never call it. If the
+  directory driver should stay test-only, the shared code belongs under
+  `host`.
+- Setup stages `WI_FILES` in a `.wi-setup-files-*` directory inside the
+  checkout, excluded through the store's `info/exclude`. A clone-mode slot
+  has no such shared exclude; the slot root the driver reports is the better
+  home then (milestone 4).
+- `wi start --place` writes the manifest from the API handler, under the item
+  lock and after the revision check, rather than through a use case.

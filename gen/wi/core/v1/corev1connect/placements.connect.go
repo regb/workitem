@@ -69,7 +69,7 @@ type PlacementProfileServiceClient interface {
 	SetRepositoryPlacement(context.Context, *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error)
 	// CheckPlacementProfile checks a profile in a throwaway slot as a daemon job.
 	CheckPlacementProfile(context.Context, *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error)
-	// CollectSlots collects this installation\x27s orphan slots as an administrator job.
+	// CollectSlots collects this installation's orphan slots as an administrator job.
 	CollectSlots(context.Context, *connect.Request[v1.CollectSlotsRequest]) (*connect.Response[v1.CollectSlotsResponse], error)
 }
 
@@ -201,7 +201,7 @@ type PlacementProfileServiceHandler interface {
 	SetRepositoryPlacement(context.Context, *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error)
 	// CheckPlacementProfile checks a profile in a throwaway slot as a daemon job.
 	CheckPlacementProfile(context.Context, *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error)
-	// CollectSlots collects this installation\x27s orphan slots as an administrator job.
+	// CollectSlots collects this installation's orphan slots as an administrator job.
 	CollectSlots(context.Context, *connect.Request[v1.CollectSlotsRequest]) (*connect.Response[v1.CollectSlotsResponse], error)
 }
 

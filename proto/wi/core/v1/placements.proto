@@ -15,7 +15,7 @@ service PlacementProfileService {
   rpc SetRepositoryPlacement(SetRepositoryPlacementRequest) returns (SetRepositoryPlacementResponse);
   // CheckPlacementProfile checks a profile in a throwaway slot as a daemon job.
   rpc CheckPlacementProfile(CheckPlacementProfileRequest) returns (CheckPlacementProfileResponse);
-  // CollectSlots collects this installation\x27s orphan slots as an administrator job.
+  // CollectSlots collects this installation's orphan slots as an administrator job.
   rpc CollectSlots(CollectSlotsRequest) returns (CollectSlotsResponse);
 }
 message PlacementProfile {

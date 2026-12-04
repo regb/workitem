@@ -60,8 +60,9 @@ create. Status may report an address.
 
 Use `slotdriver/slotdrivertest.Run` against a driver executable. The host and
 directory implementations run this same kit. Tests cover lifecycle
-idempotency, owner-scoped listing, stream and exit-status preservation,
-capability behavior and cancellation. Driver-specific tests also cover
+idempotency, owner-scoped listing, refusal of another protocol version,
+stream and exit-status preservation, capability behavior, stopping
+descendants after the foreground process, and cancellation. Driver-specific tests also cover
 malformed responses, size limits, path escape, symlink substitution and
 process descendants.
 
@@ -88,9 +89,13 @@ remembered transactionally before create, so profile deletion or a forced
 close cannot hide an orphan. Source history is bounded to 1024 distinct
 configurations; hitting that bound refuses new source registration rather
 than forgetting collection information. This is source discovery, not the
-pool records planned for milestone 7.
+pool records planned for milestone 7. A source that can no longer be invoked
+or listed, such as a driver removed from the configuration, is skipped with a
+warning and its slots are left alone.
 
-A normal close fails if driver cleanup fails. Forced close of a clean
+A normal close fails if driver cleanup fails, and the claim stays in state
+`destroying`: it runs no more commands, and a later close or release checks
+the host worktree again and retries only the destroy. Forced close of a clean
 worktree may clear the claim and report a warning, leaving the driver
 resource for collection. Dirty work is still refused.
 
