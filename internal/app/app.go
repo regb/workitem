@@ -228,6 +228,7 @@ func (a *App) primaryAgentService() *agentcore.Service {
 		return status.Status == "busy", err
 	})
 	service.CheckoutPath = a.checkoutPath
+	service.CheckoutHostPath = a.checkoutHostPath
 	service.CheckoutSnapshot = a.checkoutSnapshot
 	service.ConversationObserver = a.ConversationProjectionObserver
 	if service.ConversationObserver == nil {
@@ -249,7 +250,8 @@ func (a *App) terminalService() *terminaladapter.Service {
 		ownership := a.primaryAgentService().ObserveOwnership(runtime)
 		return ownership.ProcessAlive, ownership.Mode
 	}, a.now)
-	service.CheckoutPath = a.checkoutPath
+	// Tmux runs on the host: its session directory is the host checkout.
+	service.CheckoutPath = a.checkoutHostPath
 	// Host shells are launched directly by tmux. Only their cwd comes from
 	// the slot; shell settings must not depend on a daemon or claim fence.
 	// ShellCommand remains available for future enclosed-slot composition.

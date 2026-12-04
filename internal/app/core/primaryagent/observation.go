@@ -158,7 +158,7 @@ func (s *Service) AgentStatus(ctx context.Context, opts AgentStatusOptions) (Age
 			return res, nil
 		}
 	}
-	checkoutPath := s.checkoutPath(m)
+	checkoutPath := s.checkoutHostPath(m)
 	if res.Process.Online && res.Process.RuntimeMode == string(agent.ModeTUI) && checkoutPath != "" && strings.TrimSpace(res.Process.TmuxPanePath) != "" && !CheckoutContainsPath(checkoutPath, res.Process.TmuxPanePath) {
 		res.Status = "problem"
 		res.Reason = "active agent pane is outside the current work-item checkout"

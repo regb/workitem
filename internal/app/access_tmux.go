@@ -35,7 +35,8 @@ func (a *App) launchAgentInTmuxWithEnvironment(ctx context.Context, m model.Mani
 	if self == "" {
 		self = "wi"
 	}
-	cwd := agentcore.ExecutionCWD(m, a.checkoutPath(m))
+	// The tmux window and the supervising wi process run on the host.
+	cwd := agentcore.ExecutionCWD(m, a.checkoutHostPath(m))
 	window := "agent-" + strings.ToLower(model.ShortID(session.ID))
 	if err := a.Tmux.LaunchCommand(ctx, tmuxpkg.LaunchSpec{SessionName: m.TerminalSessionName(), WindowName: window, CWD: cwd,
 		Command: []string{self, "agent", "exec", "--item", m.ID, "--conversation", session.ID, "--runtime", runtime.ID, "--mode", string(agent.ModeTUI)},

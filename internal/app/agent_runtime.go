@@ -151,7 +151,9 @@ func (a *App) EnsureAgentRuntime(ctx context.Context, opts ResolveOptions, mode 
 	if self == "" {
 		self = "wi"
 	}
-	cwd := agentcore.ExecutionCWD(m, a.checkoutPath(m))
+	// The supervising wi process runs on the host; the agent's own working
+	// directory in the slot is set when it starts the driver.
+	cwd := agentcore.ExecutionCWD(m, a.checkoutHostPath(m))
 	pid, err := a.AgentRuntimeLauncher.Start(agent.LaunchSpec{
 		Path:    self,
 		Args:    []string{"agent", "exec", "--item", m.ID, "--conversation", session.ID, "--runtime", runtime.ID, "--mode", string(mode)},
@@ -197,7 +199,8 @@ func (a *App) validateRuntimeCheckout(ctx context.Context, m model.Manifest, run
 			return nil, fmt.Errorf("agent runtime %s belongs to a superseded workspace claim", runtime.ID)
 		}
 	}
-	checkoutPath := strings.TrimSpace(a.checkoutPath(m))
+	// Tmux reports pane directories on the host.
+	checkoutPath := strings.TrimSpace(a.checkoutHostPath(m))
 	if runtime.Mode != string(agent.ModeTUI) || a.Tmux == nil || checkoutPath == "" {
 		return nil, nil
 	}

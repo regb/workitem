@@ -49,7 +49,9 @@ func (a *App) agentProjectTrusted(ctx context.Context, itemID, cwd string) (bool
 	if err != nil {
 		return false, err
 	}
-	path, err := filepath.EvalSymlinks(slot.HostPath())
+	// cwd is the agent's directory in the slot. Only host slots are trusted,
+	// and there the in-slot path is the host path this check resolves.
+	path, err := filepath.EvalSymlinks(slot.Path())
 	if err != nil {
 		return false, err
 	}

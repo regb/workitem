@@ -15,6 +15,10 @@ import (
 	"github.com/regb/workitem/internal/options"
 )
 
+// Subject names what a hook acts for. CheckoutPath and BoundaryPath are host
+// paths: plugins given them, such as direnv, read the checkout's files on the
+// daemon's host. They are empty when the slot has no host-visible checkout,
+// and such plugins then do nothing.
 type Subject struct {
 	ItemID, RepositoryID, CheckoutPath, BoundaryPath, ClaimID, Mode string
 	Generation                                                      uint64

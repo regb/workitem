@@ -133,7 +133,8 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if err != nil {
 		return res, err
 	}
-	res.SourcePath = slot.HostPath()
+	// The checkout where the merge's Git checks run, as the slot sees it.
+	res.SourcePath = slot.Path()
 	if input.Head == "" {
 		return res, fmt.Errorf("merge input snapshot required")
 	}

@@ -72,7 +72,8 @@ func envFromSlice(entries []string) map[string]string {
 func (a *App) agentRuntimeEnvironment(ctx context.Context, m model.Manifest, mode agent.Mode) (map[string]string, []string, []string, error) {
 	subject := plugin.Subject{ItemID: m.ID, RepositoryID: m.Repository.ID, Mode: string(mode)}
 	if claim := m.Checkout.Claim; claim != nil {
-		subject.CheckoutPath = a.checkoutPath(m)
+		// Plugins such as direnv read the checkout's files on the host.
+		subject.CheckoutPath = a.checkoutHostPath(m)
 		subject.ClaimID = claim.ID
 		subject.Generation = claim.Generation
 	}

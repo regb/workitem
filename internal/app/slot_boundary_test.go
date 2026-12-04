@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"path/filepath"
 	"sort"
@@ -34,11 +35,29 @@ var checkoutGitMethodParams = map[string]int{
 // Counts are per function so a new use, even in one of these files, needs review.
 // Host consumers must use HostPath without adding an exception here.
 var slotPathUses = map[string]int{
-	"internal/daemonapi/slots.go:checkoutPath":              1, // API path is the checkout as the agent sees it; host_path is separate.
-	"internal/coordinator/external_observer.go:checkoutKey": 1, // Identity key for matching checkout observations, not host I/O.
-	"internal/app/run_command.go:RunCommand":                1, // WI_WORKTREE in the executed command's environment.
-	"internal/app/workspace_setup.go:setupClaim":            1, // Setup log describes the in-slot checkout.
-	"internal/app/workspace_setup.go:runSetupHooks":         3, // WI_WORKTREE and its slot-name derivatives.
+	"internal/daemonapi/slots.go:checkoutPath":                1, // API path is the checkout as the agent sees it; host_path is separate.
+	"internal/coordinator/external_observer.go:checkoutKey":   1, // Identity key for matching checkout observations, not host I/O.
+	"internal/app/run_command.go:RunCommand":                  1, // WI_WORKTREE in the executed command's environment.
+	"internal/app/workspace_setup.go:setupClaim":              1, // Setup log describes the in-slot checkout.
+	"internal/app/workspace_setup.go:runSetupHooks":           3, // WI_WORKTREE and its slot-name derivatives.
+	"internal/app/agent_checkout.go:checkoutPath":             1, // The agent's working directory and conversation directory.
+	"internal/app/agent_checkout.go:checkoutSnapshot":         1, // The checkout the snapshot describes.
+	"internal/app/agent_project_trust.go:agentProjectTrusted": 1, // The agent's directory in a host slot, equal to the host path.
+	"internal/app/integration_merge.go:MergeWorkItem":         1, // The checkout where the merge's Git checks run.
+}
+
+// Every use of the host path outside workspace policy has been classified as
+// a host consumer, which must tolerate an empty path: a slot need not have a
+// host-visible checkout. A reader meaning the path processes in the slot see
+// must use Path instead.
+var hostPathUses = map[string]int{
+	"internal/daemonapi/slots.go:checkoutHostPath":              1, // API host_path.
+	"internal/coordinator/external_observer.go:observeWorktree": 1, // Projected host checkout, matched against host observations.
+	"internal/app/agent_checkout.go:checkoutHostPath":           1, // Tmux, agent supervisors and direnv, by their callers.
+	"internal/app/terminal_shell.go:ShellExec":                  1, // A tmux pane's host directory relative to the checkout.
+	"internal/app/start_refresh.go:RefreshItemStart":            1, // Host stat against Git's worktree list.
+	"internal/app/repository_files.go:SyncRepositoryFiles":      1, // Host worktrees holding repository files.
+	"internal/app/workspace_setup.go:runSetupHooks":             2, // Direnv's checkout and boundary, read on the host.
 }
 
 func TestWorkspaceClaimPathBoundary(t *testing.T) {
@@ -54,7 +73,7 @@ func TestWorkspaceClaimPathBoundary(t *testing.T) {
 		t.Fatal("load packages for claim path boundary")
 	}
 	found := map[string]bool{}
-	pathUses := map[string]int{}
+	pathUses, hostUses := map[string]int{}, map[string]int{}
 	for _, pkg := range pkgs {
 		if pkg.TypesInfo == nil {
 			continue
@@ -66,16 +85,15 @@ func TestWorkspaceClaimPathBoundary(t *testing.T) {
 				t.Fatal(err)
 			}
 			file = filepath.ToSlash(file)
-			if _, method := obj.(*types.Func); method && obj.Name() == "Path" && obj.Pkg() != nil && (obj.Pkg().Path() == "github.com/regb/workitem/internal/app/core/workspace" || obj.Pkg().Path() == "github.com/regb/workitem/internal/coordinator") && !strings.HasPrefix(file, "internal/app/core/workspace/") {
-				function := ""
-				for _, syntax := range pkg.Syntax {
-					for _, decl := range syntax.Decls {
-						if fn, ok := decl.(*ast.FuncDecl); ok && fn.Pos() <= expr.Pos() && expr.End() <= fn.End() {
-							function = fn.Name.Name
-						}
-					}
+			if _, method := obj.(*types.Func); method && obj.Name() == "HostPath" && obj.Pkg() != nil && (obj.Pkg().Path() == "github.com/regb/workitem/internal/app/core/workspace" || obj.Pkg().Path() == "github.com/regb/workitem/internal/coordinator") && !strings.HasPrefix(file, "internal/app/core/workspace/") {
+				key := file + ":" + enclosingFunction(pkg, expr.Pos(), expr.End())
+				hostUses[key]++
+				if hostPathUses[key] == 0 {
+					t.Errorf("%s: classify slot.HostPath as a host consumer, or use Path for the path in the slot", pkg.Fset.Position(expr.Pos()))
 				}
-				key := file + ":" + function
+			}
+			if _, method := obj.(*types.Func); method && obj.Name() == "Path" && obj.Pkg() != nil && (obj.Pkg().Path() == "github.com/regb/workitem/internal/app/core/workspace" || obj.Pkg().Path() == "github.com/regb/workitem/internal/coordinator") && !strings.HasPrefix(file, "internal/app/core/workspace/") {
+				key := file + ":" + enclosingFunction(pkg, expr.Pos(), expr.End())
 				pathUses[key]++
 				if slotPathUses[key] == 0 {
 					t.Errorf("%s: classify slot.Path as an in-slot path or use HostPath for a host consumer", pkg.Fset.Position(expr.Pos()))
@@ -112,6 +130,11 @@ func TestWorkspaceClaimPathBoundary(t *testing.T) {
 			}
 		}
 	}
+	for key, count := range hostPathUses {
+		if hostUses[key] != count {
+			t.Errorf("%s: got %d slot.HostPath reads, want %d classified uses; review new uses or remove stale exceptions", key, hostUses[key], count)
+		}
+	}
 	for key, count := range slotPathUses {
 		if pathUses[key] != count {
 			t.Errorf("%s: got %d slot.Path reads, want %d classified uses; review new uses or remove stale exceptions", key, pathUses[key], count)
@@ -127,4 +150,15 @@ func TestWorkspaceClaimPathBoundary(t *testing.T) {
 	for _, file := range stale {
 		t.Errorf("remove unused claim.Path exception %s", file)
 	}
+}
+
+func enclosingFunction(pkg *packages.Package, pos, end token.Pos) string {
+	for _, syntax := range pkg.Syntax {
+		for _, decl := range syntax.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Pos() <= pos && end <= fn.End() {
+				return fn.Name.Name
+			}
+		}
+	}
+	return ""
 }

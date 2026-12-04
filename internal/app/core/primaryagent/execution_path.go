@@ -22,6 +22,15 @@ func (s *Service) checkoutPath(m model.Manifest) string {
 	return s.CheckoutPath(m)
 }
 
+// checkoutHostPath falls back to the slot path when composition supplies no
+// host path, as in tests of host slots, where the two are equal.
+func (s *Service) checkoutHostPath(m model.Manifest) string {
+	if s.CheckoutHostPath == nil {
+		return s.checkoutPath(m)
+	}
+	return s.CheckoutHostPath(m)
+}
+
 func CheckoutContainsPath(checkoutPath, candidate string) bool {
 	checkoutPath = strings.TrimSpace(checkoutPath)
 	candidate = strings.TrimSpace(candidate)

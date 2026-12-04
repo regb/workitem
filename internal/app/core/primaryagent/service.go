@@ -50,9 +50,13 @@ type Service struct {
 	now                  func() time.Time
 	busy                 func(context.Context, string) (bool, error)
 	ConversationObserver ConversationObserver
-	// CheckoutPath and CheckoutSnapshot are supplied by composition. The agent
-	// core does not inspect workspace claims or run checkout-side Git itself.
+	// CheckoutPath, CheckoutHostPath and CheckoutSnapshot are supplied by
+	// composition. The agent core does not inspect workspace claims or run
+	// checkout-side Git itself. CheckoutPath is the checkout in the slot, the
+	// agent's working directory; CheckoutHostPath is the checkout on the
+	// host, which tmux reports pane directories against.
 	CheckoutPath      func(model.Manifest) string
+	CheckoutHostPath  func(model.Manifest) string
 	CheckoutSnapshot  func(context.Context, model.Manifest) (contract.WorktreeSnapshot, error)
 	RuntimeStateRoot  string
 	RuntimeSocketRoot string
