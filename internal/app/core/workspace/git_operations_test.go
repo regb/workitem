@@ -121,3 +121,16 @@ func TestGitOperationsUseSlotExecution(t *testing.T) {
 		}
 	}
 }
+
+// Checkout Git helpers run in the slot root; a command naming another
+// directory fails rather than silently running there.
+func TestGitOperationsRefuseAnotherDirectory(t *testing.T) {
+	slot := &executionOnlySlot{}
+	g := GitOperations(slot)
+	if _, err := g.client.Head(t.Context(), "/elsewhere"); err == nil || !strings.Contains(err.Error(), "other than the slot root") {
+		t.Fatalf("another directory: %v", err)
+	}
+	if len(slot.requests) != 0 {
+		t.Fatalf("ran %v", slot.requests)
+	}
+}

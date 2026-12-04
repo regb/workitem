@@ -18,15 +18,22 @@ func GitOperations(slot Slot) CheckoutGit {
 	}
 	client := gitpkg.New(path)
 	client.RunCommand = func(ctx context.Context, cmd *exec.Cmd) error {
-		// The helper's directory is always the slot root. Exec supplies that root,
-		// which may have no corresponding path on the daemon's host.
+		// The helper's directory is always the slot root, given as ".". Exec
+		// supplies that root, which may have no corresponding path on the
+		// daemon's host. Any other directory would be silently replaced by it.
 		argv := []string{cmd.Args[0]}
 		for i := 1; i < len(cmd.Args); i++ {
 			if cmd.Args[i] == "-C" {
+				if i+1 >= len(cmd.Args) || cmd.Args[i+1] != "." {
+					return fmt.Errorf("checkout Git command names a directory other than the slot root: %q", cmd.Args[i:min(i+2, len(cmd.Args))])
+				}
 				i++
 				continue
 			}
 			argv = append(argv, cmd.Args[i])
+		}
+		if cmd.Dir != "" && cmd.Dir != "." {
+			return fmt.Errorf("checkout Git command runs in %q, not the slot root", cmd.Dir)
 		}
 		code, err := slot.Exec(ctx, ExecRequest{Argv: argv, Environment: cmd.Env, Stdin: cmd.Stdin, Stdout: cmd.Stdout, Stderr: cmd.Stderr})
 		if err != nil {
