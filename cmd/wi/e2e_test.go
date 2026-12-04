@@ -350,10 +350,12 @@ func TestCLIAPIEndToEnd(t *testing.T) {
 }
 
 // TestCLIDirectoryPlacementEndToEnd places an item on a profile of the
-// directory test driver in worktree mode. The agent and every command run
-// through the driver's exec, never directly on the host, and the item goes
-// from creation through an agent's edit, capture, merge request and merge to
-// close as a local item does.
+// directory test driver in worktree mode. Every process wi starts in the
+// slot runs through the driver's exec: the agent, the run command and the
+// checkout Git commands of commit and merge. The worktree is shared, so file
+// access, status, snapshots and review capture run Git and file operations in
+// the daemon on its host path. The item goes from creation through an agent's
+// edit, capture, merge request and merge to close as a local item does.
 func TestCLIDirectoryPlacementEndToEnd(t *testing.T) {
 	f := newBinaryFixture(t)
 	directory := apitest.Command(t, "./internal/apitest/directory")
@@ -431,7 +433,7 @@ func TestCLIDirectoryPlacementEndToEnd(t *testing.T) {
 		}
 	}
 
-	// Every process ran through the driver: the agent and the run command.
+	// The agent and the run command ran through the driver.
 	log, err := os.ReadFile(filepath.Join(metadata, apitest.DirectoryExecLog))
 	if err != nil {
 		t.Fatal(err)

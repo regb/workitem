@@ -3,24 +3,86 @@ package workspace
 import (
 	"context"
 	"fmt"
-	"os"
+	"io"
+	"io/fs"
 	"path/filepath"
 	"strings"
 
+	"github.com/regb/workitem/internal/app/contract"
 	"github.com/regb/workitem/internal/placement"
+	"github.com/regb/workitem/internal/workspacefiles"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
-// directSlot shares host files and sockets, but starts every requested process
-// through the pinned external driver. Only non-isolating host drivers are
-// supported until clone and enclosing implementations exist.
+// directSlot is a worktree-mode slot of a non-isolating host driver. It shares
+// the host worktree, so its file, status, snapshot and setup-marker
+// operations run in the daemon on the host path, which is the same path in
+// the slot. Every process it starts goes through the pinned driver. It
+// implements Slot explicitly, not by embedding the host slot, so each
+// operation states where it runs: a clone or enclosed slot, which has no
+// shared worktree, must not inherit host file access by accident.
 type directSlot struct {
-	*hostSlot
+	host     *hostSlot
 	registry *placement.Registry
 }
 
+var _ Slot = (*directSlot)(nil)
+
+// Identity comes from the claim's pinned placement.
+func (s *directSlot) Path() string      { return s.host.claim.Path }
+func (s *directSlot) HostPath() string  { return s.host.claim.HostPath }
+func (s *directSlot) Kind() string      { return s.host.claim.Placement.Kind }
+func (s *directSlot) Isolation() string { return s.host.claim.Placement.Isolation }
+
+// Files: in the daemon, on the shared worktree's host path.
+func (s *directSlot) Put(ctx context.Context, path string, content []byte, mode fs.FileMode) error {
+	return s.host.Put(ctx, path, content, mode)
+}
+func (s *directSlot) List(ctx context.Context) ([]string, bool, error) { return s.host.List(ctx) }
+func (s *directSlot) Read(ctx context.Context, path string) (workspacefiles.File, error) {
+	return s.host.Read(ctx, path)
+}
+func (s *directSlot) ReadDocument(ctx context.Context, path string) ([]byte, string, error) {
+	return s.host.ReadDocument(ctx, path)
+}
+func (s *directSlot) Save(ctx context.Context, path, content, digest string) (workspacefiles.File, error) {
+	return s.host.Save(ctx, path, content, digest)
+}
+func (s *directSlot) Search(ctx context.Context, query string) ([]string, error) {
+	return s.host.Search(ctx, query)
+}
+func (s *directSlot) AttachedCopyMatches(ctx context.Context, path string, size int64, digest string) (bool, error) {
+	return s.host.AttachedCopyMatches(ctx, path, size, digest)
+}
+func (s *directSlot) RemoveAttachedCopy(ctx context.Context, path string) error {
+	return s.host.RemoveAttachedCopy(ctx, path)
+}
+func (s *directSlot) CopyRepositoryFiles(ctx context.Context, source string, skip map[string]bool, log io.Writer) ([]string, error) {
+	return s.host.CopyRepositoryFiles(ctx, source, skip, log)
+}
+
+// Status and snapshots: Git in the daemon, on the shared worktree's host path.
+func (s *directSlot) Status(ctx context.Context) (StatusResult, error) { return s.host.Status(ctx) }
+func (s *directSlot) Snapshot(ctx context.Context) (string, string, string, error) {
+	return s.host.Snapshot(ctx)
+}
+func (s *directSlot) CaptureReviewSnapshot(ctx context.Context, excluded ...string) (contract.CheckoutSnapshot, error) {
+	return s.host.CaptureReviewSnapshot(ctx, excluded...)
+}
+
+// Exchange: a worktree shares the store's objects and refs; nothing moves.
+func (s *directSlot) Export(ctx context.Context) error { return s.host.Export(ctx) }
+func (s *directSlot) Import(ctx context.Context) error { return s.host.Import(ctx) }
+
+// Setup marker: in the worktree's Git directory, on the host.
+func (s *directSlot) SetupClaim(ctx context.Context) (string, error) { return s.host.SetupClaim(ctx) }
+func (s *directSlot) MarkSetup(ctx context.Context) error            { return s.host.MarkSetup(ctx) }
+
+// gitExecutable names Git for GitOperations, which runs it through Exec.
+func (s *directSlot) gitExecutable() string { return s.host.gitExecutable() }
+
 func (s *directSlot) backend() (*placement.Backend, error) {
-	p := s.claim.Placement
+	p := s.host.claim.Placement
 	if s.registry == nil || p == nil {
 		return nil, fmt.Errorf("slot driver registry is not configured")
 	}
@@ -29,15 +91,16 @@ func (s *directSlot) backend() (*placement.Backend, error) {
 	}
 	return s.registry.Driver(p.Driver, p.Config, p.DriverCommand, p.DriverPath)
 }
+// Ensure checks the shared worktree on the host, then the driver's slot.
 func (s *directSlot) Ensure(ctx context.Context) error {
-	if err := s.hostSlot.Ensure(ctx); err != nil {
+	if err := s.host.Ensure(ctx); err != nil {
 		return err
 	}
 	b, err := s.backend()
 	if err != nil {
 		return err
 	}
-	p := s.claim.Placement
+	p := s.host.claim.Placement
 	if p.State != "ready" || len(p.Handle) == 0 {
 		return fmt.Errorf("slot placement is not ready")
 	}
@@ -56,8 +119,11 @@ func (s *directSlot) Ensure(ctx context.Context) error {
 		return fmt.Errorf("invalid slot state %q", status.State)
 	}
 }
+// Exec runs the process through the pinned driver. Only the variables the
+// request names cross into the slot: an absent environment is empty, never
+// the daemon's.
 func (s *directSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
-	if _, err := s.current(ctx); err != nil {
+	if _, err := s.host.current(ctx); err != nil {
 		return 0, err
 	}
 	if len(req.Argv) == 0 {
@@ -73,7 +139,7 @@ func (s *directSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	p := s.claim.Placement
+	p := s.host.claim.Placement
 	if p.State != "ready" || len(p.Handle) == 0 {
 		return 0, fmt.Errorf("slot placement is not ready")
 	}
@@ -81,11 +147,7 @@ func (s *directSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 		return 0, fmt.Errorf("terminal allocation is not supported by this direct slot implementation")
 	}
 	env := map[string]string{}
-	entries := req.Environment
-	if entries == nil {
-		entries = os.Environ()
-	}
-	for _, entry := range entries {
+	for _, entry := range req.Environment {
 		key, value, ok := strings.Cut(entry, "=")
 		if ok {
 			env[key] = value

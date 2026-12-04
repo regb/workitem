@@ -104,7 +104,7 @@ func (s *Slots) Slot(ctx context.Context, m model.Manifest) (Slot, error) {
 	}
 	host := &hostSlot{slots: s, claim: *m.Checkout.Claim, manifest: m}
 	if p := m.Checkout.Claim.Placement; p != nil && p.Driver != "host" {
-		return &directSlot{hostSlot: host, registry: s.registry}, nil
+		return &directSlot{host: host, registry: s.registry}, nil
 	}
 	return host, nil
 }
