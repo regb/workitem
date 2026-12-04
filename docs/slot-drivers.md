@@ -34,7 +34,8 @@ behavior is unchanged.
 ## Protocol
 
 The public contract is `slotdriver/protocol`, package `slotprotocol`, version
-2. It rejects the former box protocol. Invoke an executable as
+3. It rejects the former box protocol and version 2, which carried the exec
+request in an environment variable. Invoke an executable as
 `COMMAND... OPERATION`. Control operations receive one bounded JSON request
 on stdin and return one bounded JSON response on stdout. Both carry the
 protocol version; diagnostics go to stderr.
@@ -44,10 +45,20 @@ Operations are `describe`, `config.validate`, `create`, `status`, `start`,
 carries the profile settings. Create is idempotent by slot ID, destroy is
 idempotent, and missing is an ordinary status. List is scoped to the random,
 durable installation owner. Slot labels identify owner and slot, not item or
-claim generation.
+claim generation. wi also asks for `wi.repository`, the repository whose
+claim reserved the slot; collection uses it to hold back only that
+repository's claims while it checks and destroys the slot.
 
-For `exec`, JSON is in `WI_SLOT_REQUEST` so stdin, stdout and stderr remain
-process streams. Exit status is preserved; 255 means driver failure. The
+For `exec`, the JSON request arrives on file descriptor 3, read to end of
+file, so stdin, stdout and stderr remain process streams. The request carries
+the process's whole environment, and an agent's commonly exceeds what one
+environment variable or argument may hold (128 KiB on Linux); like other
+requests it is bounded at 4 MiB. The driver closes descriptor 3 after reading
+it, so the process in the slot does not inherit it; `slotprotocol.Run` does
+this, and a shell driver can read it with `request=$(cat <&3); exec 3<&-`.
+The process receives only the variables in the request, on top of whatever
+the slot itself defines: wi sends an empty environment when it has none to
+pass, never its own. Exit status is preserved; 255 means driver failure. The
 request includes argv, optional argv0, environment, working directory, TTY
 choice and whether to stop descendants after the foreground exits. On
 cancellation the client sends TERM to the driver process group, then KILL
@@ -61,7 +72,8 @@ create. Status may report an address.
 Use `slotdriver/slotdrivertest.Run` against a driver executable. The host and
 directory implementations run this same kit. Tests cover lifecycle
 idempotency, owner-scoped listing, refusal of another protocol version,
-stream and exit-status preservation, capability behavior, stopping
+stream and exit-status preservation, a 256 KiB environment and the request
+descriptor not reaching the process, capability behavior, stopping
 descendants after the foreground process, and cancellation. Driver-specific tests also cover
 malformed responses, size limits, path escape, symlink substitution and
 process descendants.

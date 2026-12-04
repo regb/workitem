@@ -41,8 +41,8 @@ func TestServeRejectsHostileInputBeforeCallingDriver(t *testing.T) {
 	// All unimplemented methods panic if malformed input gets through.
 	for _, input := range []string{
 		`{"protocol_version":1,"operation":"describe"}`,
-		`{"protocol_version":2,"operation":"describe"} {}`,
-		`{"protocol_version":2,"operation":"create","create":{"slot_id":"../escape","owner":"o"}}`,
+		`{"protocol_version":3,"operation":"describe"} {}`,
+		`{"protocol_version":3,"operation":"create","create":{"slot_id":"../escape","owner":"o"}}`,
 		strings.Repeat(" ", MaxRequest+1),
 	} {
 		op := OperationDescribe
@@ -54,7 +54,7 @@ func TestServeRejectsHostileInputBeforeCallingDriver(t *testing.T) {
 			t.Fatalf("malformed input succeeded: %d %+v", code, response)
 		}
 	}
-	code, _, _ := serve(t, fakeDriver{}, []string{OperationExec}, "", strings.Repeat(" ", MaxExecRequest+1))
+	code, _, _ := serve(t, fakeDriver{}, []string{OperationExec}, "", strings.Repeat(" ", MaxRequest+1))
 	if code != ExitDriverFailure {
 		t.Fatalf("oversized exec: %d", code)
 	}

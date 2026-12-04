@@ -5,11 +5,14 @@
 //
 // A driver is invoked as COMMAND... OPERATION. Every operation except exec
 // reads one JSON Request on stdin and writes one JSON Response on stdout.
-// exec reads its Request from the RequestEnv environment variable; the
-// driver's own stdin, stdout and stderr become those of the process in the
-// slot, and the driver exits with that process's status, or ExitDriverFailure
-// when the driver itself fails. A process exiting with 255 is therefore
-// indistinguishable from a driver failure, as with ssh.
+// exec reads its Request from file descriptor RequestFD to end of file, then
+// closes it so the process in the slot does not inherit it; the driver's own
+// stdin, stdout and stderr become those of the process in the slot, and the
+// driver exits with that process's status, or ExitDriverFailure when the
+// driver itself fails. A process exiting with 255 is therefore
+// indistinguishable from a driver failure, as with ssh. The request carries
+// the process's whole environment, which an agent's can make larger than an
+// environment variable or argument may be, so it is not passed in either.
 //
 // wi cancels an operation by sending SIGTERM to the driver's process group,
 // then SIGKILL after a grace period. On SIGTERM an exec driver stops the
@@ -23,17 +26,15 @@ import (
 )
 
 // Version identifies this contract. A mismatch fails closed on both sides.
-const Version = 2
+// Version 3 moved the exec request from an environment variable to RequestFD.
+const Version = 3
 
-// RequestEnv carries the exec Request, whose stdin is the process stream.
-const RequestEnv = "WI_SLOT_REQUEST"
+// RequestFD is the file descriptor carrying the exec Request, whose stdin is
+// the process stream.
+const RequestFD = 3
 
-// MaxRequest bounds a non-streaming control request.
+// MaxRequest bounds a request, including an exec request and its environment.
 const MaxRequest = 4 << 20
-
-// MaxExecRequest bounds an encoded exec Request. Linux limits a single
-// environment variable to 128 KiB.
-const MaxExecRequest = 96 << 10
 
 // ExitDriverFailure is the exit status of a driver that failed before or
 // around running the requested process, like ssh's.

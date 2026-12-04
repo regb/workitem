@@ -63,7 +63,7 @@ func (fakeDriver) Exec(_ context.Context, _ json.RawMessage, _ json.RawMessage, 
 func serve(t *testing.T, driver Driver, args []string, input string, env string) (int, Response, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := Serve(context.Background(), driver, args, env, Stdio{Stdin: strings.NewReader(input), Stdout: &stdout, Stderr: &stderr})
+	code := Serve(context.Background(), driver, args, strings.NewReader(env), Stdio{Stdin: strings.NewReader(input), Stdout: &stdout, Stderr: &stderr})
 	var response Response
 	if args[0] != OperationExec {
 		if err := json.Unmarshal(stdout.Bytes(), &response); err != nil {
@@ -75,19 +75,19 @@ func serve(t *testing.T, driver Driver, args []string, input string, env string)
 }
 
 func TestServe(t *testing.T) {
-	code, response, _ := serve(t, fakeDriver{}, []string{OperationDescribe}, `{"protocol_version":2,"operation":"describe"}`, "")
+	code, response, _ := serve(t, fakeDriver{}, []string{OperationDescribe}, `{"protocol_version":3,"operation":"describe"}`, "")
 	if code != 0 || response.Description == nil || response.Description.Name != "fake" {
 		t.Fatalf("describe = %d %+v", code, response)
 	}
-	code, response, _ = serve(t, fakeDriver{}, []string{OperationCreate}, `{"protocol_version":2,"operation":"create","create":{"slot_id":"b","owner":"o","item_id":"i"}}`, "")
+	code, response, _ = serve(t, fakeDriver{}, []string{OperationCreate}, `{"protocol_version":3,"operation":"create","create":{"slot_id":"b","owner":"o","item_id":"i"}}`, "")
 	if code != 0 || response.Slot == nil || string(response.Slot.Handle) != `{"id":"b"}` {
 		t.Fatalf("create = %d %+v", code, response)
 	}
-	code, response, _ = serve(t, fakeDriver{failCreate: true}, []string{OperationCreate}, `{"protocol_version":2,"operation":"create","create":{"slot_id":"b","owner":"o","item_id":"i"}}`, "")
+	code, response, _ = serve(t, fakeDriver{failCreate: true}, []string{OperationCreate}, `{"protocol_version":3,"operation":"create","create":{"slot_id":"b","owner":"o","item_id":"i"}}`, "")
 	if code == 0 || response.Error != "no capacity" || response.ProtocolVersion != Version {
 		t.Fatalf("failed create = %d %+v", code, response)
 	}
-	code, response, _ = serve(t, fakeDriver{}, []string{OperationStatus}, `{"protocol_version":2,"operation":"create","create":{"slot_id":"b","owner":"o","item_id":"i"}}`, "")
+	code, response, _ = serve(t, fakeDriver{}, []string{OperationStatus}, `{"protocol_version":3,"operation":"create","create":{"slot_id":"b","owner":"o","item_id":"i"}}`, "")
 	if code == 0 || !strings.Contains(response.Error, "does not match") {
 		t.Fatalf("mismatched operation = %d %+v", code, response)
 	}
@@ -98,12 +98,12 @@ func TestServe(t *testing.T) {
 }
 
 func TestServeExec(t *testing.T) {
-	request := `{"protocol_version":2,"operation":"exec","handle":{},"exec":{"argv":["echo","hi"]}}`
+	request := `{"protocol_version":3,"operation":"exec","handle":{},"exec":{"argv":["echo","hi"]}}`
 	code, _, output := serve(t, fakeDriver{}, []string{OperationExec}, "", request)
 	if code != 3 || output != "echo hi" {
 		t.Fatalf("exec = %d %q", code, output)
 	}
-	code, _, output = serve(t, fakeDriver{}, []string{OperationExec}, "", `{"protocol_version":2,"operation":"exec","handle":{},"exec":{"argv":["driver-fails"]}}`)
+	code, _, output = serve(t, fakeDriver{}, []string{OperationExec}, "", `{"protocol_version":3,"operation":"exec","handle":{},"exec":{"argv":["driver-fails"]}}`)
 	if code != ExitDriverFailure || !strings.Contains(output, "transport lost") {
 		t.Fatalf("driver failure = %d %q", code, output)
 	}

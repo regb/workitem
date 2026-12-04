@@ -130,6 +130,16 @@ func Run(t TestingT, suite Suite) {
 	if err != nil || code != 0 || stdout != "/nonexistent-home|/usr/bin:/bin|unix:///nonexistent.sock" {
 		t.Fatalf("exec with HOME, PATH and DOCKER_HOST = %q (%d, %v)", stdout, code, err)
 	}
+	// An agent's environment can exceed what one environment variable or
+	// argument may hold; the request descriptor must not reach the process.
+	large := map[string]string{}
+	for i := 0; i < 256; i++ {
+		large[fmt.Sprintf("SLOTDRIVERTEST_%03d", i)] = strings.Repeat(string(rune('a'+i%26)), 1024)
+	}
+	stdout, _, code, err = suite.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `printf '%s' "$SLOTDRIVERTEST_255" | wc -c; env | grep -c '^SLOTDRIVERTEST_'; if (true <&3) 2>/dev/null; then echo inherited; fi`}, Env: large}, "")
+	if fields := strings.Fields(stdout); err != nil || code != 0 || len(fields) != 2 || fields[0] != "1024" || fields[1] != "256" {
+		t.Fatalf("exec with a 256 KiB environment = %q (%d, %v)", stdout, code, err)
+	}
 	for _, status := range []int{1, 125, 126} {
 		if _, _, code, err = suite.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", fmt.Sprintf("exit %d", status)}}, ""); err != nil || code != status {
 			t.Fatalf("a process exiting %d was reported as %d (%v)", status, code, err)
@@ -197,13 +207,13 @@ func (s Suite) checkCancel(t TestingT, ctx context.Context, handle json.RawMessa
 	pidFile := root + "/cancel.pid"
 	encoded, _ := json.Marshal(slotprotocol.Request{ProtocolVersion: slotprotocol.Version, Operation: slotprotocol.OperationExec, Config: s.Config, Handle: handle, Exec: &slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `echo $$ > "$1"; exec sleep 600`, "sh", pidFile}}})
 	cmd := s.command(context.Background(), slotprotocol.OperationExec)
-	cmd.Env = append(cmd.Env, slotprotocol.RequestEnv+"="+string(encoded))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
+	wait, err := slotprotocol.StartExec(cmd, encoded)
+	if err != nil {
 		t.Fatalf("start exec: %v", err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	go func() { done <- wait() }()
 	var pid string
 	for deadline := time.Now().Add(s.Timeout); pid == "" && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		out, _, code, _ := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"cat", pidFile}}, "")
@@ -333,10 +343,12 @@ func (s Suite) exec(ctx context.Context, handle json.RawMessage, request slotpro
 		return "", "", 0, err
 	}
 	cmd := s.command(ctx, slotprotocol.OperationExec)
-	cmd.Env = append(cmd.Env, slotprotocol.RequestEnv+"="+string(encoded))
 	var stdout, stderr bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(stdin), &stdout, &stderr
-	err = cmd.Run()
+	wait, err := slotprotocol.StartExec(cmd, encoded)
+	if err == nil {
+		err = wait()
+	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		return stdout.String(), stderr.String(), exit.ExitCode(), nil

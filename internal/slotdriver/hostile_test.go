@@ -21,11 +21,11 @@ func responseClient(response string) Client {
 func TestRejectsHostileResponses(t *testing.T) {
 	for _, response := range []string{
 		`{"protocol_version":1,"description":{"name":"old"}}`,
-		`{"protocol_version":2,"description":{"name":"bad","kind":"host","capabilities":{}}}`,
-		`{"protocol_version":2,"description":{"name":"bad","kind":"mystery","capabilities":{"isolation":"none"}}}`,
-		`{"protocol_version":2,"description":{"name":"bad","kind":"host","capabilities":{"isolation":"mystery"}}}`,
-		`{"protocol_version":2}`,
-		`{"protocol_version":2,"description":{"name":"bad"}} {}`,
+		`{"protocol_version":3,"description":{"name":"bad","kind":"host","capabilities":{}}}`,
+		`{"protocol_version":3,"description":{"name":"bad","kind":"mystery","capabilities":{"isolation":"none"}}}`,
+		`{"protocol_version":3,"description":{"name":"bad","kind":"host","capabilities":{"isolation":"mystery"}}}`,
+		`{"protocol_version":3}`,
+		`{"protocol_version":3,"description":{"name":"bad"}} {}`,
 		`not json`,
 	} {
 		if _, err := responseClient(response).Describe(t.Context()); err == nil {
@@ -33,48 +33,62 @@ func TestRejectsHostileResponses(t *testing.T) {
 		}
 	}
 	for _, response := range []string{
-		`{"protocol_version":2,"slot":{"handle":null,"root":"/x","platform":{"os":"linux","arch":"arm64"}}}`,
-		`{"protocol_version":2,"slot":{"handle":{},"root":"relative","platform":{"os":"linux","arch":"arm64"}}}`,
-		`{"protocol_version":2,"slot":{"handle":{},"root":"/x\u0000bad","platform":{"os":"linux","arch":"arm64"}}}`,
-		`{"protocol_version":2,"slot":{"handle":{},"root":"/x","platform":{}}}`,
+		`{"protocol_version":3,"slot":{"handle":null,"root":"/x","platform":{"os":"linux","arch":"arm64"}}}`,
+		`{"protocol_version":3,"slot":{"handle":{},"root":"relative","platform":{"os":"linux","arch":"arm64"}}}`,
+		`{"protocol_version":3,"slot":{"handle":{},"root":"/x\u0000bad","platform":{"os":"linux","arch":"arm64"}}}`,
+		`{"protocol_version":3,"slot":{"handle":{},"root":"/x","platform":{}}}`,
 	} {
 		if _, err := responseClient(response).Create(t.Context(), slotprotocol.CreateRequest{SlotID: "s", Owner: "o"}); err == nil {
 			t.Errorf("accepted %s", response)
 		}
 	}
-	if _, err := responseClient(`{"protocol_version":2,"status":{"state":"invented"}}`).Status(t.Context(), []byte(`{}`)); err == nil {
+	if _, err := responseClient(`{"protocol_version":3,"status":{"state":"invented"}}`).Status(t.Context(), []byte(`{}`)); err == nil {
 		t.Fatal("accepted unknown status")
 	}
 }
 func TestRejectsTruncatedControlResponse(t *testing.T) {
-	c := Client{Driver: "hostile", Path: "/bin/sh", Args: []string{"-c", `printf '{"protocol_version":2,"description":{"name":"x","kind":"host","capabilities":{"isolation":"none"}}}'; head -c 4300000 /dev/zero | tr '\000' ' '`, "sh"}}
+	c := Client{Driver: "hostile", Path: "/bin/sh", Args: []string{"-c", `printf '{"protocol_version":3,"description":{"name":"x","kind":"host","capabilities":{"isolation":"none"}}}'; head -c 4300000 /dev/zero | tr '\000' ' '`, "sh"}}
 	if _, err := c.Describe(t.Context()); err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("oversized response = %v", err)
 	}
 }
-func TestCommandValidationAndEnvironment(t *testing.T) {
+func TestCommandValidationAndRequestSize(t *testing.T) {
 	c := client(t)
-	c.Env = append(c.Env, slotprotocol.RequestEnv+"=stale")
 	for _, req := range []slotprotocol.ExecRequest{
-		{Argv: []string{"true"}, Env: map[string]string{"VALUE": strings.Repeat("x", slotprotocol.MaxExecRequest)}},
+		{Argv: []string{"true"}, Env: map[string]string{"VALUE": strings.Repeat("x", slotprotocol.MaxRequest)}},
 		{Argv: []string{"true", "bad\x00arg"}},
 	} {
 		if _, err := c.Command(t.Context(), json.RawMessage(`{}`), req); err == nil {
 			t.Fatalf("accepted %+v", req.Argv)
 		}
 	}
-	cmd, err := c.Command(t.Context(), json.RawMessage(`{}`), slotprotocol.ExecRequest{Argv: []string{"true"}})
+	if _, err := c.Command(t.Context(), json.RawMessage(`{}`), slotprotocol.ExecRequest{Argv: []string{"true"}, Env: map[string]string{"VALUE": strings.Repeat("x", slotprotocol.MaxRequest)}}); err == nil || !strings.Contains(err.Error(), "environment or arguments are too large") {
+		t.Fatalf("oversized request: %v", err)
+	}
+}
+
+// An agent's environment is often larger than one environment variable may
+// be (128 KiB on Linux). It reaches the process through the request
+// descriptor, which the process in the slot does not inherit.
+func TestExecPassesALargeEnvironment(t *testing.T) {
+	c := client(t)
+	s, err := c.Create(t.Context(), slotprotocol.CreateRequest{SlotID: "large", Owner: "o"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	count := 0
-	for _, env := range cmd.Env {
-		if strings.HasPrefix(env, slotprotocol.RequestEnv+"=") {
-			count++
+	env := map[string]string{"CLAUDE_SYSTEM_PROMPT": strings.Repeat("You are an agent. ", 12<<10)}
+	for _, entry := range os.Environ() {
+		if key, value, ok := strings.Cut(entry, "="); ok && key != "" && !strings.ContainsRune(key, '%') {
+			env[key] = value
 		}
 	}
-	if count != 1 {
-		t.Fatalf("request environment entries = %d", count)
+	for i := 0; i < 400; i++ {
+		env["WI_TEST_VARIABLE_"+strconv.Itoa(i)] = strings.Repeat("v", 256)
+	}
+	var out strings.Builder
+	code, err := c.Exec(t.Context(), s.Handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `printf '%s' "$CLAUDE_SYSTEM_PROMPT" | wc -c; printf '%s' "$WI_TEST_VARIABLE_399" | wc -c; if (true <&3) 2>/dev/null; then echo inherited; fi`}, Env: env}, slotprotocol.Stdio{Stdout: &out})
+	if fields := strings.Fields(out.String()); err != nil || code != 0 || len(fields) != 2 || fields[0] != strconv.Itoa(18*(12<<10)) || fields[1] != "256" {
+		t.Fatalf("exec = %d %v %q", code, err, out.String())
 	}
 }
 func TestCommandCancellationKillsDriverDescendants(t *testing.T) {
@@ -89,7 +103,7 @@ func TestCommandCancellationKillsDriverDescendants(t *testing.T) {
 	if err = cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) })
+	t.Cleanup(func() { _ = syscall.Kill(-cmd.Cmd.Process.Pid, syscall.SIGKILL) })
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	pid := 0

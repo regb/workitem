@@ -139,10 +139,45 @@ func (c Client) List(ctx context.Context, owner string) ([]slotprotocol.Slot, er
 	return response.Slots, nil
 }
 
+// ExecCommand is a driver process prepared to run one request in a slot. Its
+// request reaches the driver on slotprotocol.RequestFD once it starts, so
+// start it with Start or Run, not through Cmd.
+type ExecCommand struct {
+	Cmd     *exec.Cmd
+	request []byte
+	wait    func() error
+}
+
+// Start starts the driver and sends it the request.
+func (e *ExecCommand) Start() error {
+	wait, err := slotprotocol.StartExec(e.Cmd, e.request)
+	if err != nil {
+		return err
+	}
+	e.wait = wait
+	return nil
+}
+
+// Wait waits for a started driver to exit.
+func (e *ExecCommand) Wait() error {
+	if e.wait == nil {
+		return errors.New("slot exec was not started")
+	}
+	return e.wait()
+}
+
+// Run starts the driver and waits for it to exit.
+func (e *ExecCommand) Run() error {
+	if err := e.Start(); err != nil {
+		return err
+	}
+	return e.Wait()
+}
+
 // Command prepares a driver process running request in the slot. The caller
 // wires its stdio and runs it; an exit status of ExitDriverFailure is the
 // driver's own failure.
-func (c Client) Command(ctx context.Context, handle json.RawMessage, request slotprotocol.ExecRequest) (*exec.Cmd, error) {
+func (c Client) Command(ctx context.Context, handle json.RawMessage, request slotprotocol.ExecRequest) (*ExecCommand, error) {
 	encoded, err := json.Marshal(slotprotocol.Request{ProtocolVersion: slotprotocol.Version, Operation: slotprotocol.OperationExec, Config: c.config(), Handle: handle, Exec: &request})
 	if err != nil {
 		return nil, err
@@ -150,8 +185,8 @@ func (c Client) Command(ctx context.Context, handle json.RawMessage, request slo
 	if err := (slotprotocol.Request{ProtocolVersion: slotprotocol.Version, Operation: slotprotocol.OperationExec, Handle: handle, Exec: &request}).Validate(); err != nil {
 		return nil, err
 	}
-	if len(encoded) > slotprotocol.MaxExecRequest {
-		return nil, fmt.Errorf("slot exec request is %d bytes, more than %d", len(encoded), slotprotocol.MaxExecRequest)
+	if len(encoded) > slotprotocol.MaxRequest {
+		return nil, fmt.Errorf("slot exec request is %d bytes, more than %d: the command's environment or arguments are too large", len(encoded), slotprotocol.MaxRequest)
 	}
 	cmd, err := c.command(ctx, slotprotocol.OperationExec)
 	if err != nil {
@@ -163,8 +198,7 @@ func (c Client) Command(ctx context.Context, handle json.RawMessage, request slo
 		cmd.SysProcAttr = nil
 		cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	}
-	cmd.Env = append(cmd.Env, slotprotocol.RequestEnv+"="+string(encoded))
-	return cmd, nil
+	return &ExecCommand{Cmd: cmd, request: encoded}, nil
 }
 
 // Run runs a process in the slot to completion and returns its exit status.
@@ -197,7 +231,7 @@ func (c Client) OutputTo(ctx context.Context, handle json.RawMessage, request sl
 		return err
 	}
 	var stderr bytes.Buffer
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, w, &limitedWriter{w: &stderr, n: 64 << 10}
+	cmd.Cmd.Stdin, cmd.Cmd.Stdout, cmd.Cmd.Stderr = stdin, w, &limitedWriter{w: &stderr, n: 64 << 10}
 	err = cmd.Run()
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -233,7 +267,7 @@ func (c Client) Exec(ctx context.Context, handle json.RawMessage, request slotpr
 	if stdio.Stderr != nil {
 		w = io.MultiWriter(stdio.Stderr, w)
 	}
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.Stdin, stdio.Stdout, w
+	cmd.Cmd.Stdin, cmd.Cmd.Stdout, cmd.Cmd.Stderr = stdio.Stdin, stdio.Stdout, w
 	err = cmd.Run()
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
@@ -280,7 +314,6 @@ func (c Client) command(ctx context.Context, operation string) (*exec.Cmd, error
 	if cmd.Env == nil {
 		cmd.Env = os.Environ()
 	}
-	cmd.Env = withoutVariable(cmd.Env, slotprotocol.RequestEnv)
 	return cmd, nil
 }
 
@@ -337,17 +370,6 @@ func (c Client) call(ctx context.Context, timeout time.Duration, request slotpro
 
 func (c Client) errorf(format string, args ...any) error {
 	return fmt.Errorf("slot driver %q "+format, append([]any{c.Driver}, args...)...)
-}
-
-func withoutVariable(env []string, name string) []string {
-	result := make([]string, 0, len(env))
-	for _, entry := range env {
-		if key, _, _ := strings.Cut(entry, "="); key == name {
-			continue
-		}
-		result = append(result, entry)
-	}
-	return result
 }
 
 // limitedWriter keeps the first n bytes and discards the rest, so a

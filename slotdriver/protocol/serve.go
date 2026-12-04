@@ -1,11 +1,13 @@
 package slotprotocol
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 )
@@ -41,22 +43,38 @@ func Main(ctx context.Context, driver Driver, args []string) {
 }
 
 // Run is Main without exiting: it serves one operation with the process's
-// stdio and environment and returns the exit status.
+// stdio and, for exec, the request on RequestFD, and returns the exit status.
 func Run(ctx context.Context, driver Driver, args []string) int {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	return Serve(ctx, driver, args, os.Getenv(RequestEnv), Stdio{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr})
+	var execRequest io.Reader
+	if len(args) == 1 && args[0] == OperationExec {
+		// Close the request descriptor before running anything, so the
+		// process in the slot does not inherit it.
+		file := os.NewFile(RequestFD, "slot exec request")
+		data, err := io.ReadAll(io.LimitReader(file, MaxRequest+1))
+		_ = file.Close()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "read exec request from file descriptor %d: %v\n", RequestFD, err)
+			return ExitDriverFailure
+		}
+		execRequest = bytes.NewReader(data)
+	}
+	return Serve(ctx, driver, args, execRequest, Stdio{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr})
 }
 
 // Serve runs one operation, named by args[0], and returns the exit status.
-// execRequest is the RequestEnv value, used only by exec.
-func Serve(ctx context.Context, driver Driver, args []string, execRequest string, stdio Stdio) int {
+// execRequest is the content of RequestFD, used only by exec.
+func Serve(ctx context.Context, driver Driver, args []string, execRequest io.Reader, stdio Stdio) int {
 	if len(args) != 1 {
 		fmt.Fprintf(stdio.Stderr, "usage: DRIVER <operation>\n")
 		return 2
 	}
 	operation := args[0]
 	if operation == OperationExec {
+		if execRequest == nil {
+			execRequest = bytes.NewReader(nil)
+		}
 		return serveExec(ctx, driver, execRequest, stdio)
 	}
 	var request Request
@@ -108,14 +126,15 @@ func Serve(ctx context.Context, driver Driver, args []string, execRequest string
 	return reply(stdio, response)
 }
 
-func serveExec(ctx context.Context, driver Driver, encoded string, stdio Stdio) int {
-	if len(encoded) > MaxExecRequest {
-		fmt.Fprintln(stdio.Stderr, "exec request exceeds limit")
+func serveExec(ctx context.Context, driver Driver, input io.Reader, stdio Stdio) int {
+	encoded, err := io.ReadAll(io.LimitReader(input, MaxRequest+1))
+	if err != nil || len(encoded) > MaxRequest {
+		fmt.Fprintln(stdio.Stderr, "exec request exceeds limit or could not be read")
 		return ExitDriverFailure
 	}
 	var request Request
-	if err := json.Unmarshal([]byte(encoded), &request); err != nil {
-		fmt.Fprintf(stdio.Stderr, "read exec request from %s: %v\n", RequestEnv, err)
+	if err := json.Unmarshal(encoded, &request); err != nil {
+		fmt.Fprintf(stdio.Stderr, "read exec request from file descriptor %d: %v\n", RequestFD, err)
 		return ExitDriverFailure
 	}
 	if request.Operation != OperationExec {
@@ -143,4 +162,39 @@ func reply(stdio Stdio, response Response) int {
 		return 1
 	}
 	return 0
+}
+
+// StartExec starts cmd, a driver invoked for exec, and writes the encoded
+// exec Request to it on RequestFD. cmd must not have ExtraFiles of its own.
+// Call the returned wait instead of cmd.Wait: it also ends the write, should
+// the driver exit without reading the whole request.
+func StartExec(cmd *exec.Cmd, encoded []byte) (wait func() error, err error) {
+	if len(cmd.ExtraFiles) != 0 {
+		return nil, fmt.Errorf("exec request descriptor is already in use")
+	}
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	cmd.ExtraFiles = []*os.File{reader}
+	err = cmd.Start()
+	_ = reader.Close()
+	if err != nil {
+		_ = writer.Close()
+		return nil, err
+	}
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		_, _ = writer.Write(encoded)
+		_ = writer.Close()
+	}()
+	return func() error {
+		err := cmd.Wait()
+		// A driver that exits early leaves a descendant or nobody holding
+		// the read end; closing ours unblocks the write either way.
+		_ = writer.Close()
+		<-written
+		return err
+	}, nil
 }
