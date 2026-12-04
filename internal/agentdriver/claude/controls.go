@@ -25,7 +25,8 @@ type commandDelivery struct {
 	deadline       time.Time
 	// waitUntil bounds how long a command keeps waiting for Claude's screen
 	// to be free, while a dialog (or a draft) occupies its editor.
-	waitUntil time.Time
+	waitUntil   time.Time
+	paneRetries int
 }
 
 // screenWait bounds how long a queued command waits for a dialog to close,
@@ -272,25 +273,35 @@ func (s *tuiControls) submit(ctx context.Context, d *commandDelivery, steer bool
 // waitForScreen puts a command back at the head of the queue when nothing was
 // typed because a dialog or draft occupies Claude's editor: Claude shows
 // dialogs at startup, and the command goes in once the screen is free. It
-// retries each second, up to screenWait.
+// retries each second, up to screenWait. Inspection failures get only a few
+// retries, and only when no input has been sent.
 func (s *tuiControls) waitForScreen(d *commandDelivery, err error) bool {
 	var untouched beforeInputError
 	if err == nil || !errors.As(err, &untouched) || len(d.command.Images) > 0 {
 		return false
 	}
-	if code := failureCode(err); code != "editor_not_empty" && code != "editor_not_visible" {
-		return false
-	}
+	code := failureCode(err)
 	now := time.Now()
-	if d.waitUntil.IsZero() {
-		d.waitUntil = now.Add(screenWait)
-	}
-	if now.After(d.waitUntil) {
+	switch code {
+	case "pane_unavailable":
+		if d.paneRetries >= 3 {
+			return false
+		}
+		d.paneRetries++
+		d.reasonCode = "queued_pane_unavailable"
+	case "editor_not_empty", "editor_not_visible":
+		if d.waitUntil.IsZero() {
+			d.waitUntil = now.Add(screenWait)
+		}
+		if now.After(d.waitUntil) {
+			return false
+		}
+		d.reasonCode = "queued_screen_busy"
+	default:
 		return false
 	}
 	s.pending = nil
 	d.phase = "queued"
-	d.reasonCode = "queued_screen_busy"
 	s.queue = append([]*commandDelivery{d}, s.queue...)
 	s.inputReadyAt = now.Add(time.Second)
 	s.emit(protocol.EventQueueChanged, d.command, false)
@@ -303,7 +314,7 @@ func (s *tuiControls) waitForScreen(d *commandDelivery, err error) bool {
 func (s *tuiControls) cancelWaiting() {
 	kept := s.queue[:0]
 	for _, d := range s.queue {
-		if d.waitUntil.IsZero() {
+		if d.waitUntil.IsZero() && d.paneRetries == 0 {
 			kept = append(kept, d)
 			continue
 		}

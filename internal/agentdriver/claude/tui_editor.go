@@ -28,13 +28,16 @@ func (e beforeInputError) Unwrap() error { return e.err }
 // The screen may carry escape sequences (capture-pane -e): dim text, such as
 // the empty editor's "Try …" hint or a suggested completion, is not input.
 func editorText(screen string) (string, error) {
-	lines := strings.Split(undimmed(screen), "\n")
+	// Keep dim borders for geometry recognition. The prompt marker must
+	// still be visible at normal intensity, as must any actual draft.
+	contents := strings.Split(undimmed(screen), "\n")
+	lines := strings.Split(terminalText(screen, false), "\n")
 	border := func(line string) bool {
 		line = strings.TrimSpace(line)
 		return len([]rune(line)) >= 3 && strings.Trim(line, "─") == ""
 	}
 	for i := len(lines) - 1; i >= 0; i-- {
-		line := strings.TrimSpace(lines[i])
+		line := strings.TrimSpace(contents[i])
 		if !strings.HasPrefix(line, "❯") {
 			continue
 		}
@@ -46,7 +49,7 @@ func editorText(screen string) (string, error) {
 			if border(lines[j]) {
 				return strings.TrimSpace(strings.Join(body, "\n")), nil
 			}
-			body = append(body, lines[j])
+			body = append(body, contents[j])
 		}
 	}
 	return "", editorNotVisible{}
@@ -54,12 +57,14 @@ func editorText(screen string) (string, error) {
 
 // undimmed drops dim (SGR 2) text and every escape sequence, keeping what
 // the pane shows at normal intensity.
-func undimmed(screen string) string {
+func undimmed(screen string) string { return terminalText(screen, true) }
+
+func terminalText(screen string, dropDim bool) string {
 	var out strings.Builder
 	dim := false
 	for i := 0; i < len(screen); i++ {
 		if screen[i] != 0x1b || i+1 >= len(screen) {
-			if !dim || screen[i] == '\n' {
+			if !dropDim || !dim || screen[i] == '\n' {
 				out.WriteByte(screen[i])
 			}
 			continue

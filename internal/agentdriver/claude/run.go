@@ -165,7 +165,19 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 	cmd.Dir = r.Runtime.CWD
 	cmd.Env = env
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	input := discoverTUIInput(env)
+	logPath := r.Runtime.LogPath
+	if logPath == "" {
+		logPath = filepath.Join(filepath.Dir(r.Runtime.ControlSocketPath), "runtime.log")
+	}
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o700); err != nil {
+		return fail(fmt.Errorf("create Claude runtime log directory: %w", err))
+	}
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return fail(fmt.Errorf("open Claude runtime log: %w", err))
+	}
+	defer log.Close()
+	input := discoverTUIInput(env, log)
 	if err := reply(protocol.Ready{ProtocolVersion: protocol.Version, BackendPath: executable, Capabilities: protocol.Capabilities{NativeTUI: true, Monitor: true, BundledSkills: true, LiveContent: true, Streaming: true, ImageInput: supportsImageInput(input), Prompt: supportsControl(input, protocol.CommandPrompt), Steering: supportsControl(input, protocol.CommandSteer), FollowUp: supportsControl(input, protocol.CommandFollowUp), Cancel: supportsControl(input, protocol.CommandAbort), Control: protocol.ControlEmulated, Answer: true}}); err != nil {
 		return err
 	}

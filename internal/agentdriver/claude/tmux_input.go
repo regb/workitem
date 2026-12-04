@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -34,7 +35,7 @@ type tmuxInput struct {
 
 var panePattern = regexp.MustCompile(`^%[0-9]+$`)
 
-func discoverTUIInput(environment []string) tuiInput {
+func discoverTUIInput(environment []string, log io.Writer) tuiInput {
 	bindingPath := ""
 	for _, entry := range environment {
 		if strings.HasPrefix(entry, "CLAUDE_CONFIG_DIR=") {
@@ -54,18 +55,33 @@ func discoverTUIInput(environment []string) tuiInput {
 	if bindingPath != "" {
 		t.bindings, t.fingerprint, t.bindingError = readInputBindings(bindingPath)
 	}
-	t.run = func(ctx context.Context, input io.Reader, args ...string) (string, error) {
+	t.run = tmuxRunner(executable, socket, log)
+	return t
+}
+
+func tmuxRunner(executable, socket string, log io.Writer) func(context.Context, io.Reader, ...string) (string, error) {
+	return func(ctx context.Context, input io.Reader, args ...string) (string, error) {
 		callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(callCtx, executable, append([]string{"-S", socket}, args...)...)
+		argv := append([]string{"-S", socket}, args...)
+		cmd := exec.CommandContext(callCtx, executable, argv...)
 		cmd.Stdin = input
 		data, err := cmd.Output()
 		if err != nil {
-			return "", fmt.Errorf("tmux operation failed: %w", err)
+			var exit *exec.ExitError
+			var stderr string
+			if errors.As(err, &exit) {
+				stderr = strings.TrimSpace(string(exit.Stderr))
+			}
+			cause := fmt.Errorf("tmux %q failed: %w; context: %v; stderr: %s", argv, err, callCtx.Err(), stderr)
+			if log != nil {
+				// Never record stdin or capture output: they may contain prompts.
+				fmt.Fprintf(log, "%s %v\n", time.Now().UTC().Format(time.RFC3339Nano), cause)
+			}
+			return "", cause
 		}
 		return string(data), nil
 	}
-	return t
 }
 
 func supportsControl(input tuiInput, kind string) bool {
@@ -142,9 +158,9 @@ func (t *tmuxInput) verify(ctx context.Context, editor bool) error {
 		return inputFailure("pane_changed", fmt.Errorf("Claude pane process group changed"))
 	}
 	if editor {
-		screen, err := t.run(ctx, nil, "capture-pane", "-p", "-e", "-t", t.pane)
+		screen, err := t.run(ctx, nil, "capture-pane", "-p", "-e", "-J", "-t", t.pane)
 		if err != nil {
-			return err
+			return inputFailure("pane_unavailable", err)
 		}
 		text, err := editorText(screen)
 		if err != nil {
