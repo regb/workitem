@@ -91,6 +91,7 @@ func (s *directSlot) backend() (*placement.Backend, error) {
 	}
 	return s.registry.Driver(p.Driver, p.Config, p.DriverCommand, p.DriverPath)
 }
+
 // Ensure checks the shared worktree on the host, then the driver's slot.
 func (s *directSlot) Ensure(ctx context.Context) error {
 	if err := s.host.Ensure(ctx); err != nil {
@@ -119,6 +120,7 @@ func (s *directSlot) Ensure(ctx context.Context) error {
 		return fmt.Errorf("invalid slot state %q", status.State)
 	}
 }
+
 // Exec runs the process through the pinned driver. Only the variables the
 // request names cross into the slot: an absent environment is empty, never
 // the daemon's.
