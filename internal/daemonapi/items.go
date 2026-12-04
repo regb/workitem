@@ -42,7 +42,8 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 		}
 	}
 	about := &model.ItemAbout{}
-	grantLevel, err := s.prepareTemplateItem(ctx, r, about)
+	record := &model.PromptRenderRecord{}
+	grantLevel, err := s.prepareTemplateItem(ctx, r, about, record)
 	if err != nil {
 		return nil, err
 	}
@@ -123,6 +124,9 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 	}
 	if about.ItemID != "" {
 		prepared.Manifest.About = about
+	}
+	if r.PromptTemplate != nil {
+		prepared.Manifest.RenderRecord = record
 	}
 	origin := model.ActingOrigin(ctx)
 	created, err := s.Local.CreateItem(ctx, coordinator.CreateItemRequest{Command: coordinator.CreateItemCommand{ID: commandID, ProtocolVersion: coordinator.ProtocolVersion, Manifest: prepared.Manifest, DescriptionDigest: coordinator.DescriptionDigest(r.Description), Actor: origin.Actor, For: origin.For, Cause: origin.Cause, CreatedAt: prepared.Manifest.CreatedAt}, Description: r.Description})

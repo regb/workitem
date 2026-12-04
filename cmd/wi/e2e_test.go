@@ -216,10 +216,9 @@ func TestCLIItemAboutSurvivesDaemonRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.run("prompt", "add", "review", "--file", path)
-	var head v1.CreateItemResponse
-	f.json(&head, "new", "--about", target.Item.Id, "--prompt-template", "review")
-	if head.Item.About.GetItemId() != target.Item.Id || head.Item.About.GetRevision() != "" {
-		t.Fatalf("head about: %v", head.Item.About)
+	_, refusal := f.clients.Items.CreateItem(context.Background(), connect.NewRequest(&v1.CreateItemRequest{AboutItemId: target.Item.Id, PromptTemplate: &v1.PromptTemplateUse{Name: "review"}}))
+	if connect.CodeOf(refusal) != connect.CodeInvalidArgument || !strings.Contains(refusal.Error(), "merge request or a captured revision") {
+		t.Fatalf("missing revision: %v", refusal)
 	}
 	f.run("state", "set", "active", "--item", target.Item.Id)
 	f.run("workspace", "ensure", target.Item.Id)
@@ -230,6 +229,8 @@ func TestCLIItemAboutSurvivesDaemonRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var head v1.CreateItemResponse
+	f.json(&head, "new", "--about", target.Item.Id, "--prompt-template", "review")
 	var snapshot v1.CreateItemResponse
 	f.json(&snapshot, "new", "--about", target.Item.Id, "--prompt-template", "review")
 	if snapshot.Item.About.GetRevision() != captured.Msg.Revision.Id || snapshot.Item.CreatedFromCommit != captured.Msg.Revision.Commit {

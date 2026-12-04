@@ -2,6 +2,8 @@ package daemonapi
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -81,35 +83,39 @@ func (s *Server) DeletePromptTemplate(ctx context.Context, req *connect.Request[
 	return response(&v1.DeletePromptTemplateResponse{}, rpcError(err))
 }
 
-func (s *Server) promptTemplateContent(ctx context.Context, use *v1.PromptTemplateUse, repoID string) (string, error) {
+func (s *Server) promptTemplateSource(ctx context.Context, use *v1.PromptTemplateUse, repoID string) (model.PromptTemplate, error) {
 	if use == nil {
-		return "", invalid("template is required")
+		return model.PromptTemplate{}, invalid("template is required")
 	}
 	value := model.PromptTemplateUse{Name: use.Name, Inline: use.Inline, Variables: use.Variables}
 	if err := value.Validate(); err != nil {
-		return "", invalid(err.Error())
+		return model.PromptTemplate{}, invalid(err.Error())
 	}
 	if err := s.templateRepository(ctx, repoID); err != nil {
-		return "", err
+		return model.PromptTemplate{}, err
 	}
 	if use.Inline != "" {
-		return use.Inline, nil
+		return model.PromptTemplate{Content: use.Inline}, nil
 	}
 	t, found, err := s.Core.Database().PromptTemplate(repoID, use.Name, false)
 	if err != nil {
-		return "", rpcError(err)
+		return model.PromptTemplate{}, rpcError(err)
 	}
 	if !found {
-		return "", connect.NewError(connect.CodeNotFound, fmt.Errorf("no prompt template %s", use.Name))
+		return model.PromptTemplate{}, connect.NewError(connect.CodeNotFound, fmt.Errorf("no prompt template %s", use.Name))
 	}
-	return t.Content, nil
+	return t, nil
 }
 
 func (s *Server) renderPromptTemplate(ctx context.Context, use *v1.PromptTemplateUse, repoID string, variables map[string]string) (*v1.RenderedPromptTemplate, error) {
-	content, err := s.promptTemplateContent(ctx, use, repoID)
+	source, err := s.promptTemplateSource(ctx, use, repoID)
 	if err != nil {
 		return nil, err
 	}
+	return s.renderPromptSource(ctx, use, repoID, variables, source)
+}
+
+func (s *Server) renderPromptSource(ctx context.Context, use *v1.PromptTemplateUse, repoID string, variables map[string]string, source model.PromptTemplate) (*v1.RenderedPromptTemplate, error) {
 	repoName := ""
 	if repoID != "" {
 		repo, err := s.repo(ctx, repoID)
@@ -125,11 +131,16 @@ func (s *Server) renderPromptTemplate(ctx context.Context, use *v1.PromptTemplat
 	for k, v := range use.Variables {
 		values[k] = v
 	}
-	out, err := model.RenderPromptTemplate(content, values)
+	out, err := model.RenderPromptTemplate(source.Content, values)
 	if err != nil {
 		return nil, invalid(err.Error())
 	}
-	return &v1.RenderedPromptTemplate{Body: out.Body, Title: out.Title, Description: out.Description, AgentProfile: out.AgentProfile, AgentSettings: out.AgentSettings, Labels: out.Labels, Access: out.Access, Upstream: out.Upstream}, nil
+	return &v1.RenderedPromptTemplate{Body: out.Body, Title: out.Title, Description: out.Description, AgentProfile: out.AgentProfile, AgentSettings: out.AgentSettings, Labels: out.Labels, Access: out.Access, Upstream: out.Upstream, RenderRecord: &v1.PromptRenderRecord{Sources: []*v1.PromptRenderSource{{Name: source.Name, RepositoryId: source.RepositoryID, Revision: source.Revision, Inline: use.Inline != "", ContentSha256: promptHash(source.Content)}}, BodySha256: promptHash(out.Body)}}, nil
+}
+
+func promptHash(content string) string {
+	sum := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(sum[:])
 }
 
 func (s *Server) RenderPromptTemplate(ctx context.Context, req *connect.Request[v1.RenderPromptTemplateRequest]) (*connect.Response[v1.RenderPromptTemplateResponse], error) {
@@ -150,6 +161,6 @@ func (s *Server) RenderPromptTemplate(ctx context.Context, req *connect.Request[
 		}
 		repositoryID = item.Manifest.Repository.ID
 	}
-	rendered, err := s.renderItemPrompt(ctx, req.Msg.Template, repositoryID, req.Msg.ItemId, req.Msg.AboutItemId)
+	rendered, err := s.renderItemPrompt(ctx, req.Msg.Template, repositoryID, req.Msg.ItemId, req.Msg.AboutItemId, req.Msg.AboutRevisionId)
 	return response(&v1.RenderPromptTemplateResponse{Rendered: rendered}, err)
 }

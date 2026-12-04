@@ -37,9 +37,9 @@ func TestPromptAboutUsesSnapshotsAndGrantRules(t *testing.T) {
 	repo := f.Repository(t, "review-template")
 	target, checkout := activeItem(t, f, repo, "Code under review")
 	git(t, checkout.Claim.Path, "commit", "--allow-empty", "-m", "target advances")
-	call(t, f.Clients.PromptTemplates.PutPromptTemplate, &v1.PutPromptTemplateRequest{Template: &v1.PromptTemplate{Name: "review", Content: "---\ntitle: 'Review {{target.slug}}'\naccess: message\nupstream: none\n---\n{{target.id}} {{target.revision}} {{target.head}} {{target.created_from}} {{target.merge_base}} {{target.upstream_head}}"}})
+	call(t, f.Clients.PromptTemplates.PutPromptTemplate, &v1.PutPromptTemplateRequest{Template: &v1.PromptTemplate{Name: "review", Content: "---\ntitle: 'Review {{target.slug}}'\naccess: message\nupstream: none\n---\n{{target.id}} {{target.revision}} {{target.head}} {{target.created_from}} {{target.merge_base}} {{target.upstream_head}} {{target.revision_commit}} {{target.revision_base}}"}})
 	use := &v1.PromptTemplateUse{Name: "review"}
-	// A missing revision fails only when the template uses it.
+	// A target without any captured revision is refused.
 	refused(t, connect.CodeInvalidArgument, f.Clients.Items.CreateItem, &v1.CreateItemRequest{AboutItemId: target.Id, PromptTemplate: use})
 	first := reviewsCapture(t, f, target.Id, checkout.Claim, "first")
 	git(t, checkout.Claim.Path, "commit", "--allow-empty", "-m", "later head")
@@ -72,7 +72,7 @@ func TestPromptAboutUsesSnapshotsAndGrantRules(t *testing.T) {
 		t.Fatalf("about item: %v request commit=%s", child, requestCommit)
 	}
 	shown := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id, IncludeDescription: true})
-	wantBody := strings.Join([]string{target.Id, request.RevisionId, git(t, checkout.Claim.Path, "rev-parse", "HEAD"), target.CreatedFromCommit, target.CreatedFromCommit, target.CreatedFromCommit}, " ")
+	wantBody := strings.Join([]string{target.Id, request.RevisionId, git(t, checkout.Claim.Path, "rev-parse", "HEAD"), target.CreatedFromCommit, target.CreatedFromCommit, target.CreatedFromCommit, requestCommit, target.CreatedFromCommit}, " ")
 	if shown.Item.About.GetItemId() != target.Id || shown.Item.About.GetRevision() != request.RevisionId {
 		t.Fatalf("persisted about: %v", shown.Item.About)
 	}
@@ -104,7 +104,10 @@ func TestPromptTemplatesStartAndSend(t *testing.T) {
 		t.Fatalf("initial template prompt: %v", history)
 	}
 	lifecycleSettled(t, f, created.Item.Id)
-	call(t, f.Clients.Agents.SendMessage, &v1.SendMessageRequest{ItemId: created.Item.Id, PromptTemplate: &v1.PromptTemplateUse{Inline: "Send {{item.id}} {{item.title}}"}, ClientMessageId: "template-send"})
+	sent := call(t, f.Clients.Agents.SendMessage, &v1.SendMessageRequest{ItemId: created.Item.Id, PromptTemplate: &v1.PromptTemplateUse{Inline: "Send {{item.id}} {{item.title}}"}, ClientMessageId: "template-send"})
+	if sent.RenderRecord == nil || sent.RenderRecord.BodySha256 != hashPrompt("Send "+created.Item.Id+" Templated start") || !sent.RenderRecord.Sources[0].Inline {
+		t.Fatalf("send render record: %v", sent.RenderRecord)
+	}
 	eventually(t, "templated send answer", func() bool {
 		history = call(t, f.Clients.Agents.GetHistory, &v1.GetHistoryRequest{ItemId: created.Item.Id}).Messages
 		return len(history) >= 4 && strings.Contains(messageText(history[len(history)-1]), "Echo: Send "+created.Item.Id+" Templated start")
@@ -112,6 +115,9 @@ func TestPromptTemplatesStartAndSend(t *testing.T) {
 	lifecycleSettled(t, f, created.Item.Id)
 	backlog := newItem(t, f, repo, "Start template")
 	started := call(t, f.Clients.Lifecycle.StartItem, &v1.StartItemRequest{ItemId: backlog.Id, Start: &v1.StartOptions{Mode: v1.AgentMode_AGENT_MODE_HEADLESS, PromptTemplate: &v1.PromptTemplateUse{Inline: "Start {{item.id}} {{item.title}}"}}})
+	if started.RenderRecord == nil || started.RenderRecord.BodySha256 != hashPrompt("Start "+backlog.Id+" Start template") || !started.RenderRecord.Sources[0].Inline {
+		t.Fatalf("start render record: %v", started.RenderRecord)
+	}
 	apitest.Wait(t, f.Clients, started.Job)
 	if history := apitest.WaitHistory(t, f.Clients, backlog.Id, 2); messageText(history[0]) != "Start "+backlog.Id+" Start template" {
 		t.Fatalf("start template: %v", history)

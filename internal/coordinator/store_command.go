@@ -9,6 +9,7 @@ import (
 	"github.com/regb/workitem/internal/apperr"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	"github.com/regb/workitem/internal/model"
@@ -194,6 +195,9 @@ func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json
 		}
 		if previous.Repository.ID != "" && (previous.Repository.ID != normalized.Repository.ID || previous.Repository.CreatedFromCommit != normalized.Repository.CreatedFromCommit) {
 			return "", nil, errors.New("repository identity and created-from commit are immutable")
+		}
+		if !reflect.DeepEqual(previous.RenderRecord, normalized.RenderRecord) {
+			return "", nil, errors.New("template render record is immutable")
 		}
 		if (previous.About == nil) != (normalized.About == nil) || previous.About != nil && *previous.About != *normalized.About {
 			return "", nil, errors.New("about target and revision are immutable")

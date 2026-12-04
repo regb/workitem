@@ -7,7 +7,7 @@ import (
 	"github.com/regb/workitem/internal/apitest"
 )
 
-func TestItemAboutHeadPersistenceAndVisibleOpenList(t *testing.T) {
+func TestItemAboutRevisionPersistenceAndVisibleOpenList(t *testing.T) {
 	t.Parallel()
 	f := apitest.New(t)
 	repo := f.Repository(t, "about")
@@ -17,19 +17,20 @@ func TestItemAboutHeadPersistenceAndVisibleOpenList(t *testing.T) {
 	}
 	actor, _ := f.AgentClients(t, target.Id)
 	use := &v1.PromptTemplateUse{Inline: "---\ntitle: Follow-up\n---\nCheck {{target.id}}"}
+	first := reviewsCapture(t, f, target.Id, checkout.Claim, "initial-capture")
 	created := call(t, actor.Items.CreateItem, &v1.CreateItemRequest{AboutItemId: target.Id, PromptTemplate: use, RequestId: "about-head"}).Item
-	if created.About.GetItemId() != target.Id || created.About.GetRevision() != "" || created.CreatedFromCommit != target.CreatedFromCommit {
-		t.Fatalf("head fallback: %v", created)
+	if created.About.GetItemId() != target.Id || created.About.GetRevision() != first.Revision.Id || created.CreatedFromCommit != first.Revision.Commit {
+		t.Fatalf("captured revision: %v", created)
 	}
 	// A retry must keep its creation context even after the target gets a revision.
 	reviewsCapture(t, f, target.Id, checkout.Claim, "later-capture")
 	retry := call(t, actor.Items.CreateItem, &v1.CreateItemRequest{AboutItemId: target.Id, PromptTemplate: use, RequestId: "about-head"}).Item
-	if retry.Id != created.Id || retry.About.GetRevision() != "" {
+	if retry.Id != created.Id || retry.About.GetRevision() != first.Revision.Id {
 		t.Fatalf("retry changed about: %v", retry)
 	}
 	title := "Edited follow-up"
 	updated := call(t, f.Clients.Items.UpdateItem, &v1.UpdateItemRequest{ItemId: created.Id, Title: &title}).Item
-	if updated.About.GetItemId() != target.Id || updated.About.GetRevision() != "" {
+	if updated.About.GetItemId() != target.Id || updated.About.GetRevision() != first.Revision.Id {
 		t.Fatalf("update lost about: %v", updated)
 	}
 	list := call(t, f.Clients.Items.ListItems, &v1.ListItemsRequest{AboutItemId: target.Id}).Items

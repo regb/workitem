@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 )
 
 // PromptItemVariables returns the available facts about an item. Optional
@@ -35,15 +34,13 @@ func (a *App) PromptItemVariables(ctx context.Context, itemID, prefix string, re
 		}
 		return false
 	}
-	if wants("revision") && a.ReviewRecords != nil {
-		state, err := a.ReviewRecords.LoadReview(ctx, m.ID)
+	if (wants("revision") || wants("revision_commit") || wants("revision_base")) && a.ReviewRecords != nil {
+		facts, err := a.PromptRevisionFacts(ctx, m.ID, prefix, "")
 		if err != nil {
 			return nil, err
 		}
-		if request := state.OutstandingRequest(); request != nil {
-			values[prefix+".revision"] = request.Revision
-		} else if len(state.Revisions) > 0 {
-			values[prefix+".revision"] = state.Revisions[len(state.Revisions)-1].ID
+		for key, value := range facts {
+			values[key] = value
 		}
 	}
 	if !wants("head") && !wants("upstream_head") && !wants("merge_base") {
@@ -92,39 +89,33 @@ func (a *App) PromptItemVariables(ctx context.Context, itemID, prefix string, re
 
 func resolvePromptItem(id string) ResolveOptions { return ResolveOptions{Selector: id} }
 
-// PromptItemBase selects an immutable review snapshot when one exists, or
-// the branch head otherwise. It returns the selected revision ID alongside
-// its commit, empty for a head fallback. It does not modify a workspace.
-func (a *App) PromptItemBase(ctx context.Context, itemID string) (string, string, error) {
-	m, err := a.ResolveItem(ctx, resolvePromptItem(itemID))
-	if err != nil {
-		return "", "", err
+// PromptRevisionFacts selects one recorded revision, without observing Git.
+func (a *App) PromptRevisionFacts(ctx context.Context, itemID, prefix, selected string) (map[string]string, error) {
+	values := map[string]string{}
+	if a.ReviewRecords == nil {
+		return values, nil
 	}
-	if a.ReviewRecords != nil {
-		state, err := a.ReviewRecords.LoadReview(ctx, m.ID)
-		if err != nil {
-			return "", "", err
-		}
-		revision := ""
+	state, err := a.ReviewRecords.LoadReview(ctx, itemID)
+	if err != nil {
+		return nil, err
+	}
+	revision := selected
+	if revision == "" {
 		if request := state.OutstandingRequest(); request != nil {
 			revision = request.Revision
 		} else if len(state.Revisions) > 0 {
 			revision = state.Revisions[len(state.Revisions)-1].ID
 		}
-		if revision != "" {
-			captured, err := state.Find(revision)
-			if err != nil {
-				return "", "", err
-			}
-			return captured.Commit, revision, nil
-		}
 	}
-	values, err := a.PromptItemVariables(ctx, itemID, "target", []string{"target.head"})
+	if revision == "" {
+		return values, nil
+	}
+	captured, err := state.Find(revision)
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
-	if head := values["target.head"]; head != "" {
-		return head, "", nil
-	}
-	return "", "", errors.New("target item has no starting commit or branch head")
+	values[prefix+".revision"] = captured.ID
+	values[prefix+".revision_commit"] = captured.Commit
+	values[prefix+".revision_base"] = captured.Base
+	return values, nil
 }

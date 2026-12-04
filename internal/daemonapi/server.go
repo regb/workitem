@@ -424,6 +424,7 @@ func blockers(values []model.Blocker) []*v1.Blocker {
 }
 func item(m model.Manifest, revision uint64) *v1.Item {
 	result := &v1.Item{Id: m.ID, Slug: m.Slug, Title: m.Title, State: state(m.State), Resolution: resolution(m.Resolution), Labels: m.Labels, DeepWork: m.DeepWork, Repository: &v1.RepositoryRef{Id: m.Repository.ID, Name: m.Repository.Name}, CreatedFromCommit: m.Repository.CreatedFromCommit, Checkout: checkout(m.Checkout), AgentProfile: m.Agent, AgentSettings: m.AgentSettings, Blockers: blockers(m.Blockers), CreatedAt: stamp(m.CreatedAt), UpdatedAt: stamp(m.UpdatedAt), StateChangedAt: stamp(m.StateChangedAt), Revision: uint32(revision), Priority: m.Priority, Pinned: m.Pinned, SnoozedUntil: optionalStamp(m.SnoozedUntil), Owner: m.OwnerPrincipal(), Upstream: itemUpstream(m.Upstream)}
+	result.RenderRecord = promptRenderRecordMessage(m.RenderRecord)
 	if m.About != nil {
 		result.About = &v1.ItemAbout{ItemId: m.About.ItemID, Revision: m.About.Revision}
 	}

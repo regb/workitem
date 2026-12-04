@@ -209,7 +209,7 @@ var helpDocs = map[string]helpDoc{
 			{"--title <text>", "Explicit title; overrides frontmatter. Required without --untitled or --prompt-template."},
 			{"--prompt-template NAME", "Render in the daemon; body becomes the description and, with --start, the first message. An absent title is generated."},
 			{"--var KEY=VALUE", "Custom template variable; repeatable."},
-			{"--about TARGET", "Create in the target repository at its revision or head. Template access may grant view or message if the creator can grant it."},
+			{"--about TARGET", "Create in the target repository at its captured revision. A merge request or captured revision is required. Template access may grant view or message if the creator can grant it."},
 			{"--untitled", "Use the editable title Untitled task and an item-<ID suffix> slug unless --slug is supplied. Cannot be combined with --title."},
 			{"--desc-file <path>", "Read DESCRIPTION.md content from a file."},
 			{"--start", "Start an unattached agent and send the configured startup message."},

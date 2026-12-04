@@ -69,9 +69,7 @@ func migrateSchedules(tx *bolt.Tx) error {
 		metadata := map[string]any{"agent": legacy.AgentProfile, "title": migrateScheduleText(legacy.Title, variables), "labels": labels}
 		for _, setting := range []string{"model", "reasoning"} {
 			if value := legacy.AgentSettings[setting]; value != "" {
-				name := "legacy_setting_" + setting
-				variables[name] = value
-				metadata[setting] = "{{" + name + "}}"
+				metadata[setting] = value
 			}
 		}
 		header, err := json.Marshal(metadata)

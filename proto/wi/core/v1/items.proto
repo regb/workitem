@@ -150,6 +150,7 @@ message Item {
   // about is the target and revision selected when this item was created.
   // Absent on ordinary items and items created before it was recorded.
   ItemAbout about = 26;
+  PromptRenderRecord render_record = 27;
 }
 
 // ItemAbout records creation context, independent of ownership and upstream.
@@ -394,6 +395,7 @@ message CreateItemRequest {
   ItemUpstream upstream = 12;
   PromptTemplateUse prompt_template = 13;
   string about_item_id = 14;
+  string about_revision_id = 16;
   // default_labels are inherited defaults, combined with explicit or template labels.
   repeated string default_labels = 15;
 }

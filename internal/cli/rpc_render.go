@@ -226,6 +226,17 @@ func renderItem(w io.Writer, item *v1.Item, description string) error {
 	if item.Owner != "" && item.Owner != "user:operator" {
 		fmt.Fprintln(w, "Owner:", item.Owner)
 	}
+	if item.RenderRecord != nil {
+		sources := []string{}
+		for _, source := range item.RenderRecord.Sources {
+			if source.Inline {
+				sources = append(sources, "inline")
+			} else {
+				sources = append(sources, fmt.Sprintf("%s r%d", source.Name, source.Revision))
+			}
+		}
+		fmt.Fprintln(w, "Rendered from:", strings.Join(sources, ", "))
+	}
 	if item.About != nil {
 		fmt.Fprintln(w, "About item:", item.About.ItemId)
 		if item.About.Revision != "" {

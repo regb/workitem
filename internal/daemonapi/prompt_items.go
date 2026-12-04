@@ -35,12 +35,36 @@ func (s *Server) promptContextVariables(ctx context.Context, itemID, aboutItemID
 	return variables, nil
 }
 
-func (s *Server) renderItemPrompt(ctx context.Context, use *v1.PromptTemplateUse, repositoryID, itemID, aboutItemID string) (*v1.RenderedPromptTemplate, error) {
-	content, err := s.promptTemplateContent(ctx, use, repositoryID)
+func (s *Server) renderItemPrompt(ctx context.Context, use *v1.PromptTemplateUse, repositoryID, itemID, aboutItemID, aboutRevisionID string) (*v1.RenderedPromptTemplate, error) {
+	facts := map[string]string{}
+	if aboutRevisionID != "" {
+		if aboutItemID == "" {
+			return nil, invalid("about_revision_id requires about_item_id")
+		}
+		var err error
+		facts, err = s.App.PromptRevisionFacts(ctx, aboutItemID, "target", aboutRevisionID)
+		if err != nil {
+			return nil, invalid(err.Error())
+		}
+	}
+	return s.renderItemPromptFacts(ctx, use, repositoryID, itemID, aboutItemID, facts)
+}
+
+func (s *Server) renderItemPromptFacts(ctx context.Context, use *v1.PromptTemplateUse, repositoryID, itemID, aboutItemID string, facts map[string]string) (*v1.RenderedPromptTemplate, error) {
+	source, err := s.promptTemplateSource(ctx, use, repositoryID)
 	if err != nil {
 		return nil, err
 	}
-	requested := model.PromptTemplateVariableNames(content)
+	requested := model.PromptTemplateVariableNames(source.Content)
+	// Fixed revision facts also choose the creation base and about record.
+	// Do not load a second revision while resolving the remaining branch facts.
+	filtered := []string{}
+	for _, key := range requested {
+		if _, fixed := facts[key]; !fixed {
+			filtered = append(filtered, key)
+		}
+	}
+	requested = filtered
 	variables := map[string]string{}
 	for prefix, item := range map[string]string{"item": itemID, "target": aboutItemID} {
 		if item == "" {
@@ -54,12 +78,19 @@ func (s *Server) renderItemPrompt(ctx context.Context, use *v1.PromptTemplateUse
 			variables[key] = value
 		}
 	}
-	return s.renderPromptTemplate(ctx, use, repositoryID, variables)
+	for key, value := range facts {
+		variables[key] = value
+	}
+	return s.renderPromptSource(ctx, use, repositoryID, variables, source)
 }
 
 // prepareTemplateItem resolves all authorization and template failures before
 // creation. A resulting grant is applied only after the durable item exists.
-func (s *Server) prepareTemplateItem(ctx context.Context, r *v1.CreateItemRequest, about *model.ItemAbout) (model.AccessLevel, error) {
+func (s *Server) prepareTemplateItem(ctx context.Context, r *v1.CreateItemRequest, about *model.ItemAbout, record *model.PromptRenderRecord) (model.AccessLevel, error) {
+	facts := map[string]string{}
+	if r.AboutRevisionId != "" && r.AboutItemId == "" {
+		return model.AccessNone, invalid("about_revision_id requires about_item_id")
+	}
 	if r.AboutItemId != "" {
 		if r.PromptTemplate == nil {
 			return model.AccessNone, invalid("about_item_id requires a prompt template")
@@ -79,22 +110,27 @@ func (s *Server) prepareTemplateItem(ctx context.Context, r *v1.CreateItemReques
 			return model.AccessNone, err
 		}
 		if r.Base != "" {
-			return model.AccessNone, invalid("about_item_id chooses the target revision or head; base cannot also be set")
+			return model.AccessNone, invalid("about_item_id chooses the target revision; base cannot also be set")
 		}
-		r.Base, about.Revision, err = s.App.PromptItemBase(ctx, r.AboutItemId)
-		about.ItemID = target.Manifest.ID
+		facts, err = s.App.PromptRevisionFacts(ctx, target.Manifest.ID, "target", r.AboutRevisionId)
 		if err != nil {
-			return model.AccessNone, rpcError(err)
+			return model.AccessNone, invalid(err.Error())
 		}
+		if facts["target.revision"] == "" {
+			return model.AccessNone, invalid("target item needs a merge request or a captured revision")
+		}
+		r.Base, about.Revision = facts["target.revision_commit"], facts["target.revision"]
+		about.ItemID = target.Manifest.ID
 	}
 	if r.PromptTemplate == nil {
 		r.Labels = append(append([]string(nil), r.DefaultLabels...), r.Labels...)
 		return model.AccessNone, nil
 	}
-	rendered, err := s.renderItemPrompt(ctx, r.PromptTemplate, r.RepositoryId, "", r.AboutItemId)
+	rendered, err := s.renderItemPromptFacts(ctx, r.PromptTemplate, r.RepositoryId, "", r.AboutItemId, facts)
 	if err != nil {
 		return model.AccessNone, err
 	}
+	*record = promptRenderRecordModel(rendered.RenderRecord)
 	r.Description = rendered.Body
 	if r.Title == "" {
 		r.Title = rendered.Title

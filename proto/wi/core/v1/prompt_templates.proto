@@ -46,6 +46,22 @@ message RenderedPromptTemplate {
   string access = 7;
   // upstream is empty, default or none.
   string upstream = 8;
+  PromptRenderRecord render_record = 9;
+}
+
+// PromptRenderSource identifies a template as read at rendering time.
+message PromptRenderSource {
+  string name = 1;
+  string repository_id = 2;
+  uint32 revision = 3;
+  bool inline = 4;
+  string content_sha256 = 5;
+}
+
+// PromptRenderRecord is provenance, never authority.
+message PromptRenderRecord {
+  repeated PromptRenderSource sources = 1;
+  string body_sha256 = 2;
 }
 
 message ListPromptTemplatesRequest {
@@ -83,6 +99,7 @@ message RenderPromptTemplateRequest {
   string repository_id = 2;
   string item_id = 3;
   string about_item_id = 4;
+  string about_revision_id = 5;
 }
 message RenderPromptTemplateResponse {
   RenderedPromptTemplate rendered = 1;

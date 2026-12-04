@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/model"
 )
 
 type promptFlags struct {
@@ -41,6 +42,9 @@ func parsePromptVariables(entries []string) (map[string]string, error) {
 		key, value, ok := strings.Cut(entry, "=")
 		if !ok || strings.TrimSpace(key) == "" || strings.TrimSpace(key) != key {
 			return nil, usageErr{fmt.Errorf("invalid --var %q: expected KEY=VALUE", entry)}
+		}
+		if !model.ValidPromptVariableKey(key) || model.ReservedPromptTemplateVariable(key) || strings.Contains(key, ".") {
+			return nil, usageErr{fmt.Errorf("invalid --var key %q: use non-reserved letters, digits and underscores", key)}
 		}
 		if _, exists := values[key]; exists {
 			return nil, usageErr{fmt.Errorf("duplicate --var key %q", key)}

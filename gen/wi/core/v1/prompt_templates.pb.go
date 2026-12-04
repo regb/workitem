@@ -163,7 +163,8 @@ type RenderedPromptTemplate struct {
 	// access is empty, view or message; it applies only to creation about an item.
 	Access string `protobuf:"bytes,7,opt,name=access,proto3" json:"access,omitempty"`
 	// upstream is empty, default or none.
-	Upstream      string `protobuf:"bytes,8,opt,name=upstream,proto3" json:"upstream,omitempty"`
+	Upstream      string              `protobuf:"bytes,8,opt,name=upstream,proto3" json:"upstream,omitempty"`
+	RenderRecord  *PromptRenderRecord `protobuf:"bytes,9,opt,name=render_record,json=renderRecord,proto3" json:"render_record,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -254,6 +255,143 @@ func (x *RenderedPromptTemplate) GetUpstream() string {
 	return ""
 }
 
+func (x *RenderedPromptTemplate) GetRenderRecord() *PromptRenderRecord {
+	if x != nil {
+		return x.RenderRecord
+	}
+	return nil
+}
+
+// PromptRenderSource identifies a template as read at rendering time.
+type PromptRenderSource struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	RepositoryId  string                 `protobuf:"bytes,2,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	Revision      uint32                 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	Inline        bool                   `protobuf:"varint,4,opt,name=inline,proto3" json:"inline,omitempty"`
+	ContentSha256 string                 `protobuf:"bytes,5,opt,name=content_sha256,json=contentSha256,proto3" json:"content_sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PromptRenderSource) Reset() {
+	*x = PromptRenderSource{}
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PromptRenderSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PromptRenderSource) ProtoMessage() {}
+
+func (x *PromptRenderSource) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PromptRenderSource.ProtoReflect.Descriptor instead.
+func (*PromptRenderSource) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PromptRenderSource) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PromptRenderSource) GetRepositoryId() string {
+	if x != nil {
+		return x.RepositoryId
+	}
+	return ""
+}
+
+func (x *PromptRenderSource) GetRevision() uint32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *PromptRenderSource) GetInline() bool {
+	if x != nil {
+		return x.Inline
+	}
+	return false
+}
+
+func (x *PromptRenderSource) GetContentSha256() string {
+	if x != nil {
+		return x.ContentSha256
+	}
+	return ""
+}
+
+// PromptRenderRecord is provenance, never authority.
+type PromptRenderRecord struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sources       []*PromptRenderSource  `protobuf:"bytes,1,rep,name=sources,proto3" json:"sources,omitempty"`
+	BodySha256    string                 `protobuf:"bytes,2,opt,name=body_sha256,json=bodySha256,proto3" json:"body_sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PromptRenderRecord) Reset() {
+	*x = PromptRenderRecord{}
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PromptRenderRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PromptRenderRecord) ProtoMessage() {}
+
+func (x *PromptRenderRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PromptRenderRecord.ProtoReflect.Descriptor instead.
+func (*PromptRenderRecord) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *PromptRenderRecord) GetSources() []*PromptRenderSource {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
+}
+
+func (x *PromptRenderRecord) GetBodySha256() string {
+	if x != nil {
+		return x.BodySha256
+	}
+	return ""
+}
+
 type ListPromptTemplatesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty lists global templates; otherwise returns effective templates with
@@ -265,7 +403,7 @@ type ListPromptTemplatesRequest struct {
 
 func (x *ListPromptTemplatesRequest) Reset() {
 	*x = ListPromptTemplatesRequest{}
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[3]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -277,7 +415,7 @@ func (x *ListPromptTemplatesRequest) String() string {
 func (*ListPromptTemplatesRequest) ProtoMessage() {}
 
 func (x *ListPromptTemplatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[3]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -290,7 +428,7 @@ func (x *ListPromptTemplatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPromptTemplatesRequest.ProtoReflect.Descriptor instead.
 func (*ListPromptTemplatesRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{3}
+	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListPromptTemplatesRequest) GetRepositoryId() string {
@@ -309,7 +447,7 @@ type ListPromptTemplatesResponse struct {
 
 func (x *ListPromptTemplatesResponse) Reset() {
 	*x = ListPromptTemplatesResponse{}
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[4]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -321,7 +459,7 @@ func (x *ListPromptTemplatesResponse) String() string {
 func (*ListPromptTemplatesResponse) ProtoMessage() {}
 
 func (x *ListPromptTemplatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[4]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -334,7 +472,7 @@ func (x *ListPromptTemplatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPromptTemplatesResponse.ProtoReflect.Descriptor instead.
 func (*ListPromptTemplatesResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{4}
+	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListPromptTemplatesResponse) GetTemplates() []*PromptTemplate {
@@ -356,7 +494,7 @@ type GetPromptTemplateRequest struct {
 
 func (x *GetPromptTemplateRequest) Reset() {
 	*x = GetPromptTemplateRequest{}
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[5]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -368,7 +506,7 @@ func (x *GetPromptTemplateRequest) String() string {
 func (*GetPromptTemplateRequest) ProtoMessage() {}
 
 func (x *GetPromptTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[5]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -381,7 +519,7 @@ func (x *GetPromptTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPromptTemplateRequest.ProtoReflect.Descriptor instead.
 func (*GetPromptTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{5}
+	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetPromptTemplateRequest) GetName() string {
@@ -414,7 +552,7 @@ type GetPromptTemplateResponse struct {
 
 func (x *GetPromptTemplateResponse) Reset() {
 	*x = GetPromptTemplateResponse{}
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[6]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -426,7 +564,7 @@ func (x *GetPromptTemplateResponse) String() string {
 func (*GetPromptTemplateResponse) ProtoMessage() {}
 
 func (x *GetPromptTemplateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[6]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -439,7 +577,7 @@ func (x *GetPromptTemplateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPromptTemplateResponse.ProtoReflect.Descriptor instead.
 func (*GetPromptTemplateResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{6}
+	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetPromptTemplateResponse) GetTemplate() *PromptTemplate {
@@ -459,7 +597,7 @@ type PutPromptTemplateRequest struct {
 
 func (x *PutPromptTemplateRequest) Reset() {
 	*x = PutPromptTemplateRequest{}
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[7]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -471,7 +609,7 @@ func (x *PutPromptTemplateRequest) String() string {
 func (*PutPromptTemplateRequest) ProtoMessage() {}
 
 func (x *PutPromptTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[7]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -484,7 +622,7 @@ func (x *PutPromptTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutPromptTemplateRequest.ProtoReflect.Descriptor instead.
 func (*PutPromptTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{7}
+	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *PutPromptTemplateRequest) GetTemplate() *PromptTemplate {
@@ -510,7 +648,7 @@ type PutPromptTemplateResponse struct {
 
 func (x *PutPromptTemplateResponse) Reset() {
 	*x = PutPromptTemplateResponse{}
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[8]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -522,7 +660,7 @@ func (x *PutPromptTemplateResponse) String() string {
 func (*PutPromptTemplateResponse) ProtoMessage() {}
 
 func (x *PutPromptTemplateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[8]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -535,7 +673,7 @@ func (x *PutPromptTemplateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutPromptTemplateResponse.ProtoReflect.Descriptor instead.
 func (*PutPromptTemplateResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{8}
+	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PutPromptTemplateResponse) GetTemplate() *PromptTemplate {
@@ -556,7 +694,7 @@ type DeletePromptTemplateRequest struct {
 
 func (x *DeletePromptTemplateRequest) Reset() {
 	*x = DeletePromptTemplateRequest{}
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[9]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -568,7 +706,7 @@ func (x *DeletePromptTemplateRequest) String() string {
 func (*DeletePromptTemplateRequest) ProtoMessage() {}
 
 func (x *DeletePromptTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[9]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -581,7 +719,7 @@ func (x *DeletePromptTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePromptTemplateRequest.ProtoReflect.Descriptor instead.
 func (*DeletePromptTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{9}
+	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DeletePromptTemplateRequest) GetName() string {
@@ -613,7 +751,7 @@ type DeletePromptTemplateResponse struct {
 
 func (x *DeletePromptTemplateResponse) Reset() {
 	*x = DeletePromptTemplateResponse{}
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[10]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -625,7 +763,7 @@ func (x *DeletePromptTemplateResponse) String() string {
 func (*DeletePromptTemplateResponse) ProtoMessage() {}
 
 func (x *DeletePromptTemplateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[10]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -638,22 +776,23 @@ func (x *DeletePromptTemplateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePromptTemplateResponse.ProtoReflect.Descriptor instead.
 func (*DeletePromptTemplateResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{10}
+	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{12}
 }
 
 type RenderPromptTemplateRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Template      *PromptTemplateUse     `protobuf:"bytes,1,opt,name=template,proto3" json:"template,omitempty"`
-	RepositoryId  string                 `protobuf:"bytes,2,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
-	ItemId        string                 `protobuf:"bytes,3,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
-	AboutItemId   string                 `protobuf:"bytes,4,opt,name=about_item_id,json=aboutItemId,proto3" json:"about_item_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Template        *PromptTemplateUse     `protobuf:"bytes,1,opt,name=template,proto3" json:"template,omitempty"`
+	RepositoryId    string                 `protobuf:"bytes,2,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	ItemId          string                 `protobuf:"bytes,3,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	AboutItemId     string                 `protobuf:"bytes,4,opt,name=about_item_id,json=aboutItemId,proto3" json:"about_item_id,omitempty"`
+	AboutRevisionId string                 `protobuf:"bytes,5,opt,name=about_revision_id,json=aboutRevisionId,proto3" json:"about_revision_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RenderPromptTemplateRequest) Reset() {
 	*x = RenderPromptTemplateRequest{}
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[11]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -665,7 +804,7 @@ func (x *RenderPromptTemplateRequest) String() string {
 func (*RenderPromptTemplateRequest) ProtoMessage() {}
 
 func (x *RenderPromptTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[11]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -678,7 +817,7 @@ func (x *RenderPromptTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenderPromptTemplateRequest.ProtoReflect.Descriptor instead.
 func (*RenderPromptTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{11}
+	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *RenderPromptTemplateRequest) GetTemplate() *PromptTemplateUse {
@@ -709,6 +848,13 @@ func (x *RenderPromptTemplateRequest) GetAboutItemId() string {
 	return ""
 }
 
+func (x *RenderPromptTemplateRequest) GetAboutRevisionId() string {
+	if x != nil {
+		return x.AboutRevisionId
+	}
+	return ""
+}
+
 type RenderPromptTemplateResponse struct {
 	state         protoimpl.MessageState  `protogen:"open.v1"`
 	Rendered      *RenderedPromptTemplate `protobuf:"bytes,1,opt,name=rendered,proto3" json:"rendered,omitempty"`
@@ -718,7 +864,7 @@ type RenderPromptTemplateResponse struct {
 
 func (x *RenderPromptTemplateResponse) Reset() {
 	*x = RenderPromptTemplateResponse{}
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[12]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -730,7 +876,7 @@ func (x *RenderPromptTemplateResponse) String() string {
 func (*RenderPromptTemplateResponse) ProtoMessage() {}
 
 func (x *RenderPromptTemplateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[12]
+	mi := &file_wi_core_v1_prompt_templates_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -743,7 +889,7 @@ func (x *RenderPromptTemplateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenderPromptTemplateResponse.ProtoReflect.Descriptor instead.
 func (*RenderPromptTemplateResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{12}
+	return file_wi_core_v1_prompt_templates_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RenderPromptTemplateResponse) GetRendered() *RenderedPromptTemplate {
@@ -770,7 +916,7 @@ const file_wi_core_v1_prompt_templates_proto_rawDesc = "" +
 	"\tvariables\x18\x03 \x03(\v2,.wi.core.v1.PromptTemplateUse.VariablesEntryR\tvariables\x1a<\n" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf5\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xba\x03\n" +
 	"\x16RenderedPromptTemplate\x12\x12\n" +
 	"\x04body\x18\x01 \x01(\tR\x04body\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -779,10 +925,21 @@ const file_wi_core_v1_prompt_templates_proto_rawDesc = "" +
 	"\x0eagent_settings\x18\x05 \x03(\v25.wi.core.v1.RenderedPromptTemplate.AgentSettingsEntryR\ragentSettings\x12\x16\n" +
 	"\x06labels\x18\x06 \x03(\tR\x06labels\x12\x16\n" +
 	"\x06access\x18\a \x01(\tR\x06access\x12\x1a\n" +
-	"\bupstream\x18\b \x01(\tR\bupstream\x1a@\n" +
+	"\bupstream\x18\b \x01(\tR\bupstream\x12C\n" +
+	"\rrender_record\x18\t \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\x1a@\n" +
 	"\x12AgentSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"A\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa8\x01\n" +
+	"\x12PromptRenderSource\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12#\n" +
+	"\rrepository_id\x18\x02 \x01(\tR\frepositoryId\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\rR\brevision\x12\x16\n" +
+	"\x06inline\x18\x04 \x01(\bR\x06inline\x12%\n" +
+	"\x0econtent_sha256\x18\x05 \x01(\tR\rcontentSha256\"o\n" +
+	"\x12PromptRenderRecord\x128\n" +
+	"\asources\x18\x01 \x03(\v2\x1e.wi.core.v1.PromptRenderSourceR\asources\x12\x1f\n" +
+	"\vbody_sha256\x18\x02 \x01(\tR\n" +
+	"bodySha256\"A\n" +
 	"\x1aListPromptTemplatesRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\"W\n" +
 	"\x1bListPromptTemplatesResponse\x128\n" +
@@ -802,12 +959,13 @@ const file_wi_core_v1_prompt_templates_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12#\n" +
 	"\rrepository_id\x18\x02 \x01(\tR\frepositoryId\x12+\n" +
 	"\x11expected_revision\x18\x03 \x01(\rR\x10expectedRevision\"\x1e\n" +
-	"\x1cDeletePromptTemplateResponse\"\xba\x01\n" +
+	"\x1cDeletePromptTemplateResponse\"\xe6\x01\n" +
 	"\x1bRenderPromptTemplateRequest\x129\n" +
 	"\btemplate\x18\x01 \x01(\v2\x1d.wi.core.v1.PromptTemplateUseR\btemplate\x12#\n" +
 	"\rrepository_id\x18\x02 \x01(\tR\frepositoryId\x12\x17\n" +
 	"\aitem_id\x18\x03 \x01(\tR\x06itemId\x12\"\n" +
-	"\rabout_item_id\x18\x04 \x01(\tR\vaboutItemId\"^\n" +
+	"\rabout_item_id\x18\x04 \x01(\tR\vaboutItemId\x12*\n" +
+	"\x11about_revision_id\x18\x05 \x01(\tR\x0faboutRevisionId\"^\n" +
 	"\x1cRenderPromptTemplateResponse\x12>\n" +
 	"\brendered\x18\x01 \x01(\v2\".wi.core.v1.RenderedPromptTemplateR\brendered2\xa8\x04\n" +
 	"\x15PromptTemplateService\x12k\n" +
@@ -829,48 +987,52 @@ func file_wi_core_v1_prompt_templates_proto_rawDescGZIP() []byte {
 	return file_wi_core_v1_prompt_templates_proto_rawDescData
 }
 
-var file_wi_core_v1_prompt_templates_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_wi_core_v1_prompt_templates_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_wi_core_v1_prompt_templates_proto_goTypes = []any{
 	(*PromptTemplate)(nil),               // 0: wi.core.v1.PromptTemplate
 	(*PromptTemplateUse)(nil),            // 1: wi.core.v1.PromptTemplateUse
 	(*RenderedPromptTemplate)(nil),       // 2: wi.core.v1.RenderedPromptTemplate
-	(*ListPromptTemplatesRequest)(nil),   // 3: wi.core.v1.ListPromptTemplatesRequest
-	(*ListPromptTemplatesResponse)(nil),  // 4: wi.core.v1.ListPromptTemplatesResponse
-	(*GetPromptTemplateRequest)(nil),     // 5: wi.core.v1.GetPromptTemplateRequest
-	(*GetPromptTemplateResponse)(nil),    // 6: wi.core.v1.GetPromptTemplateResponse
-	(*PutPromptTemplateRequest)(nil),     // 7: wi.core.v1.PutPromptTemplateRequest
-	(*PutPromptTemplateResponse)(nil),    // 8: wi.core.v1.PutPromptTemplateResponse
-	(*DeletePromptTemplateRequest)(nil),  // 9: wi.core.v1.DeletePromptTemplateRequest
-	(*DeletePromptTemplateResponse)(nil), // 10: wi.core.v1.DeletePromptTemplateResponse
-	(*RenderPromptTemplateRequest)(nil),  // 11: wi.core.v1.RenderPromptTemplateRequest
-	(*RenderPromptTemplateResponse)(nil), // 12: wi.core.v1.RenderPromptTemplateResponse
-	nil,                                  // 13: wi.core.v1.PromptTemplateUse.VariablesEntry
-	nil,                                  // 14: wi.core.v1.RenderedPromptTemplate.AgentSettingsEntry
+	(*PromptRenderSource)(nil),           // 3: wi.core.v1.PromptRenderSource
+	(*PromptRenderRecord)(nil),           // 4: wi.core.v1.PromptRenderRecord
+	(*ListPromptTemplatesRequest)(nil),   // 5: wi.core.v1.ListPromptTemplatesRequest
+	(*ListPromptTemplatesResponse)(nil),  // 6: wi.core.v1.ListPromptTemplatesResponse
+	(*GetPromptTemplateRequest)(nil),     // 7: wi.core.v1.GetPromptTemplateRequest
+	(*GetPromptTemplateResponse)(nil),    // 8: wi.core.v1.GetPromptTemplateResponse
+	(*PutPromptTemplateRequest)(nil),     // 9: wi.core.v1.PutPromptTemplateRequest
+	(*PutPromptTemplateResponse)(nil),    // 10: wi.core.v1.PutPromptTemplateResponse
+	(*DeletePromptTemplateRequest)(nil),  // 11: wi.core.v1.DeletePromptTemplateRequest
+	(*DeletePromptTemplateResponse)(nil), // 12: wi.core.v1.DeletePromptTemplateResponse
+	(*RenderPromptTemplateRequest)(nil),  // 13: wi.core.v1.RenderPromptTemplateRequest
+	(*RenderPromptTemplateResponse)(nil), // 14: wi.core.v1.RenderPromptTemplateResponse
+	nil,                                  // 15: wi.core.v1.PromptTemplateUse.VariablesEntry
+	nil,                                  // 16: wi.core.v1.RenderedPromptTemplate.AgentSettingsEntry
 }
 var file_wi_core_v1_prompt_templates_proto_depIdxs = []int32{
-	13, // 0: wi.core.v1.PromptTemplateUse.variables:type_name -> wi.core.v1.PromptTemplateUse.VariablesEntry
-	14, // 1: wi.core.v1.RenderedPromptTemplate.agent_settings:type_name -> wi.core.v1.RenderedPromptTemplate.AgentSettingsEntry
-	0,  // 2: wi.core.v1.ListPromptTemplatesResponse.templates:type_name -> wi.core.v1.PromptTemplate
-	0,  // 3: wi.core.v1.GetPromptTemplateResponse.template:type_name -> wi.core.v1.PromptTemplate
-	0,  // 4: wi.core.v1.PutPromptTemplateRequest.template:type_name -> wi.core.v1.PromptTemplate
-	0,  // 5: wi.core.v1.PutPromptTemplateResponse.template:type_name -> wi.core.v1.PromptTemplate
-	1,  // 6: wi.core.v1.RenderPromptTemplateRequest.template:type_name -> wi.core.v1.PromptTemplateUse
-	2,  // 7: wi.core.v1.RenderPromptTemplateResponse.rendered:type_name -> wi.core.v1.RenderedPromptTemplate
-	3,  // 8: wi.core.v1.PromptTemplateService.ListPromptTemplates:input_type -> wi.core.v1.ListPromptTemplatesRequest
-	5,  // 9: wi.core.v1.PromptTemplateService.GetPromptTemplate:input_type -> wi.core.v1.GetPromptTemplateRequest
-	7,  // 10: wi.core.v1.PromptTemplateService.PutPromptTemplate:input_type -> wi.core.v1.PutPromptTemplateRequest
-	9,  // 11: wi.core.v1.PromptTemplateService.DeletePromptTemplate:input_type -> wi.core.v1.DeletePromptTemplateRequest
-	11, // 12: wi.core.v1.PromptTemplateService.RenderPromptTemplate:input_type -> wi.core.v1.RenderPromptTemplateRequest
-	4,  // 13: wi.core.v1.PromptTemplateService.ListPromptTemplates:output_type -> wi.core.v1.ListPromptTemplatesResponse
-	6,  // 14: wi.core.v1.PromptTemplateService.GetPromptTemplate:output_type -> wi.core.v1.GetPromptTemplateResponse
-	8,  // 15: wi.core.v1.PromptTemplateService.PutPromptTemplate:output_type -> wi.core.v1.PutPromptTemplateResponse
-	10, // 16: wi.core.v1.PromptTemplateService.DeletePromptTemplate:output_type -> wi.core.v1.DeletePromptTemplateResponse
-	12, // 17: wi.core.v1.PromptTemplateService.RenderPromptTemplate:output_type -> wi.core.v1.RenderPromptTemplateResponse
-	13, // [13:18] is the sub-list for method output_type
-	8,  // [8:13] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	15, // 0: wi.core.v1.PromptTemplateUse.variables:type_name -> wi.core.v1.PromptTemplateUse.VariablesEntry
+	16, // 1: wi.core.v1.RenderedPromptTemplate.agent_settings:type_name -> wi.core.v1.RenderedPromptTemplate.AgentSettingsEntry
+	4,  // 2: wi.core.v1.RenderedPromptTemplate.render_record:type_name -> wi.core.v1.PromptRenderRecord
+	3,  // 3: wi.core.v1.PromptRenderRecord.sources:type_name -> wi.core.v1.PromptRenderSource
+	0,  // 4: wi.core.v1.ListPromptTemplatesResponse.templates:type_name -> wi.core.v1.PromptTemplate
+	0,  // 5: wi.core.v1.GetPromptTemplateResponse.template:type_name -> wi.core.v1.PromptTemplate
+	0,  // 6: wi.core.v1.PutPromptTemplateRequest.template:type_name -> wi.core.v1.PromptTemplate
+	0,  // 7: wi.core.v1.PutPromptTemplateResponse.template:type_name -> wi.core.v1.PromptTemplate
+	1,  // 8: wi.core.v1.RenderPromptTemplateRequest.template:type_name -> wi.core.v1.PromptTemplateUse
+	2,  // 9: wi.core.v1.RenderPromptTemplateResponse.rendered:type_name -> wi.core.v1.RenderedPromptTemplate
+	5,  // 10: wi.core.v1.PromptTemplateService.ListPromptTemplates:input_type -> wi.core.v1.ListPromptTemplatesRequest
+	7,  // 11: wi.core.v1.PromptTemplateService.GetPromptTemplate:input_type -> wi.core.v1.GetPromptTemplateRequest
+	9,  // 12: wi.core.v1.PromptTemplateService.PutPromptTemplate:input_type -> wi.core.v1.PutPromptTemplateRequest
+	11, // 13: wi.core.v1.PromptTemplateService.DeletePromptTemplate:input_type -> wi.core.v1.DeletePromptTemplateRequest
+	13, // 14: wi.core.v1.PromptTemplateService.RenderPromptTemplate:input_type -> wi.core.v1.RenderPromptTemplateRequest
+	6,  // 15: wi.core.v1.PromptTemplateService.ListPromptTemplates:output_type -> wi.core.v1.ListPromptTemplatesResponse
+	8,  // 16: wi.core.v1.PromptTemplateService.GetPromptTemplate:output_type -> wi.core.v1.GetPromptTemplateResponse
+	10, // 17: wi.core.v1.PromptTemplateService.PutPromptTemplate:output_type -> wi.core.v1.PutPromptTemplateResponse
+	12, // 18: wi.core.v1.PromptTemplateService.DeletePromptTemplate:output_type -> wi.core.v1.DeletePromptTemplateResponse
+	14, // 19: wi.core.v1.PromptTemplateService.RenderPromptTemplate:output_type -> wi.core.v1.RenderPromptTemplateResponse
+	15, // [15:20] is the sub-list for method output_type
+	10, // [10:15] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_prompt_templates_proto_init() }
@@ -884,7 +1046,7 @@ func file_wi_core_v1_prompt_templates_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_prompt_templates_proto_rawDesc), len(file_wi_core_v1_prompt_templates_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

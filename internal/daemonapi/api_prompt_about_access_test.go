@@ -16,15 +16,16 @@ func TestPromptAboutRequiresRepositoryWriteAndCanUseTargetHead(t *testing.T) {
 	origin := newItem(t, f, originRepo, "Creator")
 	target, checkout := activeItem(t, f, targetRepo, "Target without revision")
 	git(t, checkout.Claim.Path, "commit", "--allow-empty", "-m", "target head")
-	head := git(t, checkout.Claim.Path, "rev-parse", "HEAD")
 	actor, _ := f.AgentClients(t, origin.Id)
 	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:" + origin.Id, Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM, Id: target.Id}, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
 	use := &v1.PromptTemplateUse{Inline: "---\ntitle: About target\naccess: message\n---\n{{target.id}} {{target.head}}"}
 	// Access to the target item is not permission to file work in its repository.
 	refused(t, connect.CodePermissionDenied, actor.Items.CreateItem, &v1.CreateItemRequest{AboutItemId: target.Id, PromptTemplate: use})
 	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:" + origin.Id, Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY, Id: targetRepo}, Level: v1.AccessLevel_ACCESS_LEVEL_WRITE})
+	refused(t, connect.CodeInvalidArgument, actor.Items.CreateItem, &v1.CreateItemRequest{AboutItemId: target.Id, PromptTemplate: use})
+	captured := reviewsCapture(t, f, target.Id, checkout.Claim, "target-capture")
 	created := call(t, actor.Items.CreateItem, &v1.CreateItemRequest{AboutItemId: target.Id, PromptTemplate: use}).Item
-	if created.Repository.Id != targetRepo || created.CreatedFromCommit != head || created.Upstream != nil {
+	if created.Repository.Id != targetRepo || created.CreatedFromCommit != captured.Revision.Commit || created.Upstream != nil {
 		t.Fatalf("cross-repository about item: %v", created)
 	}
 	refused(t, connect.CodeInvalidArgument, actor.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: originRepo, AboutItemId: target.Id, PromptTemplate: use})

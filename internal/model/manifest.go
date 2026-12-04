@@ -68,7 +68,8 @@ type Manifest struct {
 	Upstream *ItemUpstream `json:"upstream,omitempty"`
 	// About records the target and immutable review revision selected at creation.
 	// It is absent on ordinary items and items created before it was recorded.
-	About *ItemAbout `json:"about,omitempty"`
+	About        *ItemAbout          `json:"about,omitempty"`
+	RenderRecord *PromptRenderRecord `json:"render_record,omitempty"`
 }
 
 // ItemAbout records what an item was created about. Revision is empty when

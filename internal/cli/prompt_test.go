@@ -13,11 +13,11 @@ import (
 )
 
 func TestPromptVariables(t *testing.T) {
-	values, err := parsePromptVariables([]string{"focus=a=b", "empty=", "target.id=custom"})
+	values, err := parsePromptVariables([]string{"focus=a=b", "empty="})
 	if err != nil || values["focus"] != "a=b" || values["empty"] != "" {
 		t.Fatalf("%v %v", values, err)
 	}
-	for _, entries := range [][]string{{"missing"}, {"=value"}, {" key=value"}, {"key=a", "key=b"}} {
+	for _, entries := range [][]string{{"missing"}, {"=value"}, {" key=value"}, {"key=a", "key=b"}, {"target.id=custom"}, {"bad-key=x"}, {"other.key=x"}} {
 		if _, err := parsePromptVariables(entries); err == nil {
 			t.Fatalf("accepted %v", entries)
 		}

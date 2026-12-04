@@ -233,6 +233,7 @@ message SendMessageResponse {
   // job is set when the agent had to start first; the message is delivered
   // when it is ready.
   Job job = 2;
+  PromptRenderRecord render_record = 3;
 }
 
 message AbortTurnRequest {

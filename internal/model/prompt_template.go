@@ -20,6 +20,19 @@ type PromptTemplate struct {
 	Revision     uint32 `json:"revision"`
 }
 
+type PromptRenderSource struct {
+	Name          string `json:"name,omitempty"`
+	RepositoryID  string `json:"repository_id,omitempty"`
+	Revision      uint32 `json:"revision,omitempty"`
+	Inline        bool   `json:"inline,omitempty"`
+	ContentSHA256 string `json:"content_sha256"`
+}
+
+type PromptRenderRecord struct {
+	Sources    []PromptRenderSource `json:"sources"`
+	BodySHA256 string               `json:"body_sha256"`
+}
+
 type PromptTemplateUse struct {
 	Name      string            `json:"name,omitempty"`
 	Inline    string            `json:"inline,omitempty"`
@@ -40,7 +53,14 @@ type RenderedPromptTemplate struct {
 }
 
 var promptTemplateName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
-var promptVariable = regexp.MustCompile(`\{\{\s*([^{}]+?)\s*\}\}`)
+var promptVariableKey = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+var promptBuiltinKey = regexp.MustCompile(`^(item|target)\.[A-Za-z0-9_]+$`)
+
+func ValidPromptVariableKey(key string) bool {
+	return promptVariableKey.MatchString(key) || promptBuiltinKey.MatchString(key)
+}
+
+var promptVariable = regexp.MustCompile(`\{\{\s*([^{}]*?)\s*\}\}`)
 
 func (t PromptTemplate) Validate() error {
 	if !promptTemplateName.MatchString(t.Name) {
@@ -64,6 +84,9 @@ func (u PromptTemplateUse) Validate() error {
 		return fmt.Errorf("invalid template name")
 	}
 	for key := range u.Variables {
+		if !promptVariableKey.MatchString(key) {
+			return fmt.Errorf("invalid template variable key %q: use letters, digits and underscores", key)
+		}
 		if ReservedPromptTemplateVariable(key) {
 			return fmt.Errorf("template variable %q is reserved", key)
 		}
@@ -82,6 +105,11 @@ func parsePromptTemplate(content string) (RenderedPromptTemplate, error) {
 	var out RenderedPromptTemplate
 	if len(content) > MaxPromptTemplateBytes {
 		return out, fmt.Errorf("template exceeds %d bytes", MaxPromptTemplateBytes)
+	}
+	for _, key := range PromptTemplateVariableNames(content) {
+		if !ValidPromptVariableKey(key) {
+			return out, fmt.Errorf("invalid template variable key %q", key)
+		}
 	}
 	out.Body = content
 	if strings.HasPrefix(content, "---\n") || strings.HasPrefix(content, "---\r\n") {
@@ -128,6 +156,13 @@ func RenderPromptTemplate(content string, variables map[string]string) (Rendered
 	out, err := parsePromptTemplate(content)
 	if err != nil {
 		return out, err
+	}
+	for field, value := range map[string]string{"access": out.Access, "labels": strings.Join(out.Labels, "\n"), "agent": out.AgentProfile, "model": out.Model, "reasoning": out.Reasoning, "upstream": out.Upstream} {
+		for _, key := range PromptTemplateVariableNames(value) {
+			if !ReservedPromptTemplateVariable(key) {
+				return out, fmt.Errorf("template field %s cannot use caller variable %q; only built-in variables are allowed", field, key)
+			}
+		}
 	}
 	expand := func(s string) string {
 		return promptVariable.ReplaceAllStringFunc(s, func(match string) string {

@@ -7,7 +7,7 @@ import (
 )
 
 func TestPromptTemplateRendersSinglePassAndMetadata(t *testing.T) {
-	content := "---\ntitle: 'Review {{target.slug}}'\nagent: pi\nmodel: '{{model}}'\nreasoning: high\nlabels: [review]\naccess: message\nupstream: none\n---\nRead {{target.id}}: {{output}}"
+	content := "---\ntitle: 'Review {{target.slug}}'\nagent: pi\nmodel: provider/model\nreasoning: high\nlabels: [review]\naccess: message\nupstream: none\n---\nRead {{target.id}}: {{output}}"
 	got, err := RenderPromptTemplate(content, map[string]string{"target.slug": "demo", "target.id": "123", "model": "provider/model", "output": "{{not_expanded}}\n---\naccess: manage"})
 	if err != nil {
 		t.Fatal(err)

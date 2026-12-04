@@ -198,6 +198,7 @@ type CreateAndStartItemResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Item          *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
 	Job           *Job                   `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
+	RenderRecord  *PromptRenderRecord    `protobuf:"bytes,3,opt,name=render_record,json=renderRecord,proto3" json:"render_record,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -242,6 +243,13 @@ func (x *CreateAndStartItemResponse) GetItem() *Item {
 func (x *CreateAndStartItemResponse) GetJob() *Job {
 	if x != nil {
 		return x.Job
+	}
+	return nil
+}
+
+func (x *CreateAndStartItemResponse) GetRenderRecord() *PromptRenderRecord {
+	if x != nil {
+		return x.RenderRecord
 	}
 	return nil
 }
@@ -310,6 +318,7 @@ type StartItemResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Item          *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
 	Job           *Job                   `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
+	RenderRecord  *PromptRenderRecord    `protobuf:"bytes,3,opt,name=render_record,json=renderRecord,proto3" json:"render_record,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -354,6 +363,13 @@ func (x *StartItemResponse) GetItem() *Item {
 func (x *StartItemResponse) GetJob() *Job {
 	if x != nil {
 		return x.Job
+	}
+	return nil
+}
+
+func (x *StartItemResponse) GetRenderRecord() *PromptRenderRecord {
+	if x != nil {
+		return x.RenderRecord
 	}
 	return nil
 }
@@ -914,17 +930,19 @@ const file_wi_core_v1_lifecycle_proto_rawDesc = "" +
 	"\x0fprompt_template\x18\t \x01(\v2\x1d.wi.core.v1.PromptTemplateUseR\x0epromptTemplate\"~\n" +
 	"\x19CreateAndStartItemRequest\x121\n" +
 	"\x04item\x18\x01 \x01(\v2\x1d.wi.core.v1.CreateItemRequestR\x04item\x12.\n" +
-	"\x05start\x18\x02 \x01(\v2\x18.wi.core.v1.StartOptionsR\x05start\"e\n" +
+	"\x05start\x18\x02 \x01(\v2\x18.wi.core.v1.StartOptionsR\x05start\"\xaa\x01\n" +
 	"\x1aCreateAndStartItemResponse\x12$\n" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12!\n" +
-	"\x03job\x18\x02 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"\x88\x01\n" +
+	"\x03job\x18\x02 \x01(\v2\x0f.wi.core.v1.JobR\x03job\x12C\n" +
+	"\rrender_record\x18\x03 \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\"\x88\x01\n" +
 	"\x10StartItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12.\n" +
 	"\x05start\x18\x02 \x01(\v2\x18.wi.core.v1.StartOptionsR\x05start\x12+\n" +
-	"\x11expected_revision\x18\x03 \x01(\rR\x10expectedRevision\"\\\n" +
+	"\x11expected_revision\x18\x03 \x01(\rR\x10expectedRevision\"\xa1\x01\n" +
 	"\x11StartItemResponse\x12$\n" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12!\n" +
-	"\x03job\x18\x02 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"\x95\x01\n" +
+	"\x03job\x18\x02 \x01(\v2\x0f.wi.core.v1.JobR\x03job\x12C\n" +
+	"\rrender_record\x18\x03 \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\"\x95\x01\n" +
 	"\x11ShelveItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12:\n" +
 	"\x19confirm_attached_terminal\x18\x02 \x01(\bR\x17confirmAttachedTerminal\x12+\n" +
@@ -1007,7 +1025,8 @@ var file_wi_core_v1_lifecycle_proto_goTypes = []any{
 	(*CreateItemRequest)(nil),          // 16: wi.core.v1.CreateItemRequest
 	(*Item)(nil),                       // 17: wi.core.v1.Item
 	(*Job)(nil),                        // 18: wi.core.v1.Job
-	(Resolution)(0),                    // 19: wi.core.v1.Resolution
+	(*PromptRenderRecord)(nil),         // 19: wi.core.v1.PromptRenderRecord
+	(Resolution)(0),                    // 20: wi.core.v1.Resolution
 }
 var file_wi_core_v1_lifecycle_proto_depIdxs = []int32{
 	13, // 0: wi.core.v1.StartOptions.mode:type_name -> wi.core.v1.AgentMode
@@ -1017,34 +1036,36 @@ var file_wi_core_v1_lifecycle_proto_depIdxs = []int32{
 	0,  // 4: wi.core.v1.CreateAndStartItemRequest.start:type_name -> wi.core.v1.StartOptions
 	17, // 5: wi.core.v1.CreateAndStartItemResponse.item:type_name -> wi.core.v1.Item
 	18, // 6: wi.core.v1.CreateAndStartItemResponse.job:type_name -> wi.core.v1.Job
-	0,  // 7: wi.core.v1.StartItemRequest.start:type_name -> wi.core.v1.StartOptions
-	17, // 8: wi.core.v1.StartItemResponse.item:type_name -> wi.core.v1.Item
-	18, // 9: wi.core.v1.StartItemResponse.job:type_name -> wi.core.v1.Job
-	17, // 10: wi.core.v1.ShelveItemResponse.item:type_name -> wi.core.v1.Item
-	18, // 11: wi.core.v1.ShelveItemResponse.job:type_name -> wi.core.v1.Job
-	19, // 12: wi.core.v1.CloseItemRequest.resolution:type_name -> wi.core.v1.Resolution
-	17, // 13: wi.core.v1.CloseItemResponse.item:type_name -> wi.core.v1.Item
-	18, // 14: wi.core.v1.CloseItemResponse.job:type_name -> wi.core.v1.Job
-	13, // 15: wi.core.v1.ReopenItemRequest.mode:type_name -> wi.core.v1.AgentMode
-	17, // 16: wi.core.v1.ReopenItemResponse.item:type_name -> wi.core.v1.Item
-	18, // 17: wi.core.v1.ReopenItemResponse.job:type_name -> wi.core.v1.Job
-	1,  // 18: wi.core.v1.LifecycleService.CreateAndStartItem:input_type -> wi.core.v1.CreateAndStartItemRequest
-	3,  // 19: wi.core.v1.LifecycleService.StartItem:input_type -> wi.core.v1.StartItemRequest
-	5,  // 20: wi.core.v1.LifecycleService.ShelveItem:input_type -> wi.core.v1.ShelveItemRequest
-	7,  // 21: wi.core.v1.LifecycleService.CloseItem:input_type -> wi.core.v1.CloseItemRequest
-	8,  // 22: wi.core.v1.LifecycleService.PlanClose:input_type -> wi.core.v1.PlanCloseRequest
-	11, // 23: wi.core.v1.LifecycleService.ReopenItem:input_type -> wi.core.v1.ReopenItemRequest
-	2,  // 24: wi.core.v1.LifecycleService.CreateAndStartItem:output_type -> wi.core.v1.CreateAndStartItemResponse
-	4,  // 25: wi.core.v1.LifecycleService.StartItem:output_type -> wi.core.v1.StartItemResponse
-	6,  // 26: wi.core.v1.LifecycleService.ShelveItem:output_type -> wi.core.v1.ShelveItemResponse
-	10, // 27: wi.core.v1.LifecycleService.CloseItem:output_type -> wi.core.v1.CloseItemResponse
-	9,  // 28: wi.core.v1.LifecycleService.PlanClose:output_type -> wi.core.v1.PlanCloseResponse
-	12, // 29: wi.core.v1.LifecycleService.ReopenItem:output_type -> wi.core.v1.ReopenItemResponse
-	24, // [24:30] is the sub-list for method output_type
-	18, // [18:24] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	19, // 7: wi.core.v1.CreateAndStartItemResponse.render_record:type_name -> wi.core.v1.PromptRenderRecord
+	0,  // 8: wi.core.v1.StartItemRequest.start:type_name -> wi.core.v1.StartOptions
+	17, // 9: wi.core.v1.StartItemResponse.item:type_name -> wi.core.v1.Item
+	18, // 10: wi.core.v1.StartItemResponse.job:type_name -> wi.core.v1.Job
+	19, // 11: wi.core.v1.StartItemResponse.render_record:type_name -> wi.core.v1.PromptRenderRecord
+	17, // 12: wi.core.v1.ShelveItemResponse.item:type_name -> wi.core.v1.Item
+	18, // 13: wi.core.v1.ShelveItemResponse.job:type_name -> wi.core.v1.Job
+	20, // 14: wi.core.v1.CloseItemRequest.resolution:type_name -> wi.core.v1.Resolution
+	17, // 15: wi.core.v1.CloseItemResponse.item:type_name -> wi.core.v1.Item
+	18, // 16: wi.core.v1.CloseItemResponse.job:type_name -> wi.core.v1.Job
+	13, // 17: wi.core.v1.ReopenItemRequest.mode:type_name -> wi.core.v1.AgentMode
+	17, // 18: wi.core.v1.ReopenItemResponse.item:type_name -> wi.core.v1.Item
+	18, // 19: wi.core.v1.ReopenItemResponse.job:type_name -> wi.core.v1.Job
+	1,  // 20: wi.core.v1.LifecycleService.CreateAndStartItem:input_type -> wi.core.v1.CreateAndStartItemRequest
+	3,  // 21: wi.core.v1.LifecycleService.StartItem:input_type -> wi.core.v1.StartItemRequest
+	5,  // 22: wi.core.v1.LifecycleService.ShelveItem:input_type -> wi.core.v1.ShelveItemRequest
+	7,  // 23: wi.core.v1.LifecycleService.CloseItem:input_type -> wi.core.v1.CloseItemRequest
+	8,  // 24: wi.core.v1.LifecycleService.PlanClose:input_type -> wi.core.v1.PlanCloseRequest
+	11, // 25: wi.core.v1.LifecycleService.ReopenItem:input_type -> wi.core.v1.ReopenItemRequest
+	2,  // 26: wi.core.v1.LifecycleService.CreateAndStartItem:output_type -> wi.core.v1.CreateAndStartItemResponse
+	4,  // 27: wi.core.v1.LifecycleService.StartItem:output_type -> wi.core.v1.StartItemResponse
+	6,  // 28: wi.core.v1.LifecycleService.ShelveItem:output_type -> wi.core.v1.ShelveItemResponse
+	10, // 29: wi.core.v1.LifecycleService.CloseItem:output_type -> wi.core.v1.CloseItemResponse
+	9,  // 30: wi.core.v1.LifecycleService.PlanClose:output_type -> wi.core.v1.PlanCloseResponse
+	12, // 31: wi.core.v1.LifecycleService.ReopenItem:output_type -> wi.core.v1.ReopenItemResponse
+	26, // [26:32] is the sub-list for method output_type
+	20, // [20:26] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_lifecycle_proto_init() }
