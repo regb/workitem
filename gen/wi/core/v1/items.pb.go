@@ -335,7 +335,8 @@ const (
 	AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM  AccessTargetKind = 4
 	// A registered repository: view sees it and its files, write files items
 	// in it and syncs it. An item's agent holds write on its own repository.
-	AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY AccessTargetKind = 5
+	AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY        AccessTargetKind = 5
+	AccessTargetKind_ACCESS_TARGET_KIND_PLACEMENT_PROFILE AccessTargetKind = 6
 )
 
 // Enum value maps for AccessTargetKind.
@@ -347,14 +348,16 @@ var (
 		3: "ACCESS_TARGET_KIND_PROFILE",
 		4: "ACCESS_TARGET_KIND_EVERY_ITEM",
 		5: "ACCESS_TARGET_KIND_REPOSITORY",
+		6: "ACCESS_TARGET_KIND_PLACEMENT_PROFILE",
 	}
 	AccessTargetKind_value = map[string]int32{
-		"ACCESS_TARGET_KIND_UNSPECIFIED": 0,
-		"ACCESS_TARGET_KIND_ITEM":        1,
-		"ACCESS_TARGET_KIND_BRANCH":      2,
-		"ACCESS_TARGET_KIND_PROFILE":     3,
-		"ACCESS_TARGET_KIND_EVERY_ITEM":  4,
-		"ACCESS_TARGET_KIND_REPOSITORY":  5,
+		"ACCESS_TARGET_KIND_UNSPECIFIED":       0,
+		"ACCESS_TARGET_KIND_ITEM":              1,
+		"ACCESS_TARGET_KIND_BRANCH":            2,
+		"ACCESS_TARGET_KIND_PROFILE":           3,
+		"ACCESS_TARGET_KIND_EVERY_ITEM":        4,
+		"ACCESS_TARGET_KIND_REPOSITORY":        5,
+		"ACCESS_TARGET_KIND_PLACEMENT_PROFILE": 6,
 	}
 )
 
@@ -1039,11 +1042,14 @@ func (x *Checkout) GetClaim() *WorkspaceClaim {
 
 // WorkspaceClaim is a generation-fenced claim on a worktree.
 type WorkspaceClaim struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Generation    uint32                 `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
-	Path          string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
-	Slot          string                 `protobuf:"bytes,4,opt,name=slot,proto3" json:"slot,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Generation uint32                 `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
+	Path       string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	Slot       string                 `protobuf:"bytes,4,opt,name=slot,proto3" json:"slot,omitempty"`
+	// host_path is empty when the checkout is not on the daemon host.
+	HostPath      string     `protobuf:"bytes,5,opt,name=host_path,json=hostPath,proto3" json:"host_path,omitempty"`
+	Placement     *Placement `protobuf:"bytes,6,opt,name=placement,proto3" json:"placement,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1104,6 +1110,20 @@ func (x *WorkspaceClaim) GetSlot() string {
 		return x.Slot
 	}
 	return ""
+}
+
+func (x *WorkspaceClaim) GetHostPath() string {
+	if x != nil {
+		return x.HostPath
+	}
+	return ""
+}
+
+func (x *WorkspaceClaim) GetPlacement() *Placement {
+	if x != nil {
+		return x.Placement
+	}
+	return nil
 }
 
 // ConversationRef identifies the item's primary agent conversation. Its
@@ -1898,10 +1918,11 @@ type CreateItemRequest struct {
 	// calling item. Person-created items and cross-repository delegations default
 	// to the integration branch. A present empty message explicitly selects the
 	// integration branch; an explicit target overrides the caller default.
-	Upstream        *ItemUpstream      `protobuf:"bytes,12,opt,name=upstream,proto3" json:"upstream,omitempty"`
-	PromptTemplate  *PromptTemplateUse `protobuf:"bytes,13,opt,name=prompt_template,json=promptTemplate,proto3" json:"prompt_template,omitempty"`
-	AboutItemId     string             `protobuf:"bytes,14,opt,name=about_item_id,json=aboutItemId,proto3" json:"about_item_id,omitempty"`
-	AboutRevisionId string             `protobuf:"bytes,16,opt,name=about_revision_id,json=aboutRevisionId,proto3" json:"about_revision_id,omitempty"`
+	Upstream         *ItemUpstream      `protobuf:"bytes,12,opt,name=upstream,proto3" json:"upstream,omitempty"`
+	PromptTemplate   *PromptTemplateUse `protobuf:"bytes,13,opt,name=prompt_template,json=promptTemplate,proto3" json:"prompt_template,omitempty"`
+	AboutItemId      string             `protobuf:"bytes,14,opt,name=about_item_id,json=aboutItemId,proto3" json:"about_item_id,omitempty"`
+	AboutRevisionId  string             `protobuf:"bytes,16,opt,name=about_revision_id,json=aboutRevisionId,proto3" json:"about_revision_id,omitempty"`
+	PlacementProfile string             `protobuf:"bytes,17,opt,name=placement_profile,json=placementProfile,proto3" json:"placement_profile,omitempty"`
 	// default_labels are inherited defaults, combined with explicit or template labels.
 	DefaultLabels []string `protobuf:"bytes,15,rep,name=default_labels,json=defaultLabels,proto3" json:"default_labels,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2039,6 +2060,13 @@ func (x *CreateItemRequest) GetAboutItemId() string {
 func (x *CreateItemRequest) GetAboutRevisionId() string {
 	if x != nil {
 		return x.AboutRevisionId
+	}
+	return ""
+}
+
+func (x *CreateItemRequest) GetPlacementProfile() string {
+	if x != nil {
+		return x.PlacementProfile
 	}
 	return ""
 }
@@ -5444,7 +5472,7 @@ var File_wi_core_v1_items_proto protoreflect.FileDescriptor
 const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\n" +
 	"\x16wi/core/v1/items.proto\x12\n" +
-	"wi.core.v1\x1a!wi/core/v1/prompt_templates.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17wi/core/v1/common.proto\"M\n" +
+	"wi.core.v1\x1a!wi/core/v1/prompt_templates.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17wi/core/v1/common.proto\x1a\x1bwi/core/v1/placements.proto\"M\n" +
 	"\fItemUpstream\x12\x18\n" +
 	"\x06branch\x18\x01 \x01(\tH\x00R\x06branch\x12\x19\n" +
 	"\aitem_id\x18\x02 \x01(\tH\x00R\x06itemIdB\b\n" +
@@ -5511,14 +5539,16 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\x06branch\x18\x01 \x01(\tR\x06branch\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1a\n" +
 	"\bexecutor\x18\x03 \x01(\tR\bexecutor\x120\n" +
-	"\x05claim\x18\x04 \x01(\v2\x1a.wi.core.v1.WorkspaceClaimR\x05claim\"h\n" +
+	"\x05claim\x18\x04 \x01(\v2\x1a.wi.core.v1.WorkspaceClaimR\x05claim\"\xba\x01\n" +
 	"\x0eWorkspaceClaim\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x02 \x01(\rR\n" +
 	"generation\x12\x12\n" +
 	"\x04path\x18\x03 \x01(\tR\x04path\x12\x12\n" +
-	"\x04slot\x18\x04 \x01(\tR\x04slot\"9\n" +
+	"\x04slot\x18\x04 \x01(\tR\x04slot\x12\x1b\n" +
+	"\thost_path\x18\x05 \x01(\tR\bhostPath\x123\n" +
+	"\tplacement\x18\x06 \x01(\v2\x15.wi.core.v1.PlacementR\tplacement\"9\n" +
 	"\x0fConversationRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\"\x9d\x03\n" +
@@ -5600,7 +5630,7 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\x0fattention_group\x18\x0f \x01(\x0e2\x1a.wi.core.v1.AttentionGroupR\x0eattentionGroup\x121\n" +
 	"\asection\x18\x10 \x01(\x0e2\x17.wi.core.v1.ListSectionR\asection\x12\x14\n" +
 	"\x05owner\x18\x11 \x01(\tR\x05owner\x12'\n" +
-	"\x0frepository_name\x18\x12 \x01(\tR\x0erepositoryName\"\xc8\x05\n" +
+	"\x0frepository_name\x18\x12 \x01(\tR\x0erepositoryName\"\xf5\x05\n" +
 	"\x11CreateItemRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12%\n" +
@@ -5618,7 +5648,8 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\bupstream\x18\f \x01(\v2\x18.wi.core.v1.ItemUpstreamR\bupstream\x12F\n" +
 	"\x0fprompt_template\x18\r \x01(\v2\x1d.wi.core.v1.PromptTemplateUseR\x0epromptTemplate\x12\"\n" +
 	"\rabout_item_id\x18\x0e \x01(\tR\vaboutItemId\x12*\n" +
-	"\x11about_revision_id\x18\x10 \x01(\tR\x0faboutRevisionId\x12%\n" +
+	"\x11about_revision_id\x18\x10 \x01(\tR\x0faboutRevisionId\x12+\n" +
+	"\x11placement_profile\x18\x11 \x01(\tR\x10placementProfile\x12%\n" +
 	"\x0edefault_labels\x18\x0f \x03(\tR\rdefaultLabels\x1a@\n" +
 	"\x12AgentSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
@@ -5900,14 +5931,15 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\x14ACCESS_LEVEL_MESSAGE\x10\x02\x12\x16\n" +
 	"\x12ACCESS_LEVEL_WRITE\x10\x06\x12\x18\n" +
 	"\x14ACCESS_LEVEL_CONTROL\x10\a\x12\x17\n" +
-	"\x13ACCESS_LEVEL_MANAGE\x10\b\"\x04\b\x03\x10\x03\"\x04\b\x04\x10\x04\"\x04\b\x05\x10\x05*\x16ACCESS_LEVEL_INTEGRATE*\xd8\x01\n" +
+	"\x13ACCESS_LEVEL_MANAGE\x10\b\"\x04\b\x03\x10\x03\"\x04\b\x04\x10\x04\"\x04\b\x05\x10\x05*\x16ACCESS_LEVEL_INTEGRATE*\x82\x02\n" +
 	"\x10AccessTargetKind\x12\"\n" +
 	"\x1eACCESS_TARGET_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17ACCESS_TARGET_KIND_ITEM\x10\x01\x12\x1d\n" +
 	"\x19ACCESS_TARGET_KIND_BRANCH\x10\x02\x12\x1e\n" +
 	"\x1aACCESS_TARGET_KIND_PROFILE\x10\x03\x12!\n" +
 	"\x1dACCESS_TARGET_KIND_EVERY_ITEM\x10\x04\x12!\n" +
-	"\x1dACCESS_TARGET_KIND_REPOSITORY\x10\x052\xeb\x0e\n" +
+	"\x1dACCESS_TARGET_KIND_REPOSITORY\x10\x05\x12(\n" +
+	"$ACCESS_TARGET_KIND_PLACEMENT_PROFILE\x10\x062\xeb\x0e\n" +
 	"\vItemService\x12K\n" +
 	"\n" +
 	"CreateItem\x12\x1d.wi.core.v1.CreateItemRequest\x1a\x1e.wi.core.v1.CreateItemResponse\x12G\n" +
@@ -6039,9 +6071,10 @@ var file_wi_core_v1_items_proto_goTypes = []any{
 	(*RepositoryRef)(nil),                // 83: wi.core.v1.RepositoryRef
 	(*timestamppb.Timestamp)(nil),        // 84: google.protobuf.Timestamp
 	(*PromptRenderRecord)(nil),           // 85: wi.core.v1.PromptRenderRecord
-	(AgentStatus)(0),                     // 86: wi.core.v1.AgentStatus
-	(WorktreeStatus)(0),                  // 87: wi.core.v1.WorktreeStatus
-	(*PromptTemplateUse)(nil),            // 88: wi.core.v1.PromptTemplateUse
+	(*Placement)(nil),                    // 86: wi.core.v1.Placement
+	(AgentStatus)(0),                     // 87: wi.core.v1.AgentStatus
+	(WorktreeStatus)(0),                  // 88: wi.core.v1.WorktreeStatus
+	(*PromptTemplateUse)(nil),            // 89: wi.core.v1.PromptTemplateUse
 }
 var file_wi_core_v1_items_proto_depIdxs = []int32{
 	81,  // 0: wi.core.v1.Item.state:type_name -> wi.core.v1.ItemState
@@ -6063,136 +6096,137 @@ var file_wi_core_v1_items_proto_depIdxs = []int32{
 	9,   // 16: wi.core.v1.MergeRequest.target:type_name -> wi.core.v1.MergeRequestTarget
 	84,  // 17: wi.core.v1.MergeRequest.requested_at:type_name -> google.protobuf.Timestamp
 	12,  // 18: wi.core.v1.Checkout.claim:type_name -> wi.core.v1.WorkspaceClaim
-	0,   // 19: wi.core.v1.Blocker.kind:type_name -> wi.core.v1.BlockerKind
-	84,  // 20: wi.core.v1.Blocker.until:type_name -> google.protobuf.Timestamp
-	78,  // 21: wi.core.v1.Blocker.meta:type_name -> wi.core.v1.Blocker.MetaEntry
-	84,  // 22: wi.core.v1.Blocker.created_at:type_name -> google.protobuf.Timestamp
-	84,  // 23: wi.core.v1.FollowUp.blocked_at:type_name -> google.protobuf.Timestamp
-	84,  // 24: wi.core.v1.FollowUp.cleared_at:type_name -> google.protobuf.Timestamp
-	86,  // 25: wi.core.v1.ItemObservation.agent_status:type_name -> wi.core.v1.AgentStatus
-	87,  // 26: wi.core.v1.ItemObservation.worktree_status:type_name -> wi.core.v1.WorktreeStatus
-	84,  // 27: wi.core.v1.ItemObservation.observed_at:type_name -> google.protobuf.Timestamp
-	18,  // 28: wi.core.v1.ItemObservation.activity:type_name -> wi.core.v1.AttentionActivity
-	17,  // 29: wi.core.v1.ItemObservation.background:type_name -> wi.core.v1.BackgroundTask
-	84,  // 30: wi.core.v1.BackgroundTask.started_at:type_name -> google.protobuf.Timestamp
-	84,  // 31: wi.core.v1.AttentionActivity.last_requested_at:type_name -> google.protobuf.Timestamp
-	84,  // 32: wi.core.v1.AttentionActivity.last_completed_at:type_name -> google.protobuf.Timestamp
-	84,  // 33: wi.core.v1.AttentionActivity.last_read_at:type_name -> google.protobuf.Timestamp
-	84,  // 34: wi.core.v1.AttentionActivity.last_unread_at:type_name -> google.protobuf.Timestamp
-	84,  // 35: wi.core.v1.AttentionActivity.last_deferred_at:type_name -> google.protobuf.Timestamp
-	81,  // 36: wi.core.v1.ItemSummary.state:type_name -> wi.core.v1.ItemState
-	82,  // 37: wi.core.v1.ItemSummary.resolution:type_name -> wi.core.v1.Resolution
-	14,  // 38: wi.core.v1.ItemSummary.blockers:type_name -> wi.core.v1.Blocker
-	16,  // 39: wi.core.v1.ItemSummary.observation:type_name -> wi.core.v1.ItemObservation
-	84,  // 40: wi.core.v1.ItemSummary.snoozed_until:type_name -> google.protobuf.Timestamp
-	84,  // 41: wi.core.v1.ItemSummary.updated_at:type_name -> google.protobuf.Timestamp
-	1,   // 42: wi.core.v1.ItemSummary.attention_group:type_name -> wi.core.v1.AttentionGroup
-	2,   // 43: wi.core.v1.ItemSummary.section:type_name -> wi.core.v1.ListSection
-	79,  // 44: wi.core.v1.CreateItemRequest.agent_settings:type_name -> wi.core.v1.CreateItemRequest.AgentSettingsEntry
-	6,   // 45: wi.core.v1.CreateItemRequest.upstream:type_name -> wi.core.v1.ItemUpstream
-	88,  // 46: wi.core.v1.CreateItemRequest.prompt_template:type_name -> wi.core.v1.PromptTemplateUse
-	7,   // 47: wi.core.v1.CreateItemResponse.item:type_name -> wi.core.v1.Item
-	7,   // 48: wi.core.v1.GetItemResponse.item:type_name -> wi.core.v1.Item
-	16,  // 49: wi.core.v1.GetItemResponse.observation:type_name -> wi.core.v1.ItemObservation
-	81,  // 50: wi.core.v1.ListItemsRequest.states:type_name -> wi.core.v1.ItemState
-	26,  // 51: wi.core.v1.ListItemsRequest.label_rules:type_name -> wi.core.v1.LabelRule
-	3,   // 52: wi.core.v1.ListItemsRequest.order:type_name -> wi.core.v1.ListOrder
-	19,  // 53: wi.core.v1.ListItemsResponse.items:type_name -> wi.core.v1.ItemSummary
-	81,  // 54: wi.core.v1.SearchItemsRequest.states:type_name -> wi.core.v1.ItemState
-	19,  // 55: wi.core.v1.SearchHit.item:type_name -> wi.core.v1.ItemSummary
-	30,  // 56: wi.core.v1.SearchItemsResponse.hits:type_name -> wi.core.v1.SearchHit
-	84,  // 57: wi.core.v1.UpdateItemRequest.snoozed_until:type_name -> google.protobuf.Timestamp
-	6,   // 58: wi.core.v1.UpdateItemRequest.upstream:type_name -> wi.core.v1.ItemUpstream
-	7,   // 59: wi.core.v1.UpdateItemResponse.item:type_name -> wi.core.v1.Item
-	81,  // 60: wi.core.v1.SetItemStateRequest.state:type_name -> wi.core.v1.ItemState
-	82,  // 61: wi.core.v1.SetItemStateRequest.resolution:type_name -> wi.core.v1.Resolution
-	7,   // 62: wi.core.v1.SetItemStateResponse.item:type_name -> wi.core.v1.Item
-	84,  // 63: wi.core.v1.ItemEvent.time:type_name -> google.protobuf.Timestamp
-	42,  // 64: wi.core.v1.ListItemEventsResponse.events:type_name -> wi.core.v1.ItemEvent
-	0,   // 65: wi.core.v1.AddBlockerRequest.kind:type_name -> wi.core.v1.BlockerKind
-	84,  // 66: wi.core.v1.AddBlockerRequest.until:type_name -> google.protobuf.Timestamp
-	80,  // 67: wi.core.v1.AddBlockerRequest.meta:type_name -> wi.core.v1.AddBlockerRequest.MetaEntry
-	7,   // 68: wi.core.v1.AddBlockerResponse.item:type_name -> wi.core.v1.Item
-	14,  // 69: wi.core.v1.AddBlockerResponse.blocker:type_name -> wi.core.v1.Blocker
-	7,   // 70: wi.core.v1.ClearBlockerResponse.item:type_name -> wi.core.v1.Item
-	84,  // 71: wi.core.v1.Note.time:type_name -> google.protobuf.Timestamp
-	49,  // 72: wi.core.v1.Note.attachment:type_name -> wi.core.v1.Attachment
-	50,  // 73: wi.core.v1.AddNoteResponse.note:type_name -> wi.core.v1.Note
-	50,  // 74: wi.core.v1.AttachResponse.note:type_name -> wi.core.v1.Note
-	49,  // 75: wi.core.v1.CurrentAttachment.attachment:type_name -> wi.core.v1.Attachment
-	84,  // 76: wi.core.v1.CurrentAttachment.time:type_name -> google.protobuf.Timestamp
-	50,  // 77: wi.core.v1.ListNotesResponse.notes:type_name -> wi.core.v1.Note
-	56,  // 78: wi.core.v1.ListNotesResponse.attachments:type_name -> wi.core.v1.CurrentAttachment
-	49,  // 79: wi.core.v1.ReadAttachmentResponse.attachment:type_name -> wi.core.v1.Attachment
-	5,   // 80: wi.core.v1.AccessTarget.kind:type_name -> wi.core.v1.AccessTargetKind
-	4,   // 81: wi.core.v1.AccessEntry.level:type_name -> wi.core.v1.AccessLevel
-	84,  // 82: wi.core.v1.AccessEntry.granted_at:type_name -> google.protobuf.Timestamp
-	60,  // 83: wi.core.v1.AccessEntry.target:type_name -> wi.core.v1.AccessTarget
-	61,  // 84: wi.core.v1.ListAccessResponse.entries:type_name -> wi.core.v1.AccessEntry
-	66,  // 85: wi.core.v1.ListAccessRequestsResponse.requests:type_name -> wi.core.v1.AccessRequest
-	4,   // 86: wi.core.v1.AccessRequest.needed:type_name -> wi.core.v1.AccessLevel
-	4,   // 87: wi.core.v1.AccessRequest.has:type_name -> wi.core.v1.AccessLevel
-	84,  // 88: wi.core.v1.AccessRequest.last_refused_at:type_name -> google.protobuf.Timestamp
-	60,  // 89: wi.core.v1.CheckAccessRequest.targets:type_name -> wi.core.v1.AccessTarget
-	71,  // 90: wi.core.v1.CheckAccessResponse.target_access:type_name -> wi.core.v1.TargetAccess
-	60,  // 91: wi.core.v1.TargetAccess.target:type_name -> wi.core.v1.AccessTarget
-	4,   // 92: wi.core.v1.TargetAccess.level:type_name -> wi.core.v1.AccessLevel
-	4,   // 93: wi.core.v1.GrantAccessRequest.level:type_name -> wi.core.v1.AccessLevel
-	60,  // 94: wi.core.v1.GrantAccessRequest.target:type_name -> wi.core.v1.AccessTarget
-	61,  // 95: wi.core.v1.GrantAccessResponse.entry:type_name -> wi.core.v1.AccessEntry
-	4,   // 96: wi.core.v1.AccessDenied.needed:type_name -> wi.core.v1.AccessLevel
-	4,   // 97: wi.core.v1.AccessDenied.has:type_name -> wi.core.v1.AccessLevel
-	20,  // 98: wi.core.v1.ItemService.CreateItem:input_type -> wi.core.v1.CreateItemRequest
-	22,  // 99: wi.core.v1.ItemService.GetItem:input_type -> wi.core.v1.GetItemRequest
-	24,  // 100: wi.core.v1.ItemService.ResolveItem:input_type -> wi.core.v1.ResolveItemRequest
-	27,  // 101: wi.core.v1.ItemService.ListItems:input_type -> wi.core.v1.ListItemsRequest
-	29,  // 102: wi.core.v1.ItemService.SearchItems:input_type -> wi.core.v1.SearchItemsRequest
-	32,  // 103: wi.core.v1.ItemService.UpdateItem:input_type -> wi.core.v1.UpdateItemRequest
-	34,  // 104: wi.core.v1.ItemService.SetItemState:input_type -> wi.core.v1.SetItemStateRequest
-	36,  // 105: wi.core.v1.ItemService.DeleteItem:input_type -> wi.core.v1.DeleteItemRequest
-	38,  // 106: wi.core.v1.ItemService.MarkRead:input_type -> wi.core.v1.MarkReadRequest
-	40,  // 107: wi.core.v1.ItemService.DeferItem:input_type -> wi.core.v1.DeferItemRequest
-	43,  // 108: wi.core.v1.ItemService.ListItemEvents:input_type -> wi.core.v1.ListItemEventsRequest
-	45,  // 109: wi.core.v1.ItemService.AddBlocker:input_type -> wi.core.v1.AddBlockerRequest
-	47,  // 110: wi.core.v1.ItemService.ClearBlocker:input_type -> wi.core.v1.ClearBlockerRequest
-	51,  // 111: wi.core.v1.ItemService.AddNote:input_type -> wi.core.v1.AddNoteRequest
-	53,  // 112: wi.core.v1.ItemService.Attach:input_type -> wi.core.v1.AttachRequest
-	55,  // 113: wi.core.v1.ItemService.ListNotes:input_type -> wi.core.v1.ListNotesRequest
-	58,  // 114: wi.core.v1.ItemService.ReadAttachment:input_type -> wi.core.v1.ReadAttachmentRequest
-	62,  // 115: wi.core.v1.ItemService.ListAccess:input_type -> wi.core.v1.ListAccessRequest
-	64,  // 116: wi.core.v1.ItemService.ListAccessRequests:input_type -> wi.core.v1.ListAccessRequestsRequest
-	67,  // 117: wi.core.v1.ItemService.DismissAccessRequest:input_type -> wi.core.v1.DismissAccessRequestRequest
-	69,  // 118: wi.core.v1.ItemService.CheckAccess:input_type -> wi.core.v1.CheckAccessRequest
-	72,  // 119: wi.core.v1.ItemService.GrantAccess:input_type -> wi.core.v1.GrantAccessRequest
-	74,  // 120: wi.core.v1.ItemService.RevokeAccess:input_type -> wi.core.v1.RevokeAccessRequest
-	21,  // 121: wi.core.v1.ItemService.CreateItem:output_type -> wi.core.v1.CreateItemResponse
-	23,  // 122: wi.core.v1.ItemService.GetItem:output_type -> wi.core.v1.GetItemResponse
-	25,  // 123: wi.core.v1.ItemService.ResolveItem:output_type -> wi.core.v1.ResolveItemResponse
-	28,  // 124: wi.core.v1.ItemService.ListItems:output_type -> wi.core.v1.ListItemsResponse
-	31,  // 125: wi.core.v1.ItemService.SearchItems:output_type -> wi.core.v1.SearchItemsResponse
-	33,  // 126: wi.core.v1.ItemService.UpdateItem:output_type -> wi.core.v1.UpdateItemResponse
-	35,  // 127: wi.core.v1.ItemService.SetItemState:output_type -> wi.core.v1.SetItemStateResponse
-	37,  // 128: wi.core.v1.ItemService.DeleteItem:output_type -> wi.core.v1.DeleteItemResponse
-	39,  // 129: wi.core.v1.ItemService.MarkRead:output_type -> wi.core.v1.MarkReadResponse
-	41,  // 130: wi.core.v1.ItemService.DeferItem:output_type -> wi.core.v1.DeferItemResponse
-	44,  // 131: wi.core.v1.ItemService.ListItemEvents:output_type -> wi.core.v1.ListItemEventsResponse
-	46,  // 132: wi.core.v1.ItemService.AddBlocker:output_type -> wi.core.v1.AddBlockerResponse
-	48,  // 133: wi.core.v1.ItemService.ClearBlocker:output_type -> wi.core.v1.ClearBlockerResponse
-	52,  // 134: wi.core.v1.ItemService.AddNote:output_type -> wi.core.v1.AddNoteResponse
-	54,  // 135: wi.core.v1.ItemService.Attach:output_type -> wi.core.v1.AttachResponse
-	57,  // 136: wi.core.v1.ItemService.ListNotes:output_type -> wi.core.v1.ListNotesResponse
-	59,  // 137: wi.core.v1.ItemService.ReadAttachment:output_type -> wi.core.v1.ReadAttachmentResponse
-	63,  // 138: wi.core.v1.ItemService.ListAccess:output_type -> wi.core.v1.ListAccessResponse
-	65,  // 139: wi.core.v1.ItemService.ListAccessRequests:output_type -> wi.core.v1.ListAccessRequestsResponse
-	68,  // 140: wi.core.v1.ItemService.DismissAccessRequest:output_type -> wi.core.v1.DismissAccessRequestResponse
-	70,  // 141: wi.core.v1.ItemService.CheckAccess:output_type -> wi.core.v1.CheckAccessResponse
-	73,  // 142: wi.core.v1.ItemService.GrantAccess:output_type -> wi.core.v1.GrantAccessResponse
-	75,  // 143: wi.core.v1.ItemService.RevokeAccess:output_type -> wi.core.v1.RevokeAccessResponse
-	121, // [121:144] is the sub-list for method output_type
-	98,  // [98:121] is the sub-list for method input_type
-	98,  // [98:98] is the sub-list for extension type_name
-	98,  // [98:98] is the sub-list for extension extendee
-	0,   // [0:98] is the sub-list for field type_name
+	86,  // 19: wi.core.v1.WorkspaceClaim.placement:type_name -> wi.core.v1.Placement
+	0,   // 20: wi.core.v1.Blocker.kind:type_name -> wi.core.v1.BlockerKind
+	84,  // 21: wi.core.v1.Blocker.until:type_name -> google.protobuf.Timestamp
+	78,  // 22: wi.core.v1.Blocker.meta:type_name -> wi.core.v1.Blocker.MetaEntry
+	84,  // 23: wi.core.v1.Blocker.created_at:type_name -> google.protobuf.Timestamp
+	84,  // 24: wi.core.v1.FollowUp.blocked_at:type_name -> google.protobuf.Timestamp
+	84,  // 25: wi.core.v1.FollowUp.cleared_at:type_name -> google.protobuf.Timestamp
+	87,  // 26: wi.core.v1.ItemObservation.agent_status:type_name -> wi.core.v1.AgentStatus
+	88,  // 27: wi.core.v1.ItemObservation.worktree_status:type_name -> wi.core.v1.WorktreeStatus
+	84,  // 28: wi.core.v1.ItemObservation.observed_at:type_name -> google.protobuf.Timestamp
+	18,  // 29: wi.core.v1.ItemObservation.activity:type_name -> wi.core.v1.AttentionActivity
+	17,  // 30: wi.core.v1.ItemObservation.background:type_name -> wi.core.v1.BackgroundTask
+	84,  // 31: wi.core.v1.BackgroundTask.started_at:type_name -> google.protobuf.Timestamp
+	84,  // 32: wi.core.v1.AttentionActivity.last_requested_at:type_name -> google.protobuf.Timestamp
+	84,  // 33: wi.core.v1.AttentionActivity.last_completed_at:type_name -> google.protobuf.Timestamp
+	84,  // 34: wi.core.v1.AttentionActivity.last_read_at:type_name -> google.protobuf.Timestamp
+	84,  // 35: wi.core.v1.AttentionActivity.last_unread_at:type_name -> google.protobuf.Timestamp
+	84,  // 36: wi.core.v1.AttentionActivity.last_deferred_at:type_name -> google.protobuf.Timestamp
+	81,  // 37: wi.core.v1.ItemSummary.state:type_name -> wi.core.v1.ItemState
+	82,  // 38: wi.core.v1.ItemSummary.resolution:type_name -> wi.core.v1.Resolution
+	14,  // 39: wi.core.v1.ItemSummary.blockers:type_name -> wi.core.v1.Blocker
+	16,  // 40: wi.core.v1.ItemSummary.observation:type_name -> wi.core.v1.ItemObservation
+	84,  // 41: wi.core.v1.ItemSummary.snoozed_until:type_name -> google.protobuf.Timestamp
+	84,  // 42: wi.core.v1.ItemSummary.updated_at:type_name -> google.protobuf.Timestamp
+	1,   // 43: wi.core.v1.ItemSummary.attention_group:type_name -> wi.core.v1.AttentionGroup
+	2,   // 44: wi.core.v1.ItemSummary.section:type_name -> wi.core.v1.ListSection
+	79,  // 45: wi.core.v1.CreateItemRequest.agent_settings:type_name -> wi.core.v1.CreateItemRequest.AgentSettingsEntry
+	6,   // 46: wi.core.v1.CreateItemRequest.upstream:type_name -> wi.core.v1.ItemUpstream
+	89,  // 47: wi.core.v1.CreateItemRequest.prompt_template:type_name -> wi.core.v1.PromptTemplateUse
+	7,   // 48: wi.core.v1.CreateItemResponse.item:type_name -> wi.core.v1.Item
+	7,   // 49: wi.core.v1.GetItemResponse.item:type_name -> wi.core.v1.Item
+	16,  // 50: wi.core.v1.GetItemResponse.observation:type_name -> wi.core.v1.ItemObservation
+	81,  // 51: wi.core.v1.ListItemsRequest.states:type_name -> wi.core.v1.ItemState
+	26,  // 52: wi.core.v1.ListItemsRequest.label_rules:type_name -> wi.core.v1.LabelRule
+	3,   // 53: wi.core.v1.ListItemsRequest.order:type_name -> wi.core.v1.ListOrder
+	19,  // 54: wi.core.v1.ListItemsResponse.items:type_name -> wi.core.v1.ItemSummary
+	81,  // 55: wi.core.v1.SearchItemsRequest.states:type_name -> wi.core.v1.ItemState
+	19,  // 56: wi.core.v1.SearchHit.item:type_name -> wi.core.v1.ItemSummary
+	30,  // 57: wi.core.v1.SearchItemsResponse.hits:type_name -> wi.core.v1.SearchHit
+	84,  // 58: wi.core.v1.UpdateItemRequest.snoozed_until:type_name -> google.protobuf.Timestamp
+	6,   // 59: wi.core.v1.UpdateItemRequest.upstream:type_name -> wi.core.v1.ItemUpstream
+	7,   // 60: wi.core.v1.UpdateItemResponse.item:type_name -> wi.core.v1.Item
+	81,  // 61: wi.core.v1.SetItemStateRequest.state:type_name -> wi.core.v1.ItemState
+	82,  // 62: wi.core.v1.SetItemStateRequest.resolution:type_name -> wi.core.v1.Resolution
+	7,   // 63: wi.core.v1.SetItemStateResponse.item:type_name -> wi.core.v1.Item
+	84,  // 64: wi.core.v1.ItemEvent.time:type_name -> google.protobuf.Timestamp
+	42,  // 65: wi.core.v1.ListItemEventsResponse.events:type_name -> wi.core.v1.ItemEvent
+	0,   // 66: wi.core.v1.AddBlockerRequest.kind:type_name -> wi.core.v1.BlockerKind
+	84,  // 67: wi.core.v1.AddBlockerRequest.until:type_name -> google.protobuf.Timestamp
+	80,  // 68: wi.core.v1.AddBlockerRequest.meta:type_name -> wi.core.v1.AddBlockerRequest.MetaEntry
+	7,   // 69: wi.core.v1.AddBlockerResponse.item:type_name -> wi.core.v1.Item
+	14,  // 70: wi.core.v1.AddBlockerResponse.blocker:type_name -> wi.core.v1.Blocker
+	7,   // 71: wi.core.v1.ClearBlockerResponse.item:type_name -> wi.core.v1.Item
+	84,  // 72: wi.core.v1.Note.time:type_name -> google.protobuf.Timestamp
+	49,  // 73: wi.core.v1.Note.attachment:type_name -> wi.core.v1.Attachment
+	50,  // 74: wi.core.v1.AddNoteResponse.note:type_name -> wi.core.v1.Note
+	50,  // 75: wi.core.v1.AttachResponse.note:type_name -> wi.core.v1.Note
+	49,  // 76: wi.core.v1.CurrentAttachment.attachment:type_name -> wi.core.v1.Attachment
+	84,  // 77: wi.core.v1.CurrentAttachment.time:type_name -> google.protobuf.Timestamp
+	50,  // 78: wi.core.v1.ListNotesResponse.notes:type_name -> wi.core.v1.Note
+	56,  // 79: wi.core.v1.ListNotesResponse.attachments:type_name -> wi.core.v1.CurrentAttachment
+	49,  // 80: wi.core.v1.ReadAttachmentResponse.attachment:type_name -> wi.core.v1.Attachment
+	5,   // 81: wi.core.v1.AccessTarget.kind:type_name -> wi.core.v1.AccessTargetKind
+	4,   // 82: wi.core.v1.AccessEntry.level:type_name -> wi.core.v1.AccessLevel
+	84,  // 83: wi.core.v1.AccessEntry.granted_at:type_name -> google.protobuf.Timestamp
+	60,  // 84: wi.core.v1.AccessEntry.target:type_name -> wi.core.v1.AccessTarget
+	61,  // 85: wi.core.v1.ListAccessResponse.entries:type_name -> wi.core.v1.AccessEntry
+	66,  // 86: wi.core.v1.ListAccessRequestsResponse.requests:type_name -> wi.core.v1.AccessRequest
+	4,   // 87: wi.core.v1.AccessRequest.needed:type_name -> wi.core.v1.AccessLevel
+	4,   // 88: wi.core.v1.AccessRequest.has:type_name -> wi.core.v1.AccessLevel
+	84,  // 89: wi.core.v1.AccessRequest.last_refused_at:type_name -> google.protobuf.Timestamp
+	60,  // 90: wi.core.v1.CheckAccessRequest.targets:type_name -> wi.core.v1.AccessTarget
+	71,  // 91: wi.core.v1.CheckAccessResponse.target_access:type_name -> wi.core.v1.TargetAccess
+	60,  // 92: wi.core.v1.TargetAccess.target:type_name -> wi.core.v1.AccessTarget
+	4,   // 93: wi.core.v1.TargetAccess.level:type_name -> wi.core.v1.AccessLevel
+	4,   // 94: wi.core.v1.GrantAccessRequest.level:type_name -> wi.core.v1.AccessLevel
+	60,  // 95: wi.core.v1.GrantAccessRequest.target:type_name -> wi.core.v1.AccessTarget
+	61,  // 96: wi.core.v1.GrantAccessResponse.entry:type_name -> wi.core.v1.AccessEntry
+	4,   // 97: wi.core.v1.AccessDenied.needed:type_name -> wi.core.v1.AccessLevel
+	4,   // 98: wi.core.v1.AccessDenied.has:type_name -> wi.core.v1.AccessLevel
+	20,  // 99: wi.core.v1.ItemService.CreateItem:input_type -> wi.core.v1.CreateItemRequest
+	22,  // 100: wi.core.v1.ItemService.GetItem:input_type -> wi.core.v1.GetItemRequest
+	24,  // 101: wi.core.v1.ItemService.ResolveItem:input_type -> wi.core.v1.ResolveItemRequest
+	27,  // 102: wi.core.v1.ItemService.ListItems:input_type -> wi.core.v1.ListItemsRequest
+	29,  // 103: wi.core.v1.ItemService.SearchItems:input_type -> wi.core.v1.SearchItemsRequest
+	32,  // 104: wi.core.v1.ItemService.UpdateItem:input_type -> wi.core.v1.UpdateItemRequest
+	34,  // 105: wi.core.v1.ItemService.SetItemState:input_type -> wi.core.v1.SetItemStateRequest
+	36,  // 106: wi.core.v1.ItemService.DeleteItem:input_type -> wi.core.v1.DeleteItemRequest
+	38,  // 107: wi.core.v1.ItemService.MarkRead:input_type -> wi.core.v1.MarkReadRequest
+	40,  // 108: wi.core.v1.ItemService.DeferItem:input_type -> wi.core.v1.DeferItemRequest
+	43,  // 109: wi.core.v1.ItemService.ListItemEvents:input_type -> wi.core.v1.ListItemEventsRequest
+	45,  // 110: wi.core.v1.ItemService.AddBlocker:input_type -> wi.core.v1.AddBlockerRequest
+	47,  // 111: wi.core.v1.ItemService.ClearBlocker:input_type -> wi.core.v1.ClearBlockerRequest
+	51,  // 112: wi.core.v1.ItemService.AddNote:input_type -> wi.core.v1.AddNoteRequest
+	53,  // 113: wi.core.v1.ItemService.Attach:input_type -> wi.core.v1.AttachRequest
+	55,  // 114: wi.core.v1.ItemService.ListNotes:input_type -> wi.core.v1.ListNotesRequest
+	58,  // 115: wi.core.v1.ItemService.ReadAttachment:input_type -> wi.core.v1.ReadAttachmentRequest
+	62,  // 116: wi.core.v1.ItemService.ListAccess:input_type -> wi.core.v1.ListAccessRequest
+	64,  // 117: wi.core.v1.ItemService.ListAccessRequests:input_type -> wi.core.v1.ListAccessRequestsRequest
+	67,  // 118: wi.core.v1.ItemService.DismissAccessRequest:input_type -> wi.core.v1.DismissAccessRequestRequest
+	69,  // 119: wi.core.v1.ItemService.CheckAccess:input_type -> wi.core.v1.CheckAccessRequest
+	72,  // 120: wi.core.v1.ItemService.GrantAccess:input_type -> wi.core.v1.GrantAccessRequest
+	74,  // 121: wi.core.v1.ItemService.RevokeAccess:input_type -> wi.core.v1.RevokeAccessRequest
+	21,  // 122: wi.core.v1.ItemService.CreateItem:output_type -> wi.core.v1.CreateItemResponse
+	23,  // 123: wi.core.v1.ItemService.GetItem:output_type -> wi.core.v1.GetItemResponse
+	25,  // 124: wi.core.v1.ItemService.ResolveItem:output_type -> wi.core.v1.ResolveItemResponse
+	28,  // 125: wi.core.v1.ItemService.ListItems:output_type -> wi.core.v1.ListItemsResponse
+	31,  // 126: wi.core.v1.ItemService.SearchItems:output_type -> wi.core.v1.SearchItemsResponse
+	33,  // 127: wi.core.v1.ItemService.UpdateItem:output_type -> wi.core.v1.UpdateItemResponse
+	35,  // 128: wi.core.v1.ItemService.SetItemState:output_type -> wi.core.v1.SetItemStateResponse
+	37,  // 129: wi.core.v1.ItemService.DeleteItem:output_type -> wi.core.v1.DeleteItemResponse
+	39,  // 130: wi.core.v1.ItemService.MarkRead:output_type -> wi.core.v1.MarkReadResponse
+	41,  // 131: wi.core.v1.ItemService.DeferItem:output_type -> wi.core.v1.DeferItemResponse
+	44,  // 132: wi.core.v1.ItemService.ListItemEvents:output_type -> wi.core.v1.ListItemEventsResponse
+	46,  // 133: wi.core.v1.ItemService.AddBlocker:output_type -> wi.core.v1.AddBlockerResponse
+	48,  // 134: wi.core.v1.ItemService.ClearBlocker:output_type -> wi.core.v1.ClearBlockerResponse
+	52,  // 135: wi.core.v1.ItemService.AddNote:output_type -> wi.core.v1.AddNoteResponse
+	54,  // 136: wi.core.v1.ItemService.Attach:output_type -> wi.core.v1.AttachResponse
+	57,  // 137: wi.core.v1.ItemService.ListNotes:output_type -> wi.core.v1.ListNotesResponse
+	59,  // 138: wi.core.v1.ItemService.ReadAttachment:output_type -> wi.core.v1.ReadAttachmentResponse
+	63,  // 139: wi.core.v1.ItemService.ListAccess:output_type -> wi.core.v1.ListAccessResponse
+	65,  // 140: wi.core.v1.ItemService.ListAccessRequests:output_type -> wi.core.v1.ListAccessRequestsResponse
+	68,  // 141: wi.core.v1.ItemService.DismissAccessRequest:output_type -> wi.core.v1.DismissAccessRequestResponse
+	70,  // 142: wi.core.v1.ItemService.CheckAccess:output_type -> wi.core.v1.CheckAccessResponse
+	73,  // 143: wi.core.v1.ItemService.GrantAccess:output_type -> wi.core.v1.GrantAccessResponse
+	75,  // 144: wi.core.v1.ItemService.RevokeAccess:output_type -> wi.core.v1.RevokeAccessResponse
+	122, // [122:145] is the sub-list for method output_type
+	99,  // [99:122] is the sub-list for method input_type
+	99,  // [99:99] is the sub-list for extension type_name
+	99,  // [99:99] is the sub-list for extension extendee
+	0,   // [0:99] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_items_proto_init() }
@@ -6202,6 +6236,7 @@ func file_wi_core_v1_items_proto_init() {
 	}
 	file_wi_core_v1_prompt_templates_proto_init()
 	file_wi_core_v1_common_proto_init()
+	file_wi_core_v1_placements_proto_init()
 	file_wi_core_v1_items_proto_msgTypes[0].OneofWrappers = []any{
 		(*ItemUpstream_Branch)(nil),
 		(*ItemUpstream_ItemId)(nil),

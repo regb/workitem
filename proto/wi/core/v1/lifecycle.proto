@@ -73,6 +73,8 @@ message StartOptions {
   // The immutable created_from_commit is retained; history records the new start.
   bool refresh = 8;
   PromptTemplateUse prompt_template = 9;
+  // placement_profile selects a profile before the first claim, never moves a live slot.
+  string placement_profile = 10;
 }
 
 message CreateAndStartItemRequest {

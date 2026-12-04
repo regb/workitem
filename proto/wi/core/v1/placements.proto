@@ -1,0 +1,49 @@
+syntax = "proto3";
+package wi.core.v1;
+import "google/protobuf/struct.proto";
+option go_package = "github.com/regb/workitem/gen/wi/core/v1;corev1";
+
+// PlacementProfileService manages named slot environments. A shared worktree
+// is an environment, not an isolation boundary.
+service PlacementProfileService {
+  rpc ListPlacementProfiles(ListPlacementProfilesRequest) returns (ListPlacementProfilesResponse) { option idempotency_level = NO_SIDE_EFFECTS; }
+  rpc PutPlacementProfile(PutPlacementProfileRequest) returns (PutPlacementProfileResponse);
+  rpc DeletePlacementProfile(DeletePlacementProfileRequest) returns (DeletePlacementProfileResponse);
+  rpc ListSlotDrivers(ListSlotDriversRequest) returns (ListSlotDriversResponse) { option idempotency_level = NO_SIDE_EFFECTS; }
+  rpc GetRepositoryPlacement(GetRepositoryPlacementRequest) returns (GetRepositoryPlacementResponse) { option idempotency_level = NO_SIDE_EFFECTS; }
+  rpc SetRepositoryPlacement(SetRepositoryPlacementRequest) returns (SetRepositoryPlacementResponse);
+}
+message PlacementProfile {
+  string name = 1;
+  string driver = 2;
+  string label = 3;
+  google.protobuf.Struct config = 4;
+  repeated string pass_environment = 5;
+  string checkout_mode = 6;
+  string isolation = 7;
+  string reuse = 8;
+}
+message Placement {
+  string profile = 1;
+  string driver = 2;
+  string kind = 3;
+  string isolation = 4;
+  string checkout_mode = 5;
+  string slot_id = 6;
+  string state = 7;
+  string os = 8;
+  string arch = 9;
+}
+message SlotDriver { string name = 1; string kind = 2; string isolation = 3; }
+message ListPlacementProfilesRequest {}
+message ListPlacementProfilesResponse { repeated PlacementProfile profiles = 1; uint64 revision = 2; }
+message PutPlacementProfileRequest { PlacementProfile profile = 1; optional uint64 expected_revision = 2; }
+message PutPlacementProfileResponse { repeated PlacementProfile profiles = 1; uint64 revision = 2; }
+message DeletePlacementProfileRequest { string name = 1; optional uint64 expected_revision = 2; }
+message DeletePlacementProfileResponse { repeated PlacementProfile profiles = 1; uint64 revision = 2; }
+message ListSlotDriversRequest {}
+message ListSlotDriversResponse { repeated SlotDriver drivers = 1; }
+message GetRepositoryPlacementRequest { string repository_id = 1; }
+message GetRepositoryPlacementResponse { string profile = 1; uint64 revision = 2; }
+message SetRepositoryPlacementRequest { string repository_id = 1; string profile = 2; optional uint64 expected_revision = 3; }
+message SetRepositoryPlacementResponse { string profile = 1; uint64 revision = 2; }

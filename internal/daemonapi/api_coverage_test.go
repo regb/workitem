@@ -24,6 +24,7 @@ var clientServices = map[string]string{
 	"Repositories":    "RepositoryService",
 	"Schedules":       "ScheduleService",
 	"Profiles":        "AgentProfileService",
+	"Placements":      "PlacementProfileService",
 	"PromptTemplates": "PromptTemplateService",
 	"Jobs":            "JobService",
 	"Events":          "EventService",

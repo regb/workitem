@@ -195,12 +195,14 @@ type CheckoutSpecification struct {
 }
 
 type WorkspaceClaim struct {
-	ID            string `json:"id"`
-	Generation    uint64 `json:"generation"`
-	Executor      string `json:"executor"`
-	RepositoryKey string `json:"repository_key,omitempty"`
-	Slot          string `json:"slot,omitempty"`
-	Path          string `json:"path"`
+	Placement     *Placement `json:"placement,omitempty"`
+	HostPath      string     `json:"host_path,omitempty"`
+	ID            string     `json:"id"`
+	Generation    uint64     `json:"generation"`
+	Executor      string     `json:"executor"`
+	RepositoryKey string     `json:"repository_key,omitempty"`
+	Slot          string     `json:"slot,omitempty"`
+	Path          string     `json:"path"`
 }
 
 // UnmarshalJSON rejects obsolete flat records rather than silently dropping

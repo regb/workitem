@@ -1,0 +1,117 @@
+package model
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// PlacementProfile names a slot driver and the policy used for new claims.
+// Settings on existing claims never change when a profile is edited.
+type PlacementProfile struct {
+	Name            string         `json:"name"`
+	Driver          string         `json:"driver"`
+	Label           string         `json:"label,omitempty"`
+	Config          map[string]any `json:"config,omitempty"`
+	PassEnvironment []string       `json:"pass_environment,omitempty"`
+	CheckoutMode    string         `json:"checkout_mode"`
+	Isolation       string         `json:"isolation"`
+	Reuse           string         `json:"reuse"`
+}
+type PlacementProfiles struct {
+	RepositoryDefaults map[string]string  `json:"repository_defaults,omitempty"`
+	Revision           uint64             `json:"revision"`
+	Profiles           []PlacementProfile `json:"profiles"`
+}
+
+var placementProfileName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+var placementEnvironmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+
+func ValidPlacementProfileName(name string) bool { return placementProfileName.MatchString(name) }
+func LocalPlacementProfile() PlacementProfile {
+	return PlacementProfile{Name: ExecutorLocal, Driver: "host", CheckoutMode: "worktree", Isolation: "none", Reuse: "slot"}
+}
+func (p PlacementProfiles) Find(name string) (PlacementProfile, bool) {
+	if name == ExecutorLocal {
+		return LocalPlacementProfile(), true
+	}
+	at := slices.IndexFunc(p.Profiles, func(p PlacementProfile) bool { return p.Name == name })
+	if at < 0 {
+		return PlacementProfile{}, false
+	}
+	return p.Profiles[at], true
+}
+func IsolationRank(isolation string) int {
+	switch isolation {
+	case "none":
+		return 0
+	case "process":
+		return 1
+	case "container":
+		return 2
+	case "vm":
+		return 3
+	}
+	return -1
+}
+func (p PlacementProfile) Validate() error {
+	if !ValidPlacementProfileName(p.Name) || p.Name == ExecutorLocal {
+		return fmt.Errorf("placement profile name must start with a lowercase letter, contain only lowercase letters, digits and '-', and not be local")
+	}
+	if !placementProfileName.MatchString(p.Driver) {
+		return fmt.Errorf("placement profile needs a driver")
+	}
+	if len([]rune(p.Label)) > 80 {
+		return fmt.Errorf("placement label exceeds 80 characters")
+	}
+	if p.CheckoutMode != "worktree" && p.CheckoutMode != "clone" {
+		return fmt.Errorf("checkout mode must be worktree or clone")
+	}
+	if IsolationRank(p.Isolation) < 0 {
+		return fmt.Errorf("unknown placement isolation %q", p.Isolation)
+	}
+	if p.Reuse != "slot" && p.Reuse != "image" && p.Reuse != "none" {
+		return fmt.Errorf("reuse must be slot, image or none")
+	}
+	if p.Isolation != "none" && (p.CheckoutMode == "worktree" || p.Reuse == "slot") {
+		return fmt.Errorf("shared worktrees and slot reuse cannot claim isolation")
+	}
+	if len(p.PassEnvironment) > 64 {
+		return fmt.Errorf("too many passed environment variables")
+	}
+	for _, name := range p.PassEnvironment {
+		if !placementEnvironmentName.MatchString(name) || strings.HasPrefix(name, "WI_") {
+			return fmt.Errorf("invalid passed environment variable %q", name)
+		}
+	}
+	return nil
+}
+
+// Placement pins the resolved profile and driver identity for one claim.
+type Placement struct {
+	Profile         string          `json:"profile"`
+	Driver          string          `json:"driver"`
+	Kind            string          `json:"kind"`
+	Isolation       string          `json:"isolation"`
+	CheckoutMode    string          `json:"checkout_mode"`
+	Reuse           string          `json:"reuse"`
+	Config          json.RawMessage `json:"config,omitempty"`
+	PassEnvironment []string        `json:"pass_environment,omitempty"`
+	DriverPath      string          `json:"driver_path,omitempty"`
+	SlotID          string          `json:"slot_id"`
+	State           string          `json:"state"`
+	OS              string          `json:"os,omitempty"`
+	Arch            string          `json:"arch,omitempty"`
+}
+
+func (m Manifest) PlacementProfileName() string {
+	if m.Checkout.Claim != nil && m.Checkout.Claim.Placement != nil {
+		return m.Checkout.Claim.Placement.Profile
+	}
+	if name := m.Checkout.Specification.Executor; name != "" {
+		return name
+	}
+	return ExecutorLocal
+}

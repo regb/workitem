@@ -40,8 +40,9 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 	if err := validateCheckoutKind(m.Checkout); err != nil {
 		return CheckoutCreateResult{}, err
 	}
-	if executor := m.Checkout.Specification.Executor; executor != "" && executor != model.ExecutorLocal {
-		return CheckoutCreateResult{}, fmt.Errorf("checkout executor %q is not supported by this local build", executor)
+	profile, err := s.placementProfile(ctx, m)
+	if err != nil {
+		return CheckoutCreateResult{}, err
 	}
 	if m.State == model.StateClosed {
 		return CheckoutCreateResult{}, fmt.Errorf("work item %s is closed; run `wi state set backlog --item %s` before creating workspace resources", m.ID, m.ID)
@@ -70,6 +71,7 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 		return CheckoutCreateResult{}, err
 	}
 	m, warnings = assigned.Manifest, append(warnings, assigned.Warnings...)
+	pinHostPlacement(m.Checkout.Claim, profile)
 	// A slot is never saved as two items' checkout.
 	if taken, err := s.hostPool().assignedCheckoutPaths(m.ID); err != nil {
 		return CheckoutCreateResult{}, err
@@ -103,9 +105,7 @@ func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptio
 	if err := validateCheckoutKind(m.Checkout); err != nil {
 		return model.Manifest{}, nil, err
 	}
-	if executor := m.Checkout.Specification.Executor; executor != "" && executor != model.ExecutorLocal {
-		return model.Manifest{}, nil, fmt.Errorf("checkout executor %q is not supported by this local build", executor)
-	}
+
 	warnings := []string{}
 	if !m.Checkout.Present() || m.Checkout.Claim == nil {
 		if !create {

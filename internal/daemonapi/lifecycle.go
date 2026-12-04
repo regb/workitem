@@ -27,6 +27,7 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 	if err != nil {
 		return nil, err
 	}
+
 	var record *v1.PromptRenderRecord
 	var warnings []string
 	if options.PromptTemplate != nil {
@@ -47,6 +48,21 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 	}
 	if current.Manifest.State == model.StateClosed {
 		return nil, precondition("closed item must be reopened first")
+	}
+	if options.PlacementProfile != "" {
+		if current.Manifest.Checkout.EverMaterialized() {
+			return nil, precondition("placement can only be selected before the first workspace claim")
+		}
+		profile, err := s.resolvePlacementProfile(ctx, options.PlacementProfile, current.Manifest.Repository.ID)
+		if err != nil {
+			return nil, err
+		}
+		m := current.Manifest
+		m.Checkout.Specification.Executor = profile.Name
+		if err := s.App.Store.SaveManifest(ctx, m); err != nil {
+			return nil, rpcError(err)
+		}
+		expected = 0
 	}
 	// Only a start that activated the item reports doing so.
 	activated := []string{}
@@ -84,6 +100,9 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 				return partial(err, itemID, completed...)
 			}
 			completed = append(completed, "refreshed branch to "+refreshed.To)
+		}
+		if err := s.requireWorkspacePlacement(ctx, itemID); err != nil {
+			return partial(err, itemID, completed...)
 		}
 		if _, err := s.App.EnsureWorkItemWorkspace(ctx, resolve(itemID)); err != nil {
 			return partial(err, itemID, completed...)

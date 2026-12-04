@@ -6,6 +6,7 @@ import "wi/core/v1/prompt_templates.proto";
 
 import "google/protobuf/timestamp.proto";
 import "wi/core/v1/common.proto";
+import "wi/core/v1/placements.proto";
 
 option go_package = "github.com/regb/workitem/gen/wi/core/v1;corev1";
 
@@ -200,6 +201,9 @@ message WorkspaceClaim {
   uint32 generation = 2;
   string path = 3;
   string slot = 4;
+  // host_path is empty when the checkout is not on the daemon host.
+  string host_path = 5;
+  Placement placement = 6;
 }
 
 // ConversationRef identifies the item's primary agent conversation. Its
@@ -396,6 +400,7 @@ message CreateItemRequest {
   PromptTemplateUse prompt_template = 13;
   string about_item_id = 14;
   string about_revision_id = 16;
+  string placement_profile = 17;
   // default_labels are inherited defaults, combined with explicit or template labels.
   repeated string default_labels = 15;
 }
@@ -738,6 +743,7 @@ enum AccessTargetKind {
   // A registered repository: view sees it and its files, write files items
   // in it and syncs it. An item's agent holds write on its own repository.
   ACCESS_TARGET_KIND_REPOSITORY = 5;
+  ACCESS_TARGET_KIND_PLACEMENT_PROFILE = 6;
 }
 
 // AccessTarget names an item, a repository, a repository branch, an agent

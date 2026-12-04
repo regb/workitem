@@ -141,6 +141,7 @@ type App struct {
 	AgentConfig                config.AgentConfig
 	// LoadAgentProfiles reads the daemon's agent profiles. Without it, as in
 	// tests, the app uses StaticAgentProfiles.
+	LoadPlacementProfiles          func(context.Context) (model.PlacementProfiles, error)
 	LoadAgentProfiles              func(context.Context) (model.AgentProfiles, error)
 	StaticAgentProfiles            model.AgentProfiles
 	DriversConfig                  map[string]config.DriverDefinitionConfig
@@ -215,7 +216,7 @@ func (a *App) itemService() *itemcore.Service {
 func (a *App) workspaceService() *workspacecore.Service {
 	return workspacecore.New(a.Store, a.Git, a.Tmux, a.Preparation.PrepareCheckout, a.ResolveItem, func(runtime *model.AgentRuntime) bool {
 		return a.primaryAgentService().ObserveOwnership(runtime).ProcessAlive
-	}, a.now)
+	}, a.now).WithPlacementProfiles(a.LoadPlacementProfiles)
 }
 func (a *App) primaryAgentService() *agentcore.Service {
 	service := agentcore.New(a.Store, a.Process, a.Git, a.Tmux, a.ResolveItem, func() (string, error) { return a.NewID() }, a.now, func(ctx context.Context, itemID string) (bool, error) {

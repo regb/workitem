@@ -55,6 +55,7 @@ type Clients struct {
 	Repositories    corev1connect.RepositoryServiceClient
 	Schedules       corev1connect.ScheduleServiceClient
 	Profiles        corev1connect.AgentProfileServiceClient
+	Placements      corev1connect.PlacementProfileServiceClient
 	PromptTemplates corev1connect.PromptTemplateServiceClient
 	Jobs            corev1connect.JobServiceClient
 	Events          corev1connect.EventServiceClient
@@ -115,6 +116,7 @@ func NewClients(socketPath string, credential Credential) (*Clients, error) {
 		Repositories:    corev1connect.NewRepositoryServiceClient(client, baseURL, opts...),
 		Schedules:       corev1connect.NewScheduleServiceClient(client, baseURL, opts...),
 		Profiles:        corev1connect.NewAgentProfileServiceClient(client, baseURL, opts...),
+		Placements:      corev1connect.NewPlacementProfileServiceClient(client, baseURL, opts...),
 		PromptTemplates: corev1connect.NewPromptTemplateServiceClient(client, baseURL, opts...),
 		Jobs:            corev1connect.NewJobServiceClient(client, baseURL, opts...),
 		Events:          corev1connect.NewEventServiceClient(client, baseURL, opts...),

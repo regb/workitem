@@ -115,11 +115,16 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 			return nil, rpcError(err)
 		}
 	}
+	placement, err := s.resolvePlacementProfile(ctx, r.PlacementProfile, r.RepositoryId)
+	if err != nil {
+		return nil, err
+	}
 	repo := &model.Repository{ID: source.Repository.ID, Name: source.Repository.Name, IntegrationBranch: source.Repository.IntegrationBranch, RootAtCreation: source.GitDir, GitCommonDir: source.GitDir, CreatedFromCommit: source.Commit}
 	prepared, err := s.App.PrepareNewWorkItem(ctx, app.NewWorkItemOptions{Repository: repo, Title: r.Title, Untitled: r.GenerateTitle && r.Title == "", Slug: r.Slug, Description: r.Description, Labels: r.Labels, NoDefaultLabels: true, DeepWork: r.DeepWork, Agent: r.AgentProfile, AgentSettings: r.AgentSettings})
 	if err != nil {
 		return nil, rpcError(err)
 	}
+	prepared.Manifest.Checkout.Specification.Executor = placement.Name
 	if !upstream.Empty() {
 		prepared.Manifest.Upstream = upstream
 	}

@@ -45,8 +45,10 @@ type StartOptions struct {
 	// The immutable created_from_commit is retained; history records the new start.
 	Refresh        bool               `protobuf:"varint,8,opt,name=refresh,proto3" json:"refresh,omitempty"`
 	PromptTemplate *PromptTemplateUse `protobuf:"bytes,9,opt,name=prompt_template,json=promptTemplate,proto3" json:"prompt_template,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// placement_profile selects a profile before the first claim, never moves a live slot.
+	PlacementProfile string `protobuf:"bytes,10,opt,name=placement_profile,json=placementProfile,proto3" json:"placement_profile,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *StartOptions) Reset() {
@@ -140,6 +142,13 @@ func (x *StartOptions) GetPromptTemplate() *PromptTemplateUse {
 		return x.PromptTemplate
 	}
 	return nil
+}
+
+func (x *StartOptions) GetPlacementProfile() string {
+	if x != nil {
+		return x.PlacementProfile
+	}
+	return ""
 }
 
 type CreateAndStartItemRequest struct {
@@ -932,7 +941,7 @@ var File_wi_core_v1_lifecycle_proto protoreflect.FileDescriptor
 const file_wi_core_v1_lifecycle_proto_rawDesc = "" +
 	"\n" +
 	"\x1awi/core/v1/lifecycle.proto\x12\n" +
-	"wi.core.v1\x1a!wi/core/v1/prompt_templates.proto\x1a\x17wi/core/v1/common.proto\x1a\x16wi/core/v1/items.proto\x1a\x15wi/core/v1/jobs.proto\"\xf9\x02\n" +
+	"wi.core.v1\x1a!wi/core/v1/prompt_templates.proto\x1a\x17wi/core/v1/common.proto\x1a\x16wi/core/v1/items.proto\x1a\x15wi/core/v1/jobs.proto\"\xa6\x03\n" +
 	"\fStartOptions\x12\x16\n" +
 	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12!\n" +
 	"\fsend_nothing\x18\x02 \x01(\bR\vsendNothing\x12)\n" +
@@ -943,7 +952,9 @@ const file_wi_core_v1_lifecycle_proto_rawDesc = "" +
 	"\x11override_capacity\x18\x06 \x01(\bR\x10overrideCapacity\x12)\n" +
 	"\x06images\x18\a \x03(\v2\x11.wi.core.v1.ImageR\x06images\x12\x18\n" +
 	"\arefresh\x18\b \x01(\bR\arefresh\x12F\n" +
-	"\x0fprompt_template\x18\t \x01(\v2\x1d.wi.core.v1.PromptTemplateUseR\x0epromptTemplate\"~\n" +
+	"\x0fprompt_template\x18\t \x01(\v2\x1d.wi.core.v1.PromptTemplateUseR\x0epromptTemplate\x12+\n" +
+	"\x11placement_profile\x18\n" +
+	" \x01(\tR\x10placementProfile\"~\n" +
 	"\x19CreateAndStartItemRequest\x121\n" +
 	"\x04item\x18\x01 \x01(\v2\x1d.wi.core.v1.CreateItemRequestR\x04item\x12.\n" +
 	"\x05start\x18\x02 \x01(\v2\x18.wi.core.v1.StartOptionsR\x05start\"\xc6\x01\n" +

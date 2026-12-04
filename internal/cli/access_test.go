@@ -83,6 +83,9 @@ func TestAccessGrantUsage(t *testing.T) {
 	tests := [][]string{
 		{"--on", "a", "--on-branch", "main", "--repo", "test"},
 		{"--on-profile", "test", "--everything"},
+		{"--on-profile", "test", "--on-placement-profile", "local"},
+		{"--on-placement-profile", "local", "--everything"},
+		{"--on-placement-profile", "local", "--repo", "test"},
 		{"--on-branch", "main"},
 		{"--on", "a", "--repo", "test"},
 		{"--on-profile", "test", "--repo", "test"},

@@ -24,7 +24,11 @@ func (a *App) agentProjectTrusted(ctx context.Context, itemID, cwd string) (bool
 	if !model.ValidID(m.Repository.ID) || m.Checkout.Specification.Kind != model.WorkspaceKindManagedSlot || claim == nil || a.DaemonSocketPath == "" {
 		return false, nil
 	}
-	if claim.RepositoryKey != m.Repository.ID || !workspacecore.IsSlotPathName(claim.Slot) || filepath.Base(claim.Slot) != claim.Slot || claim.Executor != model.ExecutorLocal {
+	host := claim.Executor == model.ExecutorLocal
+	if p := claim.Placement; p != nil {
+		host = p.Driver == "host" && p.Kind == "host" && p.CheckoutMode == "worktree"
+	}
+	if claim.RepositoryKey != m.Repository.ID || !workspacecore.IsSlotPathName(claim.Slot) || filepath.Base(claim.Slot) != claim.Slot || !host {
 		return false, fmt.Errorf("checkout is not a local registered managed slot")
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, 5*time.Second)

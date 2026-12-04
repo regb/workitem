@@ -71,11 +71,17 @@ var (
 )
 
 var procedures = map[string]procedure{
-	c.PromptTemplateServiceListPromptTemplatesProcedure:  {repository: repositoryField, optionalRepository: true},
-	c.PromptTemplateServiceGetPromptTemplateProcedure:    {repository: repositoryField, optionalRepository: true},
-	c.PromptTemplateServicePutPromptTemplateProcedure:    changeProfiles,
-	c.PromptTemplateServiceDeletePromptTemplateProcedure: {repository: repositoryField, optionalRepository: true, lock: lockProfiles},
-	c.PromptTemplateServiceRenderPromptTemplateProcedure: {item: itemField, optionalItem: true, repository: repositoryField, optionalRepository: true},
+	c.PlacementProfileServiceListPlacementProfilesProcedure:  noItem,
+	c.PlacementProfileServicePutPlacementProfileProcedure:    changeProfiles,
+	c.PlacementProfileServiceDeletePlacementProfileProcedure: changeProfiles,
+	c.PlacementProfileServiceListSlotDriversProcedure:        noItem,
+	c.PlacementProfileServiceGetRepositoryPlacementProcedure: readRepo,
+	c.PlacementProfileServiceSetRepositoryPlacementProcedure: changeRepo,
+	c.PromptTemplateServiceListPromptTemplatesProcedure:      {repository: repositoryField, optionalRepository: true},
+	c.PromptTemplateServiceGetPromptTemplateProcedure:        {repository: repositoryField, optionalRepository: true},
+	c.PromptTemplateServicePutPromptTemplateProcedure:        changeProfiles,
+	c.PromptTemplateServiceDeletePromptTemplateProcedure:     {repository: repositoryField, optionalRepository: true, lock: lockProfiles},
+	c.PromptTemplateServiceRenderPromptTemplateProcedure:     {item: itemField, optionalItem: true, repository: repositoryField, optionalRepository: true},
 	// Items.
 	c.ItemServiceCreateItemProcedure:           {repository: repositoryField, optionalRepository: true, lock: lockRepository},
 	c.ItemServiceGetItemProcedure:              readItem,

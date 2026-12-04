@@ -16,6 +16,13 @@ func checkoutPath(checkout model.Checkout) string {
 	if err != nil {
 		return ""
 	}
+	return slot.Path()
+}
+func checkoutHostPath(checkout model.Checkout) string {
+	slot, err := workspacecore.NewSlots(nil, nil).Slot(context.Background(), model.Manifest{Checkout: checkout})
+	if err != nil {
+		return ""
+	}
 	return slot.HostPath()
 }
 

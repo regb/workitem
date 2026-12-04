@@ -48,9 +48,10 @@ const (
 type AccessTargetKind string
 
 const (
-	AccessTargetItem    AccessTargetKind = "item"
-	AccessTargetBranch  AccessTargetKind = "branch"
-	AccessTargetProfile AccessTargetKind = "profile"
+	AccessTargetItem             AccessTargetKind = "item"
+	AccessTargetBranch           AccessTargetKind = "branch"
+	AccessTargetProfile          AccessTargetKind = "profile"
+	AccessTargetPlacementProfile AccessTargetKind = "placement_profile"
 	// AccessTargetRepository is a registered repository: view sees it and
 	// its files, write files items in it and syncs it.
 	AccessTargetRepository AccessTargetKind = "repository"
@@ -77,6 +78,10 @@ func (t AccessTarget) Validate() error {
 		}
 		if err := ValidateRepositoryBranch(t.ID); err != nil {
 			return err
+		}
+	case AccessTargetPlacementProfile:
+		if !ValidPlacementProfileName(t.ID) || t.RepositoryID != "" {
+			return fmt.Errorf("placement profile target requires a profile name and no repository")
 		}
 	case AccessTargetProfile:
 		if t.ID == "" || strings.TrimSpace(t.ID) != t.ID || strings.ContainsAny(t.ID, "/\\\x00\n\r") || t.RepositoryID != "" {

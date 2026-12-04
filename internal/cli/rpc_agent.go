@@ -89,6 +89,7 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 	reasoning := fs.String("reasoning", "", "reasoning")
 	noAttach := fs.Bool("no-attach", false, "do not attach")
 	refresh := fs.Bool("refresh", false, "fast-forward an unmodified item to its upstream before starting")
+	place := fs.String("place", "", "placement profile")
 	if err := rpcParse(fs, args); err != nil {
 		return err
 	}
@@ -101,6 +102,9 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 	}
 	if template != nil && (*prompt != "" || *noSend) {
 		return usageErr{errors.New("--prompt-template conflicts with --prompt and --send-nothing")}
+	}
+	if *place != "" && command != "start" {
+		return usageErr{errors.New("--place is only supported by wi start")}
 	}
 	if *refresh && command != "start" {
 		return usageErr{errors.New("--refresh is only supported by wi start")}
@@ -127,7 +131,7 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 	}
 	switch command {
 	case "start", "resume":
-		value, err := cfg.API.Lifecycle.StartItem(ctx, rpcRequest(cfg, &v1.StartItemRequest{ItemId: id, Start: &v1.StartOptions{Mode: wanted, Prompt: *prompt, PromptTemplate: template, SendNothing: *noSend || (*prompt == "" && template == nil), Refresh: *refresh, SkipSetup: *skip, OverrideCapacity: *force, ClientMessageId: newCommandID()}}))
+		value, err := cfg.API.Lifecycle.StartItem(ctx, rpcRequest(cfg, &v1.StartItemRequest{ItemId: id, Start: &v1.StartOptions{Mode: wanted, PlacementProfile: *place, Prompt: *prompt, PromptTemplate: template, SendNothing: *noSend || (*prompt == "" && template == nil), Refresh: *refresh, SkipSetup: *skip, OverrideCapacity: *force, ClientMessageId: newCommandID()}}))
 		if err != nil {
 			return err
 		}

@@ -252,6 +252,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(corev1connect.NewRepositoryServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewAgentProfileServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewPromptTemplateServiceHandler(s, opts...))
+	mux.Handle(corev1connect.NewPlacementProfileServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewScheduleServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewJobServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewEventServiceHandler(s, opts...))
@@ -411,7 +412,10 @@ func (s *Server) item(ctx context.Context, itemID string) (*v1.Item, error) {
 func checkout(m model.Checkout) *v1.Checkout {
 	result := &v1.Checkout{Branch: m.Specification.Branch, Kind: m.Specification.Kind, Executor: m.Specification.Executor}
 	if c := m.Claim; c != nil {
-		result.Claim = &v1.WorkspaceClaim{Id: c.ID, Generation: uint32(c.Generation), Path: checkoutPath(m), Slot: c.Slot}
+		result.Claim = &v1.WorkspaceClaim{Id: c.ID, Generation: uint32(c.Generation), Path: checkoutPath(m), HostPath: checkoutHostPath(m), Slot: c.Slot}
+		if p := c.Placement; p != nil {
+			result.Claim.Placement = &v1.Placement{Profile: p.Profile, Driver: p.Driver, Kind: p.Kind, Isolation: p.Isolation, CheckoutMode: p.CheckoutMode, SlotId: p.SlotID, State: p.State, Os: p.OS, Arch: p.Arch}
+		}
 	}
 	return result
 }

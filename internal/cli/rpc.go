@@ -256,6 +256,8 @@ func Run(ctx context.Context, args []string, cfg Config) int {
 		err = rpcReview(ctx, args[1:], cfg, jsonOut)
 	case "workspace":
 		err = rpcWorkspace(ctx, args[1:], cfg, jsonOut)
+	case "placement":
+		err = rpcPlacement(ctx, args[1:], cfg, jsonOut)
 	case "agent":
 		err = rpcAgent(ctx, args[1:], cfg, jsonOut)
 	case "start", "resume", "shelve", "close", "reopen":
@@ -351,6 +353,7 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	upstreamFlag := fs.String("upstream", "", "upstream item or branch")
 	noUpstream := fs.Bool("no-upstream", false, "use the integration branch")
 	profile := fs.String("agent", "", "agent profile")
+	place := fs.String("place", "", "placement profile")
 	slug := fs.String("slug", "", "slug")
 	start := fs.Bool("start", false, "start item")
 	force := fs.Bool("force", false, "override deep-work capacity when starting")
@@ -434,7 +437,7 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	if *noUpstream {
 		upstream = &v1.ItemUpstream{}
 	}
-	request := &v1.CreateItemRequest{Upstream: upstream, RepositoryId: repository, Title: *title, Description: content, Labels: normalized, DefaultLabels: defaults, PromptTemplate: template, AboutItemId: aboutID, DeepWork: *deep, Base: revision, AgentProfile: *profile, AgentSettings: agentSettingFlags(*modelName, *reasoning), Slug: *slug, RequestId: newCommandID()}
+	request := &v1.CreateItemRequest{Upstream: upstream, RepositoryId: repository, Title: *title, Description: content, Labels: normalized, DefaultLabels: defaults, PromptTemplate: template, AboutItemId: aboutID, DeepWork: *deep, Base: revision, AgentProfile: *profile, PlacementProfile: *place, AgentSettings: agentSettingFlags(*modelName, *reasoning), Slug: *slug, RequestId: newCommandID()}
 	if *start || *prompt != "" {
 		m, err := rpcMode(*mode)
 		if err != nil {

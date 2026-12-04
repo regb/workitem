@@ -42,6 +42,7 @@ func withClient(ctx context.Context, local *coordinator.Client, paths xdg.Paths,
 	}
 	Bind(a, native, local)
 	a.LoadAgentProfiles = local.AgentProfiles
+	a.LoadPlacementProfiles = local.PlacementProfiles
 	discoverers := map[string]configDiscoverer{}
 	for name, client := range clients {
 		discoverers[name] = client

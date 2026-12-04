@@ -215,6 +215,7 @@ var helpDocs = map[string]helpDoc{
 			{"--start", "Start an unattached agent and send the configured startup message."},
 			{"--prompt <text>", "Start an agent and send this message without changing the description; implies --start."},
 			{"--agent <name>", "Select a named agent profile; omitted uses default_agent from config."},
+			{"--place PROFILE", "Select a placement profile for the item's checkout and agent."},
 			{"--model <model>", "Choose the item's model, overriding the profile's. Stored as given; the driver checks it when the agent starts."},
 			{"--reasoning <level>", "Choose the item's reasoning level: off, minimal, low, medium, high, xhigh, or max. Drivers and models accept a subset."},
 			{"--agent-mode <mode>", "With --start or --prompt, start tui (default) or headless (default for an item's agent)."},
@@ -308,7 +309,7 @@ var helpDocs = map[string]helpDoc{
 	},
 	"access": {
 		Summary: "Grant agents access to items, repositories, branches and profiles",
-		Usage:   []string{"wi access [list]", "wi access grant (--item <selector> | --every-item) (--on <selector> | --on-repo <repo> | --on-branch <branch> --repo <repo> | --on-profile <name> | --everything [--repo <repo>]) --level <level>", "wi access revoke <entry-id>"},
+		Usage:   []string{"wi access [list]", "wi access grant (--item <selector> | --every-item) (--on <selector> | --on-repo <repo> | --on-branch <branch> --repo <repo> | --on-profile <name> | --on-placement-profile <name> | --everything [--repo <repo>]) --level <level>", "wi access revoke <entry-id>"},
 		Description: []string{
 			"Each level includes those below: view reads the item, conversation and workspace; message adds messages, notes, blockers, review captures and comments; write changes workspace files, commits and merges branches; control edits the item, drives its agent, approves reviews and shelves; manage closes, reopens and grants access. The old integrate level is refused: choose control or write instead.",
 			"An item's agent has write on itself (it works in its checkout and moves its branch, but editing the item, driving its own agent and answering its questions are its owner's), manage on its delegations and message on its owner. Every owner above an item has manage. Merging needs write on the resolved target and, on the source item, being its own agent, its outstanding merge request for that revision and target, or write. No agent has write on an integration branch unless granted: agents request merges (wi merge --request), and owners merge. To let every agent merge itself into main: wi access grant --every-item --on-branch main --repo REPO --level write.",
@@ -545,9 +546,24 @@ var helpDocs = map[string]helpDoc{
 		Options:  []helpOption{{"--item ITEM", "Select the source item."}, {"--target BRANCH", "Select an existing local target branch."}, {"--request", "Capture current work and request a merge."}, {"--withdraw", "Withdraw your outstanding merge request."}, {"--revision rN", "Merge exactly this captured revision."}, {"--local", "Skip upstream synchronization."}, {"--rebase", "Preserve the linear commit series instead of squashing."}, {"--message TEXT, -m TEXT", "Set the squash message; defaults to the request or item title."}, {"--approved", "Merge only an approved revision."}, {"--by REVIEWER", "Require this reviewer's approval; repeatable."}},
 		Examples: []string{"wi merge --request --message 'Reviewed feature'", "wi merge --withdraw", "wi merge auth --revision r3 --local", "wi merge auth --approved --by review-auth", "wi merge --rebase", "wi merge --local --target develop"},
 	},
+	"placement": {
+		Summary:     "Manage placement profiles and inspect slot drivers",
+		Usage:       []string{"wi placement profile list", "wi placement profile add|put NAME [--driver DRIVER] [options] [KEY=VALUE...]", "wi placement profile remove NAME", "wi placement drivers", "wi placement default [PROFILE] --repo NAME"},
+		Description: []string{"Placement profiles select where checkouts and agents run. They are separate from agent profiles. add refuses an existing name; put replaces the complete profile. Mutations use the list revision to reject concurrent changes. default reads or sets a repository's placement profile; an empty PROFILE clears it to local."},
+		Options: []helpOption{
+			{"--driver DRIVER", "Slot driver; defaults to local."},
+			{"--label LABEL", "Display label."},
+			{"--checkout-mode MODE", "Checkout mode."},
+			{"--isolation POLICY", "Isolation policy."},
+			{"--reuse POLICY", "Slot reuse policy."},
+			{"--pass-environment NAME", "Pass this environment variable; repeatable."},
+			{"--set KEY=VALUE", "Driver config value, parsed as JSON when valid; repeatable."},
+		},
+		SeeAlso: []string{"new", "start", "access"},
+	},
 	"start": {
 		Summary: "Start an existing backlog item",
-		Usage:   []string{"wi start [--agent-mode <tui|headless>] [--model <model>] [--reasoning <level>] [--force] [--skip-setup] [--refresh] <slug>"},
+		Usage:   []string{"wi start [--agent-mode <tui|headless>] [--model <model>] [--reasoning <level>] [--force] [--skip-setup] [--refresh] [--place PROFILE] <slug>"},
 		Description: []string{
 			"Resolves the selector through ItemService.ResolveItem. IDs, slugs, --item and current-item context are supported; ambiguous selectors fail rather than choosing a match.",
 			"Transitions backlog -> active, enforces deep-work capacity, materializes the worktree, and ensures the selected primary runtime. TUI mode attaches terminal access; headless mode remains tmux-independent. JSON never attaches. Starting an existing item does not send a message unless --refresh advances its base.",
@@ -563,6 +579,7 @@ var helpDocs = map[string]helpDoc{
 			{"--prompt-template NAME", "Render and send the body with item.* variables; does not change existing item settings."},
 			{"--var KEY=VALUE", "Custom template variable; repeatable."},
 			{"--refresh", "Fast-forward an unmodified item branch to its current upstream before starting."},
+			{"--place PROFILE", "Select a placement profile when starting."},
 		},
 		Examples: []string{`wi start auth-race`, `wi start --agent-mode headless audit`, `wi start --reasoning high auth-race`},
 	},

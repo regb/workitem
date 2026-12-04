@@ -132,9 +132,15 @@ var usersOnly = map[string]string{
 // anyItem calls have no fixed item level. Handlers enforce their resource
 // checks. Creating items delegates them; lists show only viewable items.
 var anyItem = map[string]bool{
-	corev1connect.PromptTemplateServiceListPromptTemplatesProcedure:  true,
-	corev1connect.PromptTemplateServiceGetPromptTemplateProcedure:    true,
-	corev1connect.PromptTemplateServiceRenderPromptTemplateProcedure: true,
+	corev1connect.PlacementProfileServiceListPlacementProfilesProcedure:  true,
+	corev1connect.PlacementProfileServicePutPlacementProfileProcedure:    true,
+	corev1connect.PlacementProfileServiceDeletePlacementProfileProcedure: true,
+	corev1connect.PlacementProfileServiceListSlotDriversProcedure:        true,
+	corev1connect.PlacementProfileServiceGetRepositoryPlacementProcedure: true,
+	corev1connect.PlacementProfileServiceSetRepositoryPlacementProcedure: true,
+	corev1connect.PromptTemplateServiceListPromptTemplatesProcedure:      true,
+	corev1connect.PromptTemplateServiceGetPromptTemplateProcedure:        true,
+	corev1connect.PromptTemplateServiceRenderPromptTemplateProcedure:     true,
 	// Integration checks target write plus source consent or source write.
 	corev1connect.RepositoryServiceIntegrateItemProcedure: true,
 	// Access handlers apply the target-dependent grant rule.
@@ -329,11 +335,16 @@ func (s *Server) ownsItem(ctx context.Context, subject, itemID string) bool {
 	return model.OwnsItem(subject, target.Manifest, s.manifestLookup(ctx))
 }
 
-// requireItemIsolation is the placement hook for write-or-higher access.
-// All current slots run on the host, so every item is at least as isolated
-// as every principal. Placements will compare their isolation here.
+// requireItemIsolation prevents writes into a less isolated item.
 func (s *Server) requireItemIsolation(ctx context.Context, subject, itemID string, level model.AccessLevel) error {
-	return nil
+	if level < model.AccessWrite || model.PrincipalItem(subject) == "" {
+		return nil
+	}
+	isolation, err := s.itemIsolation(ctx, itemID)
+	if err != nil {
+		return err
+	}
+	return s.requirePlacementIsolation(ctx, subject, isolation)
 }
 
 func (s *Server) targetAccess(ctx context.Context, subject string, target model.AccessTarget) (model.AccessLevel, error) {
@@ -348,6 +359,17 @@ func (s *Server) targetAccess(ctx context.Context, subject string, target model.
 		return model.AccessNone, rpcError(err)
 	}
 	level := model.TargetAccess(subject, target, entries)
+	if target.Kind == model.AccessTargetPlacementProfile && level < model.AccessWrite {
+		if own := model.PrincipalItem(subject); own != "" {
+			item, err := s.canonical(ctx, own, 0)
+			if err != nil {
+				return model.AccessNone, err
+			}
+			if item.Manifest.PlacementProfileName() == target.ID {
+				level = model.AccessWrite
+			}
+		}
+	}
 	// An item's agent works in its own repository, and files work there.
 	if target.Kind == model.AccessTargetRepository && level < model.AccessWrite && s.ownRepository(ctx, subject) == target.ID {
 		level = model.AccessWrite
@@ -428,6 +450,8 @@ func (s *Server) requireTargetLevel(ctx context.Context, procedure string, targe
 			switch target.Kind {
 			case model.AccessTargetBranch:
 				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-branch %q --repo %s --level %s", who.itemID, target.ID, target.RepositoryID, needed)
+			case model.AccessTargetPlacementProfile:
+				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-placement-profile %q --level %s", who.itemID, target.ID, needed)
 			case model.AccessTargetProfile:
 				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-profile %q --level %s", who.itemID, target.ID, needed)
 			case model.AccessTargetRepository:
@@ -503,11 +527,12 @@ func targetFromAPI(target *v1.AccessTarget) (model.AccessTarget, error) {
 		return model.AccessTarget{}, invalid("target is required")
 	}
 	kinds := map[v1.AccessTargetKind]model.AccessTargetKind{
-		v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM:       model.AccessTargetItem,
-		v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH:     model.AccessTargetBranch,
-		v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE:    model.AccessTargetProfile,
-		v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM: model.AccessTargetEveryItem,
-		v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY: model.AccessTargetRepository,
+		v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM:              model.AccessTargetItem,
+		v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH:            model.AccessTargetBranch,
+		v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE:           model.AccessTargetProfile,
+		v1.AccessTargetKind_ACCESS_TARGET_KIND_PLACEMENT_PROFILE: model.AccessTargetPlacementProfile,
+		v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM:        model.AccessTargetEveryItem,
+		v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY:        model.AccessTargetRepository,
 	}
 	kind, ok := kinds[target.Kind]
 	if !ok {
@@ -522,11 +547,12 @@ func targetFromAPI(target *v1.AccessTarget) (model.AccessTarget, error) {
 
 func targetToAPI(target model.AccessTarget) *v1.AccessTarget {
 	kinds := map[model.AccessTargetKind]v1.AccessTargetKind{
-		model.AccessTargetItem:       v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM,
-		model.AccessTargetBranch:     v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH,
-		model.AccessTargetProfile:    v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE,
-		model.AccessTargetRepository: v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY,
-		model.AccessTargetEveryItem:  v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM,
+		model.AccessTargetItem:             v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM,
+		model.AccessTargetBranch:           v1.AccessTargetKind_ACCESS_TARGET_KIND_BRANCH,
+		model.AccessTargetProfile:          v1.AccessTargetKind_ACCESS_TARGET_KIND_PROFILE,
+		model.AccessTargetPlacementProfile: v1.AccessTargetKind_ACCESS_TARGET_KIND_PLACEMENT_PROFILE,
+		model.AccessTargetRepository:       v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY,
+		model.AccessTargetEveryItem:        v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM,
 	}
 	return &v1.AccessTarget{Kind: kinds[target.Kind], Id: target.ID, RepositoryId: target.RepositoryID}
 }

@@ -294,8 +294,8 @@ func normalizeManifest(m *model.Manifest) error {
 		if m.Checkout.Specification.Kind != model.WorkspaceKindManagedSlot {
 			return fmt.Errorf("owned repositories require managed-slot checkouts")
 		}
-		if m.Checkout.Specification.Executor != "" && m.Checkout.Specification.Executor != model.ExecutorLocal {
-			return fmt.Errorf("owned repositories currently require local workspaces")
+		if m.Checkout.Specification.Executor != "" && !model.ValidPlacementProfileName(m.Checkout.Specification.Executor) {
+			return fmt.Errorf("invalid placement profile name")
 		}
 		if m.Checkout.Claim != nil && m.Checkout.Claim.RepositoryKey != m.Repository.ID {
 			return fmt.Errorf("workspace claim belongs to a different repository")

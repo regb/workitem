@@ -34,6 +34,7 @@ var checkoutGitMethodParams = map[string]int{
 // Counts are per function so a new use, even in one of these files, needs review.
 // Host consumers must use HostPath without adding an exception here.
 var slotPathUses = map[string]int{
+	"internal/daemonapi/slots.go:checkoutPath":              1, // API path is the checkout as the agent sees it; host_path is separate.
 	"internal/coordinator/external_observer.go:checkoutKey": 1, // Identity key for matching checkout observations, not host I/O.
 	"internal/app/run_command.go:RunCommand":                1, // WI_WORKTREE in the executed command's environment.
 	"internal/app/workspace_setup.go:setupClaim":            1, // Setup log describes the in-slot checkout.

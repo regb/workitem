@@ -95,6 +95,9 @@ func (s *Server) EnsureWorkspace(ctx context.Context, req *connect.Request[v1.En
 	if _, err := s.requireActive(ctx, req.Msg.ItemId); err != nil {
 		return nil, rpcError(err)
 	}
+	if err := s.requireWorkspacePlacement(ctx, req.Msg.ItemId); err != nil {
+		return nil, err
+	}
 	result, err := s.App.EnsureWorkItemWorkspace(ctx, resolve(req.Msg.ItemId))
 	if err != nil {
 		return nil, rpcError(err)

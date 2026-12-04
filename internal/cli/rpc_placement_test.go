@@ -1,0 +1,148 @@
+package cli
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect"
+	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/gen/wi/core/v1/corev1connect"
+)
+
+type placementAccessClient struct {
+	corev1connect.ItemServiceClient
+	target *v1.AccessTarget
+}
+
+func (c *placementAccessClient) GrantAccess(_ context.Context, r *connect.Request[v1.GrantAccessRequest]) (*connect.Response[v1.GrantAccessResponse], error) {
+	c.target = r.Msg.Target
+	return connect.NewResponse(&v1.GrantAccessResponse{Entry: &v1.AccessEntry{Subject: r.Msg.Subject, Target: r.Msg.Target, Level: r.Msg.Level}}), nil
+}
+func TestPlacementAccessTarget(t *testing.T) {
+	f := newClientFixture(t)
+	c := &placementAccessClient{ItemServiceClient: f.cfg.API.Items}
+	f.cfg.API.Items = c
+	out := f.run(t, "access", "grant", "--every-item", "--on-placement-profile", "box", "--level", "view")
+	if c.target.Kind != v1.AccessTargetKind_ACCESS_TARGET_KIND_PLACEMENT_PROFILE || c.target.Id != "box" || !strings.Contains(out, "placement profile box") {
+		t.Fatal(c.target, out)
+	}
+}
+
+type placementClient struct {
+	corev1connect.PlacementProfileServiceClient
+	profiles []*v1.PlacementProfile
+	put      *v1.PutPlacementProfileRequest
+	deleted  *v1.DeletePlacementProfileRequest
+	set      *v1.SetRepositoryPlacementRequest
+}
+
+func (c *placementClient) ListPlacementProfiles(context.Context, *connect.Request[v1.ListPlacementProfilesRequest]) (*connect.Response[v1.ListPlacementProfilesResponse], error) {
+	return connect.NewResponse(&v1.ListPlacementProfilesResponse{Profiles: c.profiles, Revision: 7}), nil
+}
+func (c *placementClient) PutPlacementProfile(_ context.Context, r *connect.Request[v1.PutPlacementProfileRequest]) (*connect.Response[v1.PutPlacementProfileResponse], error) {
+	c.put = r.Msg
+	c.profiles = []*v1.PlacementProfile{r.Msg.Profile}
+	return connect.NewResponse(&v1.PutPlacementProfileResponse{Profiles: c.profiles, Revision: 8}), nil
+}
+func (c *placementClient) DeletePlacementProfile(_ context.Context, r *connect.Request[v1.DeletePlacementProfileRequest]) (*connect.Response[v1.DeletePlacementProfileResponse], error) {
+	c.deleted = r.Msg
+	return connect.NewResponse(&v1.DeletePlacementProfileResponse{Revision: 8}), nil
+}
+func (c *placementClient) ListSlotDrivers(context.Context, *connect.Request[v1.ListSlotDriversRequest]) (*connect.Response[v1.ListSlotDriversResponse], error) {
+	return connect.NewResponse(&v1.ListSlotDriversResponse{}), nil
+}
+func (c *placementClient) GetRepositoryPlacement(context.Context, *connect.Request[v1.GetRepositoryPlacementRequest]) (*connect.Response[v1.GetRepositoryPlacementResponse], error) {
+	return connect.NewResponse(&v1.GetRepositoryPlacementResponse{Profile: "local", Revision: 9}), nil
+}
+func (c *placementClient) SetRepositoryPlacement(_ context.Context, r *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error) {
+	c.set = r.Msg
+	return connect.NewResponse(&v1.SetRepositoryPlacementResponse{Profile: r.Msg.Profile, Revision: 10}), nil
+}
+
+func TestPlacementProfileCLI(t *testing.T) {
+	f := newClientFixture(t)
+	c := &placementClient{}
+	f.cfg.API.Placements = c
+	var saved v1.PutPlacementProfileResponse
+	f.decode(t, f.run(t, "placement", "profile", "add", "box", "--driver", "container", "--label", "Build box", "--checkout-mode", "clone", "--isolation", "container", "--reuse", "warm", "--pass-environment", "TOKEN", "--pass-environment", "PATH", "--set", "count=2", "enabled=true", "image=alpine", "--json"), &saved)
+	p := c.put.Profile
+	if p.Name != "box" || p.Driver != "container" || p.Label != "Build box" || p.CheckoutMode != "clone" || p.Isolation != "container" || p.Reuse != "warm" || strings.Join(p.PassEnvironment, ",") != "TOKEN,PATH" || p.Config.Fields["count"].GetNumberValue() != 2 || !p.Config.Fields["enabled"].GetBoolValue() || p.Config.Fields["image"].GetStringValue() != "alpine" || c.put.GetExpectedRevision() != 7 {
+		t.Fatal(c.put)
+	}
+	var listed v1.ListPlacementProfilesResponse
+	f.decode(t, f.run(t, "placement", "profile", "list", "--json"), &listed)
+	if len(listed.Profiles) != 1 || listed.Profiles[0].Name != "box" {
+		t.Fatal(&listed)
+	}
+	if code := Run(t.Context(), []string{"placement", "profile", "add", "box"}, f.cfg); code != ExitUsage {
+		t.Fatal(code)
+	}
+	f.run(t, "placement", "profile", "put", "box", "--set", "image=debian")
+	if c.put.Profile.Driver != "host" || c.put.Profile.Config.Fields["image"].GetStringValue() != "debian" {
+		t.Fatal(c.put)
+	}
+	f.run(t, "placement", "profile", "remove", "box")
+	if c.deleted.Name != "box" || c.deleted.GetExpectedRevision() != 7 {
+		t.Fatal(c.deleted)
+	}
+	f.run(t, "placement", "drivers", "--json")
+	for _, args := range [][]string{{"drivers", "extra"}, {"profile", "list", "extra"}, {"profile", "unknown"}, {"profile", "add"}, {"profile", "put", "box", "broken"}, {"profile", "put", "box", "=value"}, {"profile", "remove", "box", "extra"}} {
+		if code := Run(t.Context(), append([]string{"placement"}, args...), f.cfg); code != ExitUsage {
+			t.Fatalf("%v: %d", args, code)
+		}
+	}
+}
+
+func TestPlacementDefaultCLI(t *testing.T) {
+	f := newClientFixture(t)
+	c := &placementClient{}
+	f.cfg.API.Placements = c
+	var current v1.GetRepositoryPlacementResponse
+	f.decode(t, f.run(t, "placement", "default", "--repo", f.repo, "--json"), &current)
+	if current.Profile != "local" {
+		t.Fatal(&current)
+	}
+	for _, profile := range []string{"box", ""} {
+		f.run(t, "placement", "default", profile, "--repo", f.repo)
+		if c.set.RepositoryId != f.repo || c.set.Profile != profile || c.set.GetExpectedRevision() != 9 {
+			t.Fatal(c.set)
+		}
+	}
+}
+
+type placementCreateLifecycle struct {
+	corev1connect.LifecycleServiceClient
+	item *v1.Item
+	t    *testing.T
+}
+
+func (c placementCreateLifecycle) CreateAndStartItem(_ context.Context, r *connect.Request[v1.CreateAndStartItemRequest]) (*connect.Response[v1.CreateAndStartItemResponse], error) {
+	if r.Msg.Item.PlacementProfile != "box" {
+		c.t.Fatal(r.Msg)
+	}
+	return connect.NewResponse(&v1.CreateAndStartItemResponse{Item: c.item}), nil
+}
+
+func TestPlacementSelectionReachesAPI(t *testing.T) {
+	f := newClientFixture(t)
+	item := f.create(t, "Start")
+	f.cfg.API.Items = captureTemplateItems{ItemServiceClient: f.cfg.API.Items, create: func(r *v1.CreateItemRequest) {
+		if r.PlacementProfile != "box" || r.AgentProfile != "test" {
+			t.Fatal(r)
+		}
+	}}
+	f.run(t, "new", "--repo", f.repo, "--title", "Placed", "--agent", "test", "--place", "box", "--json")
+	f.cfg.API.Lifecycle = captureLifecycle{LifecycleServiceClient: f.cfg.API.Lifecycle, start: func(_ context.Context, r *connect.Request[v1.StartItemRequest]) (*connect.Response[v1.StartItemResponse], error) {
+		if r.Msg.Start.PlacementProfile != "box" {
+			t.Fatal(r.Msg)
+		}
+		return connect.NewResponse(&v1.StartItemResponse{Item: item}), nil
+	}}
+	f.run(t, "start", item.Id, "--place", "box", "--json")
+	f.cfg.API.Lifecycle = placementCreateLifecycle{LifecycleServiceClient: f.cfg.API.Lifecycle, item: item, t: t}
+	f.run(t, "new", "--repo", f.repo, "--title", "Placed start", "--place", "box", "--start", "--json")
+	if code := Run(t.Context(), []string{"close", item.Id, "--place", "box"}, f.cfg); code != ExitUsage {
+		t.Fatal(code)
+	}
+}

@@ -38,17 +38,23 @@ type Resolver func(context.Context, contract.ResolveOptions) (model.Manifest, er
 type OwnershipObserver func(*model.AgentRuntime) bool
 
 type Service struct {
-	store     Store
-	git       Git
-	tmux      Tmux
-	prepare   PrepareCheckout
-	resolve   Resolver
-	ownership OwnershipObserver
-	now       func() time.Time
+	loadPlacementProfiles func(context.Context) (model.PlacementProfiles, error)
+	store                 Store
+	git                   Git
+	tmux                  Tmux
+	prepare               PrepareCheckout
+	resolve               Resolver
+	ownership             OwnershipObserver
+	now                   func() time.Time
 }
 
 func New(st Store, git Git, tmux Tmux, prepare PrepareCheckout, resolve Resolver, ownership OwnershipObserver, now func() time.Time) *Service {
 	return &Service{store: st, git: git, tmux: tmux, prepare: prepare, resolve: resolve, ownership: ownership, now: now}
+}
+
+func (s *Service) WithPlacementProfiles(load func(context.Context) (model.PlacementProfiles, error)) *Service {
+	s.loadPlacementProfiles = load
+	return s
 }
 
 type GitStatus struct {

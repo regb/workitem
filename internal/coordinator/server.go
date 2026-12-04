@@ -927,6 +927,24 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 
 		}
 		result = note
+	case MethodPlacementProfiles:
+		value, err := s.database.PlacementProfiles()
+		if err != nil {
+			return nil, protocolErr("command_error", err)
+		}
+		result = value
+	case MethodChangePlacementProfile:
+		var command ChangePlacementProfileCommand
+		if err := json.Unmarshal(request.Payload, &command); err != nil {
+			return nil, protocolErr("invalid_request", err)
+		}
+		s.domainMu.Lock()
+		value, err := s.database.ChangePlacementProfile(command)
+		s.domainMu.Unlock()
+		if err != nil {
+			return nil, protocolErr("command_error", err)
+		}
+		result = value
 	case MethodAgentProfiles:
 		value, err := s.database.AgentProfiles()
 		if err != nil {
