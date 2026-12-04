@@ -178,11 +178,27 @@ func (r *Registry) Profile(ctx context.Context, p model.PlacementProfile) (*Back
 	if err != nil {
 		return nil, description, err
 	}
+	// A profile cannot claim more isolation than its driver enforces. The
+	// model already keeps shared worktrees at none, whatever the driver.
+	if model.IsolationRank(p.Isolation) < 0 || model.IsolationRank(description.Capabilities.Isolation) < 0 || model.IsolationRank(p.Isolation) > model.IsolationRank(description.Capabilities.Isolation) {
+		return nil, description, fmt.Errorf("profile claims %s isolation, but slot driver %q enforces %s", p.Isolation, p.Driver, description.Capabilities.Isolation)
+	}
+	// What is not implemented yet. Later milestones lift these limits.
 	if p.CheckoutMode != "worktree" || p.Isolation != "none" || description.Kind != "host" || description.Capabilities.Isolation != "none" || !description.Capabilities.Mount || !description.Capabilities.Sockets {
 		return nil, description, fmt.Errorf("milestone 3 supports only non-isolating host drivers with mounted worktrees and sockets")
 	}
 	if p.Reuse != "slot" && p.Reuse != "none" {
 		return nil, description, fmt.Errorf("prepared-image reuse is not implemented")
+	}
+	// A reused slot carries the previous item's home directory and caches.
+	// Milestone 7 may let a slot that resets them on release claim isolation.
+	if p.Reuse == "slot" && p.Isolation != "none" {
+		return nil, description, fmt.Errorf("slot reuse cannot claim isolation yet")
+	}
+	// Only the host worktree is reused so far: a driver's slot is destroyed
+	// at every release. Milestone 7 keeps driver slots for reuse.
+	if p.Driver != "host" && p.Reuse == "slot" {
+		return nil, description, fmt.Errorf("slot driver %q cannot reuse slots yet: its slot is destroyed at every release; use reuse none", p.Driver)
 	}
 	if p.Driver == "host" && (p.Reuse != "slot" || len(p.Config) > 0) {
 		return nil, description, fmt.Errorf("host requires reuse slot and no driver settings")

@@ -43,7 +43,11 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 		value.Isolation = "none"
 	}
 	if value.Reuse == "" {
-		value.Reuse = "slot"
+		// Only the host worktree is reused so far.
+		value.Reuse = "none"
+		if value.Driver == "host" {
+			value.Reuse = "slot"
+		}
 	}
 	if p.Config != nil {
 		value.Config = p.Config.AsMap()

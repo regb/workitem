@@ -76,8 +76,9 @@ func (p PlacementProfile) Validate() error {
 	if p.Reuse != "slot" && p.Reuse != "image" && p.Reuse != "none" {
 		return fmt.Errorf("reuse must be slot, image or none")
 	}
-	if p.Isolation != "none" && (p.CheckoutMode == "worktree" || p.Reuse == "slot") {
-		return fmt.Errorf("shared worktrees and slot reuse cannot claim isolation")
+	// A worktree shares the host's files with every process in the slot.
+	if p.Isolation != "none" && p.CheckoutMode == "worktree" {
+		return fmt.Errorf("a shared worktree cannot claim isolation")
 	}
 	if len(p.PassEnvironment) > 64 {
 		return fmt.Errorf("too many passed environment variables")
