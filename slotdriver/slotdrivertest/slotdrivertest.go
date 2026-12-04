@@ -74,6 +74,7 @@ func Run(t TestingT, suite Suite) {
 		t.Fatalf("unknown isolation %q", capabilities.Isolation)
 	}
 	suite.must(t, ctx, slotprotocol.Request{Operation: slotprotocol.OperationConfigValidate})
+	suite.checkVersionRefused(t, ctx)
 	if _, err := suite.call(ctx, slotprotocol.Request{Operation: "no.such.operation"}); err == nil {
 		t.Fatalf("an unknown operation succeeded")
 	}
@@ -135,6 +136,7 @@ func Run(t TestingT, suite Suite) {
 		}
 	}
 	suite.checkCancel(t, ctx, handle, created.Root)
+	suite.checkStopProcessGroup(t, ctx, handle, created.Root)
 	if len(create.Mounts) > 0 {
 		probe := filepath.Join(suite.MountDir, "from-slot")
 		_, _, code, err = suite.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `printf mounted > "$1"`, "sh", probe}}, "")
@@ -227,6 +229,47 @@ func (s Suite) checkCancel(t TestingT, ctx context.Context, handle json.RawMessa
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("process %s still runs in the slot after its exec was cancelled", pid)
+		}
+	}
+	_, _, _, _ = s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"rm", "-f", pidFile}}, "")
+}
+
+// checkVersionRefused sends a request of another protocol version, which a
+// driver must refuse rather than misread.
+func (s Suite) checkVersionRefused(t TestingT, ctx context.Context) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
+	defer cancel()
+	input, _ := json.Marshal(slotprotocol.Request{ProtocolVersion: slotprotocol.Version + 1, Operation: slotprotocol.OperationDescribe, Config: s.Config})
+	cmd := s.command(ctx, slotprotocol.OperationDescribe)
+	var stdout bytes.Buffer
+	cmd.Stdin, cmd.Stdout = bytes.NewReader(input), &stdout
+	if err := cmd.Run(); err == nil {
+		t.Fatalf("a request of protocol %d succeeded: %s", slotprotocol.Version+1, stdout.String())
+	}
+}
+
+// checkStopProcessGroup runs a command that leaves a background process, and
+// checks the driver ended it once the command exited.
+func (s Suite) checkStopProcessGroup(t TestingT, ctx context.Context, handle json.RawMessage, root string) {
+	t.Helper()
+	pidFile := root + "/background.pid"
+	_, stderr, code, err := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `sleep 600 >/dev/null 2>&1 </dev/null & echo $! > "$1"`, "sh", pidFile}, StopProcessGroup: true}, "")
+	if err != nil || code != 0 {
+		t.Fatalf("exec with stop_process_group: %d, %v, %s", code, err, stderr)
+	}
+	out, _, code, err := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"cat", pidFile}}, "")
+	pid := strings.TrimSpace(out)
+	if err != nil || code != 0 || pid == "" {
+		t.Fatalf("read background pid: %q (%d, %v)", out, code, err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		_, _, code, err := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `kill -0 "$1" 2>/dev/null`, "sh", pid}}, "")
+		if err == nil && code != 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("background process %s outlived its command with stop_process_group", pid)
 		}
 	}
 	_, _, _, _ = s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"rm", "-f", pidFile}}, "")
