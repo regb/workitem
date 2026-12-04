@@ -1,6 +1,7 @@
 package daemonapi_test
 
 import (
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -137,5 +138,12 @@ func TestPlacementAccessAndDelegation(t *testing.T) {
 	// Manage is a profile-specific permission, not person-only.
 	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:" + parent.Id, Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_PLACEMENT_PROFILE, Id: "other-place"}, Level: v1.AccessLevel_ACCESS_LEVEL_MANAGE})
 	call(t, agent.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "other-place", Driver: "host", Label: "managed by agent"}})
+	// An item that has not claimed a workspace yet would fail to start
+	// without its profile: removal names it instead.
+	_, err := agent.Placements.DeletePlacementProfile(t.Context(), connect.NewRequest(&v1.DeletePlacementProfileRequest{Name: "other-place"}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), other.Id) {
+		t.Fatalf("removing a profile an unclaimed item names: %v", err)
+	}
+	apitest.Wait(t, f.Clients, call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: other.Id, Resolution: v1.Resolution_RESOLUTION_ABANDONED}).Job)
 	call(t, agent.Placements.DeletePlacementProfile, &v1.DeletePlacementProfileRequest{Name: "other-place"})
 }

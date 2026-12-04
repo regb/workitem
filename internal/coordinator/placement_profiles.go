@@ -181,6 +181,13 @@ func (d *Database) ChangePlacementProfile(command ChangePlacementProfileCommand)
 			if _, ok := profiles.Find(name); !ok {
 				return fmt.Errorf("no placement profile %s", name)
 			}
+			waiting, err := unclaimedItemsNamingPlacementTx(tx, name)
+			if err != nil {
+				return err
+			}
+			if len(waiting) > 0 {
+				return fmt.Errorf("placement profile %s is named by items that have not claimed a workspace yet: %s; place them on another profile with wi start --place, or close them", name, strings.Join(waiting, ", "))
+			}
 			profiles.Profiles = slices.DeleteFunc(profiles.Profiles, func(p model.PlacementProfile) bool { return p.Name == name })
 		}
 		if profiles.Revision == ^uint64(0) {
@@ -207,4 +214,27 @@ func (d *Database) ChangePlacementProfile(command ChangePlacementProfileCommand)
 		return err
 	})
 	return result, err
+}
+
+// unclaimedItemsNamingPlacementTx lists open items that would claim their
+// next workspace with the named profile. Claimed items keep their pinned
+// settings; closed items are not refused, and reopening one whose profile is
+// gone fails until it is given another.
+func unclaimedItemsNamingPlacementTx(tx *bolt.Tx, name string) ([]string, error) {
+	bucket := tx.Bucket(bucketProjections).Bucket([]byte(ManifestProjection))
+	if bucket == nil {
+		return nil, nil
+	}
+	var waiting []string
+	err := bucket.ForEach(func(id, raw []byte) error {
+		var m model.Manifest
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return fmt.Errorf("decode manifest projection %s: %w", id, err)
+		}
+		if m.State != model.StateClosed && m.Checkout.Claim == nil && m.PlacementProfileName() == name {
+			waiting = append(waiting, m.ID)
+		}
+		return nil
+	})
+	return waiting, err
 }
