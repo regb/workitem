@@ -30,7 +30,7 @@ var helpDocs = map[string]helpDoc{
 	},
 	"prompt": {
 		Summary:     "Manage daemon-owned Markdown prompt templates",
-		Usage:       []string{"wi prompt list [--repo REPO]", "wi prompt show NAME [--repo REPO] [--expanded [--var KEY=VALUE]...]", "wi prompt <add|edit> NAME [--repo REPO] [--file PATH | --stdin]", "wi prompt remove NAME [--repo REPO] [--force]"},
+		Usage:       []string{"wi prompt list [--repo REPO]", "wi prompt show NAME [--repo REPO] [--expanded [--about ITEM | --item ITEM] [--var KEY=VALUE]...]", "wi prompt <add|edit> NAME [--repo REPO] [--file PATH | --stdin]", "wi prompt remove NAME [--repo REPO] [--force]"},
 		Description: []string{"Templates have optional YAML frontmatter. Repository templates shadow global templates of the same name. Only people may change templates; agents may list and use them. add/edit opens VISUAL or EDITOR when no input is supplied. edit/remove address the exact scope, never a global fallback."},
 	},
 	"schedule": {

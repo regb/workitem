@@ -76,6 +76,16 @@ func TestPromptCLIInputsAndExpansion(t *testing.T) {
 	if code := Run(context.Background(), []string{"prompt", "show", "wrapper", "--var", "focus=tests"}, f.cfg); code == ExitOK {
 		t.Fatal("accepted --var without --expanded")
 	}
+	// A template about an item previews with that item's target variables.
+	target := f.create(t, "Parser fix")
+	f.cfg.Stdin = strings.NewReader("About {{target.title}} ({{target.id}})")
+	f.run(t, "prompt", "add", "about", "--stdin")
+	if got := f.run(t, "prompt", "show", "about", "--expanded", "--about", target.Id); got != "About Parser fix ("+target.Id+")" {
+		t.Fatal(got)
+	}
+	if code := Run(context.Background(), []string{"prompt", "show", "about", "--about", target.Id}, f.cfg); code == ExitOK {
+		t.Fatal("accepted --about without --expanded")
+	}
 }
 
 type captureTemplateItems struct {

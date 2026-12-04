@@ -23,6 +23,8 @@ func rpcPrompt(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 	stdin := fs.Bool("stdin", false, "read Markdown template from standard input")
 	expanded := fs.Bool("expanded", false, "render the expanded body without creating an item")
 	force := fs.Bool("force", false, "delete even if other templates include this template")
+	about := fs.String("about", "", "with --expanded: render as for wi new --about ITEM (target.* variables)")
+	itemFlag := fs.String("item", "", "with --expanded: render as for a message to ITEM (item.* variables)")
 	var variables repeatFlag
 	fs.Var(&variables, "var", "template input KEY=VALUE; repeatable")
 	if err := rpcParse(fs, args); err != nil {
@@ -41,8 +43,8 @@ func rpcPrompt(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 	if (*expanded || len(variables) > 0) && action != "show" {
 		return usageErr{errors.New("--expanded and --var apply only to prompt show")}
 	}
-	if len(variables) > 0 && !*expanded {
-		return usageErr{errors.New("--var requires --expanded")}
+	if (len(variables) > 0 || *about != "" || *itemFlag != "") && !*expanded {
+		return usageErr{errors.New("--var, --about and --item require --expanded")}
 	}
 	if *force && action != "remove" {
 		return usageErr{errors.New("--force applies only to prompt remove")}
@@ -79,7 +81,21 @@ func rpcPrompt(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 			if err != nil {
 				return err
 			}
-			value, err := cfg.API.PromptTemplates.RenderPromptTemplate(ctx, rpcRequest(cfg, &v1.RenderPromptTemplateRequest{RepositoryId: repository, Template: &v1.PromptTemplateUse{Name: name, Variables: values}}))
+			request := &v1.RenderPromptTemplateRequest{RepositoryId: repository, Template: &v1.PromptTemplateUse{Name: name, Variables: values}}
+			for _, use := range []struct {
+				selector string
+				field    *string
+			}{{*about, &request.AboutItemId}, {*itemFlag, &request.ItemId}} {
+				if use.selector == "" {
+					continue
+				}
+				id, err := rpcSelect(ctx, cfg, use.selector)
+				if err != nil {
+					return err
+				}
+				*use.field = id
+			}
+			value, err := cfg.API.PromptTemplates.RenderPromptTemplate(ctx, rpcRequest(cfg, request))
 			if err != nil {
 				return err
 			}

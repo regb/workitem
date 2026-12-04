@@ -204,7 +204,7 @@ The former title, label, and deep metadata commands have been removed; there are
 | Command | Purpose |
 | --- | --- |
 | `wi prompt list [--repo REPO]` | List effective templates, with repository names shadowing global names |
-| `wi prompt show NAME [--repo REPO] [--expanded [--var key=value]...]` | Print effective inputs and Markdown source, or preview the rendered body without creating anything |
+| `wi prompt show NAME [--repo REPO] [--expanded [--about ITEM | --item ITEM] [--var key=value]...]` | Print effective inputs and Markdown source, or preview the rendered body without creating anything; `--about` and `--item` provide `target.*` and `item.*` as `wi new --about` and `wi send` would |
 | `wi prompt add\|edit NAME [--repo REPO] [--file PATH \| --stdin]` | Store Markdown, opening the editor if input is omitted; person-only |
 | `wi prompt remove NAME [--repo REPO] [--force]` | Delete from the exact scope; refuses includers unless forced; person-only |
 
