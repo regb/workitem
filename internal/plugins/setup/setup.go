@@ -5,12 +5,13 @@ package setup
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
+	"path"
+	"sort"
 	"strings"
 	"time"
 
@@ -21,7 +22,6 @@ import (
 	"github.com/regb/workitem/internal/plugin"
 	"github.com/regb/workitem/internal/plugins/files"
 	"github.com/regb/workitem/internal/repofiles"
-	"sort"
 )
 
 // Order runs setup after the files plugin copied the repository's files.
@@ -56,13 +56,30 @@ func run(ctx context.Context, request plugin.SetupRequest, settings map[string]a
 		}
 		command = declared
 	}
-	staged, err := stageFiles(request.FilesDir)
-	if err != nil {
+	if request.Exec == nil || request.Put == nil {
+		return nil, fmt.Errorf("slot exec and put capabilities are required")
+	}
+	// Exclude before creating anything. The pattern survives interrupted setup.
+	if err := repofiles.UpdateExclude(ctx, request.RepositoryRoot, request.FilesDir); err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(staged)
+	staged := ".wi-setup-files-" + rand.Text()
+	defer func() {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if err := execCommand(cleanupCtx, request, []string{"rm", "-rf", "--", staged}, nil); err != nil {
+			fmt.Fprintf(request.Log, "warning: remove staged setup files: %s\n", err)
+		}
+	}()
+	if err := stageFiles(ctx, request, staged); err != nil {
+		return nil, err
+	}
 	env := maps.Clone(request.Environment)
-	env["WI_FILES"] = staged
+	if env == nil {
+		env = map[string]string{}
+	}
+	// WI_WORKTREE is the slot's path, never the daemon's checkout path.
+	env["WI_FILES"] = path.Join(env["WI_WORKTREE"], staged)
 	timeout := 600 * time.Second
 	if seconds := integer(settings["timeout_seconds"]); seconds > 0 {
 		timeout = time.Duration(seconds) * time.Second
@@ -70,22 +87,12 @@ func run(ctx context.Context, request plugin.SetupRequest, settings map[string]a
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	fmt.Fprintf(request.Log, "$ %s\n", command)
-	var runErr error
-	if request.Exec == nil {
-		runErr = plugin.RunShell(runCtx, "setup", request.Subject.CheckoutPath, command, env, request.Log)
-	} else {
-		entries := make([]string, 0, len(env))
-		for key, value := range env {
-			entries = append(entries, key+"="+value)
-		}
-		sort.Strings(entries)
-		var code int
-		code, runErr = request.Exec(runCtx, contract.ExecRequest{Argv: []string{"/bin/sh", "-c", command}, Environment: entries, Stdout: request.Log, Stderr: request.Log})
-		if runErr == nil && code != 0 {
-			runErr = fmt.Errorf("exit status %d", code)
-		}
+	entries := make([]string, 0, len(env))
+	for key, value := range env {
+		entries = append(entries, key+"="+value)
 	}
-	if err := runErr; err != nil {
+	sort.Strings(entries)
+	if err := execCommand(runCtx, request, []string{"/bin/sh", "-c", command}, entries); err != nil {
 		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 			return nil, fmt.Errorf("command did not finish within %s", timeout)
 		}
@@ -112,29 +119,46 @@ func DeclaredCommand(ctx context.Context, root, branch string) (string, error) {
 	return strings.TrimSpace(project.Workspace.Setup.Run), nil
 }
 
-// stageFiles copies the repository's files into a private directory that
-// lives only for this run, so setup never sees wi's own storage.
-func stageFiles(source string) (string, error) {
-	dir, err := os.MkdirTemp("", "wi-files-")
-	if err != nil {
-		return "", err
+// stageFiles uploads into the slot, so setup never sees wi's own storage.
+func stageFiles(ctx context.Context, request plugin.SetupRequest, dir string) error {
+	if err := execCommand(ctx, request, []string{"mkdir", "-m", "700", "--", dir}, nil); err != nil {
+		return err
 	}
-	stored, err := repofiles.List(source)
+	stored, err := repofiles.List(request.FilesDir)
 	if err != nil {
-		os.RemoveAll(dir)
-		return "", fmt.Errorf("read repository files: %w", err)
+		return fmt.Errorf("read repository files: %w", err)
 	}
 	for _, file := range stored {
-		content, err := repofiles.Read(source, file.Path)
+		content, err := repofiles.Read(request.FilesDir, file.Path)
 		if err == nil {
-			_, err = repofiles.Put(dir, file.Path, content)
+			err = request.Put(ctx, path.Join(dir, file.Path), content, 0o600)
 		}
 		if err != nil {
-			os.RemoveAll(dir)
-			return "", err
+			return err
 		}
 	}
-	return filepath.Clean(dir), nil
+	return nil
+}
+
+func execCommand(ctx context.Context, request plugin.SetupRequest, argv, env []string) error {
+	if env == nil {
+		env = []string{}
+		for key, value := range request.Environment {
+			env = append(env, key+"="+value)
+		}
+		sort.Strings(env)
+	}
+	code, err := request.Exec(ctx, contract.ExecRequest{Argv: argv, Environment: env, Stdout: request.Log, Stderr: request.Log, StopProcessGroup: true})
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if code != 0 {
+		return fmt.Errorf("exit status %d", code)
+	}
+	return nil
 }
 
 func integer(value any) int64 {

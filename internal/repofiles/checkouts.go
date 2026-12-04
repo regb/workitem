@@ -327,13 +327,13 @@ func writeExclude(root string, paths []string) error {
 		}
 	}
 	lines := append([]string(nil), kept...)
-	if len(paths) > 0 {
-		lines = append(lines, excludeBegin)
-		for _, p := range paths {
-			lines = append(lines, "/"+escapePattern(p))
-		}
-		lines = append(lines, excludeEnd)
+	// Setup uploads are transient and must stay ignored even after a crash,
+	// or when another checkout refreshes the repository-file exclusions.
+	lines = append(lines, excludeBegin, "/.wi-setup-files-*/")
+	for _, p := range paths {
+		lines = append(lines, "/"+escapePattern(p))
 	}
+	lines = append(lines, excludeEnd)
 	next := strings.Join(lines, "\n")
 	if next != "" {
 		next += "\n"

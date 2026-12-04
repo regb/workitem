@@ -3,12 +3,18 @@ package files_test
 import (
 	"bytes"
 	"context"
-	"io"
+	"errors"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
+	"github.com/regb/workitem/internal/app/contract"
+	"github.com/regb/workitem/internal/app/core/workspace"
+	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/plugin"
 	"github.com/regb/workitem/internal/plugins/files"
 	"github.com/regb/workitem/internal/repofiles"
@@ -30,7 +36,30 @@ func checkout(t *testing.T, tracked ...string) (store, worktree string) {
 
 func run(t *testing.T, store, worktree, filesDir string, settings map[string]any, claim string) ([]string, error) {
 	t.Helper()
-	request := plugin.SetupRequest{Subject: plugin.Subject{CheckoutPath: worktree, ClaimID: claim}, RepositoryRoot: store, FilesDir: filesDir, Log: &bytes.Buffer{}}
+	m := model.Manifest{ID: "test-item", Checkout: model.Checkout{Claim: &model.WorkspaceClaim{ID: claim, Generation: 1, Path: worktree}}}
+	slots := workspace.NewSlots(struct{ workspace.SlotGit }{}, func(context.Context, contract.ResolveOptions) (model.Manifest, error) { return m, nil })
+	slot, err := slots.Slot(t.Context(), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := plugin.SetupRequest{Subject: plugin.Subject{CheckoutPath: "/not/host/visible", ClaimID: claim}, RepositoryRoot: store, FilesDir: filesDir, Log: &bytes.Buffer{}}
+	request.Put = slot.(interface {
+		Put(context.Context, string, []byte, fs.FileMode) error
+	}).Put
+	request.Environment = map[string]string{"PATH": os.Getenv("PATH")}
+	request.Exec = func(ctx context.Context, req contract.ExecRequest) (int, error) {
+		cmd := exec.CommandContext(ctx, req.Argv[0], req.Argv[1:]...)
+		cmd.Dir, cmd.Env = worktree, req.Environment
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = req.Stdin, req.Stdout, req.Stderr
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode(), nil
+		}
+		return 0, err
+	}
 	return files.New().SetupCheckout(context.Background(), request, settings)
 }
 
@@ -127,23 +156,9 @@ func TestACopyNeverFollowsASymlink(t *testing.T) {
 	}
 }
 
-func TestFilesUseSlotCopy(t *testing.T) {
-	store, _ := checkout(t)
-	source := t.TempDir()
-	calls := 0
-	var log bytes.Buffer
-	request := plugin.SetupRequest{
-		RepositoryRoot: store, FilesDir: source, Log: &log,
-		CopyFiles: func(ctx context.Context, dir string, skip map[string]bool, output io.Writer) ([]string, error) {
-			calls++
-			if dir != source || !skip["skip.env"] || output != &log {
-				t.Fatal(dir, skip, output)
-			}
-			return []string{"slot warning"}, nil
-		},
-	}
-	warnings, err := files.New().SetupCheckout(t.Context(), request, map[string]any{"skip": []string{"skip.env"}})
-	if err != nil || calls != 1 || len(warnings) != 1 || warnings[0] != "slot warning" {
-		t.Fatal(calls, warnings, err)
+func TestFilesRequireSlotCapabilities(t *testing.T) {
+	_, err := files.New().SetupCheckout(t.Context(), plugin.SetupRequest{}, nil)
+	if err == nil || !strings.Contains(err.Error(), "capabilities") {
+		t.Fatal(err)
 	}
 }

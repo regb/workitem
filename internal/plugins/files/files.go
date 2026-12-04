@@ -5,7 +5,7 @@ package files
 
 import (
 	"context"
-	"io"
+	"fmt"
 	"slices"
 
 	"github.com/regb/workitem/internal/options"
@@ -27,6 +27,9 @@ func New() plugin.Hooks {
 }
 
 func setup(ctx context.Context, request plugin.SetupRequest, settings map[string]any) ([]string, error) {
+	if request.Exec == nil || request.Put == nil {
+		return nil, fmt.Errorf("slot exec and put capabilities are required")
+	}
 	// Ignore the files before they land, and stop ignoring removed ones after.
 	if err := repofiles.UpdateExclude(ctx, request.RepositoryRoot, request.FilesDir); err != nil {
 		return nil, err
@@ -35,13 +38,7 @@ func setup(ctx context.Context, request plugin.SetupRequest, settings map[string
 	for _, p := range stringsSetting(settings["skip"]) {
 		skip[p] = true
 	}
-	copyFiles := request.CopyFiles
-	if copyFiles == nil {
-		copyFiles = func(ctx context.Context, source string, skip map[string]bool, log io.Writer) ([]string, error) {
-			return repofiles.CopyInto(ctx, request.Subject.CheckoutPath, source, request.Subject.ClaimID, skip, log)
-		}
-	}
-	warnings, err := copyFiles(ctx, request.FilesDir, skip, request.Log)
+	warnings, err := copyFiles(ctx, request, skip)
 	if err != nil {
 		return warnings, err
 	}

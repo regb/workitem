@@ -194,7 +194,7 @@ func (a *App) runSetupHooks(ctx context.Context, m model.Manifest, claim model.W
 		Subject: subject, Slot: filepath.Base(slot.Path()), Reused: reused,
 		RepositoryRoot: root, DefaultBranch: defaultBranch(ctx, m.Repository),
 		FilesDir: a.Store.RepositoryFilesDir(m.Repository.ID), Environment: env, Log: log,
-		Exec: slot.Exec, CopyFiles: slot.CopyRepositoryFiles,
+		Exec: slot.Exec, Put: slot.Put,
 	}
 	hookWarnings, err := a.Preparation.SetupCheckout(ctx, request)
 	for _, warning := range hookWarnings {

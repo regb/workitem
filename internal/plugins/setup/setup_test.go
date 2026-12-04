@@ -3,9 +3,13 @@ package setup_test
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/regb/workitem/internal/app/contract"
@@ -36,9 +40,17 @@ func run(t *testing.T, store, worktree, filesDir string, settings map[string]any
 	t.Helper()
 	log := &bytes.Buffer{}
 	request := plugin.SetupRequest{
-		Subject:        plugin.Subject{CheckoutPath: worktree},
+		Subject:        plugin.Subject{CheckoutPath: "/not/a/host/checkout"},
 		RepositoryRoot: store, DefaultBranch: "main", FilesDir: filesDir,
-		Environment: map[string]string{"PATH": os.Getenv("PATH"), "WI_ID": "item"}, Log: log,
+		Environment: map[string]string{"PATH": os.Getenv("PATH"), "WI_ID": "item", "WI_WORKTREE": worktree}, Log: log,
+		Exec: slotExec(worktree),
+		Put: func(ctx context.Context, path string, data []byte, mode fs.FileMode) error {
+			full := filepath.Join(worktree, path)
+			if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+				return err
+			}
+			return os.WriteFile(full, data, mode)
+		},
 	}
 	warnings, err := setup.New().SetupCheckout(context.Background(), request, settings)
 	return log.String(), warnings, err
@@ -50,7 +62,7 @@ func TestTheConfiguredCommandRunsWithTheFiles(t *testing.T) {
 	if _, err := repofiles.Put(filesDir, "template.env", []byte("A=1\n")); err != nil {
 		t.Fatal(err)
 	}
-	log, _, err := run(t, store, worktree, filesDir, map[string]any{"run": `cp "$WI_FILES/template.env" .env && echo "set up $WI_ID in $(pwd)"`})
+	log, _, err := run(t, store, worktree, filesDir, map[string]any{"run": `test -d "$WI_FILES" && test -z "$(git status --porcelain)" && cp "$WI_FILES/template.env" .env && echo "set up $WI_ID in $(pwd)"`})
 	if err != nil {
 		t.Fatalf("%v\n%s", err, log)
 	}
@@ -65,6 +77,9 @@ func TestTheConfiguredCommandRunsWithTheFiles(t *testing.T) {
 	}
 	if _, _, err := run(t, store, worktree, filesDir, map[string]any{"run": "sleep 5", "timeout_seconds": int64(1)}); err == nil || !strings.Contains(err.Error(), "did not finish") {
 		t.Fatalf("timeout = %v", err)
+	}
+	if staged, _ := filepath.Glob(filepath.Join(worktree, ".wi-setup-files-*")); len(staged) != 0 {
+		t.Fatalf("staged files survived success, failure or timeout: %v", staged)
 	}
 }
 
@@ -89,13 +104,35 @@ func TestADeclaredCommandRunsOnlyWhenTrusted(t *testing.T) {
 	}
 }
 
+func slotExec(dir string) func(context.Context, contract.ExecRequest) (int, error) {
+	return func(ctx context.Context, req contract.ExecRequest) (int, error) {
+		cmd := exec.CommandContext(ctx, req.Argv[0], req.Argv[1:]...)
+		cmd.Dir, cmd.Env = dir, req.Environment
+		cmd.Stdout, cmd.Stderr = req.Stdout, req.Stderr
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode(), nil
+		}
+		return 0, err
+	}
+}
+
 func TestSetupUsesSlotExecution(t *testing.T) {
 	var log bytes.Buffer
 	calls := 0
+	store, _ := repository(t, "", "")
 	request := plugin.SetupRequest{
-		FilesDir: t.TempDir(), Log: &log,
-		Environment: map[string]string{"WI_ID": "item"},
+		RepositoryRoot: store,
+		FilesDir:       t.TempDir(), Log: &log,
+		Put:         func(context.Context, string, []byte, fs.FileMode) error { return nil },
+		Environment: map[string]string{"WI_ID": "item", "WI_WORKTREE": "/inside/slot"},
 		Exec: func(ctx context.Context, req contract.ExecRequest) (int, error) {
+			if req.Argv[0] != "/bin/sh" {
+				return 0, nil
+			}
 			calls++
 			if len(req.Argv) != 3 || req.Argv[0] != "/bin/sh" || req.Argv[2] != "echo slot" || req.Stdout != &log || req.Stderr != &log {
 				t.Fatalf("exec request: %+v", req)
@@ -104,8 +141,8 @@ func TestSetupUsesSlotExecution(t *testing.T) {
 			for _, entry := range req.Environment {
 				if strings.HasPrefix(entry, "WI_FILES=") {
 					found = true
-					if _, err := os.Stat(strings.TrimPrefix(entry, "WI_FILES=")); err != nil {
-						t.Fatal(err)
+					if !strings.HasPrefix(entry, "WI_FILES=/inside/slot/.wi-setup-files-") {
+						t.Fatal(entry)
 					}
 				}
 			}
