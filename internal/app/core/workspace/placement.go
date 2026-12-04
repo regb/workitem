@@ -102,7 +102,7 @@ func (s *Service) ensurePlacement(ctx context.Context, m model.Manifest) (model.
 	if err := s.store.SaveManifest(ctx, m); err != nil {
 		return m, err
 	}
-	placed, err := backend.Create(ctx, slotprotocol.CreateRequest{SlotID: p.SlotID, Owner: s.registry.Owner, Mounts: []slotprotocol.Mount{{Path: c.HostPath}, {Path: m.Repository.OperationalRoot()}}})
+	placed, err := backend.Create(ctx, slotprotocol.CreateRequest{SlotID: p.SlotID, Owner: s.registry.Owner, Mounts: []slotprotocol.Mount{{Path: c.HostPath}, {Path: m.Repository.OperationalRoot()}}, Labels: map[string]string{slotprotocol.LabelRepository: repositoryKey(m.Repository)}})
 	if err != nil {
 		return m, fmt.Errorf("create slot %s: %w", p.SlotID, err)
 	}

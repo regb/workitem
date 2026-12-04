@@ -68,6 +68,10 @@ const (
 	LabelSlot       = "wi.slot"
 	LabelItem       = "wi.item"
 	LabelGeneration = "wi.generation"
+	// LabelRepository names the repository whose claim reserved the slot,
+	// so collection can hold back that repository's claims while it checks
+	// and destroys the slot. A slot without it holds back every repository.
+	LabelRepository = "wi.repository"
 )
 
 type Capabilities struct {

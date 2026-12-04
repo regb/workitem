@@ -150,15 +150,37 @@ func (s *hostPool) createSlot(ctx context.Context, m model.Manifest, path, branc
 
 // repositorySlots serializes slot assignment per repository, across the
 // daemon: the workspace service is built per call, so the locks are shared.
-var repositorySlots sync.Map
+// allRepositorySlots is held shared by every repository lock, so taking it
+// exclusively stops assignment in every repository at once.
+var (
+	repositorySlots    sync.Map
+	allRepositorySlots sync.RWMutex
+)
 
 // lockRepositorySlots takes a repository's slot-assignment lock and returns
-// its release.
+// its release. It is not reentrant.
 func lockRepositorySlots(key string) func() {
+	allRepositorySlots.RLock()
 	value, _ := repositorySlots.LoadOrStore(key, &sync.Mutex{})
 	lock := value.(*sync.Mutex)
 	lock.Lock()
-	return lock.Unlock
+	return func() {
+		lock.Unlock()
+		allRepositorySlots.RUnlock()
+	}
+}
+
+// LockSlotAssignment holds back claims from choosing and reserving slots in
+// one repository, by its repository key, or in every repository when the key
+// is empty. A claim saves its slot reservation under this lock, so a caller
+// holding it reads every reservation made so far and none can appear until
+// it releases the lock.
+func LockSlotAssignment(repositoryKey string) func() {
+	if repositoryKey == "" {
+		allRepositorySlots.Lock()
+		return allRepositorySlots.Unlock
+	}
+	return lockRepositorySlots(repositoryKey)
 }
 
 func (s *hostPool) assignedCheckoutPaths(excludeID string) (map[string]bool, error) {

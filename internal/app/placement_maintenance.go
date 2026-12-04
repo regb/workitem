@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/placement"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
@@ -204,17 +205,9 @@ func (a *App) CollectPlacementSlots(ctx context.Context, log io.Writer, phase fu
 		}
 	}
 	phase("reading live claims")
-	manifests, errs := a.Store.ListManifests()
-	if len(errs) > 0 {
-		return nil, warnings, fmt.Errorf("cannot read every claim; no slot collected: %w", errors.Join(errs...))
-	}
-	// Slot identity is installation-wide. Never collect an ID a claim names,
-	// even if a profile was edited or a driver reported conflicting metadata.
-	known := map[string]bool{}
-	for _, m := range manifests {
-		if c := m.Checkout.Claim; c != nil && c.Placement != nil {
-			known[c.Placement.SlotID] = true
-		}
+	known, err := a.claimedSlotIDs()
+	if err != nil {
+		return nil, warnings, err
 	}
 	seen := map[string]bool{}
 	phase("destroying orphan slots")
@@ -227,12 +220,58 @@ func (a *App) CollectPlacementSlots(ctx context.Context, log io.Writer, phase fu
 			continue
 		}
 		seen[key] = true
-		if err := candidate.source.backend.Destroy(ctx, candidate.slot.Handle); err != nil {
+		ok, err := a.destroyOrphanSlot(ctx, candidate.source.backend, candidate.slot)
+		if err != nil {
+			if errors.Is(err, errClaimsUnreadable) {
+				return destroyed, warnings, err
+			}
 			warnings = append(warnings, fmt.Sprintf("destroy %s: %v", candidate.slot.SlotID, err))
+			continue
+		}
+		if !ok {
 			continue
 		}
 		fmt.Fprintf(log, "destroyed %s\n", candidate.slot.SlotID)
 		destroyed = append(destroyed, candidate.slot.SlotID)
 	}
 	return destroyed, warnings, nil
+}
+
+var errClaimsUnreadable = errors.New("cannot read every claim; no slot collected")
+
+// claimedSlotIDs reads every claim's slot ID. Slot identity is
+// installation-wide: never collect an ID a claim names, even if a profile was
+// edited or a driver reported conflicting metadata.
+func (a *App) claimedSlotIDs() (map[string]bool, error) {
+	manifests, errs := a.Store.ListManifests()
+	if len(errs) > 0 {
+		return nil, fmt.Errorf("%w: %w", errClaimsUnreadable, errors.Join(errs...))
+	}
+	known := map[string]bool{}
+	for _, m := range manifests {
+		if c := m.Checkout.Claim; c != nil && c.Placement != nil {
+			known[c.Placement.SlotID] = true
+		}
+	}
+	return known, nil
+}
+
+// destroyOrphanSlot destroys a listed slot unless a claim reserved its ID
+// since the slot was listed. Reuse makes slot IDs deterministic, and create
+// returns an existing slot for its ID, so a claim reserving the ID of an
+// orphan left by a forced close takes that orphan over. Claims reserve under
+// the repository's slot-assignment lock; holding it while reading the claims
+// again and destroying keeps a new reservation from being destroyed. A slot
+// that does not name its repository holds back every repository.
+func (a *App) destroyOrphanSlot(ctx context.Context, backend *placement.Backend, slot slotprotocol.Slot) (bool, error) {
+	unlock := workspacecore.LockSlotAssignment(slot.Labels[slotprotocol.LabelRepository])
+	defer unlock()
+	known, err := a.claimedSlotIDs()
+	if err != nil {
+		return false, err
+	}
+	if known[slot.SlotID] {
+		return false, nil
+	}
+	return true, backend.Destroy(ctx, slot.Handle)
 }
