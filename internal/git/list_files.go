@@ -27,11 +27,13 @@ func (c Client) paths(ctx context.Context, dir string, args ...string) ([]string
 	}
 	cmd := exec.CommandContext(ctx, path, append([]string{"-C", dir}, args...)...)
 	cmd.Env = repositoryEnvironment()
-	out, err := cmd.Output()
-	if err != nil {
+	// Through c.run, so that a slot's helper runs the listing in the slot.
+	var out strings.Builder
+	cmd.Stdout = &out
+	if err := c.run(ctx, cmd); err != nil {
 		return nil, fmt.Errorf("git %s: %w", args[0], err)
 	}
-	listed := strings.TrimRight(string(out), "\x00")
+	listed := strings.TrimRight(out.String(), "\x00")
 	if listed == "" {
 		return []string{}, nil
 	}
