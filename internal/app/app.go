@@ -127,6 +127,9 @@ type App struct {
 	// SlotNotice tells an item's agent about its clone slot: its branch moved
 	// in the store, or its upstream was refreshed after a refusal.
 	SlotNotice func(ctx context.Context, item, kind, text string)
+	// Background runs work no request or job owns; the daemon closes it at
+	// shutdown. Without it such work runs inline.
+	Background *BackgroundTasks
 	// Environment is the daemon's own environment, the base of an agent
 	// runtime's outside tmux. When nil, the process environment is used.
 	Environment           map[string]string

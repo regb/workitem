@@ -26,12 +26,15 @@ type cloneFixture struct {
 func newCloneFixture(t *testing.T, name string) cloneFixture {
 	t.Helper()
 	directory := apitest.Command(t, "./internal/apitest/directory")
-	f := apitest.New(t, apitest.WithAgents(), apitest.WithConfig(fmt.Sprintf("[slot_drivers.directory]\ncommand=[%q]\n", directory)))
-	repo := f.Repository(t, name)
+	// Made before the daemon, so that it is removed after the daemon closed:
+	// cleanups run last first, and the slots must outlive everything the
+	// daemon still does in them.
 	temp, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	f := apitest.New(t, apitest.WithAgents(), apitest.WithConfig(fmt.Sprintf("[slot_drivers.directory]\ncommand=[%q]\n", directory)))
+	repo := f.Repository(t, name)
 	slots := filepath.Join(temp, "slots")
 	settings, _ := structpb.NewStruct(map[string]any{"dir": slots})
 	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "clone", Driver: "directory", CheckoutMode: "clone", Reuse: "none", Config: settings}})
@@ -58,7 +61,7 @@ func (f cloneFixture) integrate(t *testing.T, request *v1.IntegrateItemRequest, 
 				return !call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).GetObservation().GetCapturing()
 			})
 		}
-		job := apitest.Wait(t, f.Clients, call(t, f.Clients.Repositories.IntegrateItem, request).Job)
+		job := apitest.WaitDone(t, f.Clients, call(t, f.Clients.Repositories.IntegrateItem, request).Job)
 		if attempt < 5 && job.State == v1.JobState_JOB_STATE_FAILED && strings.Contains(job.Error, "code capture is in progress") {
 			continue
 		}

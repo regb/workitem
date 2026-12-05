@@ -22,6 +22,14 @@ func (a *App) cloneOptions() workspacecore.CloneOptions {
 	return o
 }
 
+// storeGit runs the configured Git on an owned store.
+func (a *App) storeGit() gitpkg.Client {
+	if configured, ok := a.Git.(interface{ Executable() string }); ok {
+		return gitpkg.New(configured.Executable())
+	}
+	return gitpkg.New("git")
+}
+
 // Notices to an item's agent about its clone slot.
 const (
 	SlotNoticeBehind   = "slot_behind"
@@ -80,6 +88,10 @@ func (a *App) RefreshCloneUpstreams(ctx context.Context, repositoryID, branch st
 	items, _ := a.Store.ListManifests()
 	var warnings []string
 	for _, m := range items {
+		if ctx.Err() != nil {
+			warnings = append(warnings, "refresh of clone slots stopped: "+ctx.Err().Error())
+			break
+		}
 		if m.State != model.StateActive || !workspacecore.IsClone(m) || repositoryID != "" && m.Repository.ID != repositoryID {
 			continue
 		}
@@ -111,7 +123,7 @@ func (a *App) RefreshCloneSlot(ctx context.Context, item string) error {
 // refreshed, or the fence kept it out, and the agent is told to rebase.
 func (a *App) afterCloneExport(ctx context.Context, m model.Manifest, previous, head string) {
 	branch := expectedCheckoutBranch(m)
-	current, err := gitpkg.New("git").StoreRef(ctx, m.Repository.OperationalRoot(), "refs/heads/"+branch)
+	current, err := a.storeGit().StoreRef(ctx, m.Repository.OperationalRoot(), "refs/heads/"+branch)
 	if err != nil || head == "" {
 		return
 	}

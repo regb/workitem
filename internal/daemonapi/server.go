@@ -103,6 +103,7 @@ func New(ctx context.Context, core *coordinator.Server, a *app.App, cfg config.C
 	go s.heldNoticeLoop()
 	a.ReviewRecords = core
 	a.SlotNotice = s.slotNotice
+	a.Background = app.NewBackgroundTasks(ctx)
 	a.ReviewCaptures = app.NewReviewCaptureQueue(ctx, a.CaptureAfterSettlement)
 	a.ReviewCaptures.Changed = core.Database().NotifyAll
 	core.SetRuntimeSettlementObserver(a.ReviewCaptures.Trigger)
@@ -115,6 +116,8 @@ func (s *Server) Close() {
 	s.callbackMu.Unlock()
 	s.App.ReviewCaptures.Close()
 	s.jobs.wait()
+	// After captures and jobs, which may start tasks.
+	s.App.Background.Close()
 	s.callbacks.Wait()
 }
 func (s *Server) observeRuntimeSettings(itemID, runtimeID string, settings map[string]string, change bool) {

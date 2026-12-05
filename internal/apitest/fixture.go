@@ -266,6 +266,16 @@ func (f *Fixture) Repository(t testing.TB, name string) string {
 // Wait watches job until it ends, and fails the test unless it succeeded.
 func Wait(t testing.TB, clients *apitransport.Clients, job *v1.Job) *v1.Job {
 	t.Helper()
+	latest := WaitDone(t, clients, job)
+	if latest.State != v1.JobState_JOB_STATE_SUCCEEDED {
+		t.Fatalf("job failed: %v", latest)
+	}
+	return latest
+}
+
+// WaitDone waits for job to finish, whether or not it succeeded.
+func WaitDone(t testing.TB, clients *apitransport.Clients, job *v1.Job) *v1.Job {
+	t.Helper()
 	if job == nil {
 		t.Fatal("job absent")
 	}
@@ -283,8 +293,8 @@ func Wait(t testing.TB, clients *apitransport.Clients, job *v1.Job) *v1.Job {
 	if stream.Err() != nil {
 		t.Fatal(stream.Err())
 	}
-	if latest == nil || latest.State != v1.JobState_JOB_STATE_SUCCEEDED {
-		t.Fatalf("job failed: %v", latest)
+	if latest == nil {
+		t.Fatal("job did not report")
 	}
 	return latest
 }

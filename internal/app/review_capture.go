@@ -80,10 +80,14 @@ func (a *App) CaptureCheckpoint(ctx context.Context, opts CheckpointOptions) (Ch
 		return CheckpointResult{}, err
 	}
 	if workspacecore.IsClone(m) {
-		// A clone's capture is an export. After the locks are released: an
-		// export that moved the branch refreshes the slots that see it; one
-		// refused by the fence tells the agent to rebase.
-		defer a.afterCloneExport(context.WithoutCancel(ctx), m, previousHead, snapshot.Head)
+		// A clone's capture is an export. After the locks are released, as a
+		// tracked task the daemon waits for at shutdown: an export that moved
+		// the branch refreshes the slots that see it; one refused by the
+		// fence tells the agent to rebase.
+		manifest, head := m, snapshot.Head
+		defer a.inBackground(ctx, cloneRefreshTimeout, func(ctx context.Context) {
+			a.afterCloneExport(ctx, manifest, previousHead, head)
+		})
 	}
 	defer guard.Release()
 	state, err = a.ReviewRecords.LoadReview(ctx, m.ID)
