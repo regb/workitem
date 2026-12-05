@@ -3,11 +3,14 @@ package git
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // exchangeFixture is a bare store with main and an item branch, and a slot
@@ -85,6 +88,21 @@ func (f exchangeFixture) fetch(path string) (ExportedSnapshot, error) {
 func (f exchangeFixture) storeRefs() string {
 	f.t.Helper()
 	return runGit(f.t, f.store, nil, "for-each-ref", "--format=%(refname) %(objectname)")
+}
+
+// storeObjects lists the files of the store's object directory.
+func (f exchangeFixture) storeObjects() string {
+	f.t.Helper()
+	var names []string
+	root := filepath.Join(f.store, "objects")
+	filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err == nil && p != root {
+			rel, _ := filepath.Rel(root, p)
+			names = append(names, rel)
+		}
+		return nil
+	})
+	return strings.Join(names, " ")
 }
 
 func (f exchangeFixture) commitInSlot(name string) string {
@@ -183,11 +201,17 @@ func TestFetchSlotExportRefusesHostileBundles(t *testing.T) {
 			f := newExchangeFixture(t)
 			path := build(f)
 			before := f.storeRefs()
+			objects := f.storeObjects()
 			got, err := f.fetch(path)
 			if err == nil {
 				t.Fatalf("accepted: %+v", got)
 			}
 			t.Log(err)
+			// Nothing of a refused export stays in the store's objects, nor
+			// does its quarantine.
+			if after := f.storeObjects(); after != objects {
+				t.Fatalf("refused export left objects:\nbefore %s\nafter  %s", objects, after)
+			}
 			for _, line := range strings.Split(f.storeRefs(), "\n") {
 				if !strings.Contains(before, line) {
 					t.Fatalf("refused export changed %s", line)
@@ -197,6 +221,87 @@ func TestFetchSlotExportRefusesHostileBundles(t *testing.T) {
 				t.Fatal("main moved")
 			}
 		})
+	}
+}
+
+// The export's time is when the daemon received it, not the date the slot
+// gave its snapshot.
+func TestFetchSlotExportRecordsReceiveTime(t *testing.T) {
+	f := newExchangeFixture(t)
+	f.commitInSlot("b.txt")
+	tree := runGit(t, f.slot, nil, "write-tree")
+	head := runGit(t, f.slot, nil, "rev-parse", "HEAD")
+	cmd := exec.Command("git", "-C", f.slot, "commit-tree", tree, "-p", head, "-m", "dated")
+	cmd.Env = append(os.Environ(), "GIT_COMMITTER_DATE=2001-01-01T00:00:00Z", "GIT_COMMITTER_NAME=s", "GIT_COMMITTER_EMAIL=s@x", "GIT_AUTHOR_NAME=s", "GIT_AUTHOR_EMAIL=s@x")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot := strings.TrimSpace(string(out))
+	runGit(t, f.slot, nil, "update-ref", ExportSnapshotRef, snapshot)
+	start := time.Now().Add(-2 * time.Second)
+	got, err := f.fetch(f.bundle(ExportSnapshotRef, "^"+f.main))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Time.Before(start) {
+		t.Fatalf("export time %s is the slot's", got.Time)
+	}
+	stored, err := New("git").SlotExportTime(context.Background(), f.store, f.refs, snapshot)
+	if err != nil || !stored.Equal(got.Time) {
+		t.Fatalf("stored time %s, %v; want %s", stored, err, got.Time)
+	}
+	// Without a receive record (an older export), the snapshot's date.
+	runGit(t, f.store, nil, "update-ref", "-d", f.refs.Received())
+	if old, err := New("git").SlotExportTime(context.Background(), f.store, f.refs, snapshot); err != nil || old.Year() != 2001 {
+		t.Fatal(old, err)
+	}
+}
+
+// The store's Git refuses a bad object in an export: the probe clone slots
+// require at claim and in the placement doctor.
+func TestCheckExportObjectChecks(t *testing.T) {
+	if err := New("git").probeExportObjectChecks(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := New("git").CheckExportObjectChecks(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := New(filepath.Join(t.TempDir(), "no-git")).CheckExportObjectChecks(context.Background()); err == nil {
+		t.Fatal("a missing Git passed the probe")
+	}
+}
+
+// A slot that sends large exports the store refuses, again and again, does
+// not grow the store: refused objects never leave the quarantine.
+func TestRepeatedRefusedExportsDoNotGrowTheStore(t *testing.T) {
+	f := newExchangeFixture(t)
+	objects := f.storeObjects()
+	for i := 0; i < 3; i++ {
+		f.commitInSlot(fmt.Sprintf("c%d.txt", i))
+		data := make([]byte, 4<<20)
+		if _, err := rand.Read(data); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(f.slot, "large.bin"), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, f.slot, nil, "add", "large.bin")
+		tree := runGit(t, f.slot, nil, "write-tree")
+		head := runGit(t, f.slot, nil, "rev-parse", "HEAD")
+		// Two parents: refused after its objects arrived and passed checks.
+		merge := runGit(t, f.slot, []byte("two"), "commit-tree", tree, "-p", head, "-p", f.main)
+		runGit(t, f.slot, nil, "update-ref", ExportSnapshotRef, merge)
+		path := f.bundle(ExportSnapshotRef, "^"+f.main)
+		if info, _ := os.Stat(path); info.Size() < 4<<20 {
+			t.Fatalf("bundle of %d bytes", info.Size())
+		}
+		if _, err := f.fetch(path); err == nil {
+			t.Fatal("accepted")
+		}
+		if after := f.storeObjects(); after != objects {
+			t.Fatalf("export %d grew the store: %s", i, after)
+		}
 	}
 }
 

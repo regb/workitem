@@ -1,6 +1,7 @@
 package git
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -8,6 +9,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -50,8 +53,12 @@ func storeArgs(store string, args ...string) []string {
 }
 
 func (c Client) storeCommand(ctx context.Context, store string, stdin io.Reader, stdout io.Writer, args ...string) error {
+	return c.storeCommandEnv(ctx, store, nil, stdin, stdout, args...)
+}
+
+func (c Client) storeCommandEnv(ctx context.Context, store string, env []string, stdin io.Reader, stdout io.Writer, args ...string) error {
 	cmd := exec.CommandContext(ctx, c.Executable(), storeArgs(store, args...)...)
-	cmd.Env = append(repositoryEnvironment(), "GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(append(repositoryEnvironment(), "GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0"), env...)
 	cmd.Stdin = stdin
 	var stderr limitedReviewBuffer
 	stderr.limit = 64 << 10
@@ -123,19 +130,23 @@ func (c Client) StoreHasCommits(ctx context.Context, store string, shas []string
 	return has, nil
 }
 
-// BundleForSlot writes a bundle of the store's refs to w, leaving out what
-// is reachable from have (commits the slot reports holding; those the store
-// does not know are ignored). It reports false and writes nothing when the
-// slot already has every commit the refs name.
-func (c Client) BundleForSlot(ctx context.Context, store string, refs []string, have []string, w io.Writer) (bool, error) {
+// SlotBundle is what a bundle for a slot carries: the store's refs, minus
+// what the slot reports holding.
+type SlotBundle struct{ args []string }
+
+// PlanSlotBundle decides what a bundle of the store's refs for a slot
+// carries, leaving out what is reachable from have (commits the slot reports
+// holding; those the store does not know are ignored). It reports false when
+// the slot already has every commit the refs name.
+func (c Client) PlanSlotBundle(ctx context.Context, store string, refs []string, have []string) (SlotBundle, bool, error) {
 	known, err := c.StoreHasCommits(ctx, store, have)
 	if err != nil {
-		return false, err
+		return SlotBundle{}, false, err
 	}
 	args := []string{}
 	for _, ref := range refs {
 		if !strings.HasPrefix(ref, "refs/") {
-			return false, fmt.Errorf("bundle needs full ref names, not %q", ref)
+			return SlotBundle{}, false, fmt.Errorf("bundle needs full ref names, not %q", ref)
 		}
 		args = append(args, ref)
 	}
@@ -144,25 +155,57 @@ func (c Client) BundleForSlot(ctx context.Context, store string, refs []string, 
 	}
 	count, err := c.storeOutput(ctx, store, append([]string{"rev-list", "--count"}, args...)...)
 	if err != nil {
+		return SlotBundle{}, false, err
+	}
+	return SlotBundle{args: args}, count != "0", nil
+}
+
+// WriteSlotBundle streams a planned bundle to w as Git writes it: nothing
+// of it is held in the daemon's memory.
+func (c Client) WriteSlotBundle(ctx context.Context, store string, bundle SlotBundle, w io.Writer) error {
+	if len(bundle.args) == 0 {
+		return fmt.Errorf("empty slot bundle")
+	}
+	return c.storeCommand(ctx, store, nil, w, append([]string{"bundle", "create", "-q", "-"}, bundle.args...)...)
+}
+
+// BundleForSlot plans and writes a bundle for a slot to w. It reports false
+// and writes nothing when the slot already has every commit the refs name.
+func (c Client) BundleForSlot(ctx context.Context, store string, refs []string, have []string, w io.Writer) (bool, error) {
+	bundle, needed, err := c.PlanSlotBundle(ctx, store, refs, have)
+	if err != nil || !needed {
 		return false, err
 	}
-	if count == "0" {
-		return false, nil
-	}
-	return true, c.storeCommand(ctx, store, nil, w, append([]string{"bundle", "create", "-q", "-"}, args...)...)
+	return true, c.WriteSlotBundle(ctx, store, bundle, w)
 }
 
 // ExportedSnapshot is what a slot's export bundle gave the store.
 type ExportedSnapshot struct {
 	Head, Snapshot string
-	// Time is the snapshot's committer time: when the slot was exported.
+	// Time is when the daemon received the export, recorded by the store
+	// (the snapshot's own dates are the slot's to choose).
 	Time time.Time
 }
+
+// Received names a tag object the daemon writes on accepting an export: it
+// points at the snapshot and its tagger date is the daemon's receive time.
+func (r SlotRefs) Received() string { return r.Prefix + "/received" }
+
+// maxBundleHeader bounds the header lines of an export bundle.
+const maxBundleHeader = 1 << 20
 
 // FetchSlotExport validates an export bundle from a slot and fetches it into
 // the item's quarantine refs, and nowhere else. The bundle must carry exactly
 // ExportSnapshotRef, a commit with one parent: the slot's head. Its
-// prerequisites must be in the store. Objects are checked as they arrive.
+// prerequisites must be in the store.
+//
+// Its objects never enter the store's object database before they are
+// accepted: the pack is indexed with `index-pack --strict` (object checks
+// that do not depend on whether this Git checks objects when fetching from a
+// bundle) into a temporary object directory inside the store, with the store
+// as an alternate, as Git quarantines a push. Only once every check passed
+// are its packs moved into the store and the refs set. A refused export
+// leaves nothing behind.
 func (c Client) FetchSlotExport(ctx context.Context, store, bundle string, refs SlotRefs) (ExportedSnapshot, error) {
 	var result ExportedSnapshot
 	info, err := os.Stat(bundle)
@@ -187,21 +230,34 @@ func (c Client) FetchSlotExport(ctx context.Context, store, bundle string, refs 
 	if _, err := c.storeOutput(ctx, store, "bundle", "verify", "-q", bundle); err != nil {
 		return result, fmt.Errorf("export bundle does not apply to the store: %w", err)
 	}
-	// Fetched into a ref of its own, so that a refused snapshot never
-	// replaces the latest accepted export.
-	incoming := refs.Prefix + "/incoming"
-	defer func() { _ = c.DeleteStoreRef(context.WithoutCancel(ctx), store, incoming) }()
-	if _, err := c.storeOutput(ctx, store, "-c", "transfer.fsckObjects=true", "-c", "fetch.fsckObjects=true", "fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--no-auto-gc", "--no-auto-maintenance", "--quiet", bundle, "+"+ExportSnapshotRef+":"+incoming); err != nil {
-		return result, fmt.Errorf("fetch export bundle: %w", err)
-	}
-	fetched, err := c.StoreRef(ctx, store, incoming)
+	objects, err := c.storeObjectDirectory(ctx, store)
 	if err != nil {
 		return result, err
 	}
-	if fetched != sha {
+	quarantine, err := os.MkdirTemp(objects, "wi-incoming-")
+	if err != nil {
+		return result, fmt.Errorf("export quarantine: %w", err)
+	}
+	defer os.RemoveAll(quarantine)
+	if err := os.Mkdir(filepath.Join(quarantine, "pack"), 0o755); err != nil {
+		return result, fmt.Errorf("export quarantine: %w", err)
+	}
+	// GIT_QUARANTINE_PATH makes Git refuse any ref update while objects are
+	// only in the quarantine.
+	env := []string{"GIT_OBJECT_DIRECTORY=" + quarantine, "GIT_ALTERNATE_OBJECT_DIRECTORIES=" + objects, "GIT_QUARANTINE_PATH=" + quarantine}
+	if err := c.indexBundlePack(ctx, store, bundle, env); err != nil {
+		return result, fmt.Errorf("fetch export bundle: %w", err)
+	}
+	quarantined := func(args ...string) (string, error) {
+		var out limitedReviewBuffer
+		out.limit = 8 << 20
+		err := c.storeCommandEnv(ctx, store, env, nil, &out, args...)
+		return strings.TrimSpace(out.String()), err
+	}
+	if kind, err := quarantined("cat-file", "-t", sha); err != nil || kind != "commit" {
 		return result, fmt.Errorf("export bundle snapshot %s did not arrive", sha)
 	}
-	parents, err := c.storeOutput(ctx, store, "rev-list", "--parents", "--max-count=1", sha)
+	parents, err := quarantined("rev-list", "--parents", "--max-count=1", sha)
 	if err != nil {
 		return result, err
 	}
@@ -209,19 +265,126 @@ func (c Client) FetchSlotExport(ctx context.Context, store, bundle string, refs 
 	if len(fields) != 2 || fields[0] != sha || !ValidCommitSHA(fields[1]) {
 		return result, fmt.Errorf("export snapshot %s must have exactly one parent", sha)
 	}
-	stamp, err := c.storeOutput(ctx, store, "show", "-s", "--format=%ct", sha)
+	// Everything the snapshot reaches is either new and checked, or already
+	// the store's.
+	if _, err := quarantined("rev-list", "--objects", "--quiet", sha, "--not", "--all"); err != nil {
+		return result, fmt.Errorf("export snapshot %s is not connected: %w", sha, err)
+	}
+	if err := migrateQuarantine(quarantine, objects); err != nil {
+		return result, fmt.Errorf("accept export objects: %w", err)
+	}
+	received := time.Now().UTC().Truncate(time.Second)
+	tag, err := c.writeReceivedTag(ctx, store, sha, received)
 	if err != nil {
 		return result, err
 	}
-	seconds, err := strconv.ParseInt(stamp, 10, 64)
-	if err != nil {
-		return result, fmt.Errorf("export snapshot time: %w", err)
-	}
-	result = ExportedSnapshot{Head: fields[1], Snapshot: sha, Time: time.Unix(seconds, 0).UTC()}
-	if err := c.UpdateStoreRefs(ctx, store, []RefUpdate{{Ref: refs.Head(), New: result.Head}, {Ref: refs.Snapshot(), New: result.Snapshot}}); err != nil {
+	result = ExportedSnapshot{Head: fields[1], Snapshot: sha, Time: received}
+	if err := c.UpdateStoreRefs(ctx, store, []RefUpdate{{Ref: refs.Head(), New: result.Head}, {Ref: refs.Snapshot(), New: result.Snapshot}, {Ref: refs.Received(), New: tag}}); err != nil {
 		return result, err
 	}
 	return result, nil
+}
+
+// storeObjectDirectory is the store's object directory, absolute.
+func (c Client) storeObjectDirectory(ctx context.Context, store string) (string, error) {
+	objects, err := c.storeOutput(ctx, store, "rev-parse", "--git-path", "objects")
+	if err != nil {
+		return "", err
+	}
+	return filepath.Abs(objects)
+}
+
+// indexBundlePack feeds the pack after a bundle's header to index-pack.
+func (c Client) indexBundlePack(ctx context.Context, store, bundle string, env []string) error {
+	file, err := os.Open(bundle)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	reader := bufio.NewReader(io.LimitReader(file, MaxExportBundle))
+	read := 0
+	for first := true; ; first = false {
+		line, err := reader.ReadString('\n')
+		read += len(line)
+		if err != nil || read > maxBundleHeader {
+			return fmt.Errorf("malformed bundle header")
+		}
+		if first && line != "# v2 git bundle\n" && line != "# v3 git bundle\n" {
+			return fmt.Errorf("not a bundle")
+		}
+		if line == "\n" {
+			break
+		}
+	}
+	return c.storeCommandEnv(ctx, store, env, reader, io.Discard, "index-pack", "--stdin", "--fix-thin", "--strict")
+}
+
+// migrateQuarantine moves accepted packs into the store, each index after
+// its pack, so that no reader sees an index whose pack is missing.
+func migrateQuarantine(quarantine, objects string) error {
+	entries, err := os.ReadDir(filepath.Join(quarantine, "pack"))
+	if err != nil {
+		return err
+	}
+	rank := func(name string) int {
+		switch filepath.Ext(name) {
+		case ".pack":
+			return 0
+		case ".idx":
+			return 2
+		default:
+			return 1
+		}
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Type().IsRegular() && strings.HasPrefix(entry.Name(), "pack-") {
+			names = append(names, entry.Name())
+		}
+	}
+	sort.SliceStable(names, func(i, j int) bool { return rank(names[i]) < rank(names[j]) })
+	for _, name := range names {
+		target := filepath.Join(objects, "pack", name)
+		if _, err := os.Lstat(target); err == nil {
+			continue // the store already has this pack
+		}
+		if err := os.Rename(filepath.Join(quarantine, "pack", name), target); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeReceivedTag records when the daemon accepted snapshot.
+func (c Client) writeReceivedTag(ctx context.Context, store, snapshot string, at time.Time) (string, error) {
+	body := fmt.Sprintf("object %s\ntype commit\ntag wi-export\ntagger Wi <wi@localhost> %d +0000\n\nreceived by wi\n", snapshot, at.Unix())
+	var out limitedReviewBuffer
+	out.limit = 4 << 10
+	if err := c.storeCommand(ctx, store, strings.NewReader(body), &out, "mktag"); err != nil {
+		return "", err
+	}
+	tag := strings.TrimSpace(out.String())
+	if !ValidCommitSHA(tag) {
+		return "", fmt.Errorf("mktag returned %q", tag)
+	}
+	return tag, nil
+}
+
+// SlotExportTime is when the daemon received the export whose snapshot is
+// snapshot. An export recorded before receive times were kept falls back to
+// the snapshot's committer time.
+func (c Client) SlotExportTime(ctx context.Context, store string, refs SlotRefs, snapshot string) (time.Time, error) {
+	var out limitedReviewBuffer
+	out.limit = 64 << 10
+	if err := c.storeCommand(ctx, store, nil, &out, "for-each-ref", "--format=%(objecttype) %(*objectname) %(taggerdate:unix)", refs.Received()); err == nil {
+		fields := strings.Fields(out.String())
+		if len(fields) == 3 && fields[0] == "tag" && fields[1] == snapshot {
+			if seconds, err := strconv.ParseInt(fields[2], 10, 64); err == nil {
+				return time.Unix(seconds, 0).UTC(), nil
+			}
+		}
+	}
+	return c.CommitTime(ctx, store, snapshot)
 }
 
 // RefUpdate moves Ref to New, only from Old when Old is set. Old "absent"
