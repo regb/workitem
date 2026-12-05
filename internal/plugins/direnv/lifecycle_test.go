@@ -129,3 +129,16 @@ func TestInheritedCleanupRunsWithLoadingDisabled(t *testing.T) {
 		t.Fatal("inherited project state survived", err)
 	}
 }
+
+// A checkout with no host path (a clone slot) has no .envrc direnv could
+// read: nothing is inspected, allowed or run, and the daemon's own directory
+// is never used instead.
+func TestNoHostCheckoutLoadsNothing(t *testing.T) {
+	_, path := fixtureRC(t)
+	client := &lifecycleClient{status: adapter.Status{Found: true, RCPath: path}}
+	p := plugin.Pipeline{Hooks: []plugin.Hooks{New(client)}}
+	env, _, _, err := p.Environment(context.Background(), "runtime", plugin.EnvironmentRequest{Subject: plugin.Subject{CheckoutPath: ""}, Values: map[string]string{"HOME": "/home/agent"}})
+	if err != nil || client.allowed != 0 || client.executed != 0 || env["VALUE"] != "" {
+		t.Fatal(client, env, err)
+	}
+}

@@ -124,6 +124,9 @@ type App struct {
 	Clock                   Clock
 	NewID                   func() (string, error)
 	SelfPath                string
+	// SlotNotice tells an item's agent about its clone slot: its branch moved
+	// in the store, or its upstream was refreshed after a refusal.
+	SlotNotice func(ctx context.Context, item, kind, text string)
 	// Environment is the daemon's own environment, the base of an agent
 	// runtime's outside tmux. When nil, the process environment is used.
 	Environment           map[string]string
@@ -220,7 +223,7 @@ func (a *App) itemService() *itemcore.Service {
 func (a *App) workspaceService() *workspacecore.Service {
 	return workspacecore.New(a.Store, a.Git, a.Tmux, a.Preparation.PrepareCheckout, a.ResolveItem, func(runtime *model.AgentRuntime) bool {
 		return a.primaryAgentService().ObserveOwnership(runtime).ProcessAlive
-	}, a.now).WithPlacementProfiles(a.LoadPlacementProfiles).WithPlacementRegistry(a.PlacementRegistry)
+	}, a.now).WithPlacementProfiles(a.LoadPlacementProfiles).WithPlacementRegistry(a.PlacementRegistry).WithClone(a.cloneOptions())
 }
 func (a *App) primaryAgentService() *agentcore.Service {
 	service := agentcore.New(a.Store, a.Process, a.Git, a.Tmux, a.ResolveItem, func() (string, error) { return a.NewID() }, a.now, func(ctx context.Context, itemID string) (bool, error) {

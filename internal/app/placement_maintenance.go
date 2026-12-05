@@ -260,18 +260,25 @@ func (a *App) claimedSlotIDs() (map[string]bool, error) {
 // since the slot was listed. Reuse makes slot IDs deterministic, and create
 // returns an existing slot for its ID, so a claim reserving the ID of an
 // orphan left by a forced close takes that orphan over. Claims reserve under
-// the repository's slot-assignment lock; holding it while reading the claims
-// again and destroying keeps a new reservation from being destroyed. A slot
-// that does not name its repository holds back every repository.
+// the repository's slot-assignment lock; reading the claims again and
+// marking the slot under it keeps a new reservation from being destroyed. A
+// slot that does not name its repository holds back every repository.
 func (a *App) destroyOrphanSlot(ctx context.Context, backend *placement.Backend, slot slotprotocol.Slot) (bool, error) {
 	unlock := workspacecore.LockSlotAssignment(slot.Labels[slotprotocol.LabelRepository])
-	defer unlock()
 	known, err := a.claimedSlotIDs()
 	if err != nil {
+		unlock()
 		return false, err
 	}
 	if known[slot.SlotID] {
+		unlock()
 		return false, nil
 	}
+	// Marked under the lock, destroyed outside it: a slow or unreachable
+	// destroy does not hold back every claim in the repository. A claim
+	// reserving this ID meanwhile is refused until the destroy ends.
+	done := workspacecore.BeginCollect(slot.SlotID)
+	unlock()
+	defer done()
 	return true, backend.Destroy(ctx, slot.Handle)
 }

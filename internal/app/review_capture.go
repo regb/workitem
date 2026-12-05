@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	reviewcore "github.com/regb/workitem/internal/app/core/review"
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/model"
 )
 
@@ -60,6 +61,10 @@ func (a *App) CaptureCheckpoint(ctx context.Context, opts CheckpointOptions) (Ch
 	if out, found, err := existing(state); found {
 		return out, err
 	}
+	previousHead := ""
+	if n := len(state.Revisions); n > 0 {
+		previousHead = state.Revisions[n-1].Head
+	}
 	trigger := opts.Trigger
 	if trigger == "" {
 		trigger = "manual"
@@ -73,6 +78,12 @@ func (a *App) CaptureCheckpoint(ctx context.Context, opts CheckpointOptions) (Ch
 	m, guard, err := a.lockItemOperation(ctx, opts.ResolveOptions)
 	if err != nil {
 		return CheckpointResult{}, err
+	}
+	if workspacecore.IsClone(m) {
+		// A clone's capture is an export. After the locks are released: an
+		// export that moved the branch refreshes the slots that see it; one
+		// refused by the fence tells the agent to rebase.
+		defer a.afterCloneExport(context.WithoutCancel(ctx), m, previousHead, snapshot.Head)
 	}
 	defer guard.Release()
 	state, err = a.ReviewRecords.LoadReview(ctx, m.ID)

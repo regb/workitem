@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -106,6 +107,11 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 			return MergeResult{}, err
 		}
 		opts.Target = target.Branch
+	}
+	// A clone slot sees its upstream as it was when last refreshed: refresh
+	// it before the merge is attempted, so a refusal names current commits.
+	if err := a.refreshCloneBeforeMerge(ctx, ResolveOptions{Selector: opts.Selector, CWD: opts.CWD, Env: opts.Env}); err != nil {
+		return MergeResult{}, err
 	}
 	input, err := a.captureMergeInput(ctx, opts)
 	if err != nil {
@@ -232,15 +238,55 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if err != nil {
 		return res, fmt.Errorf("resolve source HEAD: %w", err)
 	}
-	res.TargetOldSHA, err = mg.ResolveBranchSHA(ctx, repoRoot, target)
-	if err != nil {
-		return res, fmt.Errorf("target must be an existing local branch %q: %w", target, err)
-	}
 	targetWorktree, err := mg.TargetWorktreeForBranch(ctx, repoRoot, target)
 	if err != nil {
 		return res, fmt.Errorf("inspect target worktree: %w", err)
 	}
 	var targetSlot workspacecore.Slot
+	targetClone := false
+	if targetWorktree == nil {
+		// A target checked out in another item's clone slot has no worktree
+		// of the store. Its slot is exported first, so the store's branch is
+		// the target's real head; its uncommitted work stays in the slot.
+		cloneTarget, found, err := a.cloneItemForBranch(m.Repository.ID, target, m.ID)
+		if err != nil {
+			return res, err
+		}
+		if found {
+			targetOperation, err := lock.TryAcquire(a.Store.LockPath(cloneTarget.ID) + ".operation")
+			if err != nil {
+				return res, fmt.Errorf("target item is busy; retry merge: %w", err)
+			}
+			defer targetOperation.Release()
+			lockedTarget, err := a.ResolveItem(ctx, ResolveOptions{Selector: cloneTarget.ID})
+			if err != nil {
+				return res, err
+			}
+			if !reviewClaimMatches(lockedTarget, cloneTarget.Checkout.Claim.ID, cloneTarget.Checkout.Claim.Generation) || !workspacecore.IsClone(lockedTarget) {
+				return res, fmt.Errorf("target workspace claim changed; retry merge")
+			}
+			targetSlot, err = a.workspaceSlots().Slot(ctx, lockedTarget)
+			if err != nil {
+				return res, err
+			}
+			if err := targetSlot.Ensure(ctx); err != nil {
+				return res, fmt.Errorf("target branch %s is in an unavailable slot: %w", target, err)
+			}
+			exported, err := targetSlot.Export(ctx)
+			if err != nil {
+				return res, fmt.Errorf("export target slot: %w", err)
+			}
+			if exported.Behind {
+				return res, fmt.Errorf("target item %s is behind its branch; its agent must rebase onto origin/self before anything merges into it; target unchanged", cloneTarget.ID)
+			}
+			targetClone = true
+			res.TargetManagedWorkItemID = cloneTarget.ID
+		}
+	}
+	res.TargetOldSHA, err = mg.ResolveBranchSHA(ctx, repoRoot, target)
+	if err != nil {
+		return res, fmt.Errorf("target must be an existing local branch %q: %w", target, err)
+	}
 	if targetWorktree != nil {
 		if target == m.Repository.IntegrationBranch {
 			return res, fmt.Errorf("integration branch %s is checked out at %s; release that checkout before merging", target, targetWorktree.Path)
@@ -280,7 +326,7 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		if err := targetSlot.Ensure(ctx); err != nil {
 			return res, fmt.Errorf("target branch %s is registered at unavailable worktree %s; repair it: %w", target, targetWorktree.Path, err)
 		}
-		if err := targetSlot.Export(ctx); err != nil {
+		if _, err := targetSlot.Export(ctx); err != nil {
 			return res, err
 		}
 		if branch, err := workspacecore.GitOperations(targetSlot).CurrentBranch(ctx); err != nil || branch != target {
@@ -338,6 +384,13 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	}
 	merged, err := mg.StoreMerge(ctx, repoRoot, input.Base, input.Commit, input.Head, res.TargetOldSHA, opts.Rebase, message)
 	if err != nil {
+		var conflict *gitpkg.MergeConflictError
+		if errors.As(err, &conflict) && workspacecore.IsClone(m) {
+			// The agent rebases in its slot: give it the target's commits.
+			if _, importErr := slot.Import(ctx); importErr != nil {
+				res.Warnings = append(res.Warnings, "refresh slot after conflict: "+importErr.Error())
+			}
+		}
 		return res, err
 	}
 	final, tree := merged.Commit, merged.Tree
@@ -403,8 +456,12 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		}
 		res.SourceCommitted = true
 	}
-	if err := slot.Export(ctx); err != nil {
+	exported, err := slot.Export(ctx, attachedPaths...)
+	if err != nil {
 		return res, err
+	}
+	if exported.Behind {
+		return res, fmt.Errorf("the item's branch has commits its slot lacks; rebase onto origin/self and request again; target unchanged")
 	}
 	source, err := workspacecore.GitOperations(slot).Head(ctx)
 	if err != nil {
@@ -448,8 +505,10 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		return res, fmt.Errorf("source branch or HEAD changed before target publication")
 	}
 	if targetSlot != nil {
-		if err := targetSlot.Export(ctx); err != nil {
+		if exported, err := targetSlot.Export(ctx); err != nil {
 			return res, err
+		} else if exported.Behind {
+			return res, fmt.Errorf("target checkout fell behind its branch before publication")
 		}
 		branch, branchErr := workspacecore.GitOperations(targetSlot).CurrentBranch(ctx)
 		head, headErr := workspacecore.GitOperations(targetSlot).Head(ctx)
@@ -483,21 +542,48 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		return res, fmt.Errorf("target published at %s; recording merge failed: %w", final, err)
 	}
 	res.Recorded = true
-	currentBranch, branchErr = workspacecore.GitOperations(slot).CurrentBranch(durableCtx)
-	currentHead, headErr = workspacecore.GitOperations(slot).Head(durableCtx)
-	if branchErr != nil || headErr != nil || currentBranch != res.SourceBranch || currentHead != final {
-		return res, fmt.Errorf("target published at %s; source moved again, checkout synchronization skipped", final)
+	if workspacecore.IsClone(m) {
+		// The store moved the item's branch; the slot has not seen it. The
+		// import advances the slot's branch in place, or leaves it for its
+		// agent to rebase onto origin/self.
+		imported, err := slot.Import(durableCtx)
+		if err != nil {
+			return res, fmt.Errorf("target published at %s; source import failed: %w", final, err)
+		}
+		if imported.Behind {
+			res.Warnings = append(res.Warnings, "the source slot moved during the merge and was left behind its branch; its agent must rebase onto origin/self")
+		}
+	} else {
+		currentBranch, branchErr = workspacecore.GitOperations(slot).CurrentBranch(durableCtx)
+		currentHead, headErr = workspacecore.GitOperations(slot).Head(durableCtx)
+		if branchErr != nil || headErr != nil || currentBranch != res.SourceBranch || currentHead != final {
+			return res, fmt.Errorf("target published at %s; source moved again, checkout synchronization skipped", final)
+		}
+		if err := workspacecore.GitOperations(slot).EnsureNoOperationInProgress(durableCtx, "synchronize merged source"); err != nil {
+			return res, fmt.Errorf("target published at %s; source synchronization skipped: %w", final, err)
+		}
+		// Ref publication changed HEAD but not the source index. A two-tree update
+		// refuses any concurrent edits that overlap the integration, preserving work.
+		if err := workspacecore.GitOperations(slot).ReadTreeMergeUpdate(durableCtx, source, final); err != nil {
+			return res, fmt.Errorf("target published at %s; source checkout synchronization failed, work preserved: %w", final, err)
+		}
+		if _, err := slot.Import(durableCtx); err != nil {
+			return res, fmt.Errorf("target published at %s; source import failed: %w", final, err)
+		}
 	}
-	if err := workspacecore.GitOperations(slot).EnsureNoOperationInProgress(durableCtx, "synchronize merged source"); err != nil {
-		return res, fmt.Errorf("target published at %s; source synchronization skipped: %w", final, err)
-	}
-	// Ref publication changed HEAD but not the source index. A two-tree update
-	// refuses any concurrent edits that overlap the integration, preserving work.
-	if err := workspacecore.GitOperations(slot).ReadTreeMergeUpdate(durableCtx, source, final); err != nil {
-		return res, fmt.Errorf("target published at %s; source checkout synchronization failed, work preserved: %w", final, err)
-	}
-	if err := slot.Import(durableCtx); err != nil {
-		return res, fmt.Errorf("target published at %s; source import failed: %w", final, err)
+	if targetClone && res.TargetAdvanced {
+		imported, err := targetSlot.Import(durableCtx)
+		if err != nil {
+			return res, fmt.Errorf("target published at %s; target import failed: %w", final, err)
+		}
+		res.TargetSynced = imported.Advanced
+		if imported.Behind {
+			res.Warnings = append(res.Warnings, "the target slot's changes overlap the merge or it moved; it is left behind its branch until its agent rebases onto origin/self")
+		}
+		data := map[string]any{"source_item_id": m.ID, "target_branch": target, "old_sha": res.TargetOldSHA, "new_sha": final, "slot_advanced": imported.Advanced}
+		if err := a.Store.AppendEvent(durableCtx, res.TargetManagedWorkItemID, model.NewEvent(a.now(), "checkout.updated_by_merge", "wi", data)); err != nil {
+			res.Warnings = append(res.Warnings, "target item event: "+err.Error())
+		}
 	}
 	if res.TargetWorktreePath != "" && res.TargetAdvanced {
 		branch, branchErr := workspacecore.GitOperations(targetSlot).CurrentBranch(durableCtx)
@@ -514,7 +600,7 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		if err := workspacecore.GitOperations(targetSlot).ReadTreeMergeUpdate(durableCtx, res.TargetOldSHA, final); err != nil {
 			return res, fmt.Errorf("target published at %s; target checkout synchronization failed: %w", final, err)
 		}
-		if err := targetSlot.Import(durableCtx); err != nil {
+		if _, err := targetSlot.Import(durableCtx); err != nil {
 			return res, fmt.Errorf("target published at %s; target import failed: %w", final, err)
 		}
 		res.TargetSynced = true
@@ -534,6 +620,39 @@ type mergeInput struct {
 	CapturedHead    string
 	ClaimID         string
 	ClaimGeneration uint64
+}
+
+// refreshCloneBeforeMerge imports into the item's clone slot, if it has one.
+func (a *App) refreshCloneBeforeMerge(ctx context.Context, opts ResolveOptions) error {
+	m, err := a.ResolveItem(ctx, opts)
+	if err != nil || !workspacecore.IsClone(m) {
+		return nil
+	}
+	m, operation, err := a.lockItemOperation(ctx, ResolveOptions{Selector: m.ID})
+	if err != nil {
+		return err
+	}
+	defer operation.Release()
+	_, err = a.refreshLockedCloneSlot(ctx, m.ID)
+	return err
+}
+
+// cloneItemForBranch finds the active item, other than except, whose clone
+// slot has branch checked out.
+func (a *App) cloneItemForBranch(repository, branch, except string) (model.Manifest, bool, error) {
+	items, errs := a.Store.ListManifests()
+	if len(errs) > 0 {
+		return model.Manifest{}, false, errs[0]
+	}
+	for _, item := range items {
+		if item.ID == except || item.Repository.ID != repository || !workspacecore.IsClone(item) {
+			continue
+		}
+		if expectedCheckoutBranch(item) == branch {
+			return item, true, nil
+		}
+	}
+	return model.Manifest{}, false, nil
 }
 
 func (a *App) ensureMergeClean(ctx context.Context, m model.Manifest) error {

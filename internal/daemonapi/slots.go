@@ -2,6 +2,7 @@ package daemonapi
 
 import (
 	"context"
+	"time"
 
 	"github.com/regb/workitem/internal/app"
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
@@ -32,12 +33,25 @@ func (s observationSlot) Head(ctx context.Context) (string, error) {
 	return workspacecore.GitOperations(s.Slot).Head(ctx)
 }
 
+// observationSlot forwards a clone slot's export time; host slots have none.
+type staleObservationSlot struct {
+	observationSlot
+	stale coordinator.StaleObservation
+}
+
+func (s staleObservationSlot) ObservedAt(ctx context.Context) (time.Time, bool) {
+	return s.stale.ObservedAt(ctx)
+}
+
 func observationSlots(a *app.App) coordinator.ObservationSlots {
 	slots := workspacecore.NewSlots(a.Git, a.ResolveItem).WithPlacementRegistry(a.PlacementRegistry)
 	return func(ctx context.Context, m model.Manifest) (coordinator.ObservationSlot, error) {
 		slot, err := slots.Slot(ctx, m)
 		if err != nil {
 			return nil, err
+		}
+		if stale, ok := slot.(coordinator.StaleObservation); ok {
+			return staleObservationSlot{observationSlot: observationSlot{Slot: slot}, stale: stale}, nil
 		}
 		return observationSlot{Slot: slot}, nil
 	}

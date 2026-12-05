@@ -184,8 +184,16 @@ func (r *Registry) Profile(ctx context.Context, p model.PlacementProfile) (*Back
 		return nil, description, fmt.Errorf("profile claims %s isolation, but slot driver %q enforces %s", p.Isolation, p.Driver, description.Capabilities.Isolation)
 	}
 	// What is not implemented yet. Later milestones lift these limits.
-	if p.CheckoutMode != "worktree" || p.Isolation != "none" || description.Kind != "host" || description.Capabilities.Isolation != "none" || !description.Capabilities.Mount || !description.Capabilities.Sockets {
-		return nil, description, fmt.Errorf("milestone 3 supports only non-isolating host drivers with mounted worktrees and sockets")
+	// A clone needs no mount, but the agent still reaches the daemon and its
+	// runtime sockets directly: there is no relayed transport yet.
+	if p.Isolation != "none" || description.Kind != "host" || description.Capabilities.Isolation != "none" || !description.Capabilities.Sockets {
+		return nil, description, fmt.Errorf("only non-isolating host drivers with shared sockets are supported so far")
+	}
+	if p.CheckoutMode == "worktree" && !description.Capabilities.Mount {
+		return nil, description, fmt.Errorf("a worktree checkout needs a driver that mounts host paths")
+	}
+	if p.CheckoutMode == "clone" && p.Driver == "host" {
+		return nil, description, fmt.Errorf("the host driver's checkout is a worktree of the store; use a slot driver for a clone")
 	}
 	if p.Reuse != "slot" && p.Reuse != "none" {
 		return nil, description, fmt.Errorf("prepared-image reuse is not implemented")

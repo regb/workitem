@@ -88,7 +88,8 @@ func (s *Server) PlanClose(ctx context.Context, req *connect.Request[v1.PlanClos
 		return nil, rpcError(err)
 	}
 	out.AbortsTurn = runtime.Online && s.App.AgentBusy(ctx, m.ID)
-	changes, err := s.App.ItemUncommittedChanges(ctx, resolve(m.ID))
+	// Closing commits what is uncommitted now, so the plan reads it now.
+	changes, err := s.App.CurrentUncommittedChanges(ctx, resolve(m.ID))
 	if err != nil {
 		return nil, rpcError(err)
 	}

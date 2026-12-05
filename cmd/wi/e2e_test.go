@@ -112,6 +112,8 @@ func (f *binaryFixture) run(args ...string) []byte {
 	out, err := f.command(args...)
 	if err != nil {
 		logs, _ := filepath.Glob(filepath.Join(f.root, "state", "wi", "*", "daemon.log"))
+		runtimeLogs, _ := filepath.Glob(filepath.Join(f.root, "state", "wi", "*", "items", "*", "runtimes", "*", "*.log"))
+		logs = append(logs, runtimeLogs...)
 		for _, path := range logs {
 			data, _ := os.ReadFile(path)
 			f.t.Logf("daemon log: %s", data)
@@ -459,5 +461,124 @@ func TestCLIDirectoryPlacementEndToEnd(t *testing.T) {
 		if entry.IsDir() {
 			t.Fatalf("closed placement left slot %s", entry.Name())
 		}
+	}
+}
+
+// TestCLIDirectoryCloneEndToEnd places an item on a profile of the directory
+// test driver in clone mode: the slot holds its own clone, seeded from a
+// bundle, with no host worktree and no remote. A headless fake agent edits
+// its checkout through the driver; files, uncommitted changes, commit,
+// review capture, the agent's merge request and the owner's merge all reach
+// the clone only through the slot, and commits cross to the store only as
+// exports into the item's quarantine refs.
+func TestCLIDirectoryCloneEndToEnd(t *testing.T) {
+	f := newBinaryFixture(t)
+	directory := apitest.Command(t, "./internal/apitest/directory")
+	f.run("daemon", "stop")
+	configPath := filepath.Join(f.root, "config", "wi", "config.toml")
+	file, err := os.OpenFile(configPath, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = fmt.Fprintf(file, "\n[slot_drivers.directory]\ncommand = [%q]\n", directory)
+	file.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.run("daemon", "start")
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "cloned", "--from", f.source, "--local")
+	metadata := filepath.Join(f.root, "clone-slots")
+	f.run("placement", "profile", "add", "test-clone", "--driver", "directory", "--checkout-mode", "clone", "--reuse", "none", "--set", "dir="+metadata)
+
+	var started v1.CreateAndStartItemResponse
+	f.json(&started, "new", "--repo", added.Repository.Id, "--title", "Clone work", "--place", "test-clone", "--start", "--agent-mode", "headless", "--prompt", "write file from-agent.txt")
+	item := started.Item.Id
+	f.historyReady(item, 2)
+	f.idle(item)
+	var shown v1.GetItemResponse
+	f.json(&shown, "show", item)
+	claim := shown.Item.Checkout.Claim
+	if claim.GetPlacement().GetCheckoutMode() != "clone" || claim.GetHostPath() != "" || filepath.Base(claim.GetPath()) != "checkout" {
+		t.Fatal(shown.String())
+	}
+	// The agent wrote in its clone, which has no remote.
+	if data, err := os.ReadFile(filepath.Join(claim.Path, "from-agent.txt")); err != nil || string(data) != "written by the agent\n" {
+		t.Fatalf("agent edit: %q %v", data, err)
+	}
+	remotes := exec.Command("git", "-C", claim.Path, "remote")
+	remotes.Env = f.env
+	if out, err := remotes.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "" {
+		t.Fatalf("clone remotes: %v %q", err, out)
+	}
+	// Files through the API read the slot.
+	listed, err := f.clients.Workspaces.ListWorkspaceFiles(t.Context(), connect.NewRequest(&v1.ListWorkspaceFilesRequest{ItemId: item}))
+	if err != nil || !strings.Contains(strings.Join(listed.Msg.Paths, " "), "from-agent.txt") {
+		t.Fatal(listed, err)
+	}
+	running, err := f.clients.Workspaces.RunCommand(t.Context(), connect.NewRequest(&v1.RunCommandRequest{ItemId: item, Command: "printf 'through slot driver\\n' > from-slot.txt", TimeoutSeconds: 10}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	apitest.Wait(t, f.clients, running.Msg.Job)
+	var captured v1.CaptureReviewRevisionResponse
+	f.json(&captured, "review", "checkpoint", "--item", item, "--capture-id", "clone-capture")
+	if captured.Revision == nil {
+		t.Fatal(captured.String())
+	}
+	changes, err := f.clients.Workspaces.GetUncommittedChanges(t.Context(), connect.NewRequest(&v1.GetUncommittedChangesRequest{ItemId: item}))
+	if err != nil || changes.Msg.AsOf == nil || len(changes.Msg.Files) != 2 {
+		t.Fatalf("changes: %v %v", changes, err)
+	}
+	credentials, _ := filepath.Glob(filepath.Join(f.root, "state", "wi", "*", "items", item, "runtimes", "*", "credential"))
+	if len(credentials) != 1 {
+		t.Fatal(credentials)
+	}
+	request := exec.Command(f.wi, "merge", "--request", "--item", item, "--message", "Clone work", "--json")
+	request.Env = append(append([]string(nil), f.env...), "WI_ITEM_CREDENTIAL_FILE="+credentials[0], "WI_ID="+item)
+	request.Dir = f.root
+	if out, err := request.CombinedOutput(); err != nil {
+		t.Fatalf("request merge: %v %s", err, out)
+	}
+	f.run("merge", "--item", item, "--local")
+	store, _ := filepath.Glob(filepath.Join(f.root, "data", "wi", "repositories", added.Repository.Id+"*"))
+	if len(store) == 0 {
+		t.Fatal("no store")
+	}
+	gitDir := store[0]
+	if info, err := os.Stat(filepath.Join(gitDir, "git")); err == nil && info.IsDir() {
+		gitDir = filepath.Join(gitDir, "git")
+	}
+	for name, want := range map[string]string{"from-agent.txt": "written by the agent\n", "from-slot.txt": "through slot driver\n"} {
+		check := exec.Command("git", "--git-dir", gitDir, "show", "main:"+name)
+		check.Env = f.env
+		if out, err := check.CombinedOutput(); err != nil || string(out) != want {
+			t.Fatalf("merged %s: %v %q", name, err, out)
+		}
+	}
+	// The merged branch was imported into the clone.
+	slotHead := exec.Command("git", "-C", claim.Path, "status", "--porcelain")
+	slotHead.Env = f.env
+	if out, err := slotHead.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "" {
+		t.Fatalf("clone after merge: %v %q", err, out)
+	}
+	log, err := os.ReadFile(filepath.Join(metadata, apitest.DirectoryExecLog))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{f.driver, "through slot driver", "internal-slot-files", "bundle unbundle"} {
+		if !strings.Contains(string(log), want) {
+			t.Fatalf("driver exec log lacks %q:\n%s", want, log)
+		}
+	}
+	f.historyReady(item, 6)
+	f.idle(item)
+	f.run("close", item, "--resolution", "completed")
+	f.json(&shown, "show", item)
+	if shown.Item.State != v1.ItemState_ITEM_STATE_CLOSED || shown.Item.Checkout.Claim != nil {
+		t.Fatal(shown.String())
+	}
+	if _, err := os.Stat(claim.Path); !os.IsNotExist(err) {
+		t.Fatalf("closed clone slot remains: %v", err)
 	}
 }

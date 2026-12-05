@@ -24,6 +24,11 @@ func (a *App) agentProjectTrusted(ctx context.Context, itemID, cwd string) (bool
 	if !model.ValidID(m.Repository.ID) || m.Checkout.Specification.Kind != model.WorkspaceKindManagedSlot || claim == nil || a.DaemonSocketPath == "" {
 		return false, nil
 	}
+	// A clone slot's checkout is the agent's own clone, not a worktree of
+	// the registered store: its project resources are never pre-approved.
+	if workspacecore.IsClone(m) {
+		return false, nil
+	}
 	host := claim.Executor == model.ExecutorLocal
 	if p := claim.Placement; p != nil {
 		host = p.Kind == "host" && p.Isolation == "none" && p.CheckoutMode == "worktree"

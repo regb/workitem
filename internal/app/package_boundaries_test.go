@@ -24,9 +24,11 @@ var childPackageImports = map[string]map[string]bool{
 		internalImportPrefix + "placement":      true,
 		internalImportPrefix + "git":            true,
 		internalImportPrefix + "workspacefiles": true,
-		internalImportPrefix + "apperr":         true,
-		internalImportPrefix + "app/contract":   true,
-		internalImportPrefix + "model":          true,
+		// The protocol of the helper a clone slot runs for file access.
+		internalImportPrefix + "slotfiles":    true,
+		internalImportPrefix + "apperr":       true,
+		internalImportPrefix + "app/contract": true,
+		internalImportPrefix + "model":        true,
 	},
 	"core/primaryagent/": {
 		internalImportPrefix + "agent": true,

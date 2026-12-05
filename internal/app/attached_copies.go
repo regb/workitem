@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"fmt"
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
@@ -79,14 +80,51 @@ func (a *App) removeAttachedCopies(ctx context.Context, m model.Manifest) ([]str
 type UncommittedChanges struct {
 	Files    []string `json:"files"`
 	Attached []string `json:"attached"`
+	// AsOf is set for a clone slot: Files are its latest export's.
+	AsOf time.Time `json:"as_of,omitempty"`
 }
 
+// ItemUncommittedChanges reports a worktree's changes as they are, and a
+// clone slot's as its latest export found them, with that export's time.
 func (a *App) ItemUncommittedChanges(ctx context.Context, opts ResolveOptions) (UncommittedChanges, error) {
 	m, err := a.ResolveItem(ctx, opts)
 	if err != nil {
 		return UncommittedChanges{Files: []string{}, Attached: []string{}}, err
 	}
+	if workspacecore.IsClone(m) && !workspacecore.SlotDestroying(m) {
+		return a.exportedChanges(ctx, m)
+	}
 	return a.uncommittedChanges(ctx, m)
+}
+
+// CurrentUncommittedChanges reads the checkout now, through its slot.
+func (a *App) CurrentUncommittedChanges(ctx context.Context, opts ResolveOptions) (UncommittedChanges, error) {
+	m, err := a.ResolveItem(ctx, opts)
+	if err != nil {
+		return UncommittedChanges{Files: []string{}, Attached: []string{}}, err
+	}
+	return a.uncommittedChanges(ctx, m)
+}
+
+func (a *App) exportedChanges(ctx context.Context, m model.Manifest) (UncommittedChanges, error) {
+	result := UncommittedChanges{Files: []string{}, Attached: []string{}}
+	slot, err := a.workspaceSlots().Slot(ctx, m)
+	if err != nil {
+		return result, err
+	}
+	exported, ok := slot.(interface {
+		LatestExport(context.Context) (workspacecore.ExportResult, error)
+	})
+	if !ok {
+		return a.uncommittedChanges(ctx, m)
+	}
+	latest, err := exported.LatestExport(ctx)
+	if err != nil || !latest.Exported {
+		return result, err
+	}
+	result.Files = append(result.Files, latest.Changes...)
+	result.AsOf = latest.Time
+	return result, nil
 }
 func (a *App) uncommittedChanges(ctx context.Context, m model.Manifest) (UncommittedChanges, error) {
 	result := UncommittedChanges{Files: []string{}, Attached: []string{}}

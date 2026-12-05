@@ -1,0 +1,127 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
+	gitpkg "github.com/regb/workitem/internal/git"
+	"github.com/regb/workitem/internal/lock"
+	"github.com/regb/workitem/internal/model"
+)
+
+// cloneOptions is what clone slots need from the application: the file
+// helper (this executable, which a slot on this host can run) and the
+// item's upstream, which the slot sees as origin/upstream.
+func (a *App) cloneOptions() workspacecore.CloneOptions {
+	o := workspacecore.CloneOptions{Upstream: a.ItemUpstreamBase}
+	if self := strings.TrimSpace(a.SelfPath); self != "" {
+		o.Helper = []string{self}
+	}
+	return o
+}
+
+// Notices to an item's agent about its clone slot.
+const (
+	SlotNoticeBehind   = "slot_behind"
+	SlotNoticeUpstream = "slot_upstream"
+)
+
+func (a *App) slotNotice(ctx context.Context, item, kind, text string) {
+	if a.SlotNotice != nil {
+		a.SlotNotice(ctx, item, kind, text)
+	}
+}
+
+// SlotBehindNotice tells an agent that its branch moved in the store.
+func SlotBehindNotice(branch string) string {
+	return fmt.Sprintf("wi notice: your item's branch %s has commits your checkout does not, merged into it in the store. Your own commits are kept, but they reach the branch only once your checkout contains the store's head: run `git rebase origin/self` in your checkout.", branch)
+}
+
+// refreshCloneSlot imports the store's branches into an item's clone slot,
+// without waiting for its operation lock: a busy item is refreshed by its
+// own next operation. It reports whether the slot was refreshed.
+func (a *App) refreshCloneSlot(ctx context.Context, item string) (bool, error) {
+	operation, err := lock.TryAcquire(a.Store.LockPath(item) + ".operation")
+	if err != nil {
+		return false, nil
+	}
+	defer operation.Release()
+	return a.refreshLockedCloneSlot(ctx, item)
+}
+
+// refreshLockedCloneSlot imports into an item whose operation lock the
+// caller holds. A slot left behind its branch tells its agent.
+func (a *App) refreshLockedCloneSlot(ctx context.Context, item string) (bool, error) {
+	m, err := a.ResolveItem(ctx, ResolveOptions{Selector: item})
+	if err != nil || m.State != model.StateActive || !workspacecore.IsClone(m) || workspacecore.SlotDestroying(m) {
+		return false, err
+	}
+	slot, err := a.workspaceSlots().Slot(ctx, m)
+	if err != nil {
+		return false, err
+	}
+	imported, err := slot.Import(ctx)
+	if err != nil {
+		return false, err
+	}
+	if imported.Behind {
+		a.slotNotice(ctx, m.ID, SlotNoticeBehind, SlotBehindNotice(expectedCheckoutBranch(m)))
+	}
+	return true, nil
+}
+
+// RefreshCloneUpstreams refreshes the clone slots that see branch: those
+// whose upstream or integration branch it is. An empty branch refreshes
+// every clone slot of the repository, after a repository synchronization.
+// It returns warnings for slots that could not be refreshed.
+func (a *App) RefreshCloneUpstreams(ctx context.Context, repositoryID, branch string) []string {
+	items, _ := a.Store.ListManifests()
+	var warnings []string
+	for _, m := range items {
+		if m.State != model.StateActive || !workspacecore.IsClone(m) || repositoryID != "" && m.Repository.ID != repositoryID {
+			continue
+		}
+		if branch != "" && expectedCheckoutBranch(m) == branch {
+			continue
+		}
+		if branch != "" && m.Repository.IntegrationBranch != branch {
+			upstream, err := a.ItemUpstreamBase(ctx, m)
+			if err != nil || upstream != "refs/heads/"+branch {
+				continue
+			}
+		}
+		if _, err := a.refreshCloneSlot(ctx, m.ID); err != nil {
+			warnings = append(warnings, fmt.Sprintf("refresh slot of %s: %v", m.ID, err))
+		}
+	}
+	return warnings
+}
+
+// RefreshCloneSlot refreshes one item's clone slot, as after a merge request
+// of it was refused for a conflict: origin/upstream then has the target.
+func (a *App) RefreshCloneSlot(ctx context.Context, item string) error {
+	_, err := a.refreshCloneSlot(ctx, item)
+	return err
+}
+
+// afterCloneExport follows an export of item's slot whose head was head: the
+// item's branch either holds it, and the slots that see the branch are
+// refreshed, or the fence kept it out, and the agent is told to rebase.
+func (a *App) afterCloneExport(ctx context.Context, m model.Manifest, previous, head string) {
+	branch := expectedCheckoutBranch(m)
+	current, err := gitpkg.New("git").StoreRef(ctx, m.Repository.OperationalRoot(), "refs/heads/"+branch)
+	if err != nil || head == "" {
+		return
+	}
+	if current != head {
+		if refreshed, err := a.refreshCloneSlot(ctx, m.ID); err == nil && !refreshed {
+			a.slotNotice(ctx, m.ID, SlotNoticeBehind, SlotBehindNotice(branch))
+		}
+		return
+	}
+	if head != previous {
+		a.RefreshCloneUpstreams(ctx, m.Repository.ID, branch)
+	}
+}

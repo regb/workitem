@@ -45,10 +45,10 @@ func TestHostSlotCheckoutExchangeAndPreparation(t *testing.T) {
 	if err := slot.Ensure(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := slot.Export(ctx); err != nil {
+	if _, err := slot.Export(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := slot.Import(ctx); err != nil {
+	if _, err := slot.Import(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if branch, err := GitOperations(slot).CurrentBranch(ctx); err != nil || branch != "wi/item" {
@@ -112,8 +112,8 @@ func TestHostSlotCheckoutExchangeAndPreparation(t *testing.T) {
 	}
 	current.Checkout.Claim = nil
 	for name, mutate := range map[string]func() error{
-		"export":       func() error { return slot.Export(ctx) },
-		"import":       func() error { return slot.Import(ctx) },
+		"export":       func() error { _, err := slot.Export(ctx); return err },
+		"import":       func() error { _, err := slot.Import(ctx); return err },
 		"marker":       func() error { return slot.MarkSetup(ctx) },
 		"remove":       func() error { return slot.RemoveAttachedCopy(ctx, "config.txt") },
 		"copy":         func() error { _, err := slot.CopyRepositoryFiles(ctx, files, nil, &log); return err },

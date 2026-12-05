@@ -60,3 +60,15 @@ func TestCheckoutContainsPath(t *testing.T) {
 		t.Fatal("different slot must not match")
 	}
 }
+
+// A clone slot's checkout has no path on the daemon's host: the agent's host
+// process starts in the root directory, never in the repository's store or
+// the daemon's own directory.
+func TestExecutionCWDWithoutAHostPathIsTheRoot(t *testing.T) {
+	m := model.Manifest{Repository: model.Repository{RootAtCreation: "/repo"}, Checkout: model.Checkout{ClaimGeneration: 1, Claim: &model.WorkspaceClaim{ID: "clone-claim", Generation: 1, Executor: model.ExecutorLocal, Path: "/slots/wi-x/checkout"}}}
+	for _, host := range []string{"", "  "} {
+		if got := ExecutionCWD(m, host); got != "/" {
+			t.Fatalf("ExecutionCWD(%q) = %q, want /", host, got)
+		}
+	}
+}

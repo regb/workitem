@@ -55,5 +55,16 @@ func (a *App) CommitWorkItemWorkspace(ctx context.Context, opts ResolveOptions, 
 		message = "wi: retain workspace changes"
 	}
 	commit, err := workspacecore.GitOperations(slot).CommitAll(ctx, message)
-	return commit, removed, err
+	if err != nil {
+		return commit, removed, err
+	}
+	// A clone's commit reaches the store by export.
+	exported, err := slot.Export(ctx)
+	if err != nil {
+		return commit, removed, fmt.Errorf("committed %s in the slot; export failed: %w", commit, err)
+	}
+	if exported.Behind {
+		removed = append(removed, "the item's branch has commits the slot lacks; the commit stays in the slot until it is rebased onto origin/self")
+	}
+	return commit, removed, nil
 }

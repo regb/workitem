@@ -2,6 +2,7 @@ package daemonapi
 
 import (
 	"context"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"os"
 	"strings"
 
@@ -167,7 +168,11 @@ func (s *Server) ReleaseWorkspace(ctx context.Context, req *connect.Request[v1.R
 }
 func (s *Server) GetUncommittedChanges(ctx context.Context, req *connect.Request[v1.GetUncommittedChangesRequest]) (*connect.Response[v1.GetUncommittedChangesResponse], error) {
 	value, err := s.App.ItemUncommittedChanges(ctx, resolve(req.Msg.ItemId))
-	return response(&v1.GetUncommittedChangesResponse{Files: value.Files, AttachedCopies: value.Attached}, err)
+	out := &v1.GetUncommittedChangesResponse{Files: value.Files, AttachedCopies: value.Attached}
+	if !value.AsOf.IsZero() {
+		out.AsOf = timestamppb.New(value.AsOf)
+	}
+	return response(out, err)
 }
 func (s *Server) SearchWorkspaceFiles(ctx context.Context, req *connect.Request[v1.SearchWorkspaceFilesRequest]) (*connect.Response[v1.SearchWorkspaceFilesResponse], error) {
 	paths, err := s.App.SearchWorkspaceFiles(ctx, resolve(req.Msg.ItemId), req.Msg.Query)

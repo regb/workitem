@@ -81,6 +81,10 @@ func (g CheckoutGit) CommitAll(ctx context.Context, message string, excluded ...
 	return g.client.CommitAllExcept(ctx, ".", message, excluded)
 }
 
+func (g CheckoutGit) ListFiles(ctx context.Context) ([]string, error) {
+	return g.client.ListFiles(ctx, ".")
+}
+
 func (g CheckoutGit) CurrentBranch(ctx context.Context) (string, error) {
 	return g.client.CurrentBranch(ctx, ".")
 }

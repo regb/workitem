@@ -156,6 +156,28 @@ func (a *App) RefreshItemStart(ctx context.Context, opts ResolveOptions) (result
 			return result, err
 		}
 	}
+	// A clone slot shares no refs with the store: its commits are exported
+	// first, and it receives the refreshed start by import.
+	var clone workspacecore.Slot
+	if workspacecore.IsClone(m) {
+		clone, err = a.workspaceSlots().Slot(ctx, m)
+		if err != nil {
+			return result, err
+		}
+		if err := workspacecore.GitOperations(clone).EnsureNoOperationInProgress(ctx, "refresh start"); err != nil {
+			return result, err
+		}
+		if err := workspacecore.GitOperations(clone).EnsureClean(ctx); err != nil {
+			return result, err
+		}
+		exported, err := clone.Export(ctx)
+		if err != nil {
+			return result, err
+		}
+		if exported.Behind || exported.Head != old {
+			return result, fmt.Errorf("branch has commits of its own in the slot; rebase instead")
+		}
+	}
 	if err := g.UpdateRef(ctx, root, ref, result.To, old, "wi start --refresh"); err != nil {
 		return result, err
 	}
@@ -165,6 +187,15 @@ func (a *App) RefreshItemStart(ctx context.Context, opts ResolveOptions) (result
 	defer cancel()
 	if err := a.Store.AppendEvent(durableCtx, m.ID, model.NewEventFrom(ctx, a.now(), "work_item.start_refreshed", map[string]any{"created_from_commit": result.From, "started_from_commit": result.To, "distance": result.Distance, "upstream": base, "synchronization": result.Warnings})); err != nil {
 		return result, fmt.Errorf("branch refreshed to %s; recording start failed: %w", result.To, err)
+	}
+	if clone != nil && old != result.To {
+		imported, err := clone.Import(durableCtx)
+		if err != nil {
+			return result, fmt.Errorf("branch refreshed to %s; slot import failed, work preserved: %w", result.To, err)
+		}
+		if imported.Behind {
+			return result, fmt.Errorf("branch refreshed to %s; the slot moved meanwhile and is left behind it: rebase onto origin/self", result.To)
+		}
 	}
 	if target != nil && old != result.To {
 		if err := workspacecore.GitOperations(slot).ReadTreeMergeUpdate(durableCtx, old, result.To); err != nil {

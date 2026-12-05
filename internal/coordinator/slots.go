@@ -3,6 +3,7 @@ package coordinator
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/regb/workitem/internal/model"
 )
@@ -16,6 +17,12 @@ type ObservationSlot interface {
 	Ensure(context.Context) error
 	Head(context.Context) (string, error)
 	Snapshot(context.Context) (head, branch, status string, err error)
+}
+
+// StaleObservation is implemented by a slot observed from its latest export
+// rather than read: ObservedAt is that export's time, false before any.
+type StaleObservation interface {
+	ObservedAt(context.Context) (time.Time, bool)
 }
 
 type ObservationSlots func(context.Context, model.Manifest) (ObservationSlot, error)

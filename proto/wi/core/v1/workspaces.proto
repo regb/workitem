@@ -232,6 +232,10 @@ message GetUncommittedChangesRequest {
 message GetUncommittedChangesResponse {
   repeated string files = 1;
   repeated string attached_copies = 2;
+  // Set when the item's checkout is a clone slot: the files are those its
+  // latest export found uncommitted, at this time. Absent for a worktree,
+  // whose files are read when asked.
+  google.protobuf.Timestamp as_of = 3;
 }
 
 message SearchWorkspaceFilesRequest {

@@ -102,6 +102,7 @@ func New(ctx context.Context, core *coordinator.Server, a *app.App, cfg config.C
 	s.callbacks.Add(1)
 	go s.heldNoticeLoop()
 	a.ReviewRecords = core
+	a.SlotNotice = s.slotNotice
 	a.ReviewCaptures = app.NewReviewCaptureQueue(ctx, a.CaptureAfterSettlement)
 	a.ReviewCaptures.Changed = core.Database().NotifyAll
 	core.SetRuntimeSettlementObserver(a.ReviewCaptures.Trigger)

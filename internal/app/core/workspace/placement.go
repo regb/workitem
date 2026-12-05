@@ -102,7 +102,12 @@ func (s *Service) ensurePlacement(ctx context.Context, m model.Manifest) (model.
 	if err := s.store.SaveManifest(ctx, m); err != nil {
 		return m, err
 	}
-	placed, err := backend.Create(ctx, slotprotocol.CreateRequest{SlotID: p.SlotID, Owner: s.registry.Owner, Mounts: []slotprotocol.Mount{{Path: c.HostPath}, {Path: m.Repository.OperationalRoot()}}, Labels: map[string]string{slotprotocol.LabelRepository: repositoryKey(m.Repository)}})
+	// A clone shares no files with the host: nothing is mounted.
+	mounts := []slotprotocol.Mount{{Path: c.HostPath}, {Path: m.Repository.OperationalRoot()}}
+	if p.CheckoutMode == "clone" {
+		mounts = nil
+	}
+	placed, err := backend.Create(ctx, slotprotocol.CreateRequest{SlotID: p.SlotID, Owner: s.registry.Owner, Mounts: mounts, Labels: map[string]string{slotprotocol.LabelRepository: repositoryKey(m.Repository)}})
 	if err != nil {
 		return m, fmt.Errorf("create slot %s: %w", p.SlotID, err)
 	}
@@ -110,6 +115,11 @@ func (s *Service) ensurePlacement(ctx context.Context, m model.Manifest) (model.
 		return m, fmt.Errorf("a direct host slot must run on this host's platform")
 	}
 	p.Handle, p.Root, p.OS, p.Arch, p.State = placed.Handle, placed.Root, placed.Platform.OS, placed.Platform.Arch, "ready"
+	if p.CheckoutMode == "clone" {
+		// The checkout is the clone inside the slot. It has no host path,
+		// even when this driver's root happens to be on the host's disk.
+		c.Path, c.HostPath = clonePath(placed.Root), ""
+	}
 	if err := s.store.SaveManifest(ctx, m); err != nil {
 		return m, err
 	}

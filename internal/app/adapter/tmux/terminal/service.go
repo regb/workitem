@@ -209,6 +209,10 @@ func (s *Service) spec(m model.Manifest, environment map[string]string) tmuxpkg.
 	if s.CheckoutPath != nil {
 		if path := s.CheckoutPath(m); path != "" {
 			env["WI_WORKTREE"], cwd = path, path
+		} else if m.Checkout.Present() && m.Checkout.Claim != nil {
+			// The checkout has no path on this host (a clone slot): host
+			// shells start in the root directory, never in the store.
+			cwd = "/"
 		}
 	}
 	spec := tmuxpkg.SessionSpec{Name: m.TerminalSessionName(), CWD: cwd, Env: env}

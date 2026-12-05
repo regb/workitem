@@ -25,6 +25,19 @@ func (s *Service) hostPool() *hostPool {
 	return &hostPool{store: s.store, git: s.git, prepare: s.prepare}
 }
 func (s *Service) ensureCheckoutBranch(ctx context.Context, m model.Manifest) error {
+	if IsClone(m) {
+		if SlotDestroying(m) {
+			return nil
+		}
+		branch, err := GitOperations(s.slot(m)).CurrentBranch(ctx)
+		if err != nil {
+			return fmt.Errorf("could not inspect checkout branch: %w", err)
+		}
+		if expected := expectedCheckoutBranch(m); expected != "" && branch != expected {
+			return fmt.Errorf("checkout branch mismatch in slot: expected %s, found %s; repair the clone before continuing", expected, branch)
+		}
+		return nil
+	}
 	return s.hostPool().ensureCheckoutBranch(ctx, m)
 }
 
@@ -181,6 +194,31 @@ func LockSlotAssignment(repositoryKey string) func() {
 		return allRepositorySlots.Unlock
 	}
 	return lockRepositorySlots(repositoryKey)
+}
+
+// collecting names the slots collection is destroying. Collection marks a
+// slot under its repository's slot-assignment lock, after reading the claims
+// again, then destroys it outside the lock; a claim reserving that slot ID
+// meanwhile is refused and retried, rather than given a slot being destroyed.
+var collecting sync.Map
+
+// BeginCollect marks slotID as being collected and returns its release. The
+// caller holds the slot's repository's slot-assignment lock.
+func BeginCollect(slotID string) func() {
+	collecting.Store(slotID, struct{}{})
+	return func() { collecting.Delete(slotID) }
+}
+
+// refuseCollecting refuses reserving a slot collection is destroying. The
+// caller holds the repository's slot-assignment lock.
+func refuseCollecting(p *model.Placement) error {
+	if p == nil || p.SlotID == "" {
+		return nil
+	}
+	if _, ok := collecting.Load(p.SlotID); ok {
+		return fmt.Errorf("slot %s is being collected; retry", p.SlotID)
+	}
+	return nil
 }
 
 func (s *hostPool) assignedCheckoutPaths(excludeID string) (map[string]bool, error) {

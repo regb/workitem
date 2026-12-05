@@ -732,5 +732,13 @@ func (o *ExternalObserver) observeWorktree(ctx context.Context, manifest model.M
 			result.Reason = "checkout matches the expected branch and created-from commit"
 		}
 	}
+	// A clone slot is observed from its latest export: stale, not absent.
+	if stale, ok := slot.(StaleObservation); ok {
+		if at, exported := stale.ObservedAt(ctx); exported {
+			result.Reason += " (as of the slot's export at " + at.UTC().Format(time.RFC3339) + ")"
+		} else {
+			result.Reason += " (as seeded; the slot has not been exported yet)"
+		}
+	}
 	return result
 }

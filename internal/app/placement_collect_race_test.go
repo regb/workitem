@@ -16,8 +16,8 @@ import (
 
 // A claim can reserve the ID of an orphan slot after collection has read the
 // claims: with reuse the ID is deterministic and create returns the existing
-// slot. Collection must hold the slot-assignment lock while it reads the
-// claims again and destroys, so the claim keeps the slot it reserved.
+// slot. Collection reads the claims again and marks the slot under the
+// slot-assignment lock, so the claim keeps the slot it reserved.
 func TestCollectDoesNotDestroyASlotReservedDuringCollection(t *testing.T) {
 	for _, test := range []struct {
 		name     string

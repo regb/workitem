@@ -30,16 +30,19 @@ func (s *hostSlot) Ensure(ctx context.Context) error {
 }
 
 func (s *Service) slot(m model.Manifest) Slot {
-	host := &hostSlot{slots: &Slots{git: s.git, resolve: s.resolve, registry: s.registry}, claim: *m.Checkout.Claim, manifest: m}
-	if p := m.Checkout.Claim.Placement; p != nil && p.Driver != "host" {
-		return &directSlot{host: host, registry: s.registry}
-	}
-	return host
+	slot, _ := (&Slots{git: s.git, resolve: s.resolve, registry: s.registry, clone: s.clone}).Slot(context.Background(), m)
+	return slot
 }
 
 // Worktrees share the store's objects and refs. There is nothing to transfer.
-func (s *hostSlot) Export(ctx context.Context) error { _, err := s.current(ctx); return err }
-func (s *hostSlot) Import(ctx context.Context) error { _, err := s.current(ctx); return err }
+func (s *hostSlot) Export(ctx context.Context, _ ...string) (ExportResult, error) {
+	_, err := s.current(ctx)
+	return ExportResult{}, err
+}
+func (s *hostSlot) Import(ctx context.Context) (ImportResult, error) {
+	_, err := s.current(ctx)
+	return ImportResult{}, err
+}
 
 type SnapshotGit interface {
 	ValidateReviewCheckout(context.Context, string, string) error
@@ -49,7 +52,7 @@ type SnapshotGit interface {
 }
 
 func (s *hostSlot) CaptureReviewSnapshot(ctx context.Context, excluded ...string) (contract.CheckoutSnapshot, error) {
-	if err := s.Export(ctx); err != nil {
+	if _, err := s.Export(ctx); err != nil {
 		return contract.CheckoutSnapshot{}, err
 	}
 	g := s.slots.snapshot

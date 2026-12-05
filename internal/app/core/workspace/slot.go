@@ -50,8 +50,8 @@ type Slot interface {
 	Exec(context.Context, ExecRequest) (int, error)
 
 	// Exchange with the repository store, including private snapshot objects.
-	Export(context.Context) error
-	Import(context.Context) error
+	Export(context.Context, ...string) (ExportResult, error)
+	Import(context.Context) (ImportResult, error)
 	CaptureReviewSnapshot(context.Context, ...string) (contract.CheckoutSnapshot, error)
 
 	// Lifecycle and checkout preparation.
@@ -78,7 +78,11 @@ type Slots struct {
 	resolve   Resolver
 	snapshot  SnapshotGit
 	copyFiles RepositoryFileCopier
+	clone     CloneOptions
 }
+
+// WithClone supplies what clone slots need.
+func (s *Slots) WithClone(o CloneOptions) *Slots { s.clone = o; return s }
 
 func NewSlots(git SlotGit, resolve Resolver) *Slots {
 	return &Slots{git: git, resolve: resolve}
@@ -104,7 +108,11 @@ func (s *Slots) Slot(ctx context.Context, m model.Manifest) (Slot, error) {
 	}
 	host := &hostSlot{slots: s, claim: *m.Checkout.Claim, manifest: m}
 	if p := m.Checkout.Claim.Placement; p != nil && p.Driver != "host" {
-		return &directSlot{host: host, registry: s.registry}, nil
+		direct := &directSlot{host: host, registry: s.registry}
+		if p.CheckoutMode == "clone" {
+			return &cloneSlot{direct: direct, clone: s.clone}, nil
+		}
+		return direct, nil
 	}
 	return host, nil
 }

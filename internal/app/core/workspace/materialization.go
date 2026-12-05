@@ -54,6 +54,9 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 			return CheckoutCreateResult{}, err
 		}
 		if err := s.slot(m).Ensure(ctx); err == nil {
+			if err := s.seedClone(ctx, m); err != nil {
+				return CheckoutCreateResult{}, fmt.Errorf("seed clone: %w", err)
+			}
 			if err := s.ensureCheckoutBranch(ctx, m); err != nil {
 				warnings = append(warnings, err.Error())
 			}
@@ -67,26 +70,53 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 	}
 	// Choosing a free slot, switching it to the item's branch and saving the
 	// claim happen as one step per repository: two items starting at once
-	// would otherwise both see the same slot free and share it.
+	// would otherwise both see the same slot free and share it. The driver's
+	// create runs after the reservation is saved, outside that lock, so a
+	// slow create does not hold back every claim in the repository.
 	unlock := lockRepositorySlots(repositoryKey(m.Repository))
-	defer unlock()
-	assigned, err := s.hostPool().assignSlot(ctx, m)
+	var assigned slotAssignment
+	if profile.CheckoutMode == "clone" && profile.Driver != "host" {
+		assigned, err = s.assignClone(ctx, m)
+	} else {
+		assigned, err = s.hostPool().assignSlot(ctx, m)
+	}
 	if err != nil {
+		unlock()
 		return CheckoutCreateResult{}, err
 	}
 	m, warnings = assigned.Manifest, append(warnings, assigned.Warnings...)
 	if err := s.pinPlacement(ctx, &m, profile); err != nil {
+		unlock()
 		return CheckoutCreateResult{}, err
 	}
+	if err := refuseCollecting(m.Checkout.Claim.Placement); err != nil {
+		unlock()
+		return CheckoutCreateResult{}, err
+	}
+	// A slot is never saved as two items' checkout.
+	if m.Checkout.Claim.Path != "" {
+		if taken, err := s.hostPool().assignedCheckoutPaths(m.ID); err != nil {
+			unlock()
+			return CheckoutCreateResult{}, err
+		} else if path, _ := filepath.Abs(m.Checkout.Claim.Path); taken[path] {
+			unlock()
+			return CheckoutCreateResult{}, fmt.Errorf("slot %s is already another item's checkout; retry", filepath.Base(path))
+		}
+	}
+	m.UpdatedAt = s.now()
+	err = s.store.SaveManifest(ctx, m)
+	unlock()
+	if err != nil {
+		return CheckoutCreateResult{}, err
+	}
+	// From here the reservation is durable: a failed create or seed is
+	// retried by the next claim of the same item, with the same slot.
 	m, err = s.ensurePlacement(ctx, m)
 	if err != nil {
 		return CheckoutCreateResult{}, err
 	}
-	// A slot is never saved as two items' checkout.
-	if taken, err := s.hostPool().assignedCheckoutPaths(m.ID); err != nil {
-		return CheckoutCreateResult{}, err
-	} else if path, _ := filepath.Abs(m.Checkout.Claim.Path); taken[path] {
-		return CheckoutCreateResult{}, fmt.Errorf("slot %s is already another item's checkout; retry", filepath.Base(path))
+	if err := s.seedClone(ctx, m); err != nil {
+		return CheckoutCreateResult{}, fmt.Errorf("seed clone: %w", err)
 	}
 	now := s.now()
 	m.UpdatedAt = now
@@ -122,6 +152,9 @@ func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptio
 		m, err = s.ensurePlacement(ctx, m)
 		if err != nil {
 			return m, warnings, err
+		}
+		if err := s.seedClone(ctx, m); err != nil {
+			return m, warnings, fmt.Errorf("seed clone: %w", err)
 		}
 	}
 	if !m.Checkout.Present() || m.Checkout.Claim == nil {
@@ -197,6 +230,9 @@ func (s *Service) Release(ctx context.Context, opts contract.ResolveOptions) (Re
 }
 
 func (s *Service) EnsureReleasable(ctx context.Context, m model.Manifest) error {
+	if IsClone(m) {
+		return s.ensureCloneReleasable(ctx, m)
+	}
 	return s.hostPool().ensureReleasable(ctx, m)
 }
 
@@ -205,8 +241,10 @@ func (s *Service) CommitChanges(ctx context.Context, m model.Manifest, message s
 	if !m.Checkout.Present() || m.Checkout.Claim == nil {
 		return "", nil
 	}
-	slot := s.slot(m)
-	if err := slot.Export(ctx); err != nil {
+	if IsClone(m) {
+		return s.commitClone(ctx, m, message)
+	}
+	if _, err := s.slot(m).Export(ctx); err != nil {
 		return "", err
 	}
 	return s.hostPool().commitChanges(ctx, m, message)
@@ -220,8 +258,22 @@ func validateCheckoutKind(checkout model.Checkout) error {
 }
 
 func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest) (CheckoutRelease, error) {
+	if IsClone(m) {
+		claim := *m.Checkout.Claim
+		released, err := s.releaseClone(ctx, m)
+		if err != nil {
+			return released, err
+		}
+		if err := s.destroyPlacement(ctx, m); err != nil {
+			return CheckoutRelease{}, &PlacementReleaseError{Err: err}
+		}
+		if err := s.dropCloneRefs(ctx, m, claim); err != nil {
+			released.Warnings = append(released.Warnings, "could not remove the slot's refs from the store: "+err.Error())
+		}
+		return released, nil
+	}
 	if m.Checkout.Present() && m.Checkout.Claim != nil {
-		if err := s.slot(m).Export(ctx); err != nil {
+		if _, err := s.slot(m).Export(ctx); err != nil {
 			return CheckoutRelease{}, err
 		}
 	}

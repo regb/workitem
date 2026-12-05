@@ -58,7 +58,7 @@ func heldKey(receiver, sender string) string { return receiver + "/" + sender }
 // key is where a notice is held: one per receiver and sender, and a refused
 // request apart from turn notices.
 func (n heldNotice) key() string {
-	if n.Kind == "access" || n.Kind == "merge_request" || n.Kind == "merge_conflict" || factNotice(n.Kind) {
+	if n.Kind == "access" || n.Kind == "merge_request" || n.Kind == "merge_conflict" || n.Kind == "slot_behind" || factNotice(n.Kind) {
 		return heldKey(n.Receiver, n.Sender) + "/" + n.Kind
 	}
 	return heldKey(n.Receiver, n.Sender)

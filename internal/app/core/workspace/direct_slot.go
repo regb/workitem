@@ -71,8 +71,10 @@ func (s *directSlot) CaptureReviewSnapshot(ctx context.Context, excluded ...stri
 }
 
 // Exchange: a worktree shares the store's objects and refs; nothing moves.
-func (s *directSlot) Export(ctx context.Context) error { return s.host.Export(ctx) }
-func (s *directSlot) Import(ctx context.Context) error { return s.host.Import(ctx) }
+func (s *directSlot) Export(ctx context.Context, excluded ...string) (ExportResult, error) {
+	return s.host.Export(ctx, excluded...)
+}
+func (s *directSlot) Import(ctx context.Context) (ImportResult, error) { return s.host.Import(ctx) }
 
 // Setup marker: in the worktree's Git directory, on the host.
 func (s *directSlot) SetupClaim(ctx context.Context) (string, error) { return s.host.SetupClaim(ctx) }
@@ -86,7 +88,7 @@ func (s *directSlot) backend() (*placement.Backend, error) {
 	if s.registry == nil || p == nil {
 		return nil, fmt.Errorf("slot driver registry is not configured")
 	}
-	if p.Kind != "host" || p.Isolation != "none" || p.CheckoutMode != "worktree" {
+	if p.Kind != "host" || p.Isolation != "none" || (p.CheckoutMode != "worktree" && p.CheckoutMode != "clone") {
 		return nil, fmt.Errorf("unsupported direct placement")
 	}
 	return s.registry.Driver(p.Driver, p.Config, p.DriverCommand, p.DriverPath)
@@ -97,6 +99,11 @@ func (s *directSlot) Ensure(ctx context.Context) error {
 	if err := s.host.Ensure(ctx); err != nil {
 		return err
 	}
+	return s.ensureDriver(ctx)
+}
+
+// ensureDriver checks the driver's slot, starting a stopped one.
+func (s *directSlot) ensureDriver(ctx context.Context) error {
 	b, err := s.backend()
 	if err != nil {
 		return err
@@ -125,14 +132,20 @@ func (s *directSlot) Ensure(ctx context.Context) error {
 // request names cross into the slot: an absent environment is empty, never
 // the daemon's.
 func (s *directSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
+	if req.Directory != "" && !filepath.IsLocal(req.Directory) {
+		return 0, fmt.Errorf("exec directory must be relative to the checkout")
+	}
+	return s.execAt(ctx, filepath.Join(s.Path(), req.Directory), req)
+}
+
+// execAt runs the process in dir, a directory of the slot: the checkout or,
+// for a clone's seed, the slot's root.
+func (s *directSlot) execAt(ctx context.Context, dir string, req ExecRequest) (int, error) {
 	if _, err := s.host.current(ctx); err != nil {
 		return 0, err
 	}
 	if len(req.Argv) == 0 {
 		return 0, fmt.Errorf("exec requires argv")
-	}
-	if req.Directory != "" && !filepath.IsLocal(req.Directory) {
-		return 0, fmt.Errorf("exec directory must be relative to the checkout")
 	}
 	if req.StopProcessGroup && (req.InheritProcessGroup || req.Terminal != nil) {
 		return 0, fmt.Errorf("stopping the process group requires a dedicated non-terminal command")
@@ -155,5 +168,5 @@ func (s *directSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 			env[key] = value
 		}
 	}
-	return b.Exec(ctx, p.Handle, slotprotocol.ExecRequest{Argv: req.Argv, Argv0: req.Argv0, Env: env, Dir: filepath.Join(s.Path(), req.Directory), StopProcessGroup: req.StopProcessGroup}, slotprotocol.Stdio{Stdin: req.Stdin, Stdout: req.Stdout, Stderr: req.Stderr})
+	return b.Exec(ctx, p.Handle, slotprotocol.ExecRequest{Argv: req.Argv, Argv0: req.Argv0, Env: env, Dir: dir, StopProcessGroup: req.StopProcessGroup}, slotprotocol.Stdio{Stdin: req.Stdin, Stdout: req.Stdout, Stderr: req.Stderr})
 }

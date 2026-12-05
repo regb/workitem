@@ -65,6 +65,28 @@ func TestEnsureForManifestAppliesEnvironmentBeforeSessionCreation(t *testing.T) 
 	}
 }
 
+// A claim with no host path (a clone slot) starts its session in the root
+// directory, not in the repository or the daemon's directory, and names no
+// worktree.
+func TestEnsureForManifestWithoutAHostPathStartsInTheRoot(t *testing.T) {
+	manifest := model.Manifest{ID: "item-1", Repository: model.Repository{RootAtCreation: "/repo"}, Checkout: model.Checkout{ClaimGeneration: 1, Claim: &model.WorkspaceClaim{ID: "test-claim", Generation: 1, Executor: model.ExecutorLocal, Path: "/slots/wi-x/checkout"}}}
+	workspace := func(context.Context, contract.ResolveOptions, model.Manifest, bool) (model.Manifest, []string, error) {
+		return manifest, nil, nil
+	}
+	var captured tmuxpkg.SessionSpec
+	service := New(fakeStore{}, fakeTmux{specSink: &captured}, nil, workspace, nil, nil)
+	service.CheckoutPath = func(model.Manifest) string { return "" }
+	if _, err := service.EnsureForManifest(context.Background(), contract.ResolveOptions{}, manifest, true, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if captured.CWD != "/" {
+		t.Fatalf("session directory %q, want /", captured.CWD)
+	}
+	if _, ok := captured.Env["WI_WORKTREE"]; ok {
+		t.Fatalf("session names a worktree: %+v", captured.Env)
+	}
+}
+
 type boundTerminalStore struct{ fakeStore }
 
 func (boundTerminalStore) LoadTerminalRuntime(string) (*model.TerminalRuntime, error) {

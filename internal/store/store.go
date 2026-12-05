@@ -344,7 +344,10 @@ func normalizeManifest(m *model.Manifest) error {
 		if claim.Executor != m.Checkout.Specification.Executor {
 			return fmt.Errorf("workspace claim executor %q does not match selected executor %q", claim.Executor, m.Checkout.Specification.Executor)
 		}
-		if !filepath.IsAbs(claim.Path) || filepath.Clean(claim.Path) != claim.Path {
+		// A clone slot's checkout is inside the slot its driver creates:
+		// its reservation has no path until the create returns one.
+		reserving := claim.Path == "" && claim.Placement != nil && claim.Placement.CheckoutMode == "clone" && claim.Placement.State == "creating"
+		if !reserving && (!filepath.IsAbs(claim.Path) || filepath.Clean(claim.Path) != claim.Path) {
 			return fmt.Errorf("workspace claim path must be absolute and clean")
 		}
 		if claim.RepositoryKey == "" {

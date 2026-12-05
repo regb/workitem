@@ -48,7 +48,11 @@ type Service struct {
 	resolve               Resolver
 	ownership             OwnershipObserver
 	now                   func() time.Time
+	clone                 CloneOptions
 }
+
+// WithClone supplies what clone slots need.
+func (s *Service) WithClone(o CloneOptions) *Service { s.clone = o; return s }
 
 func New(st Store, git Git, tmux Tmux, prepare PrepareCheckout, resolve Resolver, ownership OwnershipObserver, now func() time.Time) *Service {
 	return &Service{store: st, git: git, tmux: tmux, prepare: prepare, resolve: resolve, ownership: ownership, now: now}

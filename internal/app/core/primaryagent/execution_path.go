@@ -7,10 +7,22 @@ import (
 	"github.com/regb/workitem/internal/model"
 )
 
-// ExecutionCWD keeps a runtime anchored to the item's current checkout.
-func ExecutionCWD(m model.Manifest, checkoutPath string) string {
-	if path := strings.TrimSpace(checkoutPath); m.Checkout.Present() && path != "" {
+// NoHostCheckoutDir is the working directory of host processes for an item
+// whose checkout has no path on this host, such as a clone slot: the root
+// directory. It is never the owned store, which an agent must not reach, nor
+// the daemon's own directory.
+const NoHostCheckoutDir = "/"
+
+// ExecutionCWD keeps a host process anchored to the item's current checkout
+// on this host. An item with a claim but no host path gets
+// NoHostCheckoutDir; only an item with no claim at all runs in its
+// repository's store.
+func ExecutionCWD(m model.Manifest, checkoutHostPath string) string {
+	if path := strings.TrimSpace(checkoutHostPath); m.Checkout.Present() && path != "" {
 		return path
+	}
+	if m.Checkout.Present() && m.Checkout.Claim != nil {
+		return NoHostCheckoutDir
 	}
 	return m.Repository.OperationalRoot()
 }
