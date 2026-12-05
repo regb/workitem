@@ -6,6 +6,7 @@ package runwi
 import (
 	"context"
 	"fmt"
+	"github.com/regb/workitem/internal/slotfiles"
 	"os"
 	"testing"
 
@@ -20,7 +21,9 @@ import (
 // starts runtime hosts and drivers from. Started that way, with
 // apitest.RunAsWi set, it runs wi instead of the tests.
 func Main(m *testing.M) int {
-	if os.Getenv(apitest.RunAsWi) == "1" {
+	// A clone slot's file helper runs through a slot driver, which passes
+	// none of this process's environment: recognize it by its command.
+	if os.Getenv(apitest.RunAsWi) == "1" || len(os.Args) > 1 && os.Args[1] == slotfiles.Command {
 		if len(os.Args) > 2 && os.Args[1] == "agent" && os.Args[2] == "exec" {
 			if err := apitest.RecordHost(); err != nil {
 				fmt.Fprintln(os.Stderr, err)

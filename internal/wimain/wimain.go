@@ -10,6 +10,7 @@ import (
 	claudedriver "github.com/regb/workitem/internal/agentdriver/claude"
 	pidriver "github.com/regb/workitem/internal/agentdriver/pi"
 	"github.com/regb/workitem/internal/cli"
+	"github.com/regb/workitem/internal/slotfiles"
 )
 
 // Run runs wi with args, its command line without the program name, and
@@ -50,6 +51,10 @@ func Run(ctx context.Context, args []string) int {
 			return 1
 		}
 		return 0
+	}
+	// The file helper of a slot whose checkout is not on the daemon's host.
+	if len(args) > 0 && args[0] == slotfiles.Command {
+		return slotfiles.Main(ctx, args[1:], os.Stdin, os.Stdout, os.Stderr)
 	}
 	return cli.Main(ctx, args)
 }
