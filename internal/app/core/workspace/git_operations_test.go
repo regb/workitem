@@ -134,3 +134,76 @@ func TestGitOperationsRefuseAnotherDirectory(t *testing.T) {
 		t.Fatalf("ran %v", slot.requests)
 	}
 }
+
+// floodingSlot prints without end on every command, as a slot that
+// replaced its git might.
+type floodingSlot struct{ Slot }
+
+func (floodingSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
+	chunk := []byte(strings.Repeat("x", 64<<10))
+	for ctx.Err() == nil {
+		if _, err := req.Stdout.Write(chunk); err != nil {
+			return 1, err
+		}
+	}
+	return 1, ctx.Err()
+}
+
+// Checkout Git output from a slot other than the host's is bounded: the
+// command is stopped at the bound and fails, nothing past it is kept.
+func TestGitOperationsBoundSlotOutput(t *testing.T) {
+	saved := MaxSlotGitOutput
+	MaxSlotGitOutput = 1 << 20
+	defer func() { MaxSlotGitOutput = saved }()
+	_, err := GitOperations(floodingSlot{}).ListFiles(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatal(err)
+	}
+	if _, err := GitOperations(floodingSlot{}).StatusPorcelain(t.Context()); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatal(err)
+	}
+}
+
+// A clone claim's refs are dropped only when the item's branch contains
+// the slot's last export: they alone hold commits the fence kept out.
+func TestDropCloneRefsKeepsAnExportTheBranchLacks(t *testing.T) {
+	root := t.TempDir()
+	store := filepath.Join(root, "store.git")
+	run := func(stdin string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"--git-dir", store}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@x", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@x")
+		cmd.Stdin = strings.NewReader(stdin)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if out, err := exec.Command("git", "init", "-q", "--bare", store).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	tree := run("", "mktree")
+	base := run("base", "commit-tree", tree)
+	fenced := run("fenced", "commit-tree", tree, "-p", base)
+	merged := run("merged", "commit-tree", tree, "-p", base)
+	run("", "update-ref", "refs/heads/item", merged)
+	refs := gitpkg.SlotNamespace("01ITEM", 1)
+	run("", "update-ref", refs.Head(), fenced)
+	m := model.Manifest{ID: "01ITEM", Repository: model.Repository{CurrentRoot: store}, Checkout: model.Checkout{Specification: model.CheckoutSpecification{Branch: "item"}}}
+	s := &Service{git: gitpkg.New("git")}
+	claim := model.WorkspaceClaim{Generation: 1}
+	if err := s.dropCloneRefs(t.Context(), m, claim); err == nil {
+		t.Fatal("dropped the refs of an export the branch lacks")
+	}
+	if run("", "rev-parse", refs.Head()) != fenced {
+		t.Fatal("the fenced export's ref is gone")
+	}
+	run("", "update-ref", "refs/heads/item", run("both", "commit-tree", tree, "-p", merged, "-p", fenced))
+	if err := s.dropCloneRefs(t.Context(), m, claim); err != nil {
+		t.Fatal(err)
+	}
+	if listed := run("", "for-each-ref", refs.Prefix+"/"); listed != "" {
+		t.Fatal(listed)
+	}
+}

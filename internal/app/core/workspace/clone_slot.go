@@ -373,7 +373,7 @@ func (s *cloneSlot) LatestExport(ctx context.Context) (ExportResult, error) {
 	if err != nil {
 		return ExportResult{}, err
 	}
-	stamp, err := g.CommitTime(ctx, store, snapshot)
+	stamp, err := g.SlotExportTime(ctx, store, refs, snapshot)
 	if err != nil {
 		return ExportResult{}, err
 	}
@@ -437,17 +437,33 @@ func (s *cloneSlot) sendRefs(ctx context.Context, pairs []refPair) (map[string]s
 	}
 	defer cleanup()
 	send := func(have []string) error {
-		var bundle bytes.Buffer
-		wrote, err := g.BundleForSlot(ctx, store, named, have, &bundle)
+		bundle, needed, err := g.PlanSlotBundle(ctx, store, named, have)
 		if err != nil {
 			return err
 		}
-		mode := "none"
-		var stdin io.Reader
-		if wrote {
-			mode, stdin = "bundle", &bundle
+		if !needed {
+			return s.run(ctx, false, append([]string{"sh", "-c", importScript, "sh", "none"}, args...), slotGitEnvironment(), nil, nil)
 		}
-		return s.run(ctx, false, append([]string{"sh", "-c", importScript, "sh", mode}, args...), slotGitEnvironment(), stdin, nil)
+		// The bundle streams from the store's Git into the exec's standard
+		// input; the daemon holds no more of it than the pipe does.
+		reader, writer := io.Pipe()
+		written := make(chan error, 1)
+		go func() {
+			err := g.WriteSlotBundle(ctx, store, bundle, writer)
+			writer.CloseWithError(err)
+			written <- err
+		}()
+		runErr := s.run(ctx, false, append([]string{"sh", "-c", importScript, "sh", "bundle"}, args...), slotGitEnvironment(), reader, nil)
+		// A slot that stops reading must not leave the writer blocked.
+		reader.CloseWithError(errors.New("slot stopped reading the bundle"))
+		writeErr := <-written
+		if runErr != nil {
+			return runErr
+		}
+		if writeErr != nil {
+			return fmt.Errorf("send bundle: %w", writeErr)
+		}
+		return nil
 	}
 	if err := send(s.slotHave(ctx)); err != nil {
 		// The slot may lack what it claims; send everything once.
@@ -459,7 +475,11 @@ func (s *cloneSlot) sendRefs(ctx context.Context, pairs []refPair) (map[string]s
 }
 
 // nameCommits gives bundle sources that are bare commits a temporary ref in
-// the item's slot namespace, which a bundle needs.
+// the item's slot namespace, which a bundle needs. The names send/0..n are
+// fixed per claim: two sends into one item at once would overwrite each
+// other's. That cannot happen while every caller (seed, import, refresh,
+// merge) holds the item's operation lock, as each does today; a caller
+// without it must name its refs uniquely.
 func (s *cloneSlot) nameCommits(ctx context.Context, sources []string) ([]string, func(), error) {
 	names := make([]string, 0, len(sources))
 	var updates []gitpkg.RefUpdate
@@ -617,6 +637,10 @@ done
 [ $# -gt 0 ] && shift
 gitdir=$(g rev-parse --absolute-git-dir)
 index="$gitdir/wi-export-index-$$"
+trap 'rm -f "$index"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 rm -f "$index"
 head=$(g rev-parse --verify "HEAD^{commit}")
 cat > "$gitdir/wi-exclude"
@@ -753,6 +777,10 @@ func (s *cloneSlot) Import(ctx context.Context) (ImportResult, error) {
 	if err != nil || storeHead == "" || storeHead == base {
 		return result, err
 	}
+	// The slot's head and branch are its word. They decide only whether
+	// the slot is advanced or left behind, never what a store ref holds:
+	// base moves only to storeHead, a value the store resolved itself. A
+	// slot that lies can only fence itself or skip its own advance.
 	head, err := GitOperations(s).Head(ctx)
 	if err != nil {
 		return result, err

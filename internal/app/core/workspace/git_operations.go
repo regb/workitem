@@ -3,7 +3,9 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"io"
 	"os/exec"
+	"sync"
 
 	"github.com/regb/workitem/internal/app/contract"
 	gitpkg "github.com/regb/workitem/internal/git"
@@ -35,7 +37,21 @@ func GitOperations(slot Slot) CheckoutGit {
 		if cmd.Dir != "" && cmd.Dir != "." {
 			return fmt.Errorf("checkout Git command runs in %q, not the slot root", cmd.Dir)
 		}
-		code, err := slot.Exec(ctx, ExecRequest{Argv: argv, Environment: cmd.Env, Stdin: cmd.Stdin, Stdout: cmd.Stdout, Stderr: cmd.Stderr})
+		stdout, stderr := cmd.Stdout, cmd.Stderr
+		var bound *boundedOutput
+		if _, onHost := slot.(*hostSlot); !onHost {
+			// What a slot prints is the slot's to choose: bound it, and stop
+			// the command once it passes the bound.
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithCancel(ctx)
+			defer cancel()
+			bound = &boundedOutput{limit: MaxSlotGitOutput, stop: cancel}
+			stdout, stderr = bound.wrap(cmd.Stdout), bound.wrap(cmd.Stderr)
+		}
+		code, err := slot.Exec(ctx, ExecRequest{Argv: argv, Environment: cmd.Env, Stdin: cmd.Stdin, Stdout: stdout, Stderr: stderr})
+		if bound != nil && bound.exceeded() {
+			return fmt.Errorf("git %s in slot: output exceeds %d bytes", argv[min(1, len(argv)-1)], MaxSlotGitOutput)
+		}
 		if err != nil {
 			return err
 		}
@@ -64,6 +80,57 @@ func GitOperations(slot Slot) CheckoutGit {
 		return false, fmt.Errorf("inspect Git operation marker: test exited with status %d", code)
 	}
 	return CheckoutGit{client: client}
+}
+
+// MaxSlotGitOutput bounds what one checkout Git command run in a slot other
+// than the host's may print, standard output and error together: listings
+// of large checkouts fit, a slot printing without end does not.
+var MaxSlotGitOutput int64 = 64 << 20
+
+// boundedOutput counts what a command writes to its outputs and discards
+// everything past the limit, cancelling the command when it passes it.
+type boundedOutput struct {
+	mu      sync.Mutex
+	limit   int64
+	written int64
+	over    bool
+	stop    func()
+}
+
+func (b *boundedOutput) wrap(w io.Writer) io.Writer {
+	if w == nil {
+		return nil
+	}
+	return boundedWriter{bound: b, w: w}
+}
+
+func (b *boundedOutput) exceeded() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.over
+}
+
+type boundedWriter struct {
+	bound *boundedOutput
+	w     io.Writer
+}
+
+func (w boundedWriter) Write(p []byte) (int, error) {
+	b := w.bound
+	b.mu.Lock()
+	if b.over || b.written+int64(len(p)) > b.limit {
+		first := !b.over
+		b.over = true
+		b.mu.Unlock()
+		if first {
+			b.stop()
+		}
+		return len(p), nil
+	}
+	b.written += int64(len(p))
+	// Writes are serialized: both outputs may share one buffer.
+	defer b.mu.Unlock()
+	return w.w.Write(p)
 }
 
 func (s *hostSlot) gitExecutable() string {

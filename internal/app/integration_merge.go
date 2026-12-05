@@ -463,9 +463,14 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if exported.Behind {
 		return res, fmt.Errorf("the item's branch has commits its slot lacks; rebase onto origin/self and request again; target unchanged")
 	}
-	source, err := workspacecore.GitOperations(slot).Head(ctx)
-	if err != nil {
-		return res, err
+	// After an export, what reaches a ref is what the store received
+	// (ExportResult.Head), never the slot's word: a clone's Git may say
+	// anything. The slot's reports below only detect motion and refuse.
+	source := exported.Head
+	if !workspacecore.IsClone(m) {
+		if source, err = workspacecore.GitOperations(slot).Head(ctx); err != nil {
+			return res, err
+		}
 	}
 	delta, err := mg.DiffNameOnly(ctx, repoRoot, input.Commit, source)
 	if err != nil {

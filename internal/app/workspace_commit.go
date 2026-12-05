@@ -65,6 +65,11 @@ func (a *App) CommitWorkItemWorkspace(ctx context.Context, opts ResolveOptions, 
 	}
 	if exported.Behind {
 		removed = append(removed, "the item's branch has commits the slot lacks; the commit stays in the slot until it is rebased onto origin/self")
+		return commit, removed, nil
+	}
+	if workspacecore.IsClone(m) && exported.Head != "" {
+		// The commit the store received, not the one the slot named.
+		commit = exported.Head
 	}
 	return commit, removed, nil
 }

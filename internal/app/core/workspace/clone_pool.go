@@ -2,9 +2,11 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
+	"time"
 
 	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/model"
@@ -31,6 +33,10 @@ func (s *Service) assignClone(ctx context.Context, m model.Manifest) (slotAssign
 	}
 	store := m.Repository.OperationalRoot()
 	g := s.cloneGit()
+	// Exports are only as safe as the store's object checks.
+	if err := g.CheckExportObjectChecks(ctx); err != nil {
+		return slotAssignment{}, err
+	}
 	head, err := g.StoreRef(ctx, store, "refs/heads/"+branch)
 	if err != nil {
 		return slotAssignment{}, err
@@ -142,10 +148,70 @@ func (s *Service) releaseClone(ctx context.Context, m model.Manifest) (CheckoutR
 	return CheckoutRelease{Manifest: m, LastHead: lastHead, Slot: true, Warnings: warnings}, nil
 }
 
-// dropCloneRefs removes a released claim's slot refs from the store; the
-// item's branch holds what was exported.
+// dropCloneRefs removes a released claim's slot refs from the store. They
+// are the only thing holding commits the export fence kept out of the
+// item's branch, so they go only when the branch contains the last exported
+// head. releaseClone guarantees that today (it refuses a slot that is
+// behind); the check keeps the coupling from breaking silently.
 func (s *Service) dropCloneRefs(ctx context.Context, m model.Manifest, claim model.WorkspaceClaim) error {
-	return s.cloneGit().DeleteStoreRefs(ctx, m.Repository.OperationalRoot(), gitpkg.SlotNamespace(m.ID, claim.Generation))
+	g, store, refs := s.cloneGit(), m.Repository.OperationalRoot(), gitpkg.SlotNamespace(m.ID, claim.Generation)
+	head, err := g.StoreRef(ctx, store, refs.Head())
+	if err != nil {
+		return err
+	}
+	if head != "" {
+		branch := strings.TrimSpace(m.Checkout.Specification.Branch)
+		current, err := g.StoreRef(ctx, store, "refs/heads/"+branch)
+		if err != nil {
+			return err
+		}
+		contains := current == head
+		if !contains && current != "" {
+			if contains, err = g.IsAncestor(ctx, store, head, current); err != nil {
+				return err
+			}
+		}
+		if !contains {
+			return fmt.Errorf("the item's branch %s does not contain the slot's last export %s; kept %s", branch, head, refs.Prefix)
+		}
+	}
+	return g.DeleteStoreRefs(ctx, store, refs)
+}
+
+// AbandonClone clears a clone's claim without its checks: a forced close of
+// a slot that cannot be reached or checked. It tries one export, bounded in
+// time, so that a slot still answering keeps its uncommitted work in the
+// snapshot ref; whether or not that works, the claim's refs stay in the
+// store, so its last export (head and snapshot) remains reachable, and the
+// warning names it. The slot is left for collection.
+func (s *Service) AbandonClone(ctx context.Context, m model.Manifest) (CheckoutRelease, error) {
+	if !IsClone(m) {
+		return CheckoutRelease{}, fmt.Errorf("claim is not a clone slot")
+	}
+	claim := *m.Checkout.Claim
+	var warnings []string
+	if slot, err := s.cloneSlotOf(m); err == nil && slot.Path() != "" {
+		exportCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		if _, err := slot.Export(exportCtx); err != nil {
+			warnings = append(warnings, "could not export the clone slot: "+err.Error())
+		}
+		cancel()
+	}
+	g, store, refs := s.cloneGit(), m.Repository.OperationalRoot(), gitpkg.SlotNamespace(m.ID, claim.Generation)
+	head, headErr := g.StoreRef(ctx, store, refs.Head())
+	snapshot, snapshotErr := g.StoreRef(ctx, store, refs.Snapshot())
+	var kept string
+	switch {
+	case headErr != nil || snapshotErr != nil:
+		kept = fmt.Sprintf("its export refs under %s are kept but could not be read: %v", refs.Prefix, errors.Join(headErr, snapshotErr))
+	case head == "":
+		kept = "it was never exported; anything not on its branch stays only in the slot"
+	default:
+		kept = fmt.Sprintf("its last export is kept in the store under %s: head %s, snapshot %s", refs.Prefix, head, snapshot)
+	}
+	m.Checkout.ClearClaim()
+	warnings = append(warnings, "forced close released the clone slot without its checks; "+kept+"; the slot remains for collection")
+	return CheckoutRelease{Manifest: m, LastHead: head, Slot: true, Warnings: warnings}, nil
 }
 
 // commitClone commits the clone's changes in the slot, then exports them.
@@ -178,5 +244,6 @@ func (s *Service) commitClone(ctx context.Context, m model.Manifest, message str
 	if exported.Behind {
 		return commit, fmt.Errorf("committed %s in the slot, but the item's branch has commits the slot lacks; rebase onto origin/self", commit)
 	}
-	return commit, nil
+	// The commit the store received, not the one the slot named.
+	return exported.Head, nil
 }
