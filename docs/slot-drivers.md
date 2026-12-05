@@ -24,18 +24,58 @@ wi new --place development --title 'Test the environment' --start --agent-mode h
 ```
 
 For this milestone only `host` kinds with isolation `none`, mounted host
-paths and shared Unix sockets are accepted. Only `worktree` checkout mode is
-accepted. Only the host worktree is reused: the built-in host profile
+paths and shared Unix sockets are accepted. Checkout mode `worktree` mounts
+the shared worktree; checkout mode `clone` (see below) needs no mount and is
+refused on the built-in `host` driver. Only the host worktree is reused: the built-in host profile
 requires `slot`, and other drivers require `none`, their default, since their
 slot is destroyed at every release until slot reuse is implemented. A profile
 cannot claim more isolation than its driver describes, and a shared worktree
 claims none whatever the driver. `pass_environment` is validated and pinned
 but not applied yet: a process in a driver slot receives only the variables
 wi sets for it. Terminals are refused on driver slots, so their agents run
-headless. Clone exchange, enclosing drivers, relayed transports and prepared
-images belong to later milestones. The directory driver does not allocate a
+headless. Enclosing drivers, relayed transports and prepared images belong to
+later milestones. The directory driver does not allocate a
 terminal. The supported directory-agent test uses headless mode; local TUI
 behavior is unchanged.
+
+## Clone mode
+
+A `clone` profile's slot holds its own repository at `ROOT/checkout`, with no
+remote and nothing shared with the store. wi seeds it at claim from a bundle
+of the item's branch, its upstream and the integration branch, which appear
+in the clone as `refs/heads/BRANCH`, `origin/self`, `origin/upstream` and
+`origin/INTEGRATION`. Every Git command wi runs on the checkout, and every
+file it reads or writes there, goes through the driver's `exec`; the helper
+`wi internal-slot-files` serves file reads and writes inside the slot.
+
+```
+wi placement profile add cloned --driver directory --checkout-mode clone --set dir=/tmp/wi-slots
+wi new --place cloned --title 'Work in a clone' --start --agent-mode headless
+```
+
+Export makes a snapshot commit of the slot's work tree with a private index,
+bundles it against what the store already has, and fetches it into the store
+with object checks and hooks off, under `refs/wi/slot/ITEM/GEN/`. Only a
+bundle naming exactly the snapshot ref, whose snapshot has one parent, is
+accepted. The item's branch then moves by compare-and-swap from the head the
+slot is known to contain. If the branch moved in the store meanwhile and the
+slot's head does not contain it, the branch is left alone and the agent is
+told to rebase onto `origin/self`. Commits, review captures, merges and
+releases export; uncommitted changes and status are read from the latest
+export and report its time.
+
+Import sends the store's new commits as a bundle and moves the slot's remote
+refs. When the item's own branch moved (a merge into it) and the slot holds
+what it last exported, the slot's branch and work tree advance with a
+two-tree read that keeps uncommitted edits; otherwise the agent is told to
+rebase. Upstreams are refreshed when they move, before a merge of the item,
+and when a merge request is refused for a conflict.
+
+Commits wi makes in the slot (a workspace commit through the API, or
+`wi close --commit-changes`) run the clone's own hooks inside the slot;
+exchange with the store runs none. Clone slots are not trusted projects for agents, have no
+host path (host processes start in `/`, direnv does nothing) and are not
+reused.
 
 ## Protocol
 
