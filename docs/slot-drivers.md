@@ -54,10 +54,12 @@ wi new --place cloned --title 'Work in a clone' --start --agent-mode headless
 ```
 
 Export makes a snapshot commit of the slot's work tree with a private index,
-bundles it against what the store already has, and fetches it into the store
-with object checks and hooks off, under `refs/wi/slot/ITEM/GEN/`. Only a
-bundle naming exactly the snapshot ref, whose snapshot has one parent, is
-accepted. The item's branch then moves by compare-and-swap from the head the
+bundles it against what the store already has, and indexes it with
+`index-pack --strict` into a temporary object directory inside the store,
+with hooks off. Only a bundle naming exactly the snapshot ref, whose snapshot
+has one parent and whose objects pass the checks, is accepted: its objects
+then move into the store and its refs are set under `refs/wi/slot/ITEM/GEN/`;
+a refused bundle leaves nothing. An export's time is when wi received it. The item's branch then moves by compare-and-swap from the head the
 slot is known to contain. If the branch moved in the store meanwhile and the
 slot's head does not contain it, the branch is left alone and the agent is
 told to rebase onto `origin/self`. Commits, review captures, merges and
@@ -70,6 +72,14 @@ what it last exported, the slot's branch and work tree advance with a
 two-tree read that keeps uncommitted edits; otherwise the agent is told to
 rebase. Upstreams are refreshed when they move, before a merge of the item,
 and when a merge request is refused for a conflict.
+
+Git output wi reads from a slot is bounded (64 MiB per command), and so is
+an export (512 MiB). `wi placement doctor` on a clone profile also runs the
+file helper in its throwaway slot and checks that the store's Git refuses a
+bad object in an export; claiming a clone slot requires the latter. A clone
+slot that cannot be reached cannot be closed unless forced: `wi close
+--force` then tries one export, keeps the refs of the slot's last export in
+the store (the warning names it) and leaves the slot for collection.
 
 Commits wi makes in the slot (a workspace commit through the API, or
 `wi close --commit-changes`) run the clone's own hooks inside the slot;
