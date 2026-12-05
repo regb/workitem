@@ -528,7 +528,11 @@ type CloseItemRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ItemId     string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
 	Resolution Resolution             `protobuf:"varint,2,opt,name=resolution,proto3,enum=wi.core.v1.Resolution" json:"resolution,omitempty"`
-	// force aborts a busy agent's turn so it can be stopped.
+	// force aborts a busy agent's turn so it can be stopped. For a clone
+	// slot that cannot be reached or fails its checks, it also releases the
+	// claim without the slot: one export is tried, the refs of the slot's last
+	// export are kept in the store (a warning names it), and the slot is left
+	// for collection.
 	Force bool `protobuf:"varint,3,opt,name=force,proto3" json:"force,omitempty"`
 	// commit_changes commits uncommitted changes to the item's branch before
 	// releasing the checkout. Unchanged copies of attachments are removed

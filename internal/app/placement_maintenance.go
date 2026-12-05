@@ -17,6 +17,7 @@ import (
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/placement"
+	"github.com/regb/workitem/internal/slotfiles"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
@@ -119,6 +120,27 @@ func (a *App) CheckPlacementProfile(ctx context.Context, name string, commands [
 		detail = runErr.Error()
 	}
 	add(PlacementCheck{Name: "files", OK: runErr == nil && out == "slot-check", Required: true, Detail: detail})
+	if profile.CheckoutMode == "clone" {
+		// A clone's files are reached through wi's helper running in the
+		// slot, and its exports rely on the store's Git checking objects.
+		phase("checking clone mode")
+		helper := a.cloneOptions().Helper
+		files := slotfiles.Client{Helper: helper, Exec: func(ctx context.Context, argv []string, stdin io.Reader, stdout io.Writer) (int, error) {
+			return backend.Exec(ctx, slot.Handle, slotprotocol.ExecRequest{Argv: argv, Dir: slot.Root, StopProcessGroup: true}, slotprotocol.Stdio{Stdin: stdin, Stdout: stdout, Stderr: &placementCheckOutput{buffer: &bytes.Buffer{}}})
+		}}
+		detail := strings.Join(helper, " ")
+		pingErr := files.Ping(ctx)
+		if pingErr != nil {
+			detail = fmt.Sprintf("%s cannot run in the slot: %v", detail, pingErr)
+		}
+		add(PlacementCheck{Name: "file helper", OK: pingErr == nil, Required: true, Detail: detail})
+		detail = "objects of slot exports are checked"
+		probeErr := a.storeGit().CheckExportObjectChecks(ctx)
+		if probeErr != nil {
+			detail = probeErr.Error()
+		}
+		add(PlacementCheck{Name: "export checks", OK: probeErr == nil, Required: true, Detail: detail})
+	}
 	if ctx.Err() != nil {
 		return result, ctx.Err()
 	}

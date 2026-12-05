@@ -111,3 +111,8 @@ func build(pkgs ...string) ([]string, error) {
 // DirectoryExecLog is the file in a directory profile's configured directory
 // where ./internal/apitest/directory records the argv of every exec.
 const DirectoryExecLog = "exec.log"
+
+// DirectoryHostileGit, an executable at a directory slot's root, stands in
+// for git in every git command the daemon runs in that slot (see the
+// directory test driver).
+const DirectoryHostileGit = "hostile-git"

@@ -36,7 +36,13 @@ const (
 	OpRemove        = "remove-attached"
 	OpSetupRead     = "setup-read"
 	OpSetupWrite    = "setup-write"
+	// OpPing answers PingReply: the placement doctor's proof that the helper
+	// runs in a slot.
+	OpPing = "ping"
 )
+
+// PingReply is the Type of OpPing's response.
+const PingReply = "wi-slot-files"
 
 // MaxRequest bounds what the helper reads; MaxResponse what the daemon reads.
 const (
@@ -129,6 +135,8 @@ func run(ctx context.Context, op string, req Request) (Response, error) {
 		return Response{Claim: claim}, err
 	case OpSetupWrite:
 		return Response{}, writeSetup(req.Claim)
+	case OpPing:
+		return Response{Type: PingReply}, nil
 	default:
 		return Response{}, fmt.Errorf("unknown slot file operation %q", op)
 	}
@@ -281,6 +289,18 @@ type Client struct {
 
 // Call runs op and decodes its bounded reply. An error the helper reports is
 // returned as the matching daemon-side error, never as the helper's text alone.
+// Ping checks that the helper runs and answers as wi's helper.
+func (c Client) Ping(ctx context.Context) error {
+	resp, err := c.Call(ctx, OpPing, Request{})
+	if err != nil {
+		return err
+	}
+	if resp.Type != PingReply {
+		return fmt.Errorf("slot file helper answered %q", resp.Type)
+	}
+	return nil
+}
+
 func (c Client) Call(ctx context.Context, op string, req Request) (Response, error) {
 	if len(c.Helper) == 0 {
 		return Response{}, fmt.Errorf("slot file helper is not configured")

@@ -730,7 +730,7 @@ var helpDocs = map[string]helpDoc{
 		Options: []helpOption{
 			{"--resolution <name>", "completed (default), abandoned, or superseded."},
 			{"--item <selector>", "Select an item explicitly."},
-			{"--force", "Abort a busy runtime before shutdown and allow closing while retaining an unclosable current terminal."},
+			{"--force", "Abort a busy runtime before shutdown and allow closing while retaining an unclosable current terminal. A clone slot that cannot be reached or checked is released without it: one export is tried, the refs of its last export stay in the store, and the slot is left for collection."},
 			{"--commit-changes", "Instead of refusing a checkout with uncommitted changes, commit them to the item's branch after the agent stops. Reopening the item finds them there."},
 		},
 		Examples: []string{`wi close add-api-retries`, `wi close --resolution abandoned spike`, `wi reopen 01KZ39T`},

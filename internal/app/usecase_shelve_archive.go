@@ -93,10 +93,18 @@ func (a *App) Close(ctx context.Context, opts ResolveOptions, close CloseOptions
 	return a.finishArchive(ctx, m, prevState, resolution, opts.Env, force, warnings)
 }
 
+// forcedClone reports a forced close or shelve of a clone claim, which may
+// go on without reaching the slot; see closeWorkspace.
+func forcedClone(m model.Manifest, force bool) bool {
+	return force && workspacecore.IsClone(m) && !workspacecore.SlotDestroying(m)
+}
+
 func (a *App) prepareArchive(ctx context.Context, m model.Manifest, opts ResolveOptions, force bool) ([]string, error) {
-	// Validate worktree safety before changing any live runtime state.
+	// Validate worktree safety before changing any live runtime state. A
+	// forced close of a clone whose slot fails its checks goes on; the
+	// workspace close reports it.
 	removed, err := a.ensureCheckoutReleasable(ctx, m)
-	if err != nil {
+	if err != nil && !forcedClone(m, force) {
 		return removed, err
 	}
 	warnings, err := a.stopRuntimeForArchive(ctx, m, opts, force)
@@ -115,11 +123,18 @@ func (a *App) commitChangesForClose(ctx context.Context, m model.Manifest, opts 
 	removed, err := a.removeAttachedCopies(ctx, m)
 	warnings = append(warnings, removed...)
 	if err != nil {
-		return warnings, err
+		if !forcedClone(m, force) {
+			return warnings, err
+		}
+		return append(warnings, "forced close could not reach the clone slot to commit: "+err.Error()), nil
 	}
 	commit, err := a.workspaceService().CommitChanges(ctx, m, "wi: uncommitted changes at close\n\nWi committed the checkout as it was when the item closed.")
 	if err != nil {
-		return warnings, err
+		if !forcedClone(m, force) {
+			return warnings, err
+		}
+		warnings = append(warnings, "forced close could not commit in the clone slot: "+err.Error())
+		return warnings, nil
 	}
 	if commit != "" {
 		branch := expectedCheckoutBranch(m)
@@ -127,6 +142,9 @@ func (a *App) commitChangesForClose(ctx context.Context, m model.Manifest, opts 
 		warnings = append(warnings, fmt.Sprintf("committed uncommitted changes to %s as %.12s", branch, commit))
 	}
 	removed, err = a.ensureCheckoutReleasable(ctx, m)
+	if err != nil && forcedClone(m, force) {
+		err = nil // the workspace close reports it
+	}
 	return append(warnings, removed...), err
 }
 
@@ -234,8 +252,16 @@ func (a *App) closeWorkspace(ctx context.Context, m model.Manifest, force bool, 
 	}
 	removed, err := a.ensureCheckoutReleasable(ctx, m)
 	warnings = append(warnings, removed...)
+	// A clone slot is checked by running commands in it. When it cannot be
+	// reached, a forced close releases the claim without it and keeps the
+	// claim's refs, so its last export stays reachable.
+	abandonClone := false
 	if err != nil {
-		return m, warnings, changed, err
+		if !forcedClone(m, force) {
+			return m, warnings, changed, err
+		}
+		abandonClone = true
+		warnings = append(warnings, "forced close could not check the clone slot: "+err.Error())
 	}
 
 	canReleaseCheckout := true
@@ -287,9 +313,23 @@ func (a *App) closeWorkspace(ctx context.Context, m model.Manifest, force bool, 
 	}
 
 	hadCheckout := m.Checkout.Present() && m.Checkout.Claim != nil
-	released, err := a.releaseCheckout(ctx, m)
+	var released checkoutRelease
+	err = nil
+	if !abandonClone {
+		released, err = a.releaseCheckout(ctx, m)
+	}
+	var driverFailure *workspacecore.PlacementReleaseError
+	if abandonClone || err != nil && forcedClone(m, force) && !errors.As(err, &driverFailure) {
+		if err != nil {
+			warnings = append(warnings, "forced close could not release the clone slot: "+err.Error())
+		}
+		abandoned, abandonErr := a.workspaceService().AbandonClone(ctx, m)
+		if abandonErr != nil {
+			return m, warnings, changed, abandonErr
+		}
+		return abandoned.Manifest, append(warnings, abandoned.Warnings...), true, nil
+	}
 	if err != nil {
-		var driverFailure *workspacecore.PlacementReleaseError
 		if !force || !errors.As(err, &driverFailure) {
 			return m, warnings, changed, err
 		}

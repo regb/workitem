@@ -122,7 +122,11 @@ message ShelveItemResponse {
 message CloseItemRequest {
   string item_id = 1;
   Resolution resolution = 2;
-  // force aborts a busy agent's turn so it can be stopped.
+  // force aborts a busy agent's turn so it can be stopped. For a clone
+  // slot that cannot be reached or fails its checks, it also releases the
+  // claim without the slot: one export is tried, the refs of the slot's last
+  // export are kept in the store (a warning names it), and the slot is left
+  // for collection.
   bool force = 3;
   // commit_changes commits uncommitted changes to the item's branch before
   // releasing the checkout. Unchanged copies of attachments are removed
