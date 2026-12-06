@@ -395,7 +395,7 @@ func (d Driver) prepareExec(ctx context.Context, c Config, p slotPaths, request 
 		}
 	}
 	unlock()
-	policy, err := buildPolicy(c, p.root, p.bin, executables, request.Grants)
+	policy, err := buildPolicy(c, p.root, p.bin, executables, request.Grants, request.Terminals)
 	if err != nil {
 		return policy, nil, err
 	}

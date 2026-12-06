@@ -180,6 +180,7 @@ func (s *directSlot) execAt(ctx context.Context, dir string, req ExecRequest) (i
 		request.Grants = append(enclosedExecutables(s.gitExecutable()), req.Grants...)
 		// The process keeps the caller's terminal: a TUI agent, a shell.
 		request.TTY = req.InheritProcessGroup
+		request.Terminals = req.Terminals
 	}
 	return b.Exec(ctx, p.Handle, request, slotprotocol.Stdio{Stdin: req.Stdin, Stdout: req.Stdout, Stderr: req.Stderr})
 }

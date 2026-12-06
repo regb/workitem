@@ -72,15 +72,19 @@ type Config struct {
 	// ExecSlot lets processes run executables from the slot's own
 	// directory: built tests, scripts in the checkout. Off by default.
 	ExecSlot bool `json:"exec_slot,omitempty"`
-	// Terminals lets processes create pseudo-terminals, which a private
-	// tmux needs for a TUI agent. On by default.
+	// Terminals lets a TUI agent's private tmux create pseudo-terminals;
+	// no other exec ever may. On by default; false refuses TUI agents in
+	// the slot. While allowed, that tmux may open terminal devices created
+	// after its exec started, the user's among them (Seatbelt matches them
+	// by pattern): a limit of process isolation with a TUI agent.
 	Terminals *bool `json:"terminals,omitempty"`
 }
 
 var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 var homeName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// TerminalsAllowed reports the terminal setting, on by default.
+// TerminalsAllowed reports whether a TUI agent's private tmux may create
+// pseudo-terminals, on by default.
 func (c Config) TerminalsAllowed() bool { return c.Terminals == nil || *c.Terminals }
 
 // ParseConfig decodes and validates settings. Unknown fields are refused.

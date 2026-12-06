@@ -270,13 +270,16 @@ func (a *App) execInPrivateTmux(ctx context.Context, slot workspacecore.Slot, sp
 		// driver running; stop them.
 		stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
-		_, _ = slot.Exec(stop, workspacecore.ExecRequest{Argv: append(append([]string(nil), tmux...), "kill-server"), Environment: env, Explicit: explicit, Grants: grants, Stdout: io.Discard, Stderr: io.Discard})
+		_, _ = slot.Exec(stop, workspacecore.ExecRequest{Argv: append(append([]string(nil), tmux...), "kill-server"), Environment: env, Explicit: explicit, Grants: grants, Terminals: true, Stdout: io.Discard, Stderr: io.Discard})
 		_ = os.Remove(socket)
 	}()
 	code, err := slot.Exec(ctx, workspacecore.ExecRequest{
 		Argv: command, Environment: env, Explicit: explicit, Grants: grants,
 		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
 		InheritProcessGroup: true,
+		// The private tmux makes its pane's terminal: the only exec
+		// allowed pseudo-terminals.
+		Terminals: true,
 	})
 	if err != nil {
 		return err

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/creack/pty"
 	"github.com/regb/workitem/internal/testutil"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 	"github.com/regb/workitem/slotdriver/slotdrivertest"
@@ -437,7 +438,7 @@ func TestPolicyFollowsLinksOfGrantedPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	named := filepath.Join(root, "static", "ca.crt")
-	p, err := buildPolicy(Config{Read: []string{named}, Write: []string{filepath.Join(root, "static", "missing.lock")}}, root+"/slot", "", nil, nil)
+	p, err := buildPolicy(Config{Read: []string{named}, Write: []string{filepath.Join(root, "static", "missing.lock")}}, root+"/slot", "", nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -469,7 +470,7 @@ func TestOwnGrantsRefuseLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, access := range []string{slotprotocol.GrantWrite, slotprotocol.GrantListen, slotprotocol.GrantRead} {
-		if p, err := buildPolicy(Config{}, root+"/slot", "", nil, []slotprotocol.Grant{{Path: conversation, Access: access}}); err == nil {
+		if p, err := buildPolicy(Config{}, root+"/slot", "", nil, []slotprotocol.Grant{{Path: conversation, Access: access}}, false); err == nil {
 			t.Fatalf("%s grant on a link: %+v", access, p)
 		}
 	}
@@ -483,11 +484,50 @@ func TestOwnGrantsRefuseLinks(t *testing.T) {
 	if err := os.Symlink(item, alias); err != nil {
 		t.Fatal(err)
 	}
-	p, err := buildPolicy(Config{}, root+"/slot", "", nil, []slotprotocol.Grant{{Path: filepath.Join(alias, "sessions", "claude"), Access: slotprotocol.GrantWrite}, {Path: filepath.Join(alias, "runtime.log"), Access: slotprotocol.GrantWrite}})
+	p, err := buildPolicy(Config{}, root+"/slot", "", nil, []slotprotocol.Grant{{Path: filepath.Join(alias, "sessions", "claude"), Access: slotprotocol.GrantWrite}, {Path: filepath.Join(alias, "runtime.log"), Access: slotprotocol.GrantWrite}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(p.Write) != 2 || p.Write[0].Path != filepath.Join(item, "runtime.log") || p.Write[0].Dir || p.Write[1].Path != conversation || !p.Write[1].Dir {
 		t.Fatalf("%+v", p.Write)
+	}
+}
+
+// Only an exec that asks for pseudo-terminals, a TUI agent's private tmux,
+// gets them, and only where the profile allows: a headless agent or a
+// command may not open a terminal device, not even one created after its
+// policy was made.
+func TestSeatbeltTerminalsOnlyWhenAsked(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		config    *bool
+		asked     bool
+		terminals bool
+	}{
+		{"not asked", nil, false, false},
+		{"asked", nil, true, true},
+		{"asked, refused by the profile", new(bool), true, false},
+	} {
+		p, err := buildPolicy(Config{Terminals: c.config}, "/s/root", "", nil, nil, c.asked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Terminals != c.terminals || strings.Contains(SeatbeltProfile(p), "ttys") != c.terminals {
+			t.Errorf("%s: terminals %v:\n%s", c.name, p.Terminals, SeatbeltProfile(p))
+		}
+	}
+	d, raw, handle, _ := seatbeltSlot(t, Config{Network: NetworkNone})
+	master, slave, err := pty.Open()
+	if err != nil {
+		t.Skipf("no pseudo-terminal: %v", err)
+	}
+	defer master.Close()
+	defer slave.Close()
+	script := `(exec 3<>/dev/ptmx) && echo opened-ptmx; (exec 4<>"$0") && echo opened-tty`
+	if out, _ := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", script, slave.Name()}}); strings.Contains(out, "opened-") {
+		t.Fatalf("an exec that did not ask reached terminals: %q", out)
+	}
+	if out, _ := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", script, slave.Name()}, Terminals: true}); !strings.Contains(out, "opened-ptmx") || strings.Contains(out, "opened-tty") {
+		t.Fatalf("an exec that asked: %q", out)
 	}
 }

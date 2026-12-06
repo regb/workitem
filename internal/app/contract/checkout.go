@@ -41,6 +41,9 @@ type ExecRequest struct {
 	InheritProcessGroup bool
 	// StopProcessGroup kills descendants when the foreground command ends.
 	StopProcessGroup bool
+	// Terminals: the process creates pseudo-terminals, as a TUI agent's
+	// private tmux does. An enclosing slot allows them only then.
+	Terminals bool
 	// Grants name host paths outside the slot that this process needs: an
 	// agent's runtime sockets and credential, the daemon's public socket. A
 	// slot that encloses its processes allows exactly these on top of its

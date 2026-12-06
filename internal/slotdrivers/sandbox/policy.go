@@ -104,8 +104,10 @@ func resolveGrant(path string) (Path, error) {
 
 // buildPolicy assembles one exec's policy. Grants come from wi; the
 // configured paths from the profile.
-func buildPolicy(config Config, root, bin string, executables []Executable, grants []slotprotocol.Grant) (Policy, error) {
-	p := Policy{Root: root, Bin: bin, ExecRoot: config.ExecSlot, Executables: executables, Network: config.NetworkRule(), Terminals: config.TerminalsAllowed()}
+// Pseudo-terminals are allowed only to an exec that asks for them (a TUI
+// agent's private tmux) where the profile allows them.
+func buildPolicy(config Config, root, bin string, executables []Executable, grants []slotprotocol.Grant, terminals bool) (Policy, error) {
+	p := Policy{Root: root, Bin: bin, ExecRoot: config.ExecSlot, Executables: executables, Network: config.NetworkRule(), Terminals: terminals && config.TerminalsAllowed()}
 	resolveGrant := func(path string) (Path, error) {
 		g, err := resolveGrant(path)
 		if err != nil {

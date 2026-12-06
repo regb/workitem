@@ -154,6 +154,10 @@ type ExecRequest struct {
 	Env map[string]string `json:"env,omitempty"`
 	Dir string            `json:"dir,omitempty"`
 	TTY bool              `json:"tty,omitempty"`
+	// Terminals: the process creates pseudo-terminals, as a TUI agent's
+	// private tmux does. A driver that encloses its processes allows them
+	// only then; one that encloses nothing ignores it.
+	Terminals bool `json:"terminals,omitempty"`
 	// Grants name host paths outside the slot that this process, and only
 	// this process, needs: an agent's runtime sockets, its credential file,
 	// the daemon's public socket. A driver that encloses its processes
