@@ -1,0 +1,400 @@
+package sandbox
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/regb/workitem/internal/testutil"
+	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
+	"github.com/regb/workitem/slotdriver/slotdrivertest"
+)
+
+const serveVariable = "WI_TEST_SANDBOX_SERVE"
+
+func TestMain(m *testing.M) {
+	if dir := os.Getenv(serveVariable); dir != "" {
+		slotprotocol.Main(context.Background(), NewSeatbelt(dir), os.Args[len(os.Args)-1:])
+	}
+	os.Exit(testutil.RunIsolatedTests(m.Run))
+}
+
+// shortDir is a temporary directory with a short, resolved path: macOS
+// limits Unix socket addresses, and policies name resolved paths.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "wsb-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
+// requireSeatbelt skips where macOS's sandbox-exec cannot run.
+func requireSeatbelt(t *testing.T) {
+	t.Helper()
+	if err := NewSeatbelt("/tmp").Available(); err != nil {
+		t.Skipf("real sandbox unavailable: %v", err)
+	}
+	// A process already in a sandbox cannot apply another.
+	out, err := runPlain(SandboxExec, "-p", "(version 1)(allow default)", "/usr/bin/true")
+	if err != nil {
+		t.Skipf("real sandbox unavailable: sandbox-exec: %v %s", err, out)
+	}
+}
+
+func TestConfigValidation(t *testing.T) {
+	for _, raw := range []string{
+		`{"dir":"slots"}`,
+		`{"dir":"/x","extra":1}`,
+		`{"dir":"/x","read":["/"]}`,
+		`{"dir":"/x","read":["/Users"]}`,
+		`{"dir":"/x","write":["relative/path"]}`,
+		`{"dir":"/x","home":{"../escape":"/a/b"}}`,
+		`{"dir":"/x","home":{".claude/x":"relative"}}`,
+		`{"dir":"/x","environment":{"WI_ID":"x"}}`,
+		`{"dir":"/x","network":"everything"}`,
+		`{"dir":"/x","executables":["bin/tool"]}`,
+	} {
+		if _, err := ParseConfig(json.RawMessage(raw), ""); err == nil {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	c, err := ParseConfig(json.RawMessage(`{"home":{".claude/.credentials.json":"/a/b/c"},"network":"none","terminals":false}`), "/default/dir")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Dir != "/default/dir" || c.NetworkRule() != NetworkNone || c.TerminalsAllowed() {
+		t.Fatalf("parsed %+v", c)
+	}
+	if c, _ := ParseConfig(nil, "/d"); c.NetworkRule() != NetworkHTTPS || !c.TerminalsAllowed() {
+		t.Fatalf("defaults %+v", c)
+	}
+}
+
+func TestSeatbeltProfileGrantsExactlyWhatIsNamed(t *testing.T) {
+	p := Policy{
+		Root: "/s/root", Bin: "/s/sandbox/bin", Network: NetworkHTTPS, Terminals: true,
+		Executables:   []Executable{{Name: "git", Path: "/nix/store/a-git/bin/git", Requires: []Path{{Path: "/nix/store/a-git", Dir: true}, {Path: "/nix/store/b-lib", Dir: true}}}},
+		Read:          []Path{{Path: "/home/u/.claude/.credentials.json"}, {Path: "/run/user/1/wi/credential"}},
+		Connect:       []string{"/run/user/1/wi/api.sock"},
+		Listen:        []string{"/run/user/1/wi/agents/abc"},
+		DenyTerminals: []string{"/dev/ttys001"},
+	}
+	profile := SeatbeltProfile(p)
+	for _, want := range []string{
+		"(deny default)",
+		`(allow file-read* file-write* (subpath "/s/root"))`,
+		`(allow file-read* process-exec (subpath "/nix/store/a-git") (subpath "/nix/store/b-lib"))`,
+		`(allow file-read* (literal "/home/u/.claude/.credentials.json") (literal "/run/user/1/wi/credential"))`,
+		`(allow file-read* network-outbound (literal "/run/user/1/wi/api.sock"))`,
+		`(subpath "/run/user/1/wi/agents/abc")`,
+		`(remote tcp "*:443")`,
+		`(deny network-outbound (remote ip "localhost:*"))`,
+		`(deny file-read* file-write* file-ioctl (literal "/dev/ttys001"))`,
+	} {
+		if !strings.Contains(profile, want) {
+			t.Errorf("profile lacks %s:\n%s", want, profile)
+		}
+	}
+	// The API socket's directory, the state root and the operator's
+	// credential are never named: only the exact files.
+	for _, never := range []string{`(subpath "/run/user/1/wi")`, `(subpath "/run/user/1/wi/agents")`, "SecurityServer", "process-exec (subpath \"/s/root\")"} {
+		if strings.Contains(profile, never) {
+			t.Errorf("profile names %s:\n%s", never, profile)
+		}
+	}
+	// Denials are last: Seatbelt takes the last matching rule.
+	if strings.LastIndex(profile, "(deny file-read*") < strings.LastIndex(profile, "(allow") {
+		t.Errorf("terminal denial is not last:\n%s", profile)
+	}
+	p.ExecRoot, p.Network = true, NetworkNone
+	profile = SeatbeltProfile(p)
+	if !strings.Contains(profile, `(allow process-exec (subpath "/s/root"))`) || strings.Contains(profile, "remote tcp") || strings.Contains(profile, "dnssd") {
+		t.Errorf("exec_slot or network none not applied:\n%s", profile)
+	}
+	if quote(`a"b\c`) != `"a\"b\\c"` {
+		t.Errorf("quote: %s", quote(`a"b\c`))
+	}
+}
+
+func TestBwrapArgs(t *testing.T) {
+	p := Policy{
+		Root: "/s/root", Bin: "/s/sandbox/bin", Network: NetworkNone,
+		Executables: []Executable{{Name: "claude", Path: "/opt/claude/bin/claude"}},
+		Read:        []Path{{Path: "/home/u/.claude/.credentials.json"}},
+		Write:       []Path{{Path: "/home/u/.pi/agent/auth.json"}},
+		Connect:     []string{"/run/user/1/wi/api.sock"},
+		Listen:      []string{"/run/user/1/wi/agents/abc"},
+	}
+	args := strings.Join(BwrapArgs(p, "/s/root/checkout", "-zsh", false), " ")
+	for _, want := range []string{
+		"--unshare-all", "--new-session", "--dev /dev", "--die-with-parent",
+		"--ro-bind /opt/claude/bin/claude /opt/claude/bin/claude",
+		"--ro-bind-try /home/u/.claude/.credentials.json /home/u/.claude/.credentials.json",
+		"--bind-try /home/u/.pi/agent/auth.json /home/u/.pi/agent/auth.json",
+		"--bind /s/root /s/root", "--ro-bind /s/sandbox/bin /s/sandbox/bin",
+		"--bind /run/user/1/wi/api.sock /run/user/1/wi/api.sock",
+		"--bind /run/user/1/wi/agents/abc /run/user/1/wi/agents/abc",
+		"--chdir /s/root/checkout", "--argv0 -zsh",
+	} {
+		if !strings.Contains(args, want) {
+			t.Errorf("bwrap arguments lack %q: %s", want, args)
+		}
+	}
+	if strings.Contains(args, "--share-net") || !strings.HasSuffix(args, " --") {
+		t.Errorf("network none shared, or no separator: %s", args)
+	}
+	p.Network = NetworkHTTPS
+	args = strings.Join(BwrapArgs(p, "", "", true), " ")
+	if !strings.Contains(args, "--share-net") || strings.Contains(args, "--new-session") {
+		t.Errorf("https or terminal not applied: %s", args)
+	}
+}
+
+func TestResolveFollowsScriptsAndLinks(t *testing.T) {
+	dir := shortDir(t)
+	interpreter := filepath.Join(dir, "interp")
+	if err := os.WriteFile(interpreter, []byte("#!/bin/sh\nexec /bin/sh \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(dir, "tool")
+	if err := os.WriteFile(script, []byte("#!"+interpreter+"\necho tool\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(script, filepath.Join(bin, "named")); err != nil {
+		t.Fatal(err)
+	}
+	executable, err := (Resolver{PATH: bin}).Resolve(context.Background(), "named")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if executable.Name != "named" || executable.Path != script || !slices.Contains(executable.Requires, Path{Path: interpreter}) {
+		t.Fatalf("resolved %+v", executable)
+	}
+	if _, err := (Resolver{PATH: bin}).Resolve(context.Background(), "missing"); err == nil {
+		t.Fatal("a missing executable resolved")
+	}
+	if got := nixStorePath("/nix/store/abc-git-2/bin/git"); got != "/nix/store/abc-git-2" {
+		t.Fatalf("store path %q", got)
+	}
+	if got := dedupe([]Path{{Path: "/a/b"}, {Path: "/a", Dir: true}, {Path: "/a/b/c", Dir: true}, {Path: "/z"}, {Path: "/z"}}); len(got) != 2 {
+		t.Fatalf("dedupe %+v", got)
+	}
+}
+
+func TestSeatbeltConformance(t *testing.T) {
+	requireSeatbelt(t)
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := shortDir(t)
+	config, _ := json.Marshal(Config{Dir: filepath.Join(dir, "slots")})
+	slotdrivertest.Run(t, slotdrivertest.Suite{
+		Command: []string{executable},
+		Config:  config,
+		Env:     append(os.Environ(), serveVariable+"="+dir),
+	})
+}
+
+// seatbeltSlot creates a slot of a seatbelt driver for direct calls.
+func seatbeltSlot(t *testing.T, config Config) (Driver, json.RawMessage, json.RawMessage, string) {
+	t.Helper()
+	requireSeatbelt(t)
+	dir := shortDir(t)
+	if config.Dir == "" {
+		config.Dir = filepath.Join(dir, "slots")
+	}
+	raw, _ := json.Marshal(config)
+	d := NewSeatbelt(config.Dir)
+	slot, err := d.Create(context.Background(), raw, slotprotocol.CreateRequest{SlotID: "s1", Owner: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Destroy(context.Background(), raw, slot.Handle) })
+	return d, raw, slot.Handle, slot.Root
+}
+
+func execIn(t *testing.T, d Driver, raw, handle json.RawMessage, request slotprotocol.ExecRequest) (string, int) {
+	t.Helper()
+	var out bytes.Buffer
+	code, err := d.Exec(context.Background(), raw, handle, request, slotprotocol.Stdio{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &out})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.String(), code
+}
+
+// TestSeatbeltEnclosesTheSlot checks the policy against the real kernel:
+// the slot and what is granted are reachable, the rest is refused.
+func TestSeatbeltEnclosesTheSlot(t *testing.T) {
+	outside := shortDir(t)
+	secret := filepath.Join(outside, "secret")
+	granted := filepath.Join(outside, "granted")
+	login := filepath.Join(outside, "login.json")
+	for _, file := range []string{secret, granted, login} {
+		if err := os.WriteFile(file, []byte("content of "+filepath.Base(file)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, raw, handle, root := seatbeltSlot(t, Config{Home: map[string]string{".agent/login.json": login}, Network: NetworkNone})
+	if !strings.HasSuffix(root, "/s1/root") {
+		t.Fatalf("root %q", root)
+	}
+	run := func(script string, grants ...slotprotocol.Grant) (string, int) {
+		return execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", script}, Grants: grants})
+	}
+	if out, code := run(`printf ok > "$HOME/f" && cat "$HOME/f" && test "$TMPDIR" = "` + root + `/tmp"`); code != 0 || out != "ok" {
+		t.Fatalf("slot not writable: %d %q", code, out)
+	}
+	if out, code := run(`cat "$HOME/.agent/login.json"`); code != 0 || out != "content of login.json" {
+		t.Fatalf("home link: %d %q", code, out)
+	}
+	if out, code := run(`cat "$1"`, slotprotocol.Grant{Path: granted, Access: slotprotocol.GrantRead}); code == 0 {
+		t.Fatalf("an argument-less script read something: %q", out)
+	}
+	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `cat "$0"`, granted}, Grants: []slotprotocol.Grant{{Path: granted, Access: slotprotocol.GrantRead}}}); code != 0 || out != "content of granted" {
+		t.Fatalf("granted file: %d %q", code, out)
+	}
+	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `cat "$0"`, secret}, Grants: []slotprotocol.Grant{{Path: granted, Access: slotprotocol.GrantRead}}}); code == 0 || !strings.Contains(out, "not permitted") {
+		t.Fatalf("secret readable: %d %q", code, out)
+	}
+	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `printf x > "$0"`, granted}, Grants: []slotprotocol.Grant{{Path: granted, Access: slotprotocol.GrantRead}}}); code == 0 {
+		t.Fatalf("read grant allowed a write: %q", out)
+	}
+	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/ls", outside}}); code == 0 {
+		t.Fatalf("listed outside the slot: %q", out)
+	}
+	// A link planted in the slot leads nowhere.
+	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `ln -s "$0" "$HOME/planted" && cat "$HOME/planted"`, secret}}); code == 0 {
+		t.Fatalf("followed a planted link: %q", out)
+	}
+	// Executables outside the enumerated set do not run.
+	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `/usr/bin/osascript -e 1`}}); code == 0 {
+		t.Fatalf("ran an executable that was not granted: %q", out)
+	}
+	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `printf '#!/bin/sh\necho "$@"\n' > "$HOME/e" && chmod +x "$HOME/e" && "$HOME/e" ran`}}); code == 0 {
+		t.Fatalf("ran an executable from the slot: %q", out)
+	}
+	// The environment is the slot's and the request's only.
+	t.Setenv("WI_TEST_SECRET_ENV", "leaked")
+	if out, _ := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `env`}, Env: map[string]string{"GIVEN": "yes"}}); strings.Contains(out, "leaked") || !strings.Contains(out, "GIVEN=yes") {
+		t.Fatalf("environment: %q", out)
+	}
+}
+
+func TestSeatbeltGrantsSocketsAndExecutables(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Seatbelt is macOS only")
+	}
+	d, raw, handle, _ := seatbeltSlot(t, Config{Network: NetworkNone, ExecSlot: true})
+	outside := shortDir(t)
+	tool := filepath.Join(outside, "tool")
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\necho granted tool\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `tool`}}); code == 0 {
+		t.Fatalf("ungranted tool ran: %q", out)
+	}
+	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `tool`}, Grants: []slotprotocol.Grant{{Path: tool, Access: slotprotocol.GrantExecute}}}); code != 0 || out != "granted tool\n" {
+		t.Fatalf("granted tool on PATH: %d %q", code, out)
+	}
+	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `printf '#!/bin/sh\necho "$@"\n' > "$HOME/e" && chmod +x "$HOME/e" && "$HOME/e" ran`}}); code != 0 || out != "ran\n" {
+		t.Fatalf("exec_slot: %d %q", code, out)
+	}
+}
+
+func runPlain(name string, args ...string) (string, error) {
+	out, err := exec.Command(name, args...).CombinedOutput()
+	return string(out), err
+}
+
+// An executable named through links, a directory link on the way and a
+// relative link at the end, records them all; the policy lets the slot
+// follow them.
+func TestSymlinkChainOfAnExecutable(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(root, "store", "tool-1.0", "bin")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(real, "tool"), []byte("#!/bin/sh\necho tool\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "store", "tool-1.0"), filepath.Join(root, "profile")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "local", "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../profile/bin/tool", filepath.Join(root, "local", "bin", "tool")); err != nil {
+		t.Fatal(err)
+	}
+	executable, err := Resolver{}.Resolve(t.Context(), filepath.Join(root, "local", "bin", "tool"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{filepath.Join(root, "local", "bin", "tool"), filepath.Join(root, "profile")}
+	if executable.Path != filepath.Join(real, "tool") || len(executable.Links) != 2 || executable.Links[0] != want[0] || executable.Links[1] != want[1] {
+		t.Fatalf("%+v", executable)
+	}
+	profile := SeatbeltProfile(Policy{Root: "/slot", Executables: []Executable{executable}})
+	for _, link := range want {
+		if !strings.Contains(profile, "(literal "+quote(link)+")") {
+			t.Errorf("profile does not allow %s:\n%s", link, profile)
+		}
+	}
+	if links, err := symlinkChain("/tmp"); err != nil || len(links) != 0 {
+		t.Fatal(links, err)
+	}
+}
+
+// A read path named through links, as NIX_SSL_CERT_FILE names a CA file,
+// grants its target and lets the slot follow the links.
+func TestPolicyFollowsLinksOfGrantedPaths(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(root, "store", "ca.crt")
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("ca"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "store"), filepath.Join(root, "static")); err != nil {
+		t.Fatal(err)
+	}
+	named := filepath.Join(root, "static", "ca.crt")
+	p, err := buildPolicy(Config{Read: []string{named}, Write: []string{filepath.Join(root, "static", "missing.lock")}}, root+"/slot", "", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Read) != 1 || p.Read[0].Path != target || len(p.links()) != 1 || p.links()[0] != filepath.Join(root, "static") {
+		t.Fatalf("%+v", p)
+	}
+	if !strings.Contains(SeatbeltProfile(p), "(literal "+quote(filepath.Join(root, "static"))+")") {
+		t.Fatal(SeatbeltProfile(p))
+	}
+}

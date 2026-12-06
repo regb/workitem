@@ -22,6 +22,7 @@ package slotprotocol
 import (
 	"encoding/json"
 	"fmt"
+	"path"
 	"strings"
 )
 
@@ -153,6 +154,35 @@ type ExecRequest struct {
 	Env map[string]string `json:"env,omitempty"`
 	Dir string            `json:"dir,omitempty"`
 	TTY bool              `json:"tty,omitempty"`
+	// Grants name host paths outside the slot that this process, and only
+	// this process, needs: an agent's runtime sockets, its credential file,
+	// the daemon's public socket. A driver that encloses its processes
+	// allows exactly these on top of its own policy; a driver that encloses
+	// nothing ignores them. Paths are absolute and resolved by wi.
+	Grants []Grant `json:"grants,omitempty"`
+}
+
+// Grant accesses.
+const (
+	// GrantRead allows reading a file, or a directory and what is under it.
+	GrantRead = "read"
+	// GrantWrite allows reading and writing, creating and removing.
+	GrantWrite = "write"
+	// GrantConnect allows connecting to one Unix socket.
+	GrantConnect = "connect"
+	// GrantListen allows write access and creating, accepting and
+	// connecting to Unix sockets under a directory.
+	GrantListen = "listen"
+	// GrantExecute allows reading and running one executable, with what it
+	// needs to load. Enclosing drivers put it on the process's PATH under
+	// its base name.
+	GrantExecute = "execute"
+)
+
+// Grant is one host path a process may reach, and how.
+type Grant struct {
+	Path   string `json:"path"`
+	Access string `json:"access"`
 }
 
 type Request struct {
@@ -223,6 +253,14 @@ func (r Request) Validate() error {
 		if r.Exec.Dir != "" && !strings.HasPrefix(r.Exec.Dir, "/") {
 			return fmt.Errorf("exec directory must be absolute")
 		}
+		if len(r.Exec.Grants) > MaxGrants {
+			return fmt.Errorf("exec carries more than %d grants", MaxGrants)
+		}
+		for _, grant := range r.Exec.Grants {
+			if err := grant.Validate(); err != nil {
+				return err
+			}
+		}
 		for key, value := range r.Exec.Env {
 			if strings.ContainsRune(value, 0) {
 				return fmt.Errorf("environment value contains NUL")
@@ -235,6 +273,21 @@ func (r Request) Validate() error {
 		return fmt.Errorf("unknown slot operation %q", r.Operation)
 	}
 	return nil
+}
+
+// MaxGrants bounds the grants of one exec.
+const MaxGrants = 64
+
+// Validate checks a grant's shape: an absolute, clean path and a known access.
+func (g Grant) Validate() error {
+	if !strings.HasPrefix(g.Path, "/") || strings.ContainsRune(g.Path, 0) || path.Clean(g.Path) != g.Path || g.Path == "/" {
+		return fmt.Errorf("grant path %q must be absolute, clean and not the root", g.Path)
+	}
+	switch g.Access {
+	case GrantRead, GrantWrite, GrantConnect, GrantListen, GrantExecute:
+		return nil
+	}
+	return fmt.Errorf("grant for %q has unknown access %q", g.Path, g.Access)
 }
 
 // ValidSlotID accepts IDs safe to use in container names, labels and paths.
