@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -62,7 +63,43 @@ func (a *App) CheckPlacementProfile(ctx context.Context, name string, commands [
 	if !ok {
 		return result, fmt.Errorf("placement profile %q not found", name)
 	}
-	return a.checkPlacementProfile(ctx, profile, commands, log, phase)
+	result, err = a.checkPlacementProfile(ctx, profile, commands, log, phase)
+	if err == nil {
+		if note, ok := a.repositoryFilesNote(ctx, profile, profiles); ok {
+			result.Checks = append(result.Checks, note)
+			fmt.Fprintf(log, "%s: %t %s\n", note.Name, note.OK, note.Detail)
+		}
+	}
+	return result, err
+}
+
+// repositoryFilesNote names the repositories that default to an enclosing
+// profile and have repository files: those files, often secrets such as
+// .env, are copied into every slot of theirs, and the sandbox's network
+// rule decides where they can go from there.
+func (a *App) repositoryFilesNote(ctx context.Context, profile model.PlacementProfile, profiles model.PlacementProfiles) (PlacementCheck, bool) {
+	_, description, err := a.PlacementRegistry.Profile(ctx, profile)
+	if err != nil {
+		return PlacementCheck{}, false
+	}
+	claim := model.WorkspaceClaim{Placement: &model.Placement{Driver: profile.Driver, Kind: description.Kind, Isolation: profile.Isolation}}
+	if !claim.Enclosed() {
+		return PlacementCheck{}, false
+	}
+	names := []string{}
+	for repository, name := range profiles.RepositoryDefaults {
+		if name != profile.Name {
+			continue
+		}
+		if entries, err := os.ReadDir(a.Store.RepositoryFilesDir(repository)); err == nil && len(entries) > 0 {
+			names = append(names, repository)
+		}
+	}
+	if len(names) == 0 {
+		return PlacementCheck{}, false
+	}
+	sort.Strings(names)
+	return PlacementCheck{Name: "repository files", OK: true, Required: false, Detail: fmt.Sprintf("repositories %s copy their repository files (often secrets such as .env) into each slot; the sandbox's network rule decides where they can go", strings.Join(names, ", "))}, true
 }
 
 // VerifyPlacementProfile runs the doctor's checks on a profile before it is

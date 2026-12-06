@@ -309,6 +309,9 @@ func TestSandboxedSlotFailingExport(t *testing.T) {
 func TestPlacementDoctorChecksSandbox(t *testing.T) {
 	t.Parallel()
 	f := newSandboxFixture(t, "sandbox-doctor", sandbox.NetworkNone)
+	// A repository on the profile with repository files gets a note.
+	call(t, f.Clients.Placements.SetRepositoryPlacement, &v1.SetRepositoryPlacementRequest{RepositoryId: f.repo, Profile: "sandboxed"})
+	writeFile(t, filepath.Join(f.App().Store.RepositoryFilesDir(f.repo), ".env"), "TOKEN=x\n")
 	job := apitest.Wait(t, f.Clients, call(t, f.Clients.Placements.CheckPlacementProfile, &v1.CheckPlacementProfileRequest{Profile: "sandboxed"}).Job)
 	checks := job.GetPlacementCheck().GetChecks()
 	if len(checks) == 0 {
@@ -322,7 +325,12 @@ func TestPlacementDoctorChecksSandbox(t *testing.T) {
 			t.Errorf("required check failed: %v", check)
 		}
 	}
-	for _, name := range []string{"isolation", "file helper", "export checks"} {
+	for _, check := range checks {
+		if check.Name == "repository files" && (check.Required || !strings.Contains(check.Detail, f.repo) || !strings.Contains(check.Detail, "network rule")) {
+			t.Errorf("repository files note: %v", check)
+		}
+	}
+	for _, name := range []string{"isolation", "file helper", "export checks", "repository files"} {
 		if !seen[name] {
 			t.Errorf("no %s check", name)
 		}
