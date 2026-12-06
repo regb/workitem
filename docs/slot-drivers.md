@@ -23,20 +23,20 @@ wi placement collect
 wi new --place development --title 'Test the environment' --start --agent-mode headless
 ```
 
-For this milestone only `host` kinds with isolation `none`, mounted host
-paths and shared Unix sockets are accepted. Checkout mode `worktree` mounts
-the shared worktree; checkout mode `clone` (see below) needs no mount and is
-refused on the built-in `host` driver. Only the host worktree is reused: the built-in host profile
-requires `slot`, and other drivers require `none`, their default, since their
-slot is destroyed at every release until slot reuse is implemented. A profile
-cannot claim more isolation than its driver describes, and a shared worktree
-claims none whatever the driver. `pass_environment` is validated and pinned
-but not applied yet: a process in a driver slot receives only the variables
-wi sets for it. Terminals are refused on driver slots, so their agents run
-headless. Enclosing drivers, relayed transports and prepared images belong to
-later milestones. The directory driver does not allocate a
-terminal. The supported directory-agent test uses headless mode; local TUI
-behavior is unchanged.
+Accepted so far: `host` kinds with isolation `none`, mounted host paths and
+shared Unix sockets, and the built-in process sandboxes (below). Checkout
+mode `worktree` mounts the shared worktree; checkout mode `clone` (see below)
+needs no mount and is refused on the built-in `host` driver. Only the host
+worktree is reused: the built-in host profile requires `slot`, and other
+drivers require `none`, their default, since their slot is destroyed at
+every release until slot reuse is implemented. A profile cannot claim more
+isolation than its driver describes, and a shared worktree claims none
+whatever the driver. `pass_environment` is validated and pinned; it is
+applied to enclosing slots (the sandboxes), and otherwise a process in a
+driver slot receives only the variables wi sets for it. Terminals are
+refused on non-enclosing driver slots, so their agents run headless.
+Relayed transports and prepared images belong to later milestones. The
+directory driver does not allocate a terminal.
 
 ## Clone mode
 
@@ -74,7 +74,11 @@ rebase. Upstreams are refreshed when they move, before a merge of the item,
 and when a merge request is refused for a conflict.
 
 Git output wi reads from a slot is bounded (64 MiB per command), and so is
-an export (512 MiB). `wi placement doctor` on a clone profile also runs the
+an export (512 MiB). Accepted exports are the item's own work and stay in
+the store, so each item has a byte budget for them: 2 GiB of accepted packs
+per 24 hours, counted across its claims and recorded in the store
+(`wi/export-usage/ITEM.json`) so that a restart does not reset it. An export
+beyond it is refused and leaves nothing. `wi placement doctor` on a clone profile also runs the
 file helper in its throwaway slot and checks that the store's Git refuses a
 bad object in an export; claiming a clone slot requires the latter. A clone
 slot that cannot be reached cannot be closed unless forced: `wi close
@@ -86,6 +90,82 @@ Commits wi makes in the slot (a workspace commit through the API, or
 exchange with the store runs none. Clone slots are not trusted projects for agents, have no
 host path (host processes start in `/`, direnv does nothing) and are not
 reused.
+
+## Process sandboxes
+
+`seatbelt` (macOS, `sandbox-exec`) and `bwrap` (Linux, bubblewrap on the
+daemon's PATH) are built into the daemon: no `[slot_drivers]` entry is
+needed, and one of the same name replaces the built-in. Each is offered only
+on its own platform. They describe kind `sandbox` and isolation `process`,
+and accept only checkout mode `clone` with reuse `none`. `bwrap` is written
+and unit-tested but has not run on Linux yet: treat it as unverified.
+
+```
+wi placement profile add sandboxed --driver seatbelt --checkout-mode clone --isolation process --set dir=/Users/me/.wi-slots
+wi placement doctor sandboxed
+wi new --place sandboxed --title 'Work in a sandbox' --start
+```
+
+Every process of the slot runs on the daemon's host under a policy that
+denies by default. It allows:
+
+- the slot's root (`DIR/SLOT/root`: the clone, a private home and tmp),
+  read and write;
+- reading `/` as a literal, the system's libraries, data and configuration;
+- running an enumerated set of executables, each with what it loads (its
+  dynamic libraries, its script interpreter, its whole Nix closure): the
+  shells, Git and base tools found on the daemon's PATH, the profile's
+  `executables`, and what wi grants per exec (its own executable, an agent
+  driver). They are linked into a read-only `bin` first on the slot's PATH.
+  Programs the slot writes itself run only with `exec_slot`;
+- what wi grants each exec, by exact path: for an agent, its runtime socket
+  directory (listen), its credential file (read), its conversation and log
+  (write) and the daemon's API socket (connect); for a command run as the
+  item, its credential and the API socket;
+- the network rule: `https` (the default: name resolution and outbound TCP
+  443), `outbound`, or `none`. bwrap cannot filter ports: anything but
+  `none` shares the host's network;
+- pseudo-terminals, for the private tmux a TUI agent runs in
+  (`terminals`, on by default). Terminals that exist when an exec starts are
+  denied, so a slot cannot write to the user's.
+
+Paths are resolved before the policy is written. Nothing else of the host is
+reachable: wi's data root and database, the operator's credential, other
+items' credentials and slots, the coordinator's private socket, the user's
+tmux, and the home directory with agents' configuration. The daemon's
+environment does not cross: a process gets wi's `WI_*` variables, the
+repository's variables, the profile's `pass_environment`, `TERM` and
+`COLORTERM`, and the sandbox's own `HOME`, `TMPDIR`, `PATH` and `SHELL`.
+
+Settings:
+
+| Setting | Meaning |
+| --- | --- |
+| `dir` | Holds the slots. Absolute; keep it short. |
+| `executables` | Names on the daemon's PATH or absolute paths, added to the defaults. |
+| `read`, `write` | Further host paths, a file exactly or a directory with what is under it. Broad ones (`/`, `/Users`, a home directory) are refused. |
+| `home` | Paths in the slot's home linked to host files when the slot is created, such as an agent's login. Their targets are readable; list them in `write` too when the agent updates them. |
+| `environment` | Variables for every process; `{root}`, `{home}` and `{tmp}` expand. Not for secrets. |
+| `network` | `https`, `outbound` or `none`. |
+| `exec_slot` | Allow running files from the slot. |
+| `terminals` | Allow pseudo-terminals (default true). |
+
+An agent's login is the user's choice to share. For Claude on macOS:
+
+```
+--set 'executables=["claude"]' \
+--set 'home={".claude/.credentials.json": "/Users/me/.claude/.credentials.json"}'
+```
+
+Claude then runs with a private configuration directory in the slot, seeded
+with onboarding done and the checkout trusted, and its temporary files in
+the slot. Pi needs `~/.pi/agent/auth.json` through `home` and `write` (and
+`auth.json.lock` in `write`); a Pi from Nix also needs `NIX_SSL_CERT_FILE`
+in `pass_environment` and its CA file in `read`. A TUI agent runs in a
+private tmux server whose socket is in the agent's runtime socket
+directory; the item's terminal attaches to it. A terminal opened on the
+item runs the slot's own login shell, with no credential. Running a command
+as the operator (`RunCommandAsMe`) is refused on a sandbox.
 
 ## Protocol
 
@@ -119,6 +199,11 @@ request includes argv, optional argv0, environment, working directory, TTY
 choice and whether to stop descendants after the foreground exits. On
 cancellation the client sends TERM to the driver process group, then KILL
 after a grace period. The driver must stop its slot-side process group too.
+
+An exec request may carry `grants`: host paths with an access (`read`,
+`write`, `connect`, `listen`, `execute`), at most 64, absolute and clean,
+never `/`. Enclosing drivers add them to the exec's policy; drivers that
+enclose nothing ignore them.
 
 A description declares kind, platform-independent capabilities, and
 isolation. Capabilities include mounts, sockets, stopping with files retained,
