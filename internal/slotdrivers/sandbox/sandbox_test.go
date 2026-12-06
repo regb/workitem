@@ -531,3 +531,31 @@ func TestSeatbeltTerminalsOnlyWhenAsked(t *testing.T) {
 		t.Fatalf("an exec that asked: %q", out)
 	}
 }
+
+func TestProtectedPathsSeeThroughLinks(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, data := filepath.Join(root, "home"), filepath.Join(root, "data")
+	for _, dir := range []string{filepath.Join(home, ".ssh"), filepath.Join(home, ".pi", "agent"), data} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(home, alias); err != nil {
+		t.Fatal(err)
+	}
+	p := Protected{Home: home, Roots: []string{data}}
+	for _, path := range []string{alias, filepath.Join(alias, ".ssh", "config"), filepath.Join(alias, ".pi"), root, filepath.Join(data, "x")} {
+		if err := p.Check(Config{Read: []string{path}}); err == nil {
+			t.Errorf("%s granted", path)
+		}
+	}
+	for _, path := range []string{filepath.Join(alias, ".pi", "agent", "auth.json"), filepath.Join(root, "elsewhere")} {
+		if err := p.Check(Config{Write: []string{path}}); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}

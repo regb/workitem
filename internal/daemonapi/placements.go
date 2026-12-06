@@ -59,8 +59,16 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	if _, ok := current.Find(value.Name); !ok && !s.installationAdmin(caller(ctx).principal) {
+	existing, ok := current.Find(value.Name)
+	if !ok && !s.installationAdmin(caller(ctx).principal) {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("creating a placement profile requires installation admin"))
+	}
+	// A sandbox profile's settings decide what every item on it reaches of
+	// the host: a grantee with manage on it could widen a sandbox others
+	// rely on. Changing one, or turning a profile into one, is the
+	// installation admin's.
+	if ok && (s.App.PlacementRegistry.Enclosing(existing.Driver) || s.App.PlacementRegistry.Enclosing(value.Driver)) && !s.installationAdmin(caller(ctx).principal) {
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("changing a sandbox placement profile requires installation admin"))
 	}
 	if err := s.requireTargetLevel(ctx, corev1connect.PlacementProfileServicePutPlacementProfileProcedure, model.AccessTarget{Kind: model.AccessTargetPlacementProfile, ID: value.Name}, model.AccessManage); err != nil {
 		return nil, err

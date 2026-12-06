@@ -15,6 +15,7 @@ import (
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/placement"
 	"github.com/regb/workitem/internal/plugin"
+	"github.com/regb/workitem/internal/slotdrivers/sandbox"
 	"github.com/regb/workitem/internal/store"
 	"github.com/regb/workitem/internal/tmux"
 	"github.com/regb/workitem/internal/xdg"
@@ -71,7 +72,7 @@ func withClient(ctx context.Context, local *coordinator.Client, paths xdg.Paths,
 	for name, driver := range cfg.SlotDrivers {
 		commands[name] = append([]string(nil), driver.Command...)
 	}
-	a.PlacementRegistry = &placement.Registry{Commands: commands, Environment: env, HostDir: filepath.Join(paths.DataRoot, "slot-driver-host"), SandboxDir: filepath.Join(paths.DataRoot, "sandboxes"), Owner: profiles.Owner}
+	a.PlacementRegistry = &placement.Registry{Commands: commands, Environment: env, HostDir: filepath.Join(paths.DataRoot, "slot-driver-host"), SandboxDir: filepath.Join(paths.DataRoot, "sandboxes"), Protected: protectedPaths(paths), Owner: profiles.Owner}
 	discoverers := map[string]configDiscoverer{}
 	for name, client := range clients {
 		discoverers[name] = client
@@ -102,4 +103,17 @@ func withClient(ctx context.Context, local *coordinator.Client, paths xdg.Paths,
 	}
 	a.Preparation = host.Preparation()
 	return a, nil
+}
+
+// protectedPaths are what no sandbox profile setting may grant: the user's
+// home directory and wi's own directories, the short socket fallback among
+// them.
+func protectedPaths(paths xdg.Paths) sandbox.Protected {
+	roots := []string{}
+	for _, root := range []string{paths.DataRoot, paths.ConfigRoot, paths.StateRoot, paths.DataStateRoot, paths.DataRuntimeRoot, paths.CacheRoot, filepath.Join("/tmp", fmt.Sprintf("wi-%d", os.Getuid()))} {
+		if filepath.IsAbs(root) && filepath.Clean(root) != "/" {
+			roots = append(roots, filepath.Clean(root))
+		}
+	}
+	return sandbox.Protected{Home: paths.Home, Roots: roots}
 }

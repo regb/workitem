@@ -488,3 +488,50 @@ EOF`, secret, conversation, logPath, sockets, filepath.Base(session)))
 	}
 	unchanged("probed")
 }
+
+// A sandbox profile's settings decide what every item on it reaches: a
+// grantee with manage on it may not change them, and not even the
+// installation admin may grant the home directory or wi's own directories.
+func TestSandboxProfileSettingsAreTheAdmins(t *testing.T) {
+	t.Parallel()
+	f := newSandboxFixture(t, "sandbox-settings", sandbox.NetworkNone)
+	item, _ := f.start(t, "manager")
+	agent, _ := f.AgentClients(t, item.Id)
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:" + item.Id, Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_PLACEMENT_PROFILE, Id: "sandboxed"}, Level: v1.AccessLevel_ACCESS_LEVEL_MANAGE})
+	profile := func(settings map[string]any) *v1.PlacementProfile {
+		config, err := structpb.NewStruct(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &v1.PlacementProfile{Name: "sandboxed", Driver: "seatbelt", CheckoutMode: "clone", Reuse: "none", Isolation: "process", Config: config}
+	}
+	wider := map[string]any{"dir": f.slots, "executables": []any{f.probe}, "network": "outbound"}
+	refused(t, connect.CodePermissionDenied, agent.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: profile(wider)})
+	// A host profile it manages may not become a sandbox behind the admin's
+	// back either.
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "plain", Driver: "host"}})
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:" + item.Id, Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_PLACEMENT_PROFILE, Id: "plain"}, Level: v1.AccessLevel_ACCESS_LEVEL_MANAGE})
+	plain := profile(wider)
+	plain.Name = "plain"
+	refused(t, connect.CodePermissionDenied, agent.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: plain})
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: profile(wider)})
+
+	home := filepath.Join(f.Root, "home")
+	writeFile(t, filepath.Join(home, ".pi", "agent", "auth.json"), "{}\n")
+	for name, settings := range map[string]map[string]any{
+		"home read":       {"dir": f.slots, "read": []any{home}},
+		"home write":      {"dir": f.slots, "write": []any{home}},
+		"home entry":      {"dir": f.slots, "home": map[string]any{"x": home}},
+		"a home dir":      {"dir": f.slots, "read": []any{filepath.Join(home, ".pi")}},
+		"ssh":             {"dir": f.slots, "read": []any{filepath.Join(home, ".ssh", "id_ed25519")}},
+		"data root":       {"dir": f.slots, "read": []any{f.DataRoot()}},
+		"in the data":     {"dir": f.slots, "write": []any{filepath.Join(f.DataRoot(), "items")}},
+		"above the roots": {"dir": f.slots, "read": []any{filepath.Dir(f.DataRoot())}},
+	} {
+		if _, err := f.Clients.Placements.PutPlacementProfile(t.Context(), connect.NewRequest(&v1.PutPlacementProfileRequest{Profile: profile(settings)})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A login file deep in the home directory is what home and write are for.
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: profile(map[string]any{"dir": f.slots, "home": map[string]any{".pi/agent/auth.json": filepath.Join(home, ".pi", "agent", "auth.json")}, "write": []any{filepath.Join(home, ".pi", "agent", "auth.json")}})})
+}

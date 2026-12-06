@@ -28,7 +28,10 @@ type Registry struct {
 	// SandboxDir holds the built-in sandbox drivers' slots when a profile
 	// names no directory.
 	SandboxDir string
-	Owner      string
+	// Protected are host paths no sandbox profile setting may grant: the
+	// user's home and wi's own directories.
+	Protected sandbox.Protected
+	Owner     string
 }
 
 // sandboxDriver returns the built-in process sandbox driver of that name
@@ -51,6 +54,7 @@ func (r *Registry) sandboxDriver(name string) (sandbox.Driver, bool) {
 			d.SearchPath = path
 		}
 	}
+	d.Protected = r.Protected
 	return d, d.OS == runtime.GOOS
 }
 

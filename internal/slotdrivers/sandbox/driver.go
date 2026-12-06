@@ -53,6 +53,8 @@ type Driver struct {
 	// SearchPath is the PATH executables are looked up on when a slot is
 	// created: the daemon's. Empty uses this process's.
 	SearchPath string
+	// Protected are host paths no profile setting may grant.
+	Protected Protected
 }
 
 func (d Driver) searchPath() string {
@@ -121,7 +123,11 @@ func lifecycle(c Config) json.RawMessage {
 }
 
 func (d Driver) ValidateConfig(ctx context.Context, raw json.RawMessage) error {
-	if _, err := d.config(raw); err != nil {
+	c, err := d.config(raw)
+	if err != nil {
+		return err
+	}
+	if err := d.Protected.Check(c); err != nil {
 		return err
 	}
 	return d.Available()
