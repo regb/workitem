@@ -30,18 +30,31 @@ func (a *App) AgentStartupMessage(override string) string {
 
 // WaitForAgentStarted also accepts native TUI drivers without prompt control.
 func (a *App) WaitForAgentStarted(ctx context.Context, itemID string, runtime *model.AgentRuntime) error {
-	return a.waitForAgentAvailable(ctx, itemID, runtime, false)
+	return a.waitForAgentAvailable(ctx, itemID, runtime, false, 0)
+}
+
+// WaitForAgentPrompts waits, up to timeout or the configured readiness
+// timeout if longer, until a started agent takes prompts: its control
+// socket is in place. A driver may report itself started before its agent
+// listens: Pi's TUI bridge opens the socket only once Pi has started its
+// session, which a cold start in a sandbox makes take seconds. A startup
+// message sent before then was refused, and lost.
+func (a *App) WaitForAgentPrompts(ctx context.Context, itemID string, runtime *model.AgentRuntime, timeout time.Duration) error {
+	return a.waitForAgentAvailable(ctx, itemID, runtime, true, timeout)
 }
 func (a *App) waitForAgentRuntimeReady(ctx context.Context, itemID string, runtime *model.AgentRuntime) error {
-	return a.waitForAgentAvailable(ctx, itemID, runtime, true)
+	return a.waitForAgentAvailable(ctx, itemID, runtime, true, 0)
 }
-func (a *App) waitForAgentAvailable(ctx context.Context, itemID string, runtime *model.AgentRuntime, requirePrompt bool) error {
+func (a *App) waitForAgentAvailable(ctx context.Context, itemID string, runtime *model.AgentRuntime, requirePrompt bool, atLeast time.Duration) error {
 	if runtime == nil {
 		return fmt.Errorf("agent runtime metadata is unavailable")
 	}
 	timeout := a.AgentRuntimeReadyTimeout
 	if timeout == 0 {
 		timeout = defaultAgentRuntimeReadyTimeout
+	}
+	if timeout > 0 && atLeast > timeout {
+		timeout = atLeast
 	}
 	interval := a.AgentRuntimeReadyInterval
 	if interval <= 0 {

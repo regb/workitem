@@ -1,10 +1,30 @@
-import { chmodSync, unlinkSync, writeSync } from "node:fs";
-import { createHash, randomUUID } from "node:crypto";
+import { chmodSync, renameSync, unlinkSync, writeSync } from "node:fs";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const protocolVersion = 1;
+
+// listenInPlace binds a Unix socket under a private name in the same
+// directory, then renames it over path. wi treats the path's existence as
+// the runtime's control being available: binding at path itself would
+// first unlink a previous socket (a second session_start, a reload) and
+// leave a moment with none, or one bound but not yet accepting. The
+// private name is no longer than wi's runtime socket names.
+function listenInPlace(server: Server, path: string, onPlaced: () => void): void {
+  const pending = join(dirname(path), `.${randomBytes(4).toString("hex")}`);
+  server.listen(pending, () => {
+    try {
+      chmodSync(pending, 0o600);
+      renameSync(pending, path);
+      onPlaced();
+    } catch (error) {
+      try { unlinkSync(pending); } catch { /* already gone */ }
+      server.emit("error", error);
+    }
+  });
+}
 const contentVersion = 2;
 const maxContentBytes = 256 * 1024;
 const maxControlCommandBytes = 12 * 1024 * 1024;
@@ -608,6 +628,7 @@ export default function wiBridge(pi: ExtensionAPI) {
 
   pi.on("session_start", (event, ctx) => {
     context = ctx;
+    const previousContentServer = contentServer;
     contentServer = createServer((socket) => {
       trackConnection(socket);
       let request = "";
@@ -636,13 +657,15 @@ export default function wiBridge(pi: ExtensionAPI) {
       });
     });
     contentServer.on("error", (error) => console.error(`wi content socket: ${String(error)}`));
-    contentServer.listen(contentPath, () => { ownsContentSocket = true; try { chmodSync(contentPath, 0o600); } catch { /* listen error reported above */ } });
+    listenInPlace(contentServer, contentPath, () => { ownsContentSocket = true; previousContentServer?.close(); });
     emit("runtime.ready", {
       data: { mode, session_id: ctx.sessionManager.getSessionId(), session_file: ctx.sessionManager.getSessionFile() },
       backend_event_type: "session_start",
       backend_event: { type: "session_start", ...event },
     });
-    try { unlinkSync(controlSocketPath); } catch { /* absent or stale socket cleanup failed; listen reports real errors */ }
+    // The previous session's control socket stays in place until this
+    // one replaces it.
+    const previousControl = controlServer;
     controlServer = createServer((socket) => {
       trackConnection(socket);
       let buffered = "";
@@ -670,9 +693,9 @@ export default function wiBridge(pi: ExtensionAPI) {
         })();
       });
     });
-    controlServer.listen(controlSocketPath, () => {
+    listenInPlace(controlServer, controlSocketPath, () => {
       ownsControlSocket = true;
-      try { chmodSync(controlSocketPath, 0o600); } catch { /* best effort */ }
+      previousControl?.close();
     });
     controlServer.on("error", (error) => emit("runtime.failed", { error: `control socket: ${String(error)}` }));
     observation.start(ctx);

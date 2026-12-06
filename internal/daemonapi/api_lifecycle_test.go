@@ -231,3 +231,22 @@ func TestLifecycleWithAnAgent(t *testing.T) {
 		}
 	})
 }
+
+// A driver may report itself started before its agent listens, as Pi's TUI
+// bridge does until Pi has started its session: the startup message waits
+// for the agent to take prompts instead of being refused and lost.
+func TestStartupMessageWaitsForALateControlSocket(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t, apitest.WithAgents())
+	repo := f.Repository(t, "test")
+	item := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "late control"}).Item
+	call(t, f.Clients.Agents.UpdateAgentSettings, &v1.UpdateAgentSettingsRequest{ItemId: item.Id, Settings: map[string]string{"model": "test/late-control"}})
+	started := call(t, f.Clients.Lifecycle.StartItem, &v1.StartItemRequest{ItemId: item.Id, Start: &v1.StartOptions{Prompt: "first prompt", Mode: v1.AgentMode_AGENT_MODE_HEADLESS}})
+	if job := apitest.Wait(t, f.Clients, started.Job); job.State != v1.JobState_JOB_STATE_SUCCEEDED {
+		t.Fatalf("start: %v", job)
+	}
+	history := apitest.WaitHistory(t, f.Clients, item.Id, 2)
+	if messageText(history[0]) != "first prompt" {
+		t.Fatalf("history: %v", history)
+	}
+}

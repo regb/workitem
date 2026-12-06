@@ -121,11 +121,19 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 	if info.Size() == 0 {
 		_ = json.NewEncoder(file).Encode(map[string]any{"type": "session", "version": 3, "id": r.Conversation.ID, "timestamp": time.Now().UTC().Format(time.RFC3339Nano), "cwd": r.Runtime.CWD})
 	}
-	control, err := p.ListenControl(r.Runtime.ControlSocketPath)
-	if err != nil {
-		return err
+	var settings map[string]any
+	_ = json.Unmarshal(r.Config, &settings)
+	// A driver may report itself started before its agent listens, as Pi's
+	// TUI bridge does: on request, the control socket comes a moment late.
+	lateControl := settings["model"] == "test/late-control"
+	var control *p.ControlServer
+	if !lateControl {
+		control, err = p.ListenControl(r.Runtime.ControlSocketPath)
+		if err != nil {
+			return err
+		}
+		defer control.Close()
 	}
-	defer control.Close()
 	content, err := p.ListenContent(p.ContentSocketPath(r.Runtime.ControlSocketPath), r.Runtime.ID, r.Runtime.WorkItemID, true)
 	if err != nil {
 		return err
@@ -144,8 +152,6 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 	content.Linked = func(requestID string, nativeIDs []string) {
 		_ = emit(p.RuntimeEvent{Type: p.EventPromptSaved, RequestID: requestID, NativeIDs: nativeIDs})
 	}
-	var settings map[string]any
-	_ = json.Unmarshal(r.Config, &settings)
 	if model, _ := settings["model"].(string); model == "test/fail-launch" {
 		// A start that fails, on request.
 		err := fmt.Errorf("the test agent refuses to launch")
@@ -217,6 +223,16 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 		_ = file.Sync()
 		leaf = entry
 		return entry
+	}
+	if lateControl {
+		// Ready and idle as far as its events go, and not yet listening.
+		_ = emit(p.RuntimeEvent{Type: p.EventRuntimeStatus, Readiness: "ready", AgentState: "idle", LeafID: leaf})
+		time.Sleep(1500 * time.Millisecond)
+		control, err = p.ListenControl(r.Runtime.ControlSocketPath)
+		if err != nil {
+			return err
+		}
+		defer control.Close()
 	}
 	for {
 		select {

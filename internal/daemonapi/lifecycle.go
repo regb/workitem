@@ -132,6 +132,15 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 			text = notice + "\n\n" + text
 		}
 		deadline := time.Now().Add(agentStartIdleTimeout)
+		// Started is not yet listening: wait until the agent takes prompts.
+		j.phase("waiting for the agent")
+		if runtime, err := s.App.Store.LoadAgentRuntime(itemID); err != nil {
+			return partial(err, itemID, append(completed, "started agent")...)
+		} else if runtime != nil {
+			if err := s.App.WaitForAgentPrompts(ctx, itemID, runtime, time.Until(deadline)); err != nil {
+				return partial(err, itemID, append(completed, "started agent")...)
+			}
+		}
 		for {
 			j.phase("waiting for the agent")
 			s.waitAgentIdle(ctx, itemID, time.Until(deadline))
