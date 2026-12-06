@@ -328,3 +328,163 @@ func TestPlacementDoctorChecksSandbox(t *testing.T) {
 		}
 	}
 }
+
+// TestSandboxedItemCannotLeadTheHostThroughLinks is the hostile test of the
+// paths a sandboxed agent may write on the host: its conversation directory,
+// its runtime log and its socket directory. From inside, the agent may not
+// plant a link there; a directory holding a link, renamed into place, is
+// not followed when the host reads its history; and links planted from
+// outside, as a sandbox without Seatbelt's link rule could, neither change
+// a host file nor widen the next start's grants.
+func TestSandboxedItemCannotLeadTheHostThroughLinks(t *testing.T) {
+	t.Parallel()
+	f := newSandboxFixture(t, "linking", sandbox.NetworkNone)
+	a, _ := f.start(t, "linking")
+	startAgent(t, f.Fixture, a.Id)
+
+	// Host files a link would lead to: a session-shaped file whose message
+	// would show in the history if followed, and a directory.
+	secretDir := filepath.Join(f.Root, "home", ".config", "secret")
+	secret := filepath.Join(secretDir, "session.jsonl")
+	secretContent := `{"type":"session","version":3,"id":"s","timestamp":"2026-01-01T00:00:00Z","cwd":"/"}` + "\n" +
+		`{"type":"message","id":"secret1","parentId":null,"timestamp":"2026-01-01T00:00:00Z","message":{"role":"user","content":[{"type":"text","text":"HOST SECRET"}]}}` + "\n"
+	writeFile(t, secret, secretContent)
+	unchanged := func(when string) {
+		t.Helper()
+		if data, err := os.ReadFile(secret); err != nil || string(data) != secretContent {
+			t.Fatalf("%s: host file changed: %q %v", when, data, err)
+		}
+		if entries, _ := os.ReadDir(secretDir); len(entries) != 1 {
+			t.Fatalf("%s: host directory changed: %v", when, entries)
+		}
+	}
+	noSecret := func(when string) {
+		t.Helper()
+		history, err := f.Clients.Agents.GetHistory(t.Context(), connect.NewRequest(&v1.GetHistoryRequest{ItemId: a.Id}))
+		if err != nil {
+			t.Logf("%s: history refused: %v", when, err)
+			return
+		}
+		for _, message := range history.Msg.Messages {
+			if strings.Contains(messageText(message), "HOST SECRET") {
+				t.Fatalf("%s: history shows a host file", when)
+			}
+		}
+	}
+
+	// The paths the agent is granted, as its environment names them.
+	f.prompt(t, a.Id, "run command env")
+	environment := messageText(agentsLast(t, f.Fixture, a.Id))
+	variable := func(name string) string {
+		for _, line := range strings.Split(environment, "\n") {
+			if value, ok := strings.CutPrefix(strings.TrimPrefix(line, "output: "), name+"="); ok {
+				return value
+			}
+		}
+		t.Fatalf("no %s in:\n%s", name, environment)
+		return ""
+	}
+	conversation := variable("WI_AGENT_CONVERSATION_DIR")
+	sockets := filepath.Dir(variable("WI_AGENT_CONTROL_SOCKET"))
+	home := variable("HOME")
+	runtimeA, err := f.App().Store.LoadAgentRuntime(a.Id)
+	if err != nil || runtimeA == nil {
+		t.Fatalf("runtime: %v %v", runtimeA, err)
+	}
+	logPath := findFile(t, f.Root, "runtime.log", a.Id, runtimeA.ID)
+	sessions, _ := filepath.Glob(filepath.Join(conversation, "*.jsonl"))
+	if len(sessions) != 1 {
+		t.Fatalf("sessions: %v", sessions)
+	}
+	session := sessions[0]
+
+	// From inside: links are refused in every granted path; a directory
+	// holding one can still be renamed over the conversation directory.
+	f.run(t, a.Id, fmt.Sprintf(`cat > "$HOME/plant.sh" <<'EOF'
+S=%q C=%q L=%q K=%q N=%q
+ln -s "$S" "$C/planted.jsonl"; echo "plant-conversation=$?"
+rm -f "$L"; ln -s "$S" "$L"; echo "plant-log=$?"
+ln -s "$S" "$K/planted.sock"; echo "plant-socket=$?"
+ln "$HOME/plant.sh" "$C/hard.jsonl"; echo "plant-hard=$?"
+mkdir -p "$HOME/d" && ln -s "$S" "$HOME/d/$N" && mv "$C" "$HOME/old" && mv "$HOME/d" "$C"; echo "swap-conversation=$?"
+EOF`, secret, conversation, logPath, sockets, filepath.Base(session)))
+	// Its history unreadable once the swap is done, the answer is read
+	// where the agent writes it: the conversation moved into the slot.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		apitest.WaitIdle(t, f.Clients, a.Id)
+		_, err := f.Clients.Agents.SendMessage(t.Context(), connect.NewRequest(&v1.SendMessageRequest{ItemId: a.Id, Text: "run command sh " + filepath.Join(home, "plant.sh"), Delivery: v1.Delivery_DELIVERY_PROMPT}))
+		if err == nil {
+			break
+		}
+		if connect.CodeOf(err) != connect.CodeFailedPrecondition || time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+	}
+	answer := ""
+	for deadline := time.Now().Add(20 * time.Second); !strings.Contains(answer, "swap-conversation="); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("no answer to the planting: %q", answer)
+		}
+		data, _ := os.ReadFile(filepath.Join(home, "old", filepath.Base(session)))
+		answer = string(data)
+	}
+	apitest.WaitIdle(t, f.Clients, a.Id)
+	for _, want := range []string{"plant-conversation=1", "plant-log=1", "plant-socket=1", "plant-hard=1", "swap-conversation=0"} {
+		if !strings.Contains(answer, want) {
+			t.Errorf("want %s in:\n%s", want, answer)
+		}
+	}
+	if info, err := os.Lstat(session); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the swapped conversation should hold a link: %v %v", info, err)
+	}
+	// The host reads the history, and the coordinator imports it, through
+	// the link the slot left: neither follows it.
+	noSecret("swapped conversation")
+	time.Sleep(time.Second)
+	noSecret("swapped conversation, imported")
+	unchanged("swapped conversation")
+	// Put the conversation back, from outside: its history is unreadable
+	// while the link is there.
+	if err := os.Rename(conversation, filepath.Join(home, "swapped")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(home, "old"), conversation); err != nil {
+		t.Fatal(err)
+	}
+	noSecret("restored")
+
+	// From outside, as a sandbox that allowed links would let the slot do:
+	// the log becomes a link to a host file, and so does the socket
+	// directory. The agent restarts.
+	call(t, f.Clients.Agents.StopAgent, &v1.StopAgentRequest{ItemId: a.Id, Force: true})
+	if err := os.Remove(logPath); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, logPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(sockets); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secretDir, sockets); err != nil {
+		t.Fatal(err)
+	}
+	startAgent(t, f.Fixture, a.Id)
+	unchanged("restarted")
+	noSecret("restarted")
+	if info, err := os.Lstat(sockets); err != nil || !info.IsDir() {
+		t.Fatalf("socket directory not recreated: %v %v", info, err)
+	}
+	// The restarted agent reaches no more than before.
+	for _, c := range []probeCase{
+		{"secret-read", "read", secret, false},
+		{"secret-write", "write", secret, false},
+		{"secret-dir-list", "list", secretDir, false},
+	} {
+		f.prompt(t, a.Id, "run command probe "+c.verb+" "+c.path)
+		if answer := messageText(agentsLast(t, f.Fixture, a.Id)); !strings.Contains(answer, "status: 3") {
+			t.Errorf("restarted agent: %s: want status 3 in:\n%s", c.name, answer)
+		}
+	}
+	unchanged("probed")
+}

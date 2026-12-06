@@ -101,7 +101,7 @@ func (s *BootstrapServer) ServeOnce(ctx context.Context, request LaunchRequest) 
 }
 
 func ConnectRequest(ctx context.Context, path string, hello Hello) (Request, func(Response) error, error) {
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
+	conn, err := DialRuntimeSocket(ctx, path)
 	if err != nil {
 		return Request{}, nil, err
 	}

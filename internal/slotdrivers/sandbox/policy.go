@@ -123,6 +123,39 @@ func buildPolicy(config Config, root, bin string, executables []Executable, gran
 		p.Links = append(p.Links, links...)
 		return g, nil
 	}
+	// wi names its grants exactly. They are paths a slot may have written
+	// (its conversation directory, its socket directory, a log): one the
+	// slot replaced with a link must not grant the link's target on the next
+	// exec. Only the directories above, the host's, are resolved; the last
+	// component is granted as named, never followed, so a link swapped in
+	// later leads only where the policy already allows.
+	resolveOwnGrant := func(path string) (Path, error) {
+		if !filepath.IsAbs(path) {
+			return Path{}, fmt.Errorf("grant path %q is not absolute", path)
+		}
+		path = filepath.Clean(path)
+		info, err := os.Lstat(path)
+		if err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return Path{}, fmt.Errorf("grant %s is a symbolic link", path)
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return Path{}, fmt.Errorf("grant %s: %w", path, err)
+		}
+		parent, perr := filepath.EvalSymlinks(filepath.Dir(path))
+		if perr != nil {
+			return Path{}, fmt.Errorf("grant %s: %w", path, perr)
+		}
+		resolved := filepath.Join(parent, filepath.Base(path))
+		if resolved == "/" {
+			return Path{}, fmt.Errorf("grant %s resolves to the root directory", path)
+		}
+		links, err := symlinkChain(filepath.Dir(path))
+		if err != nil {
+			return Path{}, fmt.Errorf("grant %s: %w", path, err)
+		}
+		p.Links = append(p.Links, links...)
+		return Path{Path: resolved, Dir: info != nil && info.IsDir()}, nil
+	}
 	for _, path := range config.Read {
 		g, err := resolveGrant(path)
 		if err != nil {
@@ -151,7 +184,7 @@ func buildPolicy(config Config, root, bin string, executables []Executable, gran
 		if grant.Access == slotprotocol.GrantExecute {
 			continue // resolved with the executables
 		}
-		g, err := resolveGrant(grant.Path)
+		g, err := resolveOwnGrant(grant.Path)
 		if err != nil {
 			return p, err
 		}

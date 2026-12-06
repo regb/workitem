@@ -43,7 +43,7 @@ func ReadHistoryPage(ctx context.Context, path, leaf, before string) (driverprot
 	if leaf == "-" {
 		return result, nil
 	}
-	f, err := os.Open(path)
+	f, err := openSession(path, path)
 	if os.IsNotExist(err) {
 		return result, nil
 	}

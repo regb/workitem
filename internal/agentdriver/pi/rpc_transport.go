@@ -19,6 +19,7 @@ import (
 
 	driverprotocol "github.com/regb/workitem/agentdriver/protocol"
 	"github.com/regb/workitem/internal/agent"
+	"github.com/regb/workitem/internal/nofollow"
 )
 
 const rpcReadyCommandID = "wi-runtime-ready"
@@ -102,7 +103,7 @@ func runNativeRPC(ctx context.Context, path string, args, env []string, spec Exe
 		if err := os.MkdirAll(filepath.Dir(spec.LogPath), 0o700); err != nil {
 			return err
 		}
-		log, err = os.OpenFile(spec.LogPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		log, err = nofollow.OpenLog(spec.LogPath)
 		if err != nil {
 			return err
 		}

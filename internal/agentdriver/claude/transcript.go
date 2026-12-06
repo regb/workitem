@@ -63,7 +63,7 @@ type ignoredTranscript struct{}
 func (ignoredTranscript) PublishTranscript(string, string, string, *protocol.HistoryTool) {}
 
 func (f *transcriptFeed) refresh(path string, server transcriptPublisher) ([]protocol.ConversationFact, error) {
-	file, err := os.Open(path)
+	file, err := openTranscript(path, path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}

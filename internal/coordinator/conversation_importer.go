@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/nofollow"
 )
 
 const ConversationProjection = "conversations"
@@ -181,11 +182,19 @@ func importConversationFile(ctx context.Context, database *Database, path, sourc
 	if unchanged, err := database.conversationSourceUnchanged(source, itemID, info); err != nil || unchanged {
 		return report, err
 	}
-	file, err := os.Open(path)
+	// The conversation directory is writable from an enclosing slot, which
+	// could replace the file with a link to a host file after the Lstat
+	// above: open without following links, and read only the file it saw.
+	file, err := nofollow.Open(filepath.Dir(path), path)
 	if err != nil {
 		return report, err
 	}
 	defer file.Close()
+	if opened, err := file.Stat(); err != nil {
+		return report, err
+	} else if !os.SameFile(opened, info) {
+		return report, errImportRaced
+	}
 	checkpoint, found, err := database.SourceCheckpoint(source)
 	if err != nil {
 		return report, err

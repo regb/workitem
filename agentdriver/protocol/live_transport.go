@@ -396,7 +396,7 @@ func listenRuntimeSocket(path string) (net.Listener, error) {
 }
 
 func exchangeRuntimeSocket(ctx context.Context, path string, request, response any) error {
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
+	conn, err := DialRuntimeSocket(ctx, path)
 	if err != nil {
 		return err
 	}

@@ -19,6 +19,7 @@ import (
 
 	protocol "github.com/regb/workitem/agentdriver/protocol"
 	"github.com/regb/workitem/internal/agentdriver/discovery"
+	"github.com/regb/workitem/internal/nofollow"
 	"github.com/regb/workitem/internal/version"
 )
 
@@ -172,7 +173,7 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o700); err != nil {
 		return fail(fmt.Errorf("create Claude runtime log directory: %w", err))
 	}
-	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	log, err := nofollow.OpenLog(logPath)
 	if err != nil {
 		return fail(fmt.Errorf("open Claude runtime log: %w", err))
 	}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/nofollow"
 )
 
 func (Client) NewConversation(id string) model.Conversation {
@@ -29,8 +30,16 @@ type sessionHeader struct {
 	ParentSession string `json:"parentSession,omitempty"`
 }
 
+// openSession opens path, a session file or one beside it, without
+// following links: the conversation directory, the session's, is writable
+// from an enclosing slot, which could plant a link to a host file there for
+// the host to read.
+func openSession(session, path string) (*os.File, error) {
+	return nofollow.Open(filepath.Dir(session), path)
+}
+
 func (c Client) ConversationCWD(path string) (string, error) {
-	file, err := os.Open(path)
+	file, err := openSession(path, path)
 	if err != nil {
 		return "", fmt.Errorf("open Pi session: %w", err)
 	}
@@ -70,7 +79,7 @@ func (c Client) ForkConversation(ctx context.Context, sourcePath, targetPath, ta
 	if err != nil {
 		return err
 	}
-	source, err := os.Open(sourcePath)
+	source, err := openSession(sourcePath, sourcePath)
 	if err != nil {
 		return fmt.Errorf("open source Pi session: %w", err)
 	}
@@ -93,14 +102,25 @@ func (c Client) ForkConversation(ctx context.Context, sourcePath, targetPath, ta
 	if err := os.MkdirAll(filepath.Dir(targetPath), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(targetPath), ".pi-fork-*.tmp")
+	// The target directory is the conversation directory: write and publish
+	// in it through one descriptor, never through a link planted there.
+	dir, err := nofollow.OpenDir(filepath.Dir(targetPath), filepath.Dir(targetPath))
 	if err != nil {
 		return err
 	}
-	tmpPath := tmp.Name()
+	defer dir.Close()
+	suffix := make([]byte, 8)
+	if _, err := rand.Read(suffix); err != nil {
+		return err
+	}
+	tmpName := ".pi-fork-" + hex.EncodeToString(suffix) + ".tmp"
+	tmp, err := nofollow.OpenAt(dir, tmpName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
 	defer func() {
 		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
+		_ = nofollow.RemoveAt(dir, tmpName)
 	}()
 	if err := tmp.Chmod(0o600); err != nil {
 		return err
@@ -127,7 +147,7 @@ func (c Client) ForkConversation(ctx context.Context, sourcePath, targetPath, ta
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := os.Link(tmpPath, targetPath); err != nil {
+	if err := nofollow.LinkAt(dir, tmpName, filepath.Base(targetPath)); err != nil {
 		return fmt.Errorf("publish forked Pi session: %w", err)
 	}
 	return nil

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	protocol "github.com/regb/workitem/agentdriver/protocol"
+	"github.com/regb/workitem/internal/nofollow"
 )
 
 // The journal is the driver's own record of a conversation: Antigravity
@@ -82,15 +83,14 @@ func openJournal(path string) (*journal, error) {
 	if !filepath.IsAbs(path) {
 		return nil, fmt.Errorf("Antigravity journal path must be absolute")
 	}
-	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("Antigravity journal must be a regular file")
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	// The conversation directory is writable from an enclosing slot: never
+	// follow a link planted there.
+	file, err := nofollow.OpenFile(filepath.Dir(path), path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("Antigravity journal must be a regular file: %w", err)
 	}
 	return &journal{path: path, file: file}, nil
 }
@@ -120,7 +120,7 @@ func (j *journal) close() error { return j.file.Close() }
 // final line without a newline is a write in progress and is skipped; a
 // malformed complete line is reported to bad, when given, and skipped.
 func readJournal(path string, visit func(line uint64, r Record) error, bad func(line uint64)) error {
-	file, err := os.Open(path)
+	file, err := nofollow.Open(filepath.Dir(path), path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -210,7 +210,7 @@ func fact(line uint64, r Record) (protocol.ConversationFact, bool) {
 // observe summarizes the journal for the coordinator.
 func observe(path string, now time.Time) (protocol.ConversationObservation, []string) {
 	out := protocol.ConversationObservation{Source: journalFormat}
-	info, err := os.Stat(path)
+	info, err := nofollow.Stat(filepath.Dir(path), path)
 	if err != nil {
 		out.UnavailableReason = "conversation has no journal yet"
 		return out, nil

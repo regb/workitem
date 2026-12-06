@@ -86,6 +86,20 @@ func SeatbeltProfile(p Policy) string {
 	for _, dir := range p.Listen {
 		rule("(allow file-read* file-write* network-bind network-inbound network-outbound (subpath %s))", quote(dir))
 	}
+	// Trusted code on the host reads and writes the host paths an exec may
+	// write (an agent's conversation and log, its socket directory, a
+	// profile's write paths). A link planted there would point it at any
+	// host file, so none may be made: no symbolic link created or renamed
+	// into them, no hard link. A directory renamed into a granted directory
+	// can still hold links; wi's own readers open those paths without
+	// following any.
+	if guarded := p.writableHostPaths(); len(guarded) > 0 {
+		rule("; No links in granted host paths.")
+		for _, path := range guarded {
+			rule("(deny file-write-create (require-all%s (vnode-type SYMLINK)))", filters([]Path{path}))
+		}
+		rule("(deny file-link%s)", filters(guarded))
+	}
 	switch p.Network {
 	case NetworkHTTPS, NetworkOutbound:
 		rule("; Network: %s.", p.Network)
@@ -109,6 +123,16 @@ func SeatbeltProfile(p Policy) string {
 		}
 	}
 	return b.String()
+}
+
+// writableHostPaths are the granted paths outside the slot an exec may
+// create files in.
+func (p Policy) writableHostPaths() []Path {
+	out := append([]Path(nil), p.Write...)
+	for _, dir := range p.Listen {
+		out = append(out, Path{Path: dir, Dir: true})
+	}
+	return dedupe(out)
 }
 
 // allPaths lists every granted path, for their ancestors' metadata.

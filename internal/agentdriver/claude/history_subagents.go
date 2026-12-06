@@ -2,12 +2,14 @@ package claude
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
 	protocol "github.com/regb/workitem/agentdriver/protocol"
+	"github.com/regb/workitem/internal/nofollow"
 )
 
 var subagentID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -42,8 +44,12 @@ func linkSubagents(path string, history *protocol.History) {
 // metadata leaves a call unlinked rather than failing its history.
 func subagentIndex(path string) map[string]protocol.HistorySubagent {
 	index := map[string]protocol.HistorySubagent{}
-	dir := subagentDir(path)
-	entries, err := os.ReadDir(dir)
+	dir, err := nofollow.OpenDir(filepath.Dir(path), subagentDir(path))
+	if err != nil {
+		return index
+	}
+	defer dir.Close()
+	entries, err := dir.ReadDir(-1)
 	if err != nil {
 		return index
 	}
@@ -56,12 +62,13 @@ func subagentIndex(path string) map[string]protocol.HistorySubagent {
 		if !ok || !prefixed || !subagentID.MatchString(id) || !entry.Type().IsRegular() {
 			continue
 		}
-		info, err := entry.Info()
-		if err != nil || info.Size() > 64<<10 {
+		file, err := nofollow.OpenAt(dir, entry.Name(), os.O_RDONLY, 0)
+		if err != nil {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
-		if err != nil {
+		data, err := io.ReadAll(io.LimitReader(file, 64<<10+1))
+		file.Close()
+		if err != nil || len(data) > 64<<10 {
 			continue
 		}
 		var meta struct {

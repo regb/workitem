@@ -94,6 +94,11 @@ func (s *Service) Execute(ctx context.Context, itemID, sessionID, runtimeID stri
 		if runtimePath == "" {
 			continue
 		}
+		// An enclosing slot may write its socket directory, and may have
+		// left a link in its place; the directory is wi's to recreate.
+		if info, err := os.Lstat(filepath.Dir(runtimePath)); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			_ = os.Remove(filepath.Dir(runtimePath))
+		}
 		if err := os.MkdirAll(filepath.Dir(runtimePath), 0o700); err != nil {
 			return fmt.Errorf("create agent runtime directory: %w", err)
 		}

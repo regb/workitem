@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"os"
 )
 
 // sessionEntryTail bounds how much of a session file is searched for a just
@@ -15,7 +14,7 @@ const sessionEntryTail = 2 << 20
 // by the role and millisecond timestamp Pi records both in its events and in
 // the entry. Only the end of the file is read, newest entries first.
 func sessionEntryID(path, role string, timestamp int64) (string, bool) {
-	file, err := os.Open(path)
+	file, err := openSession(path, path)
 	if err != nil {
 		return "", false
 	}

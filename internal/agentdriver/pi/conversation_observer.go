@@ -3,7 +3,6 @@ package pi
 import (
 	"bufio"
 	"context"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -14,18 +13,20 @@ import (
 
 func ObserveConversationPath(path string, now time.Time) (driverprotocol.ConversationObservation, []string) {
 	status := driverprotocol.ConversationObservation{Source: "driver.pi"}
-	info, err := os.Stat(path)
-	if err != nil {
-		status.UnavailableReason = "conversation file is unavailable: " + err.Error()
-		return status, nil
-	}
-	status.Exists, status.SizeBytes, status.ModTime = true, info.Size(), info.ModTime()
-	file, err := os.Open(path)
+	// The conversation directory is writable from an enclosing slot: never
+	// follow a link planted there.
+	file, err := openSession(path, path)
 	if err != nil {
 		status.UnavailableReason = "conversation file is unavailable: " + err.Error()
 		return status, nil
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		status.UnavailableReason = "conversation file is unavailable: " + err.Error()
+		return status, nil
+	}
+	status.Exists, status.SizeBytes, status.ModTime = true, info.Size(), info.ModTime()
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(make([]byte, 64*1024), 16<<20)
 	line := uint64(0)

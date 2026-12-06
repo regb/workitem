@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+
+	"github.com/regb/workitem/internal/nofollow"
 )
 
 type LaunchSpec struct {
@@ -41,7 +43,7 @@ func (ExecLauncher) Start(spec LaunchSpec) (int, error) {
 		if err := os.MkdirAll(filepath.Dir(spec.LogPath), 0o700); err != nil {
 			return 0, err
 		}
-		log, err = os.OpenFile(spec.LogPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		log, err = nofollow.OpenLog(spec.LogPath)
 		if err != nil {
 			return 0, err
 		}

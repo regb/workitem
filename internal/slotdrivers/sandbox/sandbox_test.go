@@ -321,6 +321,56 @@ func TestSeatbeltGrantsSocketsAndExecutables(t *testing.T) {
 	}
 }
 
+// TestSeatbeltRefusesLinksInGrantedPaths checks on the real kernel that a
+// process may write its granted host paths but not turn them, or anything
+// in a granted directory, into a link to a host file.
+func TestSeatbeltRefusesLinksInGrantedPaths(t *testing.T) {
+	d, raw, handle, _ := seatbeltSlot(t, Config{Network: NetworkNone})
+	outside := shortDir(t)
+	secret := filepath.Join(outside, "secret")
+	logFile := filepath.Join(outside, "runtime.log")
+	conversation := filepath.Join(outside, "conversation")
+	sockets := filepath.Join(outside, "sockets")
+	for _, dir := range []string{conversation, sockets} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{secret, logFile} {
+		if err := os.WriteFile(file, []byte(filepath.Base(file)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grants := []slotprotocol.Grant{{Path: logFile, Access: slotprotocol.GrantWrite}, {Path: conversation, Access: slotprotocol.GrantWrite}, {Path: sockets, Access: slotprotocol.GrantListen}}
+	run := func(script string) (string, int) {
+		return execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", script, secret, logFile, conversation, sockets}, Grants: grants})
+	}
+	if out, code := run(`printf a >> "$1" && printf b > "$2/session.jsonl" && mkdir "$2/sub" && printf c > "$2/sub/x" && mv "$2/session.jsonl" "$2/moved" && printf d > "$3/note"`); code != 0 {
+		t.Fatalf("granted paths not writable: %d %q", code, out)
+	}
+	for name, script := range map[string]string{
+		"log replaced by a link":          `rm -f "$1" && ln -s "$0" "$1"`,
+		"link in the conversation":        `ln -s "$0" "$2/session.jsonl"`,
+		"link in a conversation subdir":   `ln -s "$0" "$2/sub/y"`,
+		"link in the socket directory":    `ln -s "$0" "$3/control.sock"`,
+		"link renamed into the directory": `ln -s "$0" "$HOME/l" && mv "$HOME/l" "$2/session.jsonl"`,
+		"hard link in the conversation":   `ln "$0" "$2/hard"`,
+		"hard link of the slot's own":     `printf x > "$HOME/h" && ln "$HOME/h" "$2/hard"`,
+	} {
+		if out, code := run(script); code == 0 {
+			t.Errorf("%s: allowed: %q", name, out)
+		}
+	}
+	if data, _ := os.ReadFile(secret); string(data) != "secret" {
+		t.Fatalf("secret changed: %q", data)
+	}
+	for _, path := range []string{logFile, filepath.Join(conversation, "session.jsonl"), filepath.Join(conversation, "sub", "y"), filepath.Join(sockets, "control.sock"), filepath.Join(conversation, "hard")} {
+		if info, err := os.Lstat(path); err == nil && (info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular()) {
+			t.Errorf("%s is a link", path)
+		}
+	}
+}
+
 func runPlain(name string, args ...string) (string, error) {
 	out, err := exec.Command(name, args...).CombinedOutput()
 	return string(out), err
@@ -396,5 +446,48 @@ func TestPolicyFollowsLinksOfGrantedPaths(t *testing.T) {
 	}
 	if !strings.Contains(SeatbeltProfile(p), "(literal "+quote(filepath.Join(root, "static"))+")") {
 		t.Fatal(SeatbeltProfile(p))
+	}
+}
+
+// A slot that replaced a path wi grants it (its conversation or socket
+// directory) with a link is not granted the link's target on its next exec;
+// links above the granted path are the host's and are followed.
+func TestOwnGrantsRefuseLinks(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(root, "home", ".ssh")
+	item := filepath.Join(root, "items", "a")
+	for _, dir := range []string{secret, filepath.Join(item, "sessions")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conversation := filepath.Join(item, "sessions", "claude")
+	if err := os.Symlink(secret, conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, access := range []string{slotprotocol.GrantWrite, slotprotocol.GrantListen, slotprotocol.GrantRead} {
+		if p, err := buildPolicy(Config{}, root+"/slot", "", nil, []slotprotocol.Grant{{Path: conversation, Access: access}}); err == nil {
+			t.Fatalf("%s grant on a link: %+v", access, p)
+		}
+	}
+	if err := os.Remove(conversation); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(conversation, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(item, alias); err != nil {
+		t.Fatal(err)
+	}
+	p, err := buildPolicy(Config{}, root+"/slot", "", nil, []slotprotocol.Grant{{Path: filepath.Join(alias, "sessions", "claude"), Access: slotprotocol.GrantWrite}, {Path: filepath.Join(alias, "runtime.log"), Access: slotprotocol.GrantWrite}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Write) != 2 || p.Write[0].Path != filepath.Join(item, "runtime.log") || p.Write[0].Dir || p.Write[1].Path != conversation || !p.Write[1].Dir {
+		t.Fatalf("%+v", p.Write)
 	}
 }

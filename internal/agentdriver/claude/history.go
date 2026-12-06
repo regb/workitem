@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	protocol "github.com/regb/workitem/agentdriver/protocol"
+	"github.com/regb/workitem/internal/nofollow"
 )
 
 type historyRecord struct {
@@ -93,7 +94,7 @@ func (h historyOffset) next(index map[string]historyOffset) string {
 // ReadHistoryPage indexes the native parent graph without retaining message
 // bodies. Pages contain bounded content from one branch, never daemon events.
 func ReadHistoryPage(ctx context.Context, path, leaf, before string) (protocol.History, error) {
-	result, err := readHistoryPage(ctx, path, leaf, before, false)
+	result, err := readHistoryPage(ctx, path, path, leaf, before, false)
 	if err == nil {
 		linkSubagents(path, &result)
 	}
@@ -107,10 +108,10 @@ func ReadSubagentHistoryPage(ctx context.Context, path, agent, before string) (p
 		return protocol.History{}, fmt.Errorf("invalid subagent identity")
 	}
 	transcript := filepath.Join(subagentDir(path), "agent-"+agent+".jsonl")
-	if info, err := os.Lstat(transcript); err != nil || !info.Mode().IsRegular() {
+	if _, err := nofollow.Stat(filepath.Dir(path), transcript); err != nil {
 		return protocol.History{}, fmt.Errorf("subagent %s has no conversation", agent)
 	}
-	result, err := readHistoryPage(ctx, transcript, "", before, true)
+	result, err := readHistoryPage(ctx, path, transcript, "", before, true)
 	if err == nil {
 		linkSubagents(path, &result)
 	}
@@ -119,12 +120,12 @@ func ReadSubagentHistoryPage(ctx context.Context, path, agent, before string) (p
 
 // readHistoryPage reads the main conversation, or with sidechain a
 // subagent's, whose every record is on Claude's side chain.
-func readHistoryPage(ctx context.Context, path, leaf, before string, sidechain bool) (protocol.History, error) {
+func readHistoryPage(ctx context.Context, session, path, leaf, before string, sidechain bool) (protocol.History, error) {
 	result := protocol.History{Messages: []protocol.HistoryMessage{}}
 	if leaf == "-" {
 		return result, nil
 	}
-	file, err := os.Open(path)
+	file, err := openTranscript(session, path)
 	if os.IsNotExist(err) {
 		return result, nil
 	}

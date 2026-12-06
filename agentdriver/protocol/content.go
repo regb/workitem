@@ -332,7 +332,7 @@ func ContentSocketPath(control string) string {
 }
 
 func ReadContent(ctx context.Context, path, runtimeID, itemID string) (Content, error) {
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
+	conn, err := DialRuntimeSocket(ctx, path)
 	if err != nil {
 		return Content{}, err
 	}
@@ -368,7 +368,7 @@ var ErrContentStreamUnsupported = errors.New("live content stream unsupported by
 // the runtime closes the stream, apply fails, or an event is missing; callers
 // subscribe again to start from a fresh snapshot.
 func SubscribeContent(ctx context.Context, path, runtimeID, itemID string, apply func(ContentEvent) error) error {
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
+	conn, err := DialRuntimeSocket(ctx, path)
 	if err != nil {
 		return err
 	}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	protocol "github.com/regb/workitem/agentdriver/protocol"
+	"github.com/regb/workitem/internal/nofollow"
 )
 
 // usageProvider is the provider whose quota a usage limit reports, as the
@@ -107,8 +108,17 @@ func conversationOperationContext(ctx context.Context, r protocol.Request) (prot
 	}
 	return result, nil
 }
+
+// openTranscript opens path, the session's transcript or a file beside it,
+// without following links: the conversation directory, the session's, is
+// writable from an enclosing slot, which could plant a link to a host file
+// there for the host to read.
+func openTranscript(session, path string) (*os.File, error) {
+	return nofollow.Open(filepath.Dir(session), path)
+}
+
 func eachLine(path string, visit func(uint64, []byte) error) error {
-	file, err := os.Open(path)
+	file, err := openTranscript(path, path)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -141,17 +151,25 @@ func fork(source, target, cwd string) error {
 		}
 		return err
 	}
-	if _, err := os.Stat(source); err != nil {
+	if _, err := nofollow.Stat(filepath.Dir(source), source); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(target), ".claude-fork-")
+	// The target directory is the conversation directory: write and publish
+	// in it through one descriptor, never through a link planted there.
+	dir, err := nofollow.OpenDir(filepath.Dir(target), filepath.Dir(target))
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer dir.Close()
+	tmpName := fmt.Sprintf(".claude-fork-%d-%d", os.Getpid(), time.Now().UnixNano())
+	tmp, err := nofollow.OpenAt(dir, tmpName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer nofollow.RemoveAt(dir, tmpName)
 	defer tmp.Close()
 	err = eachLine(source, func(_ uint64, line []byte) error {
 		var entry map[string]json.RawMessage
@@ -186,7 +204,7 @@ func fork(source, target, cwd string) error {
 		return err
 	}
 	// Publish without overwriting a concurrently created destination.
-	return os.Link(tmp.Name(), target)
+	return nofollow.LinkAt(dir, tmpName, filepath.Base(target))
 }
 func summarize(line uint64, data []byte) (protocol.ConversationFact, bool) {
 	var record struct {
@@ -434,7 +452,8 @@ func interruptedContent(raw json.RawMessage) bool {
 
 func observe(path string, now time.Time) (protocol.ConversationObservation, []string) {
 	result := protocol.ConversationObservation{Source: "claude-jsonl"}
-	info, err := os.Stat(path)
+	// Observation reads only a bounded tail. Decode/indexing handles full history.
+	file, err := openTranscript(path, path)
 	if os.IsNotExist(err) {
 		result.UnavailableReason = "Claude has not written a transcript yet"
 		return result, nil
@@ -443,15 +462,15 @@ func observe(path string, now time.Time) (protocol.ConversationObservation, []st
 		result.UnavailableReason = err.Error()
 		return result, []string{err.Error()}
 	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		result.UnavailableReason = err.Error()
+		return result, []string{err.Error()}
+	}
 	result.Exists = true
 	result.SizeBytes = info.Size()
 	result.ModTime = info.ModTime()
-	// Observation reads only a bounded tail. Decode/indexing handles full history.
-	file, err := os.Open(path)
-	if err != nil {
-		return result, []string{err.Error()}
-	}
-	defer file.Close()
 	const tail = 4 << 20
 	start := int64(0)
 	if info.Size() > tail {
