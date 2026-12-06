@@ -158,8 +158,10 @@ startup race, not a sandbox denial, and is left to watch.
 
 - Verifying `bwrap` on Linux. Known limits there: a write path that does not
   exist yet cannot be bound; the network rule cannot filter ports.
-- Terminals created after an exec's policy was made are not denied
-  (Seatbelt matches `/dev/ttys*` by pattern).
+- Terminals created after an exec's policy was made are not denied to a
+  TUI agent's private tmux (Seatbelt matches `/dev/ttys*` by pattern); see
+  the review fixes below. The real fix is for the host to allocate the
+  terminal and pass it in.
 - Scripts started through `env` need their interpreter in `executables`.
 - A `wi workspace shell` command; terminals are reached through the item's
   tmux session.
@@ -167,9 +169,99 @@ startup race, not a sandbox denial, and is left to watch.
 - Extending `cmd/wi/e2e_test.go` with a sandbox: the daemon-level tests
   already drive the real API end to end with real Seatbelt.
 
+## Review fixes (2026-12-06)
+
+The placements item reviewed the milestone by probing a Seatbelt slot
+from inside (item 01M96MX5YNB00C9ZDFA5SH9JK5 holds the review). What was
+fixed, and decided:
+
+1. **Links in the host paths a slot may write.** A sandboxed process could
+   turn its runtime log, or anything in its conversation directory, into a
+   link to a host file, which trusted code then read (history, through the
+   API) or appended to (a log). Fixed at every layer:
+   - `internal/nofollow` opens such paths one component at a time from a
+     directory the slot cannot replace (`openat` with `O_NOFOLLOW`), and
+     checks the descriptor, not a prior `Lstat`: a regular file of this user
+     with one link. `O_TRUNC` applies only after the check; a FIFO cannot
+     block the open. Every host-side reader and writer of conversations
+     uses it (Claude's transcript, history, subagents, observation and
+     fork; Pi's history, observation, session entries, CWD and fork;
+     Antigravity's journal; the coordinator's importer, which also refuses
+     a file other than the one it stat'ed), and every runtime log open
+     (`agent.ExecLauncher`, Claude, Pi). Forks write and publish through
+     one directory descriptor (`linkat`).
+   - Runtime sockets are dialed (`driverprotocol.DialRuntimeSocket`) only
+     when they are sockets of this user, not links, in a directory that is
+     not a link, and once connected only if the peer bound them in that
+     same directory (`getpeername`), which a link swapped in after the
+     checks cannot fake.
+   - wi's own grants are granted as named: only the directories above a
+     granted path are resolved, and a link at the path itself is refused.
+     Before, a slot that replaced its conversation or socket directory with
+     a link was granted the link's target on its next exec. A socket
+     directory left as a link is removed and recreated at the next start.
+   - Seatbelt refuses symbolic links created or renamed into the host paths
+     an exec may write, and hard links there. A directory holding links
+     can still be renamed into a granted directory; the readers above
+     handle that case, and bwrap cannot express the rule at all.
+   - The hostile test `TestSandboxedItemCannotLeadTheHostThroughLinks`
+     plants links from inside (refused), swaps in a directory holding one
+     (the history is refused, the importer skips it), then plants links
+     from outside as a sandbox without the rule could (log and socket
+     directory) and restarts the agent: no host file changes, the
+     restarted agent reaches no more. It fails with a plain `os.Open` in
+     Pi's reader.
+2. **Terminals.** Exec requests carry `terminals` (protocol 3, additive);
+   only a TUI agent's private tmux sets it, and the sandbox allows
+   pseudo-terminals only then (and while the profile's `terminals` is not
+   false). Headless agents, commands and the slot's shell get no terminal
+   rule. The private tmux can still open terminals created later: a
+   documented limit of `process` isolation with a TUI.
+3. **`https`** is documented as anything on port 443 anywhere but this
+   host, and as an exfiltration path together with an agent's login.
+4. **Agents' logins** are documented: the isolation protects the host, not
+   the agent's own login from what it runs; Pi's `auth.json` in `write` can
+   be changed or replaced (not linked) from the slot.
+5. **Enclosed** is now every slot unless it says otherwise: only a `host`
+   kind slot declaring no isolation is not enclosed, so a container, VM or
+   remote kind is enclosed without being named.
+6. **Profile settings.** `read`, `write` and `home` refuse the home
+   directory, directories directly in it, its secret directories (`.ssh`,
+   `.gnupg`, `.aws`, `.kube`, `.docker`, `Library/Keychains`) and wi's
+   data, configuration, state, cache and runtime roots (and the `/tmp`
+   socket fallback), as named and through links. Changing a sandbox
+   profile, or turning one into a sandbox, is the installation admin's,
+   as creating one was. Both, because a denylist cannot know every secret
+   and `executables` accepts any program: the admin check is the guard,
+   the refusals catch mistakes. Stored profiles that now fail validation
+   fail at their next claim rather than being rewritten.
+7. **Repository files** are documented, and the doctor of an enclosing
+   profile adds a non-required "repository files" check naming the
+   repositories that default to it and have such files.
+8. **Slot Git output** is bounded at 4 MiB per command, 64 MiB for
+   `ls-files`, `status`, `diff` and `ls-tree`.
+9. **bwrap** stays offered, but `Registry.Unverified` marks it, and a
+   profile on it claiming `process` isolation is saved only once the
+   placement doctor's checks pass on this host. The isolation check also
+   tries the user's home directory and a write to the data root.
+10. **Pi's refused first prompt.** Starting an item waited for the runtime
+    to be started (a driver's Ready) and for it to look idle, then sent the
+    startup message. A driver may report itself started before its agent
+    listens (Pi replies Ready before Pi runs; its TUI bridge opens the
+    control socket at `session_start`), and an idle observation can come
+    before the socket; the message was then refused with "control channel
+    is not active" and lost. The start now waits, within its bound, until
+    the agent takes prompts (control socket and prompt support).
+    `TestStartupMessageWaitsForALateControlSocket` reproduces the refusal
+    with a fake driver that is ready and idle before it listens. Not
+    reproduced with real Pi: which observation made it look idle in the
+    hand check is not known. Pi's bridge also now replaces its sockets in
+    place (bound under a private name and renamed) instead of unlinking and
+    binding again at each session start.
+
 ## Protected documentation
 
-Not edited. AGENTS.md's workspace model ("Managed slots are reusable
+Not edited (nor in the review fixes). AGENTS.md's workspace model ("Managed slots are reusable
 wi-owned worktrees") and README and the wi skill, which describe checkouts as
 host worktrees, do not cover sandboxed clone slots, nor the fact that an
 agent in a sandbox is isolated from its user's files (AGENTS.md says an

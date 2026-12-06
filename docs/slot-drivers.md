@@ -73,7 +73,7 @@ two-tree read that keeps uncommitted edits; otherwise the agent is told to
 rebase. Upstreams are refreshed when they move, before a merge of the item,
 and when a merge request is refused for a conflict.
 
-Git output wi reads from a slot is bounded (64 MiB per command), and so is
+Git output wi reads from a slot is bounded (4 MiB per command, 64 MiB for the listings that grow with a checkout: `ls-files`, `status`, `diff`, `ls-tree`), and so is
 an export (512 MiB). Accepted exports are the item's own work and stay in
 the store, so each item has a byte budget for them: 2 GiB of accepted packs
 per 24 hours, counted across its claims and recorded in the store
@@ -98,7 +98,10 @@ daemon's PATH) are built into the daemon: no `[slot_drivers]` entry is
 needed, and one of the same name replaces the built-in. Each is offered only
 on its own platform. They describe kind `sandbox` and isolation `process`,
 and accept only checkout mode `clone` with reuse `none`. `bwrap` is written
-and unit-tested but has not run on Linux yet: treat it as unverified.
+and unit-tested but has not run on Linux yet: it is unverified, and a
+profile on it that claims isolation `process` is saved only once the
+placement doctor's checks, the isolation check among them, pass on this
+host when the profile is added or changed.
 
 ```
 wi placement profile add sandboxed --driver seatbelt --checkout-mode clone --isolation process --set dir=/Users/me/.wi-slots
@@ -125,9 +128,16 @@ denies by default. It allows:
 - the network rule: `https` (the default: name resolution and outbound TCP
   443), `outbound`, or `none`. bwrap cannot filter ports: anything but
   `none` shares the host's network;
-- pseudo-terminals, for the private tmux a TUI agent runs in
-  (`terminals`, on by default). Terminals that exist when an exec starts are
-  denied, so a slot cannot write to the user's.
+- pseudo-terminals, only for the private tmux a TUI agent runs in
+  (`terminals`, on by default). Headless agents, commands and the slot's
+  shell get none.
+
+Paths wi grants are granted as named: a link a slot left at a granted path
+(its conversation or socket directory) is refused, never followed to its
+target. Seatbelt also refuses symbolic and hard links created in the host
+paths an exec may write, and wi's own readers and writers of those paths
+(conversations, runtime logs, runtime sockets) open them without following
+any link, so a slot cannot point trusted code at a host file.
 
 Paths are resolved before the policy is written. Nothing else of the host is
 reachable: wi's data root and database, the operator's credential, other
@@ -137,18 +147,42 @@ environment does not cross: a process gets wi's `WI_*` variables, the
 repository's variables, the profile's `pass_environment`, `TERM` and
 `COLORTERM`, and the sandbox's own `HOME`, `TMPDIR`, `PATH` and `SHELL`.
 
+Limits of `process` isolation, by design:
+
+- `https` means anything listening on port 443 anywhere but this host:
+  other machines on the local network and internal services included. With
+  an agent's login in the slot, that is an exfiltration path: what the
+  agent reads, it can send to any HTTPS server. Use `none` when the work
+  needs no network.
+- The isolation protects the host from the agent, not the agent's own
+  credentials from what it runs: a login shared through `home` is readable
+  by every process in the slot, and one listed in `write` can be corrupted
+  or replaced by them. Claude's refresh token is shared read only (the
+  agent may then need a fresh login when it expires). Pi's `auth.json` is
+  shared read-write, so a sandboxed Pi, or anything it runs, can change the
+  user's Pi login; it cannot make it a link to another file.
+- A TUI agent's private tmux may open terminal devices created after its
+  exec started, the user's among them, and read what is typed there:
+  Seatbelt matches terminal devices by pattern and cannot tell the ones the
+  tmux made. Run untrusted work headless, or set `terminals` to false,
+  which refuses TUI agents in the slot.
+- Repository files (`wi repo files`), often secrets such as `.env`, are
+  copied into every slot of the repository, as into a worktree. The network
+  rule decides where they can go from there; the placement doctor names the
+  repositories that default to a sandbox profile and have such files.
+
 Settings:
 
 | Setting | Meaning |
 | --- | --- |
 | `dir` | Holds the slots. Absolute; keep it short. |
 | `executables` | Names on the daemon's PATH or absolute paths, added to the defaults. |
-| `read`, `write` | Further host paths, a file exactly or a directory with what is under it. Broad ones (`/`, `/Users`, a home directory) are refused. |
-| `home` | Paths in the slot's home linked to host files when the slot is created, such as an agent's login. Their targets are readable; list them in `write` too when the agent updates them. |
+| `read`, `write` | Further host paths, a file exactly or a directory with what is under it. Refused: `/` and top-level directories; the home directory, a directory directly in it and its secret directories (`~/.ssh`, `~/.gnupg`, `~/.aws` and the like); wi's own data, configuration, state, cache and runtime directories, and anything above them. |
+| `home` | Paths in the slot's home linked to host files when the slot is created, such as an agent's login. Their targets are readable, under the same refusals as `read`; list them in `write` too when the agent updates them. |
 | `environment` | Variables for every process; `{root}`, `{home}` and `{tmp}` expand. Not for secrets. |
 | `network` | `https`, `outbound` or `none`. |
 | `exec_slot` | Allow running files from the slot. |
-| `terminals` | Allow pseudo-terminals (default true). |
+| `terminals` | Allow pseudo-terminals to a TUI agent's private tmux (default true); false refuses TUI agents. |
 
 An agent's login is the user's choice to share. For Claude on macOS:
 
@@ -166,6 +200,16 @@ private tmux server whose socket is in the agent's runtime socket
 directory; the item's terminal attaches to it. A terminal opened on the
 item runs the slot's own login shell, with no credential. Running a command
 as the operator (`RunCommandAsMe`) is refused on a sandbox.
+
+Creating a sandbox profile, changing one, or turning a profile into one is
+the installation admin's: its settings decide what every item on it
+reaches, and `executables` accepts any program. Manage on a sandbox profile
+lets a grantee use, grant and remove it, not widen it.
+
+A slot is enclosed (its environment filtered, its execs granted paths, a
+command as the operator refused) unless it says otherwise: only a slot of
+kind `host` that declares no isolation is not. A container, VM or remote
+kind is enclosed without further change to wi.
 
 ## Protocol
 
@@ -203,7 +247,9 @@ after a grace period. The driver must stop its slot-side process group too.
 An exec request may carry `grants`: host paths with an access (`read`,
 `write`, `connect`, `listen`, `execute`), at most 64, absolute and clean,
 never `/`. Enclosing drivers add them to the exec's policy; drivers that
-enclose nothing ignore them.
+enclose nothing ignore them. `terminals` says the process makes
+pseudo-terminals (a TUI agent's private tmux); an enclosing driver allows
+them only then.
 
 A description declares kind, platform-independent capabilities, and
 isolation. Capabilities include mounts, sockets, stopping with files retained,
