@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
@@ -333,6 +334,27 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 					}
 				}
 				answer := "Echo: " + c.Message
+				if _, rest, ok := strings.Cut(c.Message, "run command "); ok {
+					// A command the agent runs, found on its PATH, in its
+					// working directory: how a test acts as the agent in a
+					// sandbox. Its output and status end the answer.
+					if fields := strings.Fields(rest); len(fields) > 0 {
+						cmd := exec.Command(fields[0], fields[1:]...)
+						cmd.Dir = r.Runtime.CWD
+						// The agent's environment, as a real driver gives
+						// its agent's tools.
+						cmd.Env = os.Environ()
+						for key, value := range r.Environment {
+							cmd.Env = append(cmd.Env, key+"="+value)
+						}
+						out, err := cmd.CombinedOutput()
+						status := -1
+						if cmd.ProcessState != nil {
+							status = cmd.ProcessState.ExitCode()
+						}
+						answer += fmt.Sprintf("\noutput: %s\nstatus: %d %v", strings.TrimSpace(string(out)), status, err)
+					}
+				}
 				content.Update(p.EventMessageDelta, answer, "")
 				mu.Lock()
 				assistant := appendMessage("assistant", answer)

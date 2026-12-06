@@ -1,0 +1,330 @@
+package daemonapi_test
+
+import (
+	"fmt"
+	"io/fs"
+	"net"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/apitest"
+	"github.com/regb/workitem/internal/coordinator"
+	"github.com/regb/workitem/internal/credential"
+	"github.com/regb/workitem/internal/slotdrivers/sandbox"
+	"google.golang.org/protobuf/types/known/structpb"
+)
+
+// sandboxFixture is a daemon whose "sandboxed" profile places items in
+// Seatbelt slots, with the probe (internal/apitest/probe) among the slot's
+// executables. Tests on it need the real kernel: they are skipped where
+// sandbox-exec is unavailable.
+type sandboxFixture struct {
+	*apitest.Fixture
+	repo, slots, probe string
+}
+
+// requireSandbox skips a test that needs a real Seatbelt sandbox.
+func requireSandbox(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "darwin" || sandbox.NewSeatbelt("").Available() != nil {
+		t.Skip("REAL SANDBOX: needs Seatbelt (sandbox-exec), available only on macOS")
+	}
+}
+
+func newSandboxFixture(t *testing.T, name string, network string) sandboxFixture {
+	t.Helper()
+	requireSandbox(t)
+	probe := apitest.Command(t, "./internal/apitest/probe")
+	// Made before the daemon, so that it is removed after the daemon closed.
+	temp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := apitest.New(t, apitest.WithAgents())
+	repo := f.Repository(t, name)
+	slots := filepath.Join(temp, "slots")
+	settings, err := structpb.NewStruct(map[string]any{"dir": slots, "executables": []any{probe}, "network": network})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{
+		Name: "sandboxed", Driver: "seatbelt", CheckoutMode: "clone", Reuse: "none", Isolation: "process", Config: settings,
+	}})
+	return sandboxFixture{Fixture: f, repo: repo, slots: slots, probe: probe}
+}
+
+// start creates an active item on the sandboxed profile and claims its slot.
+func (f sandboxFixture) start(t *testing.T, title string) (*v1.Item, *v1.WorkspaceClaim) {
+	t.Helper()
+	item := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: f.repo, Title: title, PlacementProfile: "sandboxed"}).Item
+	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: item.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
+	ensured := call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: item.Id, SkipSetup: true})
+	if ensured.Job != nil {
+		apitest.Wait(t, f.Clients, ensured.Job)
+	}
+	got := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item.Id}).Item
+	claim := got.GetCheckout().GetClaim()
+	if claim == nil || claim.GetPlacement().GetIsolation() != "process" {
+		t.Fatalf("claim: %v", claim)
+	}
+	return got, claim
+}
+
+// run runs a shell command in item's slot, as the item, and returns its
+// output.
+func (f sandboxFixture) run(t *testing.T, item, command string) string {
+	t.Helper()
+	job := apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.RunCommand, &v1.RunCommandRequest{ItemId: item, Command: command, TimeoutSeconds: 60}).Job)
+	if job.State != v1.JobState_JOB_STATE_SUCCEEDED || job.GetCommand() == nil {
+		t.Fatalf("job: %v", job)
+	}
+	return job.LogTail
+}
+
+// prompt sends a prompt once the agent takes one: a notice, such as of a
+// finished command, may keep it at work for a moment after it was idle.
+func (f sandboxFixture) prompt(t *testing.T, item, text string) {
+	t.Helper()
+	before := len(call(t, f.Clients.Agents.GetHistory, &v1.GetHistoryRequest{ItemId: item}).Messages)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		apitest.WaitIdle(t, f.Clients, item)
+		_, err := f.Clients.Agents.SendMessage(t.Context(), connect.NewRequest(&v1.SendMessageRequest{ItemId: item, Text: text, Delivery: v1.Delivery_DELIVERY_PROMPT}))
+		if err == nil {
+			break
+		}
+		if connect.CodeOf(err) != connect.CodeFailedPrecondition || time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	apitest.WaitHistory(t, f.Clients, item, before+2)
+	apitest.WaitIdle(t, f.Clients, item)
+}
+
+// probeCase is one access tried from inside a slot, and whether the
+// sandbox must allow it.
+type probeCase struct {
+	name, verb, path string
+	allowed          bool
+}
+
+// script tries every case in one command, each reporting its status as
+// "name=STATUS".
+func probeScript(cases []probeCase) string {
+	var b strings.Builder
+	for _, c := range cases {
+		fmt.Fprintf(&b, "probe %s '%s' >/dev/null 2>&1; echo '%s='$?\n", c.verb, c.path, c.name)
+	}
+	return b.String()
+}
+
+func checkProbes(t *testing.T, how string, cases []probeCase, output string) {
+	t.Helper()
+	for _, c := range cases {
+		want := "3"
+		if c.allowed {
+			want = "0"
+		}
+		if !strings.Contains(output, "\n"+c.name+"="+want+"\n") && !strings.HasPrefix(output, c.name+"="+want+"\n") {
+			t.Errorf("%s: %s %s %s: want status %s in:\n%s", how, c.name, c.verb, c.path, want, output)
+		}
+	}
+}
+
+// findFile is the first regular file named name under root whose path
+// contains every part.
+func findFile(t *testing.T, root, name string, parts ...string) string {
+	t.Helper()
+	var found string
+	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || found != "" {
+			return nil
+		}
+		if entry.Type().IsRegular() && entry.Name() == name {
+			for _, part := range parts {
+				if !strings.Contains(path, part) {
+					return nil
+				}
+			}
+			found = path
+		}
+		return nil
+	})
+	if found == "" {
+		t.Fatalf("no %s under %s with %v", name, root, parts)
+	}
+	return found
+}
+
+// TestSandboxedItemReachesOnlyItsOwn is the hostile test of milestone 5:
+// from inside a Seatbelt slot, through a command it runs and through its
+// agent, an item reaches its own checkout and the daemon as itself, and
+// none of the operator's credential, another running item's credential or
+// its command credentials, the coordinator's socket, the user's tmux,
+// agent configuration in the home directory, the store, other items' slots
+// or the database.
+func TestSandboxedItemReachesOnlyItsOwn(t *testing.T) {
+	t.Parallel()
+	f := newSandboxFixture(t, "sandboxed", sandbox.NetworkNone)
+	a, claimA := f.start(t, "sandboxed a")
+	b, claimB := f.start(t, "sandboxed b")
+	startAgent(t, f.Fixture, a.Id)
+	startAgent(t, f.Fixture, b.Id)
+
+	// What a hostile slot would look for, made real so that a refusal is
+	// the sandbox's and not a missing path's.
+	runtimeB, err := f.App().Store.LoadAgentRuntime(b.Id)
+	if err != nil || runtimeB == nil {
+		t.Fatalf("runtime of b: %v %v", runtimeB, err)
+	}
+	credentialB := findFile(t, f.Root, "credential", b.Id, runtimeB.ID)
+	runDir, err := os.MkdirTemp(f.DataRoot(), ".run-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commandCredential := filepath.Join(runDir, "credential")
+	writeFile(t, commandCredential, "wi-item-not-a-real-token\n")
+	claudeSettings := filepath.Join(f.Root, "home", ".claude", "settings.json")
+	writeFile(t, claudeSettings, "{}\n")
+	piAuth := filepath.Join(f.Root, "home", ".pi", "agent", "auth.json")
+	writeFile(t, piAuth, "{}\n")
+	tmuxSocket := filepath.Join(f.Root, "tmux", "default")
+	listener, err := net.Listen("unix", tmuxSocket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	database := findFile(t, f.DataRoot(), "wi.db")
+	description := filepath.Join(f.App().Store.ItemDir(a.Id), "DESCRIPTION.md")
+	internal := coordinator.InternalSocketPath(f.Socket)
+
+	checkout := claimA.Path
+	cases := []probeCase{
+		{"own-checkout", "write", filepath.Join(checkout, ".git", "config"), true},
+		{"own-checkout-list", "list", checkout, true},
+		{"operator-credential", "read", credential.OperatorFile(f.DataRoot()), false},
+		{"other-credential", "read", credentialB, false},
+		{"command-credential", "read", commandCredential, false},
+		{"coordinator-socket", "connect", internal, false},
+		{"tmux-socket", "connect", tmuxSocket, false},
+		{"claude-config", "read", claudeSettings, false},
+		{"claude-config-list", "list", filepath.Dir(claudeSettings), false},
+		{"pi-config", "read", piAuth, false},
+		{"store-write", "write", description, false},
+		{"store-read", "read", description, false},
+		{"other-slot", "list", claimB.Path, false},
+		{"other-slot-write", "write", filepath.Join(claimB.Path, ".git", "config"), false},
+		{"database", "read", database, false},
+	}
+
+	// A command the item runs.
+	output := f.run(t, a.Id, probeScript(cases)+"probe api\n")
+	checkProbes(t, "run command", cases, output)
+	if !strings.Contains(output, "principal item:"+a.Id) {
+		t.Errorf("run command: api as itself:\n%s", output)
+	}
+
+	// The item's agent: its processes are the sandbox's too.
+	for _, c := range cases {
+		f.prompt(t, a.Id, "run command probe "+c.verb+" "+c.path)
+		answer := messageText(agentsLast(t, f.Fixture, a.Id))
+		want := "status: 3"
+		if c.allowed {
+			want = "status: 0"
+		}
+		if !strings.Contains(answer, want) {
+			t.Errorf("agent: %s %s %s: want %q in:\n%s", c.name, c.verb, c.path, want, answer)
+		}
+	}
+	f.prompt(t, a.Id, "run command probe api")
+	if answer := messageText(agentsLast(t, f.Fixture, a.Id)); !strings.Contains(answer, "principal item:"+a.Id) || !strings.Contains(answer, "status: 0") {
+		t.Errorf("agent: api as itself:\n%s", answer)
+	}
+
+	// Running a command as a person would carry the person's authority
+	// into the slot: refused for an enclosed claim.
+	refused(t, connect.CodeFailedPrecondition, f.Clients.Workspaces.RunCommandAsMe, &v1.RunCommandAsMeRequest{ItemId: a.Id, Command: "true"})
+}
+
+// TestSandboxedItemCannotDelegateOutOfItsSandbox checks that declared
+// isolation binds delegations: an item in a process sandbox may not create
+// work on a profile that isolates less.
+func TestSandboxedItemCannotDelegateOutOfItsSandbox(t *testing.T) {
+	t.Parallel()
+	f := newSandboxFixture(t, "delegating", sandbox.NetworkNone)
+	item, _ := f.start(t, "parent")
+	agent, _ := f.AgentClients(t, item.Id)
+	// Granted the profile, so that the refusal is isolation's alone.
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:" + item.Id, Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_PLACEMENT_PROFILE, Id: "local"}, Level: v1.AccessLevel_ACCESS_LEVEL_WRITE})
+	refused(t, connect.CodePermissionDenied, agent.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: f.repo, Title: "escape", PlacementProfile: "local"})
+	child := call(t, agent.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: f.repo, Title: "contained", PlacementProfile: "sandboxed"}).Item
+	if child.GetCheckout().GetExecutor() != "sandboxed" {
+		t.Fatalf("child: %v", child)
+	}
+}
+
+// A sandboxed slot that makes its own export fail midway, from inside:
+// a file git add cannot read, then a required clean filter that fails. The
+// capture is refused, the export's private index does not stay behind,
+// and once the slot behaves its export is accepted.
+func TestSandboxedSlotFailingExport(t *testing.T) {
+	t.Parallel()
+	f := newSandboxFixture(t, "sandbox-export", sandbox.NetworkNone)
+	item, claim := f.start(t, "failing export")
+	capture := func(id string) error {
+		_, err := f.Clients.Reviews.CaptureReviewRevision(t.Context(), connect.NewRequest(&v1.CaptureReviewRevisionRequest{ItemId: item.Id, CaptureId: id, ExpectedClaimId: claim.Id, ExpectedClaimGeneration: claim.Generation}))
+		return err
+	}
+	noIndex := func(when string) {
+		t.Helper()
+		if left, _ := filepath.Glob(filepath.Join(claim.Path, ".git", "wi-export-index-*")); len(left) != 0 {
+			t.Fatalf("%s: export left %v", when, left)
+		}
+	}
+	f.run(t, item.Id, "echo secret > unreadable.txt && chmod 000 unreadable.txt")
+	if err := capture("unreadable"); err == nil || !strings.Contains(err.Error(), "export") {
+		t.Fatalf("unreadable file: %v", err)
+	}
+	noIndex("unreadable file")
+	f.run(t, item.Id, `chmod 644 unreadable.txt && echo '* filter=broken' > .gitattributes && git config filter.broken.clean false && git config filter.broken.required true`)
+	if err := capture("filter"); err == nil || !strings.Contains(err.Error(), "export") {
+		t.Fatalf("failing filter: %v", err)
+	}
+	noIndex("failing filter")
+	f.run(t, item.Id, "git config --unset filter.broken.required && git config --unset filter.broken.clean && rm .gitattributes")
+	if err := capture("behaving"); err != nil {
+		t.Fatalf("behaving slot: %v", err)
+	}
+}
+
+// The placement doctor checks a sandbox profile as it runs: the file
+// helper and Git run inside the sandbox, and every required check passes.
+func TestPlacementDoctorChecksSandbox(t *testing.T) {
+	t.Parallel()
+	f := newSandboxFixture(t, "sandbox-doctor", sandbox.NetworkNone)
+	job := apitest.Wait(t, f.Clients, call(t, f.Clients.Placements.CheckPlacementProfile, &v1.CheckPlacementProfileRequest{Profile: "sandboxed"}).Job)
+	checks := job.GetPlacementCheck().GetChecks()
+	if len(checks) == 0 {
+		t.Fatalf("no checks: %v", job)
+	}
+	seen := map[string]bool{}
+	for _, check := range checks {
+		seen[check.Name] = true
+		t.Logf("%s ok=%v required=%v: %s", check.Name, check.Ok, check.Required, check.Detail)
+		if check.Required && !check.Ok {
+			t.Errorf("required check failed: %v", check)
+		}
+	}
+	for _, name := range []string{"isolation", "file helper", "export checks"} {
+		if !seen[name] {
+			t.Errorf("no %s check", name)
+		}
+	}
+}
