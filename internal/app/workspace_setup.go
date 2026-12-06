@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/regb/workitem/internal/app/contract"
 	"io"
 	"os"
 	"os/exec"
@@ -191,11 +192,21 @@ func (a *App) runSetupHooks(ctx context.Context, m model.Manifest, claim model.W
 	root := m.Repository.OperationalRoot()
 	env["WI_ID"], env["WI_WORKTREE"], env["WI_REPOSITORY_ID"] = m.ID, slot.Path(), m.Repository.ID
 	env["WI_SLOT"], env["WI_SLOT_REUSED"] = filepath.Base(slot.Path()), map[bool]string{true: "1", false: "0"}[reused]
+	// Repository variables cross into an enclosing slot; the rest of the
+	// daemon's environment does not.
+	explicit, err := a.repositoryVariableNames(ctx, m.Repository.ID)
+	if err != nil {
+		return warnings, err
+	}
+	exec := func(ctx context.Context, req contract.ExecRequest) (int, error) {
+		req.Explicit = append(req.Explicit, explicit...)
+		return slot.Exec(ctx, req)
+	}
 	request := plugin.SetupRequest{
 		Subject: subject, Slot: filepath.Base(slot.Path()), Reused: reused,
 		RepositoryRoot: root, DefaultBranch: defaultBranch(ctx, m.Repository),
 		FilesDir: a.Store.RepositoryFilesDir(m.Repository.ID), Environment: env, Log: log,
-		Exec: slot.Exec, Put: slot.Put,
+		Exec: exec, Put: slot.Put,
 	}
 	hookWarnings, err := a.Preparation.SetupCheckout(ctx, request)
 	for _, warning := range hookWarnings {

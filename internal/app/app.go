@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -132,9 +133,14 @@ type App struct {
 	Background *BackgroundTasks
 	// Environment is the daemon's own environment, the base of an agent
 	// runtime's outside tmux. When nil, the process environment is used.
-	Environment           map[string]string
-	Coordinator           *coordinator.Client
-	DaemonSocketPath      string
+	Environment      map[string]string
+	Coordinator      *coordinator.Client
+	DaemonSocketPath string
+	// APISocketPath is the daemon's public API socket, the one socket of
+	// the daemon an enclosing slot may reach.
+	APISocketPath string
+	// DataRoot is wi's data directory, which no isolating slot may reach.
+	DataRoot              string
 	AgentRuntimeStateRoot string
 	// ItemCredentials keeps the hashes of agent runtimes' credentials; the
 	// daemon binds it to its database.
@@ -260,7 +266,19 @@ func (a *App) terminalService() *terminaladapter.Service {
 	service.CheckoutPath = a.checkoutHostPath
 	// Host shells are launched directly by tmux. Only their cwd comes from
 	// the slot; shell settings must not depend on a daemon or claim fence.
-	// ShellCommand remains available for future enclosed-slot composition.
+	// An enclosing slot's windows are shells in the slot: tmux starts each
+	// through the daemon-owned slot shell helper, which checks the claim.
+	service.ShellCommand = func(m model.Manifest) []string {
+		c := m.Checkout.Claim
+		if c == nil || !workspacecore.Enclosing(*c) {
+			return nil
+		}
+		self := strings.TrimSpace(a.SelfPath)
+		if self == "" {
+			self = "wi"
+		}
+		return []string{self, "internal-slot-shell", "--item", m.ID, "--claim", c.ID, "--generation", strconv.FormatUint(c.Generation, 10)}
+	}
 	return service
 }
 func (a *App) now() time.Time {

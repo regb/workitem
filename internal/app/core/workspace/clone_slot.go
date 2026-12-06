@@ -18,6 +18,7 @@ import (
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/slotfiles"
 	"github.com/regb/workitem/internal/workspacefiles"
+	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
 // cloneSlot is a slot whose checkout is its own clone, with no remote and no
@@ -103,7 +104,7 @@ func (s *cloneSlot) run(ctx context.Context, atRoot bool, argv []string, env []s
 	if stdout == nil {
 		stdout = io.Discard
 	}
-	req := ExecRequest{Argv: argv, Environment: env, Stdin: stdin, Stdout: stdout, Stderr: &stderr}
+	req := ExecRequest{Argv: argv, Environment: env, Explicit: beyondInherited(env), Stdin: stdin, Stdout: stdout, Stderr: &stderr}
 	var code int
 	var err error
 	if atRoot {
@@ -144,7 +145,11 @@ func (s *cloneSlot) files() slotfiles.Client {
 	return slotfiles.Client{Helper: s.clone.Helper, Exec: func(ctx context.Context, argv []string, stdin io.Reader, stdout io.Writer) (int, error) {
 		var stderr limitedWriter
 		stderr.limit = 16 << 10
-		return s.Exec(ctx, ExecRequest{Argv: argv, Stdin: stdin, Stdout: stdout, Stderr: &stderr})
+		req := ExecRequest{Argv: argv, Stdin: stdin, Stdout: stdout, Stderr: &stderr}
+		if len(s.clone.Helper) > 0 && filepath.IsAbs(s.clone.Helper[0]) {
+			req.Grants = []slotprotocol.Grant{{Path: filepath.Clean(s.clone.Helper[0]), Access: slotprotocol.GrantExecute}}
+		}
+		return s.Exec(ctx, req)
 	}}
 }
 

@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"strings"
 	"sync"
 
 	"github.com/regb/workitem/internal/app/contract"
@@ -48,7 +50,7 @@ func GitOperations(slot Slot) CheckoutGit {
 			bound = &boundedOutput{limit: MaxSlotGitOutput, stop: cancel}
 			stdout, stderr = bound.wrap(cmd.Stdout), bound.wrap(cmd.Stderr)
 		}
-		code, err := slot.Exec(ctx, ExecRequest{Argv: argv, Environment: cmd.Env, Stdin: cmd.Stdin, Stdout: stdout, Stderr: stderr})
+		code, err := slot.Exec(ctx, ExecRequest{Argv: argv, Environment: cmd.Env, Explicit: beyondInherited(cmd.Env), Stdin: cmd.Stdin, Stdout: stdout, Stderr: stderr})
 		if bound != nil && bound.exceeded() {
 			return fmt.Errorf("git %s in slot: output exceeds %d bytes", argv[min(1, len(argv)-1)], MaxSlotGitOutput)
 		}
@@ -138,6 +140,24 @@ func (s *hostSlot) gitExecutable() string {
 		return configured.Executable()
 	}
 	return "git"
+}
+
+// beyondInherited names the variables of env that are not this process's
+// own: what a Git helper set on purpose (an identity, a date, an index),
+// which therefore crosses into an enclosing slot.
+func beyondInherited(env []string) []string {
+	own := map[string]bool{}
+	for _, entry := range os.Environ() {
+		own[entry] = true
+	}
+	names := []string{}
+	for _, entry := range env {
+		if !own[entry] {
+			key, _, _ := strings.Cut(entry, "=")
+			names = append(names, key)
+		}
+	}
+	return names
 }
 
 // CheckoutGit is a helper, not a capability required of slot implementations.

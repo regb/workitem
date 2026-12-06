@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/regb/workitem/internal/credential"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -18,6 +21,8 @@ import (
 	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/skills"
+	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
+	"path/filepath"
 	"sort"
 )
 
@@ -95,9 +100,35 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 			<-relayDone
 			return err
 		}
+		enclosed := manifest.Checkout.Claim != nil && workspacecore.Enclosing(*manifest.Checkout.Claim)
+		var grants []slotprotocol.Grant
+		var explicit []string
+		if enclosed {
+			environment["WI_SLOT_ISOLATION"] = slot.Isolation()
+			environment[credential.APISocketVariable] = a.APISocketPath
+			request.Environment = environment
+			grants = agentGrants(spec, a.APISocketPath)
+			// A configured driver may be another executable than wi.
+			if filepath.IsAbs(driverPath) {
+				grants = append(grants, slotprotocol.Grant{Path: filepath.Clean(driverPath), Access: slotprotocol.GrantExecute})
+			}
+			// The agent the profile names, which the driver runs.
+			if executable := profileExecutable(configJSON); executable != "" {
+				grants = append(grants, slotprotocol.Grant{Path: executable, Access: slotprotocol.GrantExecute})
+			}
+			if explicit, err = a.repositoryVariableNames(ctx, manifest.Repository.ID); err != nil {
+				_ = events.Close()
+				<-relayDone
+				return err
+			}
+		}
 		driverCtx := agentdriver.WithExecutor(ctx, func(ctx context.Context, path string, args, env []string) error {
+			argv := append([]string{path}, args...)
+			if enclosed && spec.Mode == agent.ModeTUI {
+				return a.execInPrivateTmux(ctx, slot, spec, argv, env, grants, explicit)
+			}
 			code, err := slot.Exec(ctx, workspacecore.ExecRequest{
-				Argv: append([]string{path}, args...), Environment: env,
+				Argv: argv, Environment: env, Explicit: explicit, Grants: grants,
 				Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
 				InheritProcessGroup: true,
 			})
@@ -125,6 +156,45 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 		<-relayDone
 		return runErr
 	})
+}
+
+// profileExecutable is the absolute executable an agent profile's settings
+// name, if any.
+func profileExecutable(config json.RawMessage) string {
+	var settings struct {
+		Executable string `json:"executable"`
+	}
+	if json.Unmarshal(config, &settings) != nil || !filepath.IsAbs(settings.Executable) {
+		return ""
+	}
+	return filepath.Clean(settings.Executable)
+}
+
+// agentGrants are what an agent in an enclosing slot reaches of the host:
+// its runtime's socket directory (control, events, the driver's bootstrap
+// and hook sockets), its own credential file, its conversation directory,
+// its runtime log, and the daemon's public socket.
+func agentGrants(spec agentcore.ExecutionSpec, apiSocket string) []slotprotocol.Grant {
+	grants := []slotprotocol.Grant{}
+	if spec.ControlSocketPath != "" {
+		grants = append(grants, slotprotocol.Grant{Path: filepath.Dir(spec.ControlSocketPath), Access: slotprotocol.GrantListen})
+	}
+	if spec.EventSocketPath != "" && filepath.Dir(spec.EventSocketPath) != filepath.Dir(spec.ControlSocketPath) {
+		grants = append(grants, slotprotocol.Grant{Path: filepath.Dir(spec.EventSocketPath), Access: slotprotocol.GrantListen})
+	}
+	if spec.CredentialPath != "" {
+		grants = append(grants, slotprotocol.Grant{Path: spec.CredentialPath, Access: slotprotocol.GrantRead})
+	}
+	if spec.ConversationDir != "" {
+		grants = append(grants, slotprotocol.Grant{Path: spec.ConversationDir, Access: slotprotocol.GrantWrite})
+	}
+	if spec.LogPath != "" {
+		grants = append(grants, slotprotocol.Grant{Path: spec.LogPath, Access: slotprotocol.GrantWrite})
+	}
+	if apiSocket != "" {
+		grants = append(grants, slotprotocol.Grant{Path: apiSocket, Access: slotprotocol.GrantConnect})
+	}
+	return grants
 }
 
 // Runtime event producers must not mistake a coordinator transport failure for
@@ -174,4 +244,45 @@ func (a *App) agentSkills(ctx context.Context, repositoryID string) []driverprot
 		sections = append(sections, skills.PluginSection{Name: name, Markdown: instructions[name]})
 	}
 	return skills.WithPluginSections(skills.Bundled(), sections)
+}
+
+// execInPrivateTmux runs a TUI agent's driver in a tmux server of its own,
+// started in the slot, with no prefix key and no status line. The runtime's
+// terminal shows its one session through the tmux client this exec runs.
+// The driver types into its own pane through that server's socket; the
+// user's tmux socket, which would let it type into every pane, never enters
+// the slot. The server's socket is in the runtime's socket directory, which
+// is short enough for a socket address and already granted.
+func (a *App) execInPrivateTmux(ctx context.Context, slot workspacecore.Slot, spec agentcore.ExecutionSpec, argv, env []string, grants []slotprotocol.Grant, explicit []string) error {
+	digest := sha256.Sum256([]byte(spec.RuntimeID))
+	socket := filepath.Join(filepath.Dir(spec.ControlSocketPath), "tmux-"+hex.EncodeToString(digest[:4])+".sock")
+	tmux := []string{"tmux", "-S", socket, "-f", "/dev/null"}
+	command := append(append([]string(nil), tmux...),
+		"start-server", ";",
+		"set-option", "-g", "status", "off", ";",
+		"set-option", "-g", "prefix", "None", ";",
+		"set-option", "-g", "prefix2", "None", ";",
+		"set-option", "-g", "escape-time", "0", ";",
+		"new-session", "-s", "agent", "--")
+	command = append(command, argv...)
+	defer func() {
+		// The client ending (a cancelled runtime) leaves the server and the
+		// driver running; stop them.
+		stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		_, _ = slot.Exec(stop, workspacecore.ExecRequest{Argv: append(append([]string(nil), tmux...), "kill-server"), Environment: env, Explicit: explicit, Grants: grants, Stdout: io.Discard, Stderr: io.Discard})
+		_ = os.Remove(socket)
+	}()
+	code, err := slot.Exec(ctx, workspacecore.ExecRequest{
+		Argv: command, Environment: env, Explicit: explicit, Grants: grants,
+		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
+		InheritProcessGroup: true,
+	})
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return fmt.Errorf("agent tmux exited with code %d", code)
+	}
+	return ctx.Err()
 }

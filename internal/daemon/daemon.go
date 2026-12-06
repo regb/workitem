@@ -57,6 +57,7 @@ func New(ctx context.Context, o Options) (*Daemon, error) {
 		return nil, err
 	}
 	application.DaemonSocketPath = coordinator.InternalSocketPath(o.Socket)
+	application.APISocketPath = o.Socket
 	api, err := daemonapi.New(ctx, core, application, o.Config, o.Host, o.Paths.DataRoot)
 	if err != nil {
 		core.Close()

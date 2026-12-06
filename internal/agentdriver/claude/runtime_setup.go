@@ -38,6 +38,9 @@ func prepareRuntime(r protocol.LaunchRequest, c Config) (*runtimeSetup, error) {
 	if err != nil {
 		return nil, err
 	}
+	if env, err = enclosedSetup(env, r.Runtime.CWD, r.ProjectTrusted); err != nil {
+		return nil, err
+	}
 	p := &runtimeSetup{executable: executable, session: session, native: native, locator: r.Conversation.Locator, env: runtimeEnvironment(env, r.Runtime.Mode), config: c, appendSystemPrompt: r.AppendSystemPrompt}
 	success := false
 	defer func() {

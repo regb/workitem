@@ -45,6 +45,22 @@ func (a *App) ShellExec(ctx context.Context, itemID, claimID string, generation 
 	if err != nil {
 		return err
 	}
+	if workspacecore.Enclosing(*claim) {
+		// The user's shell and tmux's default command are host programs;
+		// the slot runs its own login shell, in the checkout, with no
+		// credential and no grant: a shell in the slot has no daemon access.
+		code, err := slot.Exec(ctx, workspacecore.ExecRequest{
+			Argv: []string{"/bin/sh", "-c", `exec "${SHELL:-/bin/sh}" -l`}, Environment: os.Environ(),
+			Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, InheritProcessGroup: true,
+		})
+		if err != nil {
+			return err
+		}
+		if code != 0 {
+			return shellExitError(code)
+		}
+		return ctx.Err()
+	}
 	req := workspacecore.ExecRequest{
 		Argv: []string{shell}, Argv0: "-" + filepath.Base(shell), Environment: os.Environ(),
 		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, InheritProcessGroup: true,

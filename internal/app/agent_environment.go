@@ -11,6 +11,8 @@ import (
 
 	"github.com/regb/workitem/internal/agent"
 	agentcore "github.com/regb/workitem/internal/app/core/primaryagent"
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
+	"github.com/regb/workitem/internal/credential"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/plugin"
 )
@@ -123,7 +125,29 @@ func (a *App) agentRuntimeEnvironment(ctx context.Context, m model.Manifest, mod
 			slices.Sort(scrub)
 		}
 	}
+	// An agent in an enclosing slot cannot find the daemon from the slot's
+	// own home and runtime directories; it is told where its socket is.
+	if c := m.Checkout.Claim; c != nil && workspacecore.Enclosing(*c) && a.APISocketPath != "" {
+		base[credential.APISocketVariable] = a.APISocketPath
+	}
 	return base, scrub, warnings, nil
+}
+
+// repositoryVariableNames names a repository's environment variables, which
+// cross into an enclosing slot on purpose.
+func (a *App) repositoryVariableNames(ctx context.Context, repositoryID string) ([]string, error) {
+	if a.RepositoryEnvironment == nil || repositoryID == "" {
+		return nil, nil
+	}
+	vars, err := a.RepositoryEnvironment(ctx, repositoryID)
+	if err != nil {
+		return nil, fmt.Errorf("read the repository's environment variables: %w", err)
+	}
+	names := make([]string, 0, len(vars))
+	for _, v := range vars {
+		names = append(names, v.Key)
+	}
+	return names, nil
 }
 
 // applyRepositoryEnvironment sets the repository's environment variables in

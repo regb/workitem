@@ -5,10 +5,12 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/regb/workitem/internal/app"
 	"github.com/regb/workitem/internal/config"
 	"github.com/regb/workitem/internal/coordinator"
+	"github.com/regb/workitem/internal/credential"
 	"github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/placement"
@@ -35,6 +37,14 @@ func withClient(ctx context.Context, local *coordinator.Client, paths xdg.Paths,
 	a.AgentConfig, a.DriversConfig = cfg.Agent, cfg.Drivers
 	a.Plugins, a.Tmux, a.SelfPath, a.Environment = host, tmux.New("tmux"), self, env
 	a.AgentRuntimeStateRoot, a.AgentRuntimeSocketRoot = paths.DataStateRoot, paths.DataRuntimeRoot
+	a.DataRoot = paths.DataRoot
+	// The daemon names its socket; a runtime host is told it, or finds it
+	// where the daemon puts it by default.
+	if socket := strings.TrimSpace(env[credential.APISocketVariable]); filepath.IsAbs(socket) {
+		a.APISocketPath = socket
+	} else if socket, err := coordinator.SocketPath(paths.RuntimeDir, paths.DataRoot); err == nil {
+		a.APISocketPath = socket
+	}
 	for _, driver := range []string{"pi", "claude", "antigravity"} {
 		a.BundledDriverCommands[driver] = app.BundledDriverCommand{Path: self, Args: []string{"internal-driver", driver}}
 	}
@@ -61,7 +71,7 @@ func withClient(ctx context.Context, local *coordinator.Client, paths xdg.Paths,
 	for name, driver := range cfg.SlotDrivers {
 		commands[name] = append([]string(nil), driver.Command...)
 	}
-	a.PlacementRegistry = &placement.Registry{Commands: commands, Environment: env, HostDir: filepath.Join(paths.DataRoot, "slot-driver-host"), Owner: profiles.Owner}
+	a.PlacementRegistry = &placement.Registry{Commands: commands, Environment: env, HostDir: filepath.Join(paths.DataRoot, "slot-driver-host"), SandboxDir: filepath.Join(paths.DataRoot, "sandboxes"), Owner: profiles.Owner}
 	discoverers := map[string]configDiscoverer{}
 	for name, client := range clients {
 		discoverers[name] = client

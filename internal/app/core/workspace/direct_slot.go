@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/regb/workitem/internal/model"
 
 	"github.com/regb/workitem/internal/app/contract"
 	"github.com/regb/workitem/internal/placement"
@@ -88,7 +91,10 @@ func (s *directSlot) backend() (*placement.Backend, error) {
 	if s.registry == nil || p == nil {
 		return nil, fmt.Errorf("slot driver registry is not configured")
 	}
-	if p.Kind != "host" || p.Isolation != "none" || (p.CheckoutMode != "worktree" && p.CheckoutMode != "clone") {
+	host := p.Kind == "host" && p.Isolation == "none" && (p.CheckoutMode == "worktree" || p.CheckoutMode == "clone")
+	// A process sandbox runs on this host too, around its own clone.
+	sandboxed := p.Kind == sandboxKind && (p.Isolation == "none" || p.Isolation == "process") && p.CheckoutMode == "clone"
+	if !host && !sandboxed {
 		return nil, fmt.Errorf("unsupported direct placement")
 	}
 	return s.registry.Driver(p.Driver, p.Config, p.DriverCommand, p.DriverPath)
@@ -168,5 +174,65 @@ func (s *directSlot) execAt(ctx context.Context, dir string, req ExecRequest) (i
 			env[key] = value
 		}
 	}
-	return b.Exec(ctx, p.Handle, slotprotocol.ExecRequest{Argv: req.Argv, Argv0: req.Argv0, Env: env, Dir: dir, StopProcessGroup: req.StopProcessGroup}, slotprotocol.Stdio{Stdin: req.Stdin, Stdout: req.Stdout, Stderr: req.Stderr})
+	request := slotprotocol.ExecRequest{Argv: req.Argv, Argv0: req.Argv0, Env: env, Dir: dir, StopProcessGroup: req.StopProcessGroup}
+	if Enclosing(s.host.claim) {
+		request.Env = EnclosedEnvironment(p.PassEnvironment, req)
+		request.Grants = append(enclosedExecutables(s.gitExecutable()), req.Grants...)
+		// The process keeps the caller's terminal: a TUI agent, a shell.
+		request.TTY = req.InheritProcessGroup
+	}
+	return b.Exec(ctx, p.Handle, request, slotprotocol.Stdio{Stdin: req.Stdin, Stdout: req.Stdout, Stderr: req.Stderr})
+}
+
+// sandboxKind is the slot kind of the process sandbox drivers.
+const sandboxKind = model.SandboxKind
+
+// Enclosing reports a claim whose slot encloses its processes.
+func Enclosing(c model.WorkspaceClaim) bool { return c.Enclosed() }
+
+// EnclosedEnvironment is what crosses into an enclosing slot of an exec's
+// environment: wi's own WI_* variables, the variables the caller names as
+// explicit, the profile's passed variables (from the request, else from
+// this process's environment), and TERM and COLORTERM. Nothing else the
+// caller inherited from the daemon crosses.
+func EnclosedEnvironment(pass []string, req ExecRequest) map[string]string {
+	given := map[string]string{}
+	for _, entry := range req.Environment {
+		if key, value, ok := strings.Cut(entry, "="); ok {
+			given[key] = value
+		}
+	}
+	keep := map[string]bool{"TERM": true, "COLORTERM": true}
+	for _, name := range req.Explicit {
+		keep[name] = true
+	}
+	out := map[string]string{}
+	for key, value := range given {
+		if strings.HasPrefix(key, "WI_") || keep[key] {
+			out[key] = value
+		}
+	}
+	for _, name := range pass {
+		if value, ok := given[name]; ok {
+			out[name] = value
+		} else if value, ok := os.LookupEnv(name); ok {
+			out[name] = value
+		}
+	}
+	return out
+}
+
+// enclosedExecutables are what wi itself runs in an enclosing slot: its own
+// executable (the file helper, agent drivers, the agent's wi) and Git.
+func enclosedExecutables(git string) []slotprotocol.Grant {
+	grants := []slotprotocol.Grant{}
+	if self, err := os.Executable(); err == nil {
+		if resolved, err := filepath.EvalSymlinks(self); err == nil {
+			grants = append(grants, slotprotocol.Grant{Path: resolved, Access: slotprotocol.GrantExecute})
+		}
+	}
+	if filepath.IsAbs(git) {
+		grants = append(grants, slotprotocol.Grant{Path: filepath.Clean(git), Access: slotprotocol.GrantExecute})
+	}
+	return grants
 }

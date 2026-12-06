@@ -48,8 +48,13 @@ func (s *Server) runCommand(ctx context.Context, r *v1.RunCommandRequest, asMe b
 	if r.TimeoutSeconds > 0 {
 		timeout = min(time.Duration(r.TimeoutSeconds)*time.Second, maxCommandTimeout)
 	}
-	if _, err := s.requireActive(ctx, r.ItemId); err != nil {
+	item, err := s.requireActive(ctx, r.ItemId)
+	if err != nil {
 		return nil, rpcError(err)
+	}
+	// The operator's powers never enter a slot that encloses its processes.
+	if c := item.Checkout.Claim; asMe && c != nil && c.Enclosed() {
+		return nil, precondition("a command cannot run as you in a sandboxed slot; run it as the item")
 	}
 	job := s.startJobKey(ctx, "run_command", "run_command:"+id(), r.ItemId, "", func(ctx context.Context, j *jobRun) error {
 		ctx, cancel := context.WithTimeout(ctx, timeout)

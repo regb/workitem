@@ -1,6 +1,10 @@
 package contract
 
-import "io"
+import (
+	"io"
+
+	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
+)
 
 // CheckoutSnapshot is an immutable capture of a checkout's tracked and
 // untracked files, with exclusions retained as review evidence.
@@ -37,4 +41,14 @@ type ExecRequest struct {
 	InheritProcessGroup bool
 	// StopProcessGroup kills descendants when the foreground command ends.
 	StopProcessGroup bool
+	// Grants name host paths outside the slot that this process needs: an
+	// agent's runtime sockets and credential, the daemon's public socket. A
+	// slot that encloses its processes allows exactly these on top of its
+	// own policy; other slots ignore them.
+	Grants []slotprotocol.Grant
+	// Explicit names variables of Environment the caller set on purpose.
+	// Into an enclosing slot cross only these, wi's own WI_* variables, the
+	// profile's passed variables, and TERM and COLORTERM, which describe the
+	// caller's terminal. The rest is the environment the caller inherited.
+	Explicit []string
 }

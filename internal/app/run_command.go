@@ -8,6 +8,7 @@ import (
 	"github.com/regb/workitem/internal/agent"
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/credential"
+	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
 // RunCommand builds the agent environment afresh and runs shell code in
@@ -38,5 +39,19 @@ func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command strin
 	if credentialFile != "" {
 		env[credential.FileVariable] = credentialFile
 	}
-	return slot.Exec(ctx, workspacecore.ExecRequest{Argv: []string{"/bin/sh", "-c", command}, Environment: exactRuntimeEnvironment(env), Stdout: out, Stderr: out, StopProcessGroup: true})
+	req := workspacecore.ExecRequest{Argv: []string{"/bin/sh", "-c", command}, Environment: exactRuntimeEnvironment(env), Stdout: out, Stderr: out, StopProcessGroup: true}
+	if workspacecore.Enclosing(*claim) {
+		// The command reaches the daemon as the item, through its own
+		// credential file and the public socket, and nothing else of wi's.
+		if credentialFile != "" {
+			req.Grants = append(req.Grants, slotprotocol.Grant{Path: credentialFile, Access: slotprotocol.GrantRead})
+		}
+		if a.APISocketPath != "" {
+			req.Grants = append(req.Grants, slotprotocol.Grant{Path: a.APISocketPath, Access: slotprotocol.GrantConnect})
+		}
+		if req.Explicit, err = a.repositoryVariableNames(ctx, m.Repository.ID); err != nil {
+			return 0, err
+		}
+	}
+	return slot.Exec(ctx, req)
 }

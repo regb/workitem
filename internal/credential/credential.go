@@ -44,6 +44,10 @@ const (
 	// FileVariable names the file holding an agent's item credential, in the
 	// environment of its runtime.
 	FileVariable = "WI_ITEM_CREDENTIAL_FILE"
+	// APISocketVariable names the daemon's public socket for a client that
+	// cannot find it from its own data root: an agent in a sandbox, whose
+	// home and runtime directories are the slot's.
+	APISocketVariable = "WI_API_SOCKET"
 )
 
 // ErrInvalid is a credential that is not one wi issued.

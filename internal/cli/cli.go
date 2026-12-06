@@ -188,7 +188,7 @@ func Main(ctx context.Context, args []string) int {
 
 // apiSocketVariable names the daemon's socket where it is mounted at another
 // path, as in a sandbox.
-const apiSocketVariable = "WI_API_SOCKET"
+const apiSocketVariable = credential.APISocketVariable
 
 func mustOperatorSocket(paths xdg.Paths) string {
 	value, _ := coordinator.SocketPath(paths.RuntimeDir, paths.DataRoot)
