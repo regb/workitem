@@ -3,6 +3,7 @@ package daemonapi
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
@@ -75,6 +76,21 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 	}
 	if _, _, err := s.App.PlacementRegistry.Profile(ctx, value); err != nil {
 		return nil, invalid(err.Error())
+	}
+	if value.Isolation != "none" && s.App.PlacementRegistry.Unverified(value.Driver) {
+		result, err := s.App.VerifyPlacementProfile(ctx, value)
+		if err == nil && !result.OK {
+			failed := []string{}
+			for _, check := range result.Checks {
+				if check.Required && !check.OK {
+					failed = append(failed, check.Name+": "+check.Detail)
+				}
+			}
+			err = fmt.Errorf("%s", strings.Join(failed, "; "))
+		}
+		if err != nil {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("slot driver %q is not verified on this host, and its checks did not pass: %w", value.Driver, err))
+		}
 	}
 	result, err := s.Local.ChangePlacementProfile(ctx, coordinator.ChangePlacementProfileCommand{Actor: model.ActorFrom(ctx), ExpectedRevision: req.Msg.ExpectedRevision, Put: &value})
 	return response(&v1.PutPlacementProfileResponse{Profiles: s.visiblePlacementProfiles(ctx, result), Revision: result.Revision}, err)

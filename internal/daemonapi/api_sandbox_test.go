@@ -535,3 +535,32 @@ func TestSandboxProfileSettingsAreTheAdmins(t *testing.T) {
 	// A login file deep in the home directory is what home and write are for.
 	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: profile(map[string]any{"dir": f.slots, "home": map[string]any{".pi/agent/auth.json": filepath.Join(home, ".pi", "agent", "auth.json")}, "write": []any{filepath.Join(home, ".pi", "agent", "auth.json")}})})
 }
+
+// A profile on a driver wi has not verified on a real host (bwrap) claims
+// process isolation only once the doctor's checks pass on this host. The
+// test marks Seatbelt unverified to run the same path on the real kernel.
+func TestUnverifiedSandboxIsCheckedBeforeItIsAccepted(t *testing.T) {
+	t.Parallel()
+	f := newSandboxFixture(t, "sandbox-unverified", sandbox.NetworkNone)
+	if !f.App().PlacementRegistry.Unverified(sandbox.Bwrap) && runtime.GOOS == "linux" {
+		t.Fatal("bwrap must be unverified")
+	}
+	if f.App().PlacementRegistry.Unverified(sandbox.Seatbelt) {
+		t.Fatal("seatbelt is verified by these tests")
+	}
+	f.App().PlacementRegistry.VerifyFirst = map[string]bool{sandbox.Seatbelt: true}
+	settings, err := structpb.NewStruct(map[string]any{"dir": f.slots})
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := &v1.PlacementProfile{Name: "checked", Driver: "seatbelt", CheckoutMode: "clone", Reuse: "none", Isolation: "process", Config: settings}
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: profile})
+	// The doctor's throwaway slot is gone.
+	if entries, _ := os.ReadDir(f.slots); len(entries) != 0 {
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), "wi-doctor-") {
+				t.Fatalf("doctor slot left: %v", entries)
+			}
+		}
+	}
+}

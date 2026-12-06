@@ -32,6 +32,8 @@ type Registry struct {
 	// user's home and wi's own directories.
 	Protected sandbox.Protected
 	Owner     string
+	// VerifyFirst names further drivers that are Unverified, for tests.
+	VerifyFirst map[string]bool
 }
 
 // sandboxDriver returns the built-in process sandbox driver of that name
@@ -56,6 +58,17 @@ func (r *Registry) sandboxDriver(name string) (sandbox.Driver, bool) {
 	}
 	d.Protected = r.Protected
 	return d, d.OS == runtime.GOOS
+}
+
+// Unverified reports a driver whose isolation has not been verified on a
+// real host by wi's own tests: bwrap, written and unit-tested but never run
+// on Linux by its author. A profile on it claims isolation only once the
+// placement doctor's checks pass on this host, when the profile is saved.
+func (r *Registry) Unverified(name string) bool {
+	if r.VerifyFirst[name] {
+		return true
+	}
+	return name == sandbox.Bwrap && r.Enclosing(name)
 }
 
 // Enclosing reports a built-in driver that encloses its processes.

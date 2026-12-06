@@ -62,6 +62,18 @@ func (a *App) CheckPlacementProfile(ctx context.Context, name string, commands [
 	if !ok {
 		return result, fmt.Errorf("placement profile %q not found", name)
 	}
+	return a.checkPlacementProfile(ctx, profile, commands, log, phase)
+}
+
+// VerifyPlacementProfile runs the doctor's checks on a profile before it is
+// saved: a driver not yet verified on this host is accepted as isolating
+// only once a throwaway slot of it keeps wi's data out of reach.
+func (a *App) VerifyPlacementProfile(ctx context.Context, profile model.PlacementProfile) (PlacementCheckResult, error) {
+	return a.checkPlacementProfile(ctx, profile, nil, io.Discard, func(string) {})
+}
+
+func (a *App) checkPlacementProfile(ctx context.Context, profile model.PlacementProfile, commands []string, log io.Writer, phase func(string)) (result PlacementCheckResult, err error) {
+	result.OK = true
 	phase("validating slot driver")
 	backend, description, err := a.PlacementRegistry.Profile(ctx, profile)
 	if err != nil {
@@ -129,11 +141,15 @@ func (a *App) CheckPlacementProfile(ctx context.Context, name string, commands [
 	add(PlacementCheck{Name: "files", OK: runErr == nil && out == "slot-check", Required: true, Detail: detail})
 	if isolation != "" && isolation != "none" && a.DataRoot != "" {
 		// What an isolating slot must not reach: wi's data root and the
-		// operator's credential in it.
+		// operator's credential in it, and the user's home directory.
 		phase("checking isolation")
 		secret := credential.OperatorFile(a.DataRoot)
-		out, runErr := run([]string{"sh", "-c", `if ls "$1" >/dev/null 2>&1; then echo "$1"; fi; if cat "$2" >/dev/null 2>&1; then echo "$2"; fi`, "sh", a.DataRoot, secret})
-		detail := "the data root and the operator credential are out of reach"
+		home := a.ownEnvironment()["HOME"]
+		if home == "" || home == "/" {
+			home = a.DataRoot
+		}
+		out, runErr := run([]string{"sh", "-c", `for dir in "$1" "$3"; do if ls "$dir" >/dev/null 2>&1; then echo "$dir"; fi; done; if cat "$2" >/dev/null 2>&1; then echo "$2"; fi; if : 2>/dev/null > "$1/.wi-isolation-check"; then rm -f "$1/.wi-isolation-check"; echo "$1 (write)"; fi`, "sh", a.DataRoot, secret, home})
+		detail := "the data root, the operator credential and the home directory are out of reach"
 		if runErr != nil {
 			detail = runErr.Error()
 		} else if out != "" {
