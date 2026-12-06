@@ -131,13 +131,24 @@ func (m Manifest) PlacementProfileName() string {
 // SandboxKind is the slot kind of the process sandbox drivers.
 const SandboxKind = "sandbox"
 
-// Enclosed reports a claim whose slot encloses its processes: what they
-// reach of the host is what their driver's policy and each exec's grants
-// allow, and their environment is only what is passed on purpose.
 // BuiltInSandboxDriver reports the slot drivers built into the daemon,
 // which run without a command.
 func BuiltInSandboxDriver(name string) bool { return name == "seatbelt" || name == "bwrap" }
 
+// Enclosed reports a claim whose slot encloses its processes: what they
+// reach of the host is what their driver's policy and each exec's grants
+// allow, and their environment is only what is passed on purpose. The
+// exec environment filter, the grants, the refusal to run a command as a
+// person and the API socket variable all follow from it.
+//
+// Every slot is enclosed unless it says otherwise: only a slot of kind
+// host (a directory on this host's file system) that declares no isolation
+// is not. A kind added later (a container, a VM, a remote machine) is
+// enclosed without being named here.
 func (c WorkspaceClaim) Enclosed() bool {
-	return c.Placement != nil && c.Placement.Driver != "host" && c.Placement.Kind == SandboxKind
+	p := c.Placement
+	if p == nil || p.Driver == "host" {
+		return false
+	}
+	return p.Kind != "host" || (p.Isolation != "" && p.Isolation != "none")
 }

@@ -29,14 +29,23 @@ func TestEnclosedEnvironmentCarriesOnlyWhatIsNamed(t *testing.T) {
 	}
 }
 
-func TestEnclosingIsTheSandboxKind(t *testing.T) {
+// Every slot is enclosed unless it says otherwise: a host directory with no
+// isolation. Kinds added later are enclosed without being named.
+func TestEnclosingUnlessAHostDirectoryWithoutIsolation(t *testing.T) {
 	for _, c := range []struct {
 		placement *model.Placement
 		want      bool
 	}{
 		{nil, false},
-		{&model.Placement{Kind: "host"}, false},
-		{&model.Placement{Kind: model.SandboxKind, Isolation: "process"}, true},
+		{&model.Placement{Driver: "host", Kind: "host", Isolation: "none"}, false},
+		{&model.Placement{Driver: "directory", Kind: "host", Isolation: "none"}, false},
+		{&model.Placement{Driver: "directory", Kind: "host"}, false},
+		{&model.Placement{Driver: "seatbelt", Kind: model.SandboxKind, Isolation: "process"}, true},
+		{&model.Placement{Driver: "seatbelt", Kind: model.SandboxKind, Isolation: "none"}, true},
+		{&model.Placement{Driver: "box", Kind: "container", Isolation: "container"}, true},
+		{&model.Placement{Driver: "far", Kind: "remote", Isolation: "none"}, true},
+		{&model.Placement{Driver: "vm", Kind: "vm"}, true},
+		{&model.Placement{Driver: "custom", Kind: "host", Isolation: "process"}, true},
 	} {
 		if got := Enclosing(model.WorkspaceClaim{Placement: c.placement}); got != c.want {
 			t.Errorf("%+v: %v", c.placement, got)
