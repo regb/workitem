@@ -47,12 +47,12 @@ func GitOperations(slot Slot) CheckoutGit {
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithCancel(ctx)
 			defer cancel()
-			bound = &boundedOutput{limit: MaxSlotGitOutput, stop: cancel}
+			bound = &boundedOutput{limit: slotGitLimit(argv[1:]), stop: cancel}
 			stdout, stderr = bound.wrap(cmd.Stdout), bound.wrap(cmd.Stderr)
 		}
 		code, err := slot.Exec(ctx, ExecRequest{Argv: argv, Environment: cmd.Env, Explicit: beyondInherited(cmd.Env), Stdin: cmd.Stdin, Stdout: stdout, Stderr: stderr})
 		if bound != nil && bound.exceeded() {
-			return fmt.Errorf("git %s in slot: output exceeds %d bytes", argv[min(1, len(argv)-1)], MaxSlotGitOutput)
+			return fmt.Errorf("git %s in slot: output exceeds %d bytes", gitSubcommand(argv[1:]), bound.limit)
 		}
 		if err != nil {
 			return err
@@ -85,9 +85,39 @@ func GitOperations(slot Slot) CheckoutGit {
 }
 
 // MaxSlotGitOutput bounds what one checkout Git command run in a slot other
-// than the host's may print, standard output and error together: listings
-// of large checkouts fit, a slot printing without end does not.
-var MaxSlotGitOutput int64 = 64 << 20
+// than the host's may print, standard output and error together: a ref, a
+// status line, a message. A slot printing without end is stopped there.
+var MaxSlotGitOutput int64 = 4 << 20
+
+// MaxSlotGitListing bounds the listings of a large checkout instead: its
+// files, its status, the paths a change touches.
+var MaxSlotGitListing int64 = 64 << 20
+
+// slotGitListings are the Git commands whose output grows with the
+// checkout.
+var slotGitListings = map[string]bool{"ls-files": true, "status": true, "diff": true, "ls-tree": true}
+
+// slotGitLimit is the output bound of a Git command, args after "git".
+func slotGitLimit(args []string) int64 {
+	if slotGitListings[gitSubcommand(args)] {
+		return MaxSlotGitListing
+	}
+	return MaxSlotGitOutput
+}
+
+// gitSubcommand is the command of Git arguments, past the global options.
+func gitSubcommand(args []string) string {
+	for i := 0; i < len(args); i++ {
+		switch arg := args[i]; {
+		case arg == "-c" || arg == "-C" || arg == "--git-dir" || arg == "--work-tree" || arg == "--namespace":
+			i++
+		case strings.HasPrefix(arg, "-"):
+		default:
+			return arg
+		}
+	}
+	return ""
+}
 
 // boundedOutput counts what a command writes to its outputs and discards
 // everything past the limit, cancelling the command when it passes it.

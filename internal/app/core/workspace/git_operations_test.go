@@ -151,16 +151,28 @@ func (floodingSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 
 // Checkout Git output from a slot other than the host's is bounded: the
 // command is stopped at the bound and fails, nothing past it is kept.
+// Listings of the checkout have a higher bound than other commands.
 func TestGitOperationsBoundSlotOutput(t *testing.T) {
-	saved := MaxSlotGitOutput
-	MaxSlotGitOutput = 1 << 20
-	defer func() { MaxSlotGitOutput = saved }()
+	savedOutput, savedListing := MaxSlotGitOutput, MaxSlotGitListing
+	MaxSlotGitOutput, MaxSlotGitListing = 1<<20, 2<<20
+	defer func() { MaxSlotGitOutput, MaxSlotGitListing = savedOutput, savedListing }()
 	_, err := GitOperations(floodingSlot{}).ListFiles(t.Context())
-	if err == nil || !strings.Contains(err.Error(), "exceeds") {
+	if err == nil || !strings.Contains(err.Error(), "git ls-files in slot: output exceeds 2097152 bytes") {
 		t.Fatal(err)
 	}
-	if _, err := GitOperations(floodingSlot{}).StatusPorcelain(t.Context()); err == nil || !strings.Contains(err.Error(), "exceeds") {
+	if _, err := GitOperations(floodingSlot{}).StatusPorcelain(t.Context()); err == nil || !strings.Contains(err.Error(), "exceeds 2097152") {
 		t.Fatal(err)
+	}
+	if _, err := GitOperations(floodingSlot{}).CurrentBranch(t.Context()); err == nil || !strings.Contains(err.Error(), "exceeds 1048576") {
+		t.Fatal(err)
+	}
+	for args, want := range map[string]string{"ls-files -z": "ls-files", "-c core.quotepath=off status --porcelain": "status", "--no-pager -C . rev-parse HEAD": "rev-parse", "": ""} {
+		if got := gitSubcommand(strings.Fields(args)); got != want {
+			t.Errorf("%q: %q", args, got)
+		}
+	}
+	if savedOutput >= savedListing || savedOutput > 4<<20 {
+		t.Fatalf("defaults: output %d, listing %d", savedOutput, savedListing)
 	}
 }
 
