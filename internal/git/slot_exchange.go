@@ -185,6 +185,9 @@ type ExportedSnapshot struct {
 	// Time is when the daemon received the export, recorded by the store
 	// (the snapshot's own dates are the slot's to choose).
 	Time time.Time
+	// Bytes are the packs the export added to the store, counted against
+	// the item's export budget.
+	Bytes int64
 }
 
 // Received names a tag object the daemon writes on accepting an export: it
@@ -270,15 +273,16 @@ func (c Client) FetchSlotExport(ctx context.Context, store, bundle string, refs 
 	if _, err := quarantined("rev-list", "--objects", "--quiet", sha, "--not", "--all"); err != nil {
 		return result, fmt.Errorf("export snapshot %s is not connected: %w", sha, err)
 	}
-	if err := migrateQuarantine(quarantine, objects); err != nil {
-		return result, fmt.Errorf("accept export objects: %w", err)
+	size, err := acceptWithinBudget(store, quarantine, objects, refs, time.Now().UTC())
+	if err != nil {
+		return result, err
 	}
 	received := time.Now().UTC().Truncate(time.Second)
 	tag, err := c.writeReceivedTag(ctx, store, sha, received)
 	if err != nil {
 		return result, err
 	}
-	result = ExportedSnapshot{Head: fields[1], Snapshot: sha, Time: received}
+	result = ExportedSnapshot{Head: fields[1], Snapshot: sha, Time: received, Bytes: size}
 	if err := c.UpdateStoreRefs(ctx, store, []RefUpdate{{Ref: refs.Head(), New: result.Head}, {Ref: refs.Snapshot(), New: result.Snapshot}, {Ref: refs.Received(), New: tag}}); err != nil {
 		return result, err
 	}
