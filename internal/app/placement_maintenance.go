@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
+	"github.com/regb/workitem/internal/credential"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/placement"
 	"github.com/regb/workitem/internal/slotfiles"
@@ -77,7 +79,12 @@ func (a *App) CheckPlacementProfile(ctx context.Context, name string, commands [
 		}
 		fmt.Fprintf(log, "%s: %t %s\n", check.Name, check.OK, check.Detail)
 	}
-	add(PlacementCheck{Name: "driver", OK: true, Required: true, Detail: description.Name + ": environment, not isolation"})
+	isolation := description.Capabilities.Isolation
+	if isolation == "" || isolation == "none" {
+		add(PlacementCheck{Name: "driver", OK: true, Required: true, Detail: description.Name + ": environment, not isolation"})
+	} else {
+		add(PlacementCheck{Name: "driver", OK: true, Required: true, Detail: fmt.Sprintf("%s: %s %s isolation", description.Name, description.Kind, isolation)})
+	}
 	var nonce [8]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return result, err
@@ -120,13 +127,33 @@ func (a *App) CheckPlacementProfile(ctx context.Context, name string, commands [
 		detail = runErr.Error()
 	}
 	add(PlacementCheck{Name: "files", OK: runErr == nil && out == "slot-check", Required: true, Detail: detail})
+	if isolation != "" && isolation != "none" && a.DataRoot != "" {
+		// What an isolating slot must not reach: wi's data root and the
+		// operator's credential in it.
+		phase("checking isolation")
+		secret := credential.OperatorFile(a.DataRoot)
+		out, runErr := run([]string{"sh", "-c", `if ls "$1" >/dev/null 2>&1; then echo "$1"; fi; if cat "$2" >/dev/null 2>&1; then echo "$2"; fi`, "sh", a.DataRoot, secret})
+		detail := "the data root and the operator credential are out of reach"
+		if runErr != nil {
+			detail = runErr.Error()
+		} else if out != "" {
+			detail = "the slot reached " + strings.ReplaceAll(out, "\n", ", ")
+		}
+		add(PlacementCheck{Name: "isolation", OK: runErr == nil && out == "", Required: true, Detail: detail})
+	}
 	if profile.CheckoutMode == "clone" {
 		// A clone's files are reached through wi's helper running in the
 		// slot, and its exports rely on the store's Git checking objects.
 		phase("checking clone mode")
 		helper := a.cloneOptions().Helper
+		// An enclosing slot runs the helper only when granted, as a claim's
+		// slot does.
+		var grants []slotprotocol.Grant
+		if len(helper) > 0 && filepath.IsAbs(helper[0]) {
+			grants = append(grants, slotprotocol.Grant{Path: filepath.Clean(helper[0]), Access: slotprotocol.GrantExecute})
+		}
 		files := slotfiles.Client{Helper: helper, Exec: func(ctx context.Context, argv []string, stdin io.Reader, stdout io.Writer) (int, error) {
-			return backend.Exec(ctx, slot.Handle, slotprotocol.ExecRequest{Argv: argv, Dir: slot.Root, StopProcessGroup: true}, slotprotocol.Stdio{Stdin: stdin, Stdout: stdout, Stderr: &placementCheckOutput{buffer: &bytes.Buffer{}}})
+			return backend.Exec(ctx, slot.Handle, slotprotocol.ExecRequest{Argv: argv, Dir: slot.Root, StopProcessGroup: true, Grants: grants}, slotprotocol.Stdio{Stdin: stdin, Stdout: stdout, Stderr: &placementCheckOutput{buffer: &bytes.Buffer{}}})
 		}}
 		detail := strings.Join(helper, " ")
 		pingErr := files.Ping(ctx)
