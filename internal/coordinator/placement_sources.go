@@ -39,8 +39,15 @@ func recordPlacementSourceTx(tx *bolt.Tx, m model.Manifest) error {
 	source := model.PlacementSource{Driver: p.Driver, Config: p.Config, Command: p.DriverCommand, Path: p.DriverPath}
 	return rememberPlacementSourceTx(tx, source)
 }
+
+// validPlacementSource needs a command, except for the drivers built into
+// the daemon (the process sandboxes).
+func validPlacementSource(source model.PlacementSource) bool {
+	return model.ValidPlacementProfileName(source.Driver) && source.Driver != "host" && (len(source.Command) > 0 || model.BuiltInSandboxDriver(source.Driver))
+}
+
 func rememberPlacementSourceTx(tx *bolt.Tx, source model.PlacementSource) error {
-	if !model.ValidPlacementProfileName(source.Driver) || len(source.Command) == 0 {
+	if !validPlacementSource(source) {
 		return fmt.Errorf("invalid placement driver source")
 	}
 	raw, err := json.Marshal(source)
@@ -76,7 +83,7 @@ func (d *Database) PlacementSources() ([]model.PlacementSource, error) {
 			if err := json.Unmarshal(raw, &source); err != nil {
 				return err
 			}
-			if !model.ValidPlacementProfileName(source.Driver) || len(source.Command) == 0 {
+			if !validPlacementSource(source) {
 				return fmt.Errorf("invalid stored placement driver source")
 			}
 			out = append(out, source)

@@ -8,12 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/slotdriver"
 	"github.com/regb/workitem/internal/slotdrivers/host"
+	"github.com/regb/workitem/internal/slotdrivers/sandbox"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
@@ -23,7 +25,39 @@ type Registry struct {
 	Commands    map[string][]string
 	Environment map[string]string
 	HostDir     string
-	Owner       string
+	// SandboxDir holds the built-in sandbox drivers' slots when a profile
+	// names no directory.
+	SandboxDir string
+	Owner      string
+}
+
+// sandboxDriver returns the built-in process sandbox driver of that name
+// for this platform, if there is one: seatbelt on macOS, bwrap on Linux.
+func (r *Registry) sandboxDriver(name string) (sandbox.Driver, bool) {
+	if _, configured := r.Commands[name]; configured {
+		return sandbox.Driver{}, false
+	}
+	var d sandbox.Driver
+	switch name {
+	case sandbox.Seatbelt:
+		d = sandbox.NewSeatbelt(r.SandboxDir)
+	case sandbox.Bwrap:
+		d = sandbox.NewBwrap(r.SandboxDir)
+	default:
+		return d, false
+	}
+	for _, entry := range r.environment("") {
+		if path, ok := strings.CutPrefix(entry, "PATH="); ok {
+			d.SearchPath = path
+		}
+	}
+	return d, d.OS == runtime.GOOS
+}
+
+// Enclosing reports a built-in driver that encloses its processes.
+func (r *Registry) Enclosing(name string) bool {
+	_, ok := r.sandboxDriver(name)
+	return ok
 }
 
 type Backend struct {
@@ -92,6 +126,11 @@ func (b *Backend) Exec(ctx context.Context, h json.RawMessage, req slotprotocol.
 
 func (r *Registry) Names() []string {
 	names := []string{"host"}
+	for _, name := range []string{sandbox.Seatbelt, sandbox.Bwrap} {
+		if _, ok := r.sandboxDriver(name); ok {
+			names = append(names, name)
+		}
+	}
 	for name := range r.Commands {
 		if name != "host" {
 			names = append(names, name)
@@ -130,6 +169,9 @@ func (r *Registry) Driver(name string, config json.RawMessage, pinnedCommand []s
 			config, _ = json.Marshal(map[string]string{"dir": r.HostDir})
 		}
 		return &Backend{Native: host.Driver{}, Config: config}, nil
+	}
+	if d, ok := r.sandboxDriver(name); ok && len(pinnedCommand) == 0 {
+		return &Backend{Native: d, Config: config}, nil
 	}
 	command := append([]string(nil), pinnedCommand...)
 	if len(command) == 0 {
@@ -185,9 +227,19 @@ func (r *Registry) Profile(ctx context.Context, p model.PlacementProfile) (*Back
 	}
 	// What is not implemented yet. Later milestones lift these limits.
 	// A clone needs no mount, but the agent still reaches the daemon and its
-	// runtime sockets directly: there is no relayed transport yet.
-	if p.Isolation != "none" || description.Kind != "host" || description.Capabilities.Isolation != "none" || !description.Capabilities.Sockets {
-		return nil, description, fmt.Errorf("only non-isolating host drivers with shared sockets are supported so far")
+	// runtime sockets directly: there is no relayed transport yet. The
+	// built-in process sandboxes are the only enclosing drivers so far.
+	if r.Enclosing(p.Driver) {
+		if description.Kind != sandbox.Kind || !description.Capabilities.Sockets {
+			return nil, description, fmt.Errorf("slot driver %q does not describe a process sandbox", p.Driver)
+		}
+		// A shared worktree would give the sandbox the store's hooks and
+		// configuration; it is not implemented for sandboxes.
+		if p.CheckoutMode != "clone" {
+			return nil, description, fmt.Errorf("a %s sandbox holds its own clone; use checkout mode clone", p.Driver)
+		}
+	} else if p.Isolation != "none" || description.Kind != "host" || description.Capabilities.Isolation != "none" || !description.Capabilities.Sockets {
+		return nil, description, fmt.Errorf("only non-isolating host drivers with shared sockets and the built-in sandboxes are supported so far")
 	}
 	if p.CheckoutMode == "worktree" && !description.Capabilities.Mount {
 		return nil, description, fmt.Errorf("a worktree checkout needs a driver that mounts host paths")

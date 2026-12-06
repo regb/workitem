@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/slotdrivers/sandbox"
 	"github.com/regb/workitem/internal/testutil"
 )
 
@@ -109,5 +112,62 @@ func TestDriverProfileConstraints(t *testing.T) {
 	}
 	if _, _, err := describingDriver(t, "container", "container").Profile(context.Background(), isolatedReuse); err == nil {
 		t.Fatal("isolated slot reuse accepted")
+	}
+}
+
+// The built-in process sandbox of this platform is listed and accepted for
+// clone profiles up to process isolation; what it cannot be is refused. A
+// configured command of the same name replaces it, and the other
+// platform's is not offered.
+func TestSandboxProfileConstraints(t *testing.T) {
+	name, other := sandbox.Seatbelt, sandbox.Bwrap
+	if runtime.GOOS == "linux" {
+		name, other = sandbox.Bwrap, sandbox.Seatbelt
+	}
+	if !model.BuiltInSandboxDriver(sandbox.Seatbelt) || !model.BuiltInSandboxDriver(sandbox.Bwrap) {
+		t.Fatal("the model does not know the built-in sandboxes")
+	}
+	r := &Registry{HostDir: t.TempDir(), SandboxDir: t.TempDir(), Owner: "owner"}
+	if !slices.Contains(r.Names(), name) && runtime.GOOS == "darwin" {
+		t.Fatalf("%s not offered: %v", name, r.Names())
+	}
+	if slices.Contains(r.Names(), other) || r.Enclosing(other) {
+		t.Fatalf("%s offered on %s", other, runtime.GOOS)
+	}
+	if !r.Enclosing(name) {
+		t.Skipf("REAL SANDBOX: no built-in sandbox on %s", runtime.GOOS)
+	}
+	if err := (sandbox.Driver{Name: name, OS: runtime.GOOS}).Available(); err != nil {
+		t.Skipf("REAL SANDBOX: %v", err)
+	}
+	p := model.PlacementProfile{Name: "sandboxed", Driver: name, CheckoutMode: "clone", Reuse: "none", Isolation: "process", Config: map[string]any{"dir": t.TempDir()}}
+	backend, description, err := r.Profile(context.Background(), p)
+	if err != nil || backend.Native == nil || description.Kind != sandbox.Kind || description.Capabilities.Isolation != "process" {
+		t.Fatal(description, err)
+	}
+	none := p
+	none.Isolation = "none"
+	if _, _, err := r.Profile(context.Background(), none); err != nil {
+		t.Fatal("less isolation than the driver's refused:", err)
+	}
+	for what, change := range map[string]func(*model.PlacementProfile){
+		"worktree":       func(p *model.PlacementProfile) { p.CheckoutMode = "worktree" },
+		"container":      func(p *model.PlacementProfile) { p.Isolation = "container" },
+		"reuse":          func(p *model.PlacementProfile) { p.Reuse = "slot" },
+		"unknown config": func(p *model.PlacementProfile) { p.Config = map[string]any{"dir": t.TempDir(), "mounts": []any{"/"}} },
+		"broad read": func(p *model.PlacementProfile) {
+			p.Config = map[string]any{"dir": t.TempDir(), "read": []any{"/Users"}}
+		},
+	} {
+		bad := p
+		change(&bad)
+		if _, _, err := r.Profile(context.Background(), bad); err == nil {
+			t.Errorf("%s accepted", what)
+		}
+	}
+	// A configured driver of the same name is an external command.
+	r.Commands = map[string][]string{name: {"/missing/driver"}}
+	if r.Enclosing(name) {
+		t.Fatal("a configured command is still the built-in")
 	}
 }

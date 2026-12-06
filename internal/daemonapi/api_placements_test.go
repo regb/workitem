@@ -35,8 +35,15 @@ func TestPlacementProfilesAndClaims(t *testing.T) {
 		t.Fatal(initial)
 	}
 	drivers := call(t, f.Clients.Placements.ListSlotDrivers, &v1.ListSlotDriversRequest{})
-	if len(drivers.Drivers) != 1 || drivers.Drivers[0].Name != "host" {
+	// The host driver, and the process sandbox built in for this platform
+	// when its tool is present.
+	if len(drivers.Drivers) == 0 || drivers.Drivers[0].Name != "host" {
 		t.Fatal(drivers)
+	}
+	for _, d := range drivers.Drivers[1:] {
+		if (d.Name != "seatbelt" && d.Name != "bwrap") || d.Kind != "sandbox" || d.Isolation != "process" {
+			t.Fatal(drivers)
+		}
 	}
 	p := &v1.PlacementProfile{Name: "development", Driver: "host"}
 	added := call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: p, ExpectedRevision: proto.Uint64(initial.Revision)})

@@ -127,3 +127,17 @@ func (m Manifest) PlacementProfileName() string {
 	}
 	return ExecutorLocal
 }
+
+// SandboxKind is the slot kind of the process sandbox drivers.
+const SandboxKind = "sandbox"
+
+// Enclosed reports a claim whose slot encloses its processes: what they
+// reach of the host is what their driver's policy and each exec's grants
+// allow, and their environment is only what is passed on purpose.
+// BuiltInSandboxDriver reports the slot drivers built into the daemon,
+// which run without a command.
+func BuiltInSandboxDriver(name string) bool { return name == "seatbelt" || name == "bwrap" }
+
+func (c WorkspaceClaim) Enclosed() bool {
+	return c.Placement != nil && c.Placement.Driver != "host" && c.Placement.Kind == SandboxKind
+}

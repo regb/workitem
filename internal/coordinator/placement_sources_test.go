@@ -29,6 +29,18 @@ func TestPlacementSourceHistorySurvivesRestart(t *testing.T) {
 		t.Fatal(sources, err)
 	}
 }
+// A built-in sandbox driver runs without a command; any other needs one.
+func TestBuiltInPlacementSourcesNeedNoCommand(t *testing.T) {
+	db, _ := itemDatabase(t)
+	if err := db.RememberPlacementSource(model.PlacementSource{Driver: "seatbelt", Config: json.RawMessage(`{"dir":"/slots"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []model.PlacementSource{{Driver: "directory"}, {Driver: "host"}} {
+		if err := db.RememberPlacementSource(source); err == nil {
+			t.Fatalf("%+v accepted", source)
+		}
+	}
+}
 func TestMalformedPlacementSourceHistoryFailsClosed(t *testing.T) {
 	db, _ := itemDatabase(t)
 	if err := db.db.Update(func(tx *bolt.Tx) error {
