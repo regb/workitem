@@ -353,6 +353,7 @@ func (d Driver) Exec(ctx context.Context, raw, h json.RawMessage, request slotpr
 	if err != nil {
 		return 0, err
 	}
+	policy.DenyTerminals = withoutInherited(policy.DenyTerminals, stdio.Stdin, stdio.Stdout, stdio.Stderr)
 	dir := request.Dir
 	if dir == "" {
 		dir = p.root

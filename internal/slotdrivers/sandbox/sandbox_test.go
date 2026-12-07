@@ -530,6 +530,40 @@ func TestSeatbeltTerminalsOnlyWhenAsked(t *testing.T) {
 	if out, _ := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", script, slave.Name()}, Terminals: true}); !strings.Contains(out, "opened-ptmx") || strings.Contains(out, "opened-tty") {
 		t.Fatalf("an exec that asked: %q", out)
 	}
+
+	// An exec started in a terminal may open that one again, as a tmux
+	// server opens its client's, and still no other.
+	ownMaster, own, err := pty.Open()
+	if err != nil {
+		t.Skipf("no pseudo-terminal: %v", err)
+	}
+	defer ownMaster.Close()
+	defer own.Close()
+	var out bytes.Buffer
+	both := `(exec 4<>"$0") && echo opened-own; (exec 5<>"$1") && echo opened-other`
+	request := slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", both, own.Name(), slave.Name()}, Terminals: true}
+	if _, err := d.Exec(context.Background(), raw, handle, request, slotprotocol.Stdio{Stdin: own, Stdout: &out, Stderr: &out}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "opened-own") || strings.Contains(out.String(), "opened-other") {
+		t.Fatalf("an exec in its own terminal: %q", out.String())
+	}
+}
+
+func TestWithoutInheritedKeepsOtherTerminals(t *testing.T) {
+	master, slave, err := pty.Open()
+	if err != nil {
+		t.Skipf("no pseudo-terminal: %v", err)
+	}
+	defer master.Close()
+	defer slave.Close()
+	denied := []string{slave.Name(), "/dev/ttys999999"}
+	if got := withoutInherited(denied, slave, strings.NewReader(""), (*os.File)(nil)); len(got) != 1 || got[0] != "/dev/ttys999999" {
+		t.Fatalf("withoutInherited = %v", got)
+	}
+	if got := withoutInherited(denied, strings.NewReader("")); len(got) != 2 {
+		t.Fatalf("streams that are no terminal dropped %v", got)
+	}
 }
 
 func TestProtectedPathsSeeThroughLinks(t *testing.T) {

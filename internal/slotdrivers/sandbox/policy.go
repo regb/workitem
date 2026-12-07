@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
@@ -32,8 +33,9 @@ type Policy struct {
 	// Terminals allows creating pseudo-terminals.
 	Terminals bool
 	// DenyTerminals are terminal devices that existed when the policy was
-	// made, the user's own terminals among them. A sandboxed process keeps
-	// the terminal it inherits, but may not open these.
+	// made, the user's own terminals among them, except the one the exec
+	// was started in: a sandboxed process may not open these. It may open
+	// the terminal it inherits again, as a tmux server does its client's.
 	DenyTerminals []string
 	// Links are symbolic links granted paths are named through: following
 	// them is allowed, so a slot may use a path as the profile or wi names
@@ -226,6 +228,39 @@ func existingTerminals() []string {
 		if strings.HasPrefix(name, "ttys") && len(name) > 4 && strings.Trim(name[4:], "0123456789") == "" {
 			out = append(out, "/dev/"+name)
 		}
+	}
+	return out
+}
+
+// withoutInherited leaves out of denied the terminal devices an exec's
+// standard streams are: the terminal it was started in, which it already
+// holds. A tmux server opens its client's terminal by name, so a TUI
+// agent's private tmux cannot start without it.
+func withoutInherited(denied []string, streams ...any) []string {
+	devices := map[uint64]bool{}
+	for _, stream := range streams {
+		file, ok := stream.(*os.File)
+		if !ok || file == nil {
+			continue
+		}
+		info, err := file.Stat()
+		if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+			continue
+		}
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			devices[uint64(st.Rdev)] = true
+		}
+	}
+	if len(devices) == 0 {
+		return denied
+	}
+	out := []string{}
+	for _, path := range denied {
+		var st syscall.Stat_t
+		if syscall.Stat(path, &st) == nil && devices[uint64(st.Rdev)] {
+			continue
+		}
+		out = append(out, path)
 	}
 	return out
 }
