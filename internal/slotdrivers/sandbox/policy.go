@@ -33,10 +33,12 @@ type Policy struct {
 	// Terminals allows creating pseudo-terminals.
 	Terminals bool
 	// DenyTerminals are terminal devices that existed when the policy was
-	// made, the user's own terminals among them, except the one the exec
-	// was started in: a sandboxed process may not open these. It may open
-	// the terminal it inherits again, as a tmux server does its client's.
+	// made, the user's own terminals among them: a sandboxed process may
+	// not open these.
 	DenyTerminals []string
+	// OwnTerminals are the terminals the exec was started in, which it may
+	// use and open again whether or not it may make terminals.
+	OwnTerminals []string
 	// Links are symbolic links granted paths are named through: following
 	// them is allowed, so a slot may use a path as the profile or wi names
 	// it (a CA file under /etc/ssl reached through a Nix profile, say).
@@ -232,11 +234,11 @@ func existingTerminals() []string {
 	return out
 }
 
-// withoutInherited leaves out of denied the terminal devices an exec's
-// standard streams are: the terminal it was started in, which it already
-// holds. A tmux server opens its client's terminal by name, so a TUI
-// agent's private tmux cannot start without it.
-func withoutInherited(denied []string, streams ...any) []string {
+// inheritedTerminals are the terminal devices an exec's standard streams
+// are: the terminal it was started in, which it already holds. A shell
+// sets its process group on it, and a tmux server opens its client's by
+// name.
+func inheritedTerminals(streams ...any) []string {
 	devices := map[uint64]bool{}
 	for _, stream := range streams {
 		file, ok := stream.(*os.File)
@@ -252,15 +254,14 @@ func withoutInherited(denied []string, streams ...any) []string {
 		}
 	}
 	if len(devices) == 0 {
-		return denied
+		return nil
 	}
 	out := []string{}
-	for _, path := range denied {
+	for _, path := range existingTerminals() {
 		var st syscall.Stat_t
 		if syscall.Stat(path, &st) == nil && devices[uint64(st.Rdev)] {
-			continue
+			out = append(out, path)
 		}
-		out = append(out, path)
 	}
 	return out
 }

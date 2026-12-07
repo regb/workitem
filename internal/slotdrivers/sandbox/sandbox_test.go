@@ -548,21 +548,29 @@ func TestSeatbeltTerminalsOnlyWhenAsked(t *testing.T) {
 	if !strings.Contains(out.String(), "opened-own") || strings.Contains(out.String(), "opened-other") {
 		t.Fatalf("an exec in its own terminal: %q", out.String())
 	}
+	// The slot's shell makes no terminals and still uses its own.
+	out.Reset()
+	request.Terminals = false
+	if _, err := d.Exec(context.Background(), raw, handle, request, slotprotocol.Stdio{Stdin: own, Stdout: &out, Stderr: &out}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "opened-own") || strings.Contains(out.String(), "opened-other") {
+		t.Fatalf("an exec that makes no terminals, in its own: %q", out.String())
+	}
 }
 
-func TestWithoutInheritedKeepsOtherTerminals(t *testing.T) {
+func TestInheritedTerminals(t *testing.T) {
 	master, slave, err := pty.Open()
 	if err != nil {
 		t.Skipf("no pseudo-terminal: %v", err)
 	}
 	defer master.Close()
 	defer slave.Close()
-	denied := []string{slave.Name(), "/dev/ttys999999"}
-	if got := withoutInherited(denied, slave, strings.NewReader(""), (*os.File)(nil)); len(got) != 1 || got[0] != "/dev/ttys999999" {
-		t.Fatalf("withoutInherited = %v", got)
+	if got := inheritedTerminals(slave, strings.NewReader(""), (*os.File)(nil)); len(got) != 1 || got[0] != slave.Name() {
+		t.Fatalf("inheritedTerminals = %v, want %s", got, slave.Name())
 	}
-	if got := withoutInherited(denied, strings.NewReader("")); len(got) != 2 {
-		t.Fatalf("streams that are no terminal dropped %v", got)
+	if got := inheritedTerminals(strings.NewReader("")); len(got) != 0 {
+		t.Fatalf("streams that are no terminal: %v", got)
 	}
 }
 

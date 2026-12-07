@@ -150,3 +150,51 @@ func TestOpenKeepsAbsenceRecognizable(t *testing.T) {
 	}
 	file.Close()
 }
+
+// A sandbox that grants a process one file refuses reading the directories
+// above it: the file is opened as named, still refused when it is a link.
+func TestOpenLogInsideADeniedDirectory(t *testing.T) {
+	top := t.TempDir()
+	runtimes := filepath.Join(top, "runtimes")
+	anchor := filepath.Join(runtimes, "tui-1")
+	if err := os.MkdirAll(anchor, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(top, "secret")
+	if err := os.WriteFile(secret, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(anchor, "link.log")); err != nil {
+		t.Fatal(err)
+	}
+	// Searchable, not readable: paths through it resolve, opening it fails.
+	if err := os.Chmod(runtimes, 0o100); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(runtimes, 0o700) })
+	if _, err := os.Open(runtimes); err == nil {
+		t.Skip("running as a user who reads any directory")
+	}
+
+	log, err := OpenLog(filepath.Join(anchor, "runtime.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := log.WriteString("line\n"); err != nil {
+		t.Fatal(err)
+	}
+	log.Close()
+	if _, err := OpenLog(filepath.Join(anchor, "link.log")); !errors.Is(err, ErrUnsafe) {
+		t.Fatalf("a link in a denied directory: %v", err)
+	}
+	if err := os.Link(secret, filepath.Join(anchor, "hard.log")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenLog(filepath.Join(anchor, "hard.log")); !errors.Is(err, ErrUnsafe) {
+		t.Fatalf("a hard link in a denied directory: %v", err)
+	}
+	// Deeper than the anchor, the walk is still required.
+	if _, err := OpenFile(runtimes, filepath.Join(anchor, "runtime.log"), os.O_RDONLY, 0); err == nil {
+		t.Fatal("opened below an anchor whose parent cannot be read")
+	}
+}

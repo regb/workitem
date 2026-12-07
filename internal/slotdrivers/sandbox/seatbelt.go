@@ -122,6 +122,12 @@ func SeatbeltProfile(p Policy) string {
 			rule("(deny file-read* file-write* file-ioctl%s)", literals(denied))
 		}
 	}
+	if len(p.OwnTerminals) > 0 {
+		own := append([]string(nil), p.OwnTerminals...)
+		sort.Strings(own)
+		rule("; The terminal the exec was started in.")
+		rule("(allow file-read* file-write* file-ioctl%s)", literals(own))
+	}
 	return b.String()
 }
 

@@ -41,18 +41,31 @@ func Open(anchor, name string) (*os.File, error) {
 func OpenFile(anchor, name string, flag int, perm os.FileMode) (*os.File, error) {
 	dir, last, err := walk(anchor, name)
 	if err != nil {
+		if denied(err) && filepath.Dir(filepath.Clean(name)) == filepath.Clean(anchor) {
+			// A sandbox granting a process this file alone, such as a
+			// driver its runtime log, refuses reading the directories
+			// above it. Opened as named, the file is still refused when it
+			// is a link, and checked like any other. The anchor cannot be
+			// replaced in such a sandbox: the file is all it may write.
+			return openRegular(unix.AT_FDCWD, filepath.Clean(name), filepath.Clean(name), flag, perm)
+		}
 		return nil, err
 	}
 	defer dir.Close()
-	return openRegular(dir, last, name, flag, perm)
+	return openRegular(int(dir.Fd()), last, name, flag, perm)
+}
+
+// denied reports a refused open: a sandbox's, or the file system's.
+func denied(err error) bool {
+	return errors.Is(err, unix.EPERM) || errors.Is(err, unix.EACCES)
 }
 
 // openRegular opens name in dir without following a link and checks the
 // descriptor. O_TRUNC applies only once the file passed: a planted hard
 // link to a host file must not be truncated before it is refused.
-func openRegular(dir *os.File, name, path string, flag int, perm os.FileMode) (*os.File, error) {
+func openRegular(dir int, name, path string, flag int, perm os.FileMode) (*os.File, error) {
 	truncate := flag&os.O_TRUNC != 0
-	fd, err := openat(dir, name, flag&^os.O_TRUNC|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, uint32(perm.Perm()))
+	fd, err := openatFD(dir, name, flag&^os.O_TRUNC|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, uint32(perm.Perm()))
 	if err != nil {
 		return nil, pathError("open", path, err)
 	}
@@ -135,7 +148,7 @@ func OpenAt(dir *os.File, name string, flag int, perm os.FileMode) (*os.File, er
 	if name == "" || name == "." || name == ".." || strings.ContainsRune(name, '/') {
 		return nil, fmt.Errorf("%w: %q is not a plain name", ErrUnsafe, name)
 	}
-	return openRegular(dir, name, filepath.Join(dir.Name(), name), flag, perm)
+	return openRegular(int(dir.Fd()), name, filepath.Join(dir.Name(), name), flag, perm)
 }
 
 // ReadDir lists the directory name. See OpenDir.
@@ -180,8 +193,12 @@ func walk(anchor, name string) (*os.File, string, error) {
 }
 
 func openat(dir *os.File, name string, flag int, perm uint32) (int, error) {
+	return openatFD(int(dir.Fd()), name, flag, perm)
+}
+
+func openatFD(dir int, name string, flag int, perm uint32) (int, error) {
 	for {
-		fd, err := unix.Openat(int(dir.Fd()), name, flag, perm)
+		fd, err := unix.Openat(dir, name, flag, perm)
 		if err == unix.EINTR {
 			continue
 		}
