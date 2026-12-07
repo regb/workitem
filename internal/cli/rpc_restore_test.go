@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/gen/wi/core/v1/corev1connect"
+	"github.com/regb/workitem/internal/xdg"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -281,5 +282,32 @@ func TestNextUsesConfigLabelsAndMarksItemLeftRead(t *testing.T) {
 	shown, err := actual.GetItem(context.Background(), connect.NewRequest(&v1.GetItemRequest{ItemId: left.Item.Id}))
 	if err != nil || shown.Msg.Observation.GetActivity().GetLastReadAt() == nil {
 		t.Fatalf("left item not marked: %v %v", shown, err)
+	}
+}
+
+// A client told where the daemon's socket is, as in a sandboxed slot, has
+// another home than the daemon: info reports the daemon's data root, not
+// paths worked out from its own home.
+func TestInfoThroughAnAPISocketReportsTheDaemonsRoot(t *testing.T) {
+	f := newClientFixture(t)
+	f.cfg.Env["HOME"] = t.TempDir()
+	for key := range f.cfg.Env {
+		if strings.HasPrefix(key, "XDG_") {
+			delete(f.cfg.Env, key)
+		}
+	}
+	f.cfg.Paths = xdg.Paths{}
+	f.cfg.Env[apiSocketVariable] = "/run/wi/api.sock"
+	var info v1.GetInfoResponse
+	f.decode(t, f.run(t, "info", "--json"), &info)
+	root := strings.TrimSpace(f.run(t, "info", "data-root"))
+	if root != info.DataRoot || root == "" {
+		t.Fatalf("data root %q, daemon's %q", root, info.DataRoot)
+	}
+	if got := strings.TrimSpace(f.run(t, "info", "database")); got != filepath.Join(info.DataRoot, "wi.db") {
+		t.Fatalf("database %q", got)
+	}
+	if got := f.run(t, "info", "state-root"); !strings.Contains(got, "unavailable") {
+		t.Fatalf("state root %q", got)
 	}
 }

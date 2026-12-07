@@ -55,6 +55,15 @@ func rpcInfo(ctx context.Context, command string, args []string, cfg Config, jso
 	if cfg.SocketPath != "" {
 		socket = cfg.SocketPath
 	}
+	// A client told where the daemon's socket is (a sandboxed slot's) has
+	// another home and runtime directory than the daemon: paths worked out
+	// from them would name files that do not exist. The daemon's data root
+	// it reports; the roots it does not are unavailable.
+	if strings.TrimSpace(cfg.Env[apiSocketVariable]) != "" && value.Msg.DataRoot != "" {
+		paths = xdg.Paths{DataRoot: value.Msg.DataRoot}
+		const unavailable = "(unavailable: this client reaches the daemon through " + apiSocketVariable + ")"
+		paths.ConfigFile, paths.CacheRoot, paths.DataStateRoot, paths.DataRuntimeRoot = unavailable, unavailable, unavailable, unavailable
+	}
 	entries := []struct{ key, value string }{{"data-root", paths.DataRoot}, {"database", filepath.Join(paths.DataRoot, "wi.db")}, {"config-file", paths.ConfigFile}, {"cache-root", paths.CacheRoot}, {"state-root", paths.DataStateRoot}, {"runtime-root", paths.DataRuntimeRoot}, {"socket", socket}, {"operator-credential", credential.OperatorFile(paths.DataRoot)}, {"caller", cfg.Principal}}
 	if len(args) == 1 {
 		for _, entry := range entries {
