@@ -17,7 +17,15 @@ const testProcessRoot = "WI_TEST_PROCESS_ROOT"
 
 // IsolatedEnvironment removes live context and puts filesystem namespaces under root.
 func IsolatedEnvironment(base []string, root string) []string {
-	return append(privateprocess.Environment(base, root), testProcessRoot+"="+root)
+	env := []string{}
+	for _, entry := range privateprocess.Environment(base, root) {
+		if !strings.HasPrefix(entry, "EMAIL=") {
+			env = append(env, entry)
+		}
+	}
+	// Git's last resort for a commit's email, below any configuration: on
+	// a host without a domain it cannot guess one, and wi's commits fail.
+	return append(env, "EMAIL=wi-tests@example.invalid", testProcessRoot+"="+root)
 }
 
 // RunIsolatedTests is a TestMain guard against accidental use of an operator's
