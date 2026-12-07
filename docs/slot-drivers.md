@@ -159,6 +159,11 @@ tmux, and the home directory with agents' configuration. The daemon's
 environment does not cross: a process gets wi's `WI_*` variables, the
 repository's variables, the profile's `pass_environment`, `TERM` and
 `COLORTERM`, and the sandbox's own `HOME`, `TMPDIR`, `PATH` and `SHELL`.
+The daemon's certificate bundle variables (`SSL_CERT_FILE`,
+`NIX_SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`,
+`NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`) cross too, each naming a file
+outside protected paths, which the slot may read: Nix's programs find no
+certificates without them.
 
 Limits of `process` isolation, by design:
 
@@ -213,8 +218,7 @@ An agent's login is the user's choice to share. For Claude on macOS:
 Claude then runs with a private configuration directory in the slot, seeded
 with onboarding done and the checkout trusted, and its temporary files in
 the slot. Pi needs `~/.pi/agent/auth.json` through `home` and `write` (and
-`auth.json.lock` in `write`); a Pi from Nix also needs `NIX_SSL_CERT_FILE`
-in `pass_environment` and its CA file in `read`. A TUI agent runs in a
+`auth.json.lock` in `write`). A TUI agent runs in a
 private tmux server whose socket is in the agent's runtime socket
 directory; the item's terminal attaches to it. A terminal opened on the
 item runs the slot's own login shell, with no credential. Running a command

@@ -690,3 +690,48 @@ func containsPath(paths []Path, path string) bool {
 	}
 	return false
 }
+
+// The daemon's certificate bundle reaches a slot: its variable is set and
+// its file readable. One in a protected path is left out.
+func TestSeatbeltPassesCertificateBundles(t *testing.T) {
+	requireSeatbelt(t)
+	base := shortDir(t)
+	home := filepath.Join(base, "home")
+	if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	bundle := filepath.Join(base, "certs", "ca.pem")
+	if err := os.MkdirAll(filepath.Dir(bundle), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bundle, []byte("certificates"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hidden := filepath.Join(home, ".ssh", "id")
+	if err := os.WriteFile(hidden, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	original := lookupEnv
+	t.Cleanup(func() { lookupEnv = original })
+	lookupEnv = func(name string) (string, bool) {
+		switch name {
+		case "NIX_SSL_CERT_FILE":
+			return bundle, true
+		case "SSL_CERT_FILE":
+			return hidden, true
+		}
+		return "", false
+	}
+	d := NewSeatbelt(filepath.Join(base, "slots"))
+	d.Protected = Protected{Home: home}
+	raw, _ := json.Marshal(Config{Dir: filepath.Join(base, "slots"), Network: NetworkNone, ExecutablesDefault: ExecutablesListed})
+	slot, err := d.Create(context.Background(), raw, slotprotocol.CreateRequest{SlotID: "s1", Owner: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Destroy(context.Background(), raw, slot.Handle) })
+	out, code := execIn(t, d, raw, slot.Handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `cat "$NIX_SSL_CERT_FILE"; echo " [${SSL_CERT_FILE:-unset}]"`}})
+	if code != 0 || out != "certificates [unset]\n" {
+		t.Fatalf("certificate bundle: %d %q", code, out)
+	}
+}

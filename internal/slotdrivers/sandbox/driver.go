@@ -421,6 +421,12 @@ func (d Driver) prepareExec(ctx context.Context, c Config, p slotPaths, request 
 		}
 	}
 	unlock()
+	// The daemon's certificate bundles, read, their variables set: the
+	// profile and the request may still set them otherwise.
+	certificates := d.certificates()
+	for _, name := range sortedKeys(certificates) {
+		c.Read = append(c.Read[:len(c.Read):len(c.Read)], certificates[name])
+	}
 	policy, err := buildPolicy(c, p.root, p.bin, executables, request.Grants, request.Terminals)
 	if err != nil {
 		return policy, nil, err
@@ -435,6 +441,9 @@ func (d Driver) prepareExec(ctx context.Context, c Config, p slotPaths, request 
 	}
 	if u, err := user.Current(); err == nil {
 		env["USER"], env["LOGNAME"] = u.Username, u.Username
+	}
+	for name, path := range certificates {
+		env[name] = path
 	}
 	expand := strings.NewReplacer("{root}", p.root, "{home}", home, "{tmp}", tmp)
 	for name, value := range c.Environment {
