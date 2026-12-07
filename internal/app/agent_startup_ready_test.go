@@ -14,7 +14,7 @@ import (
 )
 
 func TestInitialPromptReadinessRequiresOriginalRuntimeOwner(t *testing.T) {
-	for _, mode := range []string{"delayed", "timeout", "stopped", "superseded"} {
+	for _, mode := range []string{"delayed", "timeout", "stopped", "superseded", "problem"} {
 		t.Run(mode, func(t *testing.T) {
 			native := store.New(t.TempDir())
 			if err := native.Ensure(); err != nil {
@@ -32,6 +32,9 @@ func TestInitialPromptReadinessRequiresOriginalRuntimeOwner(t *testing.T) {
 			}
 			if mode == "superseded" {
 				current.ID = "replacement"
+			}
+			if mode == "problem" {
+				current.State, current.Problem = model.AgentRuntimeProblem, "driver rejected launch: open Claude runtime log: operation not permitted"
 			}
 			if err := native.SaveAgentRuntime(context.Background(), id, current); err != nil {
 				t.Fatal(err)
@@ -71,6 +74,11 @@ func TestInitialPromptReadinessRequiresOriginalRuntimeOwner(t *testing.T) {
 				t.Fatal("invalid startup reported ready")
 			}
 			if mode == "superseded" && !strings.Contains(err.Error(), "ownership changed") {
+				t.Fatal(err)
+			}
+			// Why the runtime failed reaches whoever started it: its
+			// terminal, where the host printed it, may be gone.
+			if mode == "problem" && !strings.HasSuffix(err.Error(), "before accepting the initial prompt: driver rejected launch: open Claude runtime log: operation not permitted") {
 				t.Fatal(err)
 			}
 		})

@@ -73,6 +73,7 @@ func (s *Service) Execute(ctx context.Context, itemID, sessionID, runtimeID stri
 	cwd := ExecutionCWD(m, s.checkoutPath(m))
 	now := s.now()
 	runtime.State = model.AgentRuntimeRunning
+	runtime.Problem = ""
 	runtime.HostPID = os.Getpid()
 	if s.process == nil {
 		return fmt.Errorf("process inspector is not configured")
@@ -122,6 +123,7 @@ func (s *Service) Execute(ctx context.Context, itemID, sessionID, runtimeID stri
 		runtime.HostStartTime = 0
 		if runErr != nil {
 			runtime.State = model.AgentRuntimeProblem
+			runtime.Problem = model.RuntimeProblem(runErr)
 		}
 		_ = s.store.SaveAgentRuntime(context.Background(), m.ID, *runtime)
 	}()

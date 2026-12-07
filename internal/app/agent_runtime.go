@@ -163,6 +163,7 @@ func (a *App) EnsureAgentRuntime(ctx context.Context, opts ResolveOptions, mode 
 	})
 	if err != nil {
 		runtime.State = model.AgentRuntimeProblem
+		runtime.Problem = model.RuntimeProblem(err)
 		runtime.UpdatedAt = a.now()
 		_ = a.Store.SaveAgentRuntime(ctx, m.ID, runtime)
 		return EnsureAgentRuntimeResult{}, err

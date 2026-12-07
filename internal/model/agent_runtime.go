@@ -1,6 +1,10 @@
 package model
 
-import "time"
+import (
+	"strings"
+	"time"
+	"unicode/utf8"
+)
 
 const (
 	AgentRuntimeStarting = "starting"
@@ -65,4 +69,27 @@ type AgentRuntime struct {
 	// Settings are the model and reasoning level the agent reports running
 	// with. They are an observation; the item's settings remain the intent.
 	Settings map[string]string `json:"settings,omitempty"`
+	// Problem is why a runtime in the problem state ended: the runtime
+	// host's error, one line and bounded. Its terminal, where the host
+	// printed it, may be gone.
+	Problem string `json:"problem,omitempty"`
+}
+
+// MaxRuntimeProblem bounds AgentRuntime.Problem in bytes.
+const MaxRuntimeProblem = 1000
+
+// RuntimeProblem makes an error a runtime's Problem: one line, bounded.
+func RuntimeProblem(err error) string {
+	if err == nil {
+		return ""
+	}
+	text := strings.Join(strings.Fields(err.Error()), " ")
+	if len(text) > MaxRuntimeProblem {
+		cut := MaxRuntimeProblem
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text = text[:cut] + "…"
+	}
+	return text
 }

@@ -76,6 +76,9 @@ func (a *App) waitForAgentAvailable(ctx context.Context, itemID string, runtime 
 			return false, fmt.Errorf("agent runtime ownership changed before accepting the initial prompt")
 		}
 		if current.State == model.AgentRuntimeProblem || current.State == model.AgentRuntimeStopped {
+			if current.Problem != "" {
+				return false, fmt.Errorf("agent runtime %s is %s before accepting the initial prompt: %s", runtime.ID, current.State, current.Problem)
+			}
 			return false, fmt.Errorf("agent runtime %s is %s before accepting the initial prompt", runtime.ID, current.State)
 		}
 		if !requirePrompt && current.State == model.AgentRuntimeRunning && (current.Capabilities.NativeTUI || current.Capabilities.Headless) {
