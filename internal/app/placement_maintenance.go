@@ -137,6 +137,16 @@ func (a *App) checkPlacementProfile(ctx context.Context, profile model.Placement
 	} else {
 		add(PlacementCheck{Name: "driver", OK: true, Required: true, Detail: fmt.Sprintf("%s: %s %s isolation", description.Name, description.Kind, isolation)})
 	}
+	if description.Kind == "sandbox" {
+		// What a sandbox lets its slots run decides how much they reach: say
+		// which, so the operator sees it beside the checks.
+		mode, _ := profile.Config["executables_default"].(string)
+		detail := "system: the system's, package managers' and the daemon's PATH programs (executables_default listed keeps an enumerated set, for untrusted work)"
+		if mode == "listed" {
+			detail = "listed: the shells, Git, base tools and the profile's executables only"
+		}
+		add(PlacementCheck{Name: "executables", OK: true, Required: false, Detail: detail})
+	}
 	var nonce [8]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return result, err

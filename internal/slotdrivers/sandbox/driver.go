@@ -218,6 +218,9 @@ func (d Driver) prepare(ctx context.Context, c Config, p slotPaths) error {
 			return err
 		}
 	}
+	if err := d.gitIdentity(ctx, filepath.Join(p.root, HomeDir)); err != nil {
+		return fmt.Errorf("git identity: %w", err)
+	}
 	for _, name := range sortedKeys(c.Home) {
 		if err := linkIn(p.root, HomeDir+"/"+name, c.Home[name]); err != nil {
 			return fmt.Errorf("link home file %s: %w", name, err)

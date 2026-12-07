@@ -263,6 +263,12 @@ func (a *App) execInPrivateTmux(ctx context.Context, slot workspacecore.Slot, sp
 		"set-option", "-g", "prefix", "None", ";",
 		"set-option", "-g", "prefix2", "None", ";",
 		"set-option", "-g", "escape-time", "0", ";",
+		// What the agent prints stays in its pane: no clipboard set from
+		// it (OSC 52), no sequence passed through to the user's terminal,
+		// no title.
+		"set-option", "-g", "set-clipboard", "external", ";",
+		"set-option", "-g", "allow-passthrough", "off", ";",
+		"set-option", "-g", "set-titles", "off", ";",
 		"new-session", "-s", "agent", "--")
 	command = append(command, argv...)
 	defer func() {

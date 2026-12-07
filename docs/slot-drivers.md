@@ -122,12 +122,14 @@ denies by default. It allows:
   read and write;
 - reading `/` as a literal, the system's libraries, data and configuration;
 - running the host's programs. By default (`executables_default` is
-  `system`) that is everything in the system's and package managers'
-  directories (`/bin`, `/sbin`, `/usr/bin`, `/usr/sbin`, `/usr/libexec`,
-  `/usr/local`, `/opt/homebrew`, `/opt/local`, `/nix/store`, the Command
-  Line Tools and Xcode's developer directory) and in every directory on the
-  daemon's PATH outside the home directory, read and run whole, and on the
-  slot's PATH in the daemon's order. A PATH directory inside the home
+  `system`) that is everything in the system's directories (`/bin`,
+  `/sbin`, `/usr/bin`, `/usr/sbin`, `/usr/libexec`, the Command Line Tools
+  and Xcode's developer directory), in `/nix/store`, in the package
+  prefixes `/usr/local`, `/opt/homebrew` and `/opt/local` except their
+  `etc` and `var` (where Homebrew's services keep configuration and data,
+  credentials and databases among them), and in every directory on the
+  daemon's PATH outside the home directory and those state directories,
+  read and run whole, and on the slot's PATH in the daemon's order. A PATH directory inside the home
   directory (`~/.local/bin`, `~/go/bin`) is never granted whole: each of its
   programs is, with what it loads, linked into the slot's `bin`, and the
   rest of the home directory stays out of reach. With `executables_default`
@@ -194,11 +196,23 @@ Limits of `process` isolation, by design:
   copied into every slot of the repository, as into a worktree. The network
   rule decides where they can go from there; the placement doctor names the
   repositories that default to a sandbox profile and have such files.
+- `executables_default` `system`, the default, suits an agent the user
+  would run on the host anyway: it gets the host's tools. For untrusted
+  work use `listed`, which runs only an enumerated set; the placement
+  doctor says which a profile uses.
 - Running the system's programs makes their directories readable whole:
-  `/nix/store` and Homebrew's among them. Every local process can read them
-  already, but a secret that ended up there (a Nix configuration holding a
-  token, say) is readable in the slot too, and the network rule decides
-  where it can go. Use `executables_default` `listed` for untrusted work.
+  the whole `/nix/store` among them, so any secret a derivation embedded
+  is readable in the slot, and the network rule decides where it can go.
+  A package prefix's `etc` and `var` stay out of reach.
+- The machine is not hidden: `ioreg` lists the IOKit registry (the serial
+  number, the hardware UUID) and `ifconfig` the network interfaces and
+  their addresses.
+- A process uses the terminal it was started in. A TUI agent's is its
+  private tmux's pane, which keeps what the agent prints there: the private
+  tmux takes no clipboard from it (OSC 52), passes no sequence through to
+  the user's terminal, and sets no title. The slot's own shell, in the
+  item's terminal, writes to the user's tmux directly, whose own
+  `set-clipboard` and `allow-passthrough` decide.
 
 Settings:
 
@@ -220,6 +234,12 @@ An agent's login is the user's choice to share. For Claude on macOS:
 --set 'executables=["claude"]' \
 --set 'home={".claude/.credentials.json": "/Users/me/.claude/.credentials.json"}'
 ```
+
+The slot's home gets the Git identity of the daemon's user (`user.name`
+and `user.email` of the host's global configuration) when the slot is
+created, so commits in the slot carry it as in a host worktree; the
+checkout's own configuration overrides it. A merge checks for an identity
+before it starts: its commit is the merger's.
 
 Claude then runs with a private configuration directory in the slot, seeded
 with onboarding done and the checkout trusted, and its temporary files in

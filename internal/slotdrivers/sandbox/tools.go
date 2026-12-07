@@ -11,10 +11,18 @@ import (
 // managers. A slot that runs the system's programs may read and run
 // everything under those that exist.
 var systemToolDirs = []string{
-	"/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/libexec",
-	"/usr/local", "/opt/homebrew", "/opt/local", "/nix/store",
+	"/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/libexec", "/nix/store",
 	"/Library/Developer/CommandLineTools", "/Applications/Xcode.app/Contents/Developer",
 }
+
+// packagePrefixes are package managers' prefixes: what is in them is
+// granted as tool directories, except packagePrefixState.
+var packagePrefixes = []string{"/usr/local", "/opt/homebrew", "/opt/local"}
+
+// packagePrefixState are a prefix's directories of configuration and
+// service data: Homebrew's postgres, redis or nginx keep theirs, which can
+// hold credentials, in etc and var.
+var packagePrefixState = map[string]bool{"etc": true, "var": true}
 
 // maxHomeTools bounds the programs taken from one PATH directory inside
 // the home directory.
@@ -59,6 +67,26 @@ func (d Driver) findTools(searchPath string) tools {
 		}
 		add(dir, resolved)
 	}
+	for _, prefix := range packagePrefixes {
+		resolved, ok := toolDir(prefix)
+		if !ok {
+			continue
+		}
+		entries, err := os.ReadDir(resolved)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if packagePrefixState[entry.Name()] {
+				continue
+			}
+			child, ok := toolDir(filepath.Join(resolved, entry.Name()))
+			if !ok || d.protectedTool(child) || d.inPrefixState(child) {
+				continue
+			}
+			add(filepath.Join(prefix, entry.Name()), child)
+		}
+	}
 	homes := d.homeForms()
 	for _, dir := range filepath.SplitList(searchPath) {
 		if !filepath.IsAbs(dir) {
@@ -76,7 +104,7 @@ func (d Driver) findTools(searchPath string) tools {
 			}
 		}
 		switch {
-		case d.protectedRoot(dir) || d.protectedRoot(resolved):
+		case d.protectedRoot(dir) || d.protectedRoot(resolved) || d.inPrefixState(resolved):
 			continue
 		case inHome:
 			t.Home = append(t.Home, dir)
@@ -132,6 +160,24 @@ func (d Driver) homeTools(ctx context.Context, resolver Resolver, dirs []string)
 		}
 	}
 	return out
+}
+
+// inPrefixState reports path inside, or holding, a package prefix's
+// configuration and service data.
+func (d Driver) inPrefixState(path string) bool {
+	for _, prefix := range packagePrefixes {
+		resolved, ok := toolDir(prefix)
+		if !ok {
+			continue
+		}
+		for name := range packagePrefixState {
+			state := filepath.Join(resolved, name)
+			if within(path, state) || within(state, path) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // toolDir resolves dir, reporting whether it is an existing directory.

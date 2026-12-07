@@ -735,3 +735,69 @@ func TestSeatbeltPassesCertificateBundles(t *testing.T) {
 		t.Fatalf("certificate bundle: %d %q", code, out)
 	}
 }
+
+// A package prefix's programs run; its configuration and service data
+// (Homebrew's etc and var: databases, configurations with credentials) stay
+// unreadable.
+func TestPackagePrefixKeepsItsStateOut(t *testing.T) {
+	requireSeatbelt(t)
+	base := shortDir(t)
+	prefix := filepath.Join(base, "homebrew")
+	for _, dir := range []string{"bin", "etc", "var/postgres", "Cellar/tool/1.0/bin"} {
+		if err := os.MkdirAll(filepath.Join(prefix, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tool := filepath.Join(prefix, "Cellar", "tool", "1.0", "bin", "tool")
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\necho tool-ran\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(tool, filepath.Join(prefix, "bin", "tool")); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"etc/nginx.conf", "var/postgres/pg_hba.conf", "README.md"} {
+		if err := os.WriteFile(filepath.Join(prefix, file), []byte("secret of "+file), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	original := packagePrefixes
+	t.Cleanup(func() { packagePrefixes = original })
+	packagePrefixes = []string{prefix}
+
+	d := NewSeatbelt(filepath.Join(base, "slots"))
+	d.SearchPath = filepath.Join(prefix, "bin") + ":/usr/bin:/bin"
+	raw, _ := json.Marshal(Config{Dir: filepath.Join(base, "slots"), Network: NetworkNone})
+	slot, err := d.Create(context.Background(), raw, slotprotocol.CreateRequest{SlotID: "s1", Owner: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Destroy(context.Background(), raw, slot.Handle) })
+	run := func(script string) (string, int) {
+		return execIn(t, d, raw, slot.Handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", script, prefix}})
+	}
+	if out, code := run(`tool`); code != 0 || out != "tool-ran\n" {
+		t.Fatalf("prefix program: %d %q", code, out)
+	}
+	for _, file := range []string{"etc/nginx.conf", "var/postgres/pg_hba.conf", "README.md"} {
+		if out, _ := run(`cat "$0/` + file + `"`); strings.Contains(out, "secret of") {
+			t.Fatalf("read %s: %q", file, out)
+		}
+	}
+	if out, code := run(`ls "$0/var"`); code == 0 {
+		t.Fatalf("listed var: %q", out)
+	}
+}
+
+// Git in a slot commits as the daemon's user, as in a host worktree: the
+// slot's home has its own, empty otherwise.
+func TestSeatbeltCommitsAsTheUser(t *testing.T) {
+	d, raw, handle, _ := seatbeltSlot(t, Config{Network: NetworkNone})
+	host, err := exec.Command("git", "config", "--global", "--get", "user.email").Output()
+	if err != nil || strings.TrimSpace(string(host)) == "" {
+		t.Skip("no global Git identity on this host")
+	}
+	out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `cd "$HOME" && git init -q repo && cd repo && git -c user.useConfigOnly=true commit -q --allow-empty -m x && git log -1 --format=%ae`}})
+	if code != 0 || strings.TrimSpace(out) != strings.TrimSpace(string(host)) {
+		t.Fatalf("commit in the slot: %d %q", code, out)
+	}
+}

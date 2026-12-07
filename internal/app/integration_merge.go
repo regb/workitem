@@ -108,6 +108,13 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 		}
 		opts.Target = target.Branch
 	}
+	// The merge's commit is the merger's: without a Git identity it would
+	// fail only after the merge input was captured.
+	if m, err := a.ResolveItem(ctx, ResolveOptions{Selector: opts.Selector, CWD: opts.CWD, Env: opts.Env}); err == nil && m.Repository.ID != "" {
+		if err := a.storeGit().CommitIdentity(ctx, m.Repository.OperationalRoot()); err != nil {
+			return MergeResult{}, err
+		}
+	}
 	// A clone slot sees its upstream as it was when last refreshed: refresh
 	// it before the merge is attempted, so a refusal names current commits.
 	if err := a.refreshCloneBeforeMerge(ctx, ResolveOptions{Selector: opts.Selector, CWD: opts.CWD, Env: opts.Env}); err != nil {
