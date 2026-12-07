@@ -11,15 +11,18 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/creack/pty"
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/credential"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/placement"
+	"github.com/regb/workitem/internal/runtimepath"
 	"github.com/regb/workitem/internal/slotfiles"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
@@ -193,6 +196,13 @@ func (a *App) checkPlacementProfile(ctx context.Context, profile model.Placement
 			detail = "the slot reached " + strings.ReplaceAll(out, "\n", ", ")
 		}
 		add(PlacementCheck{Name: "isolation", OK: runErr == nil && out == "", Required: true, Detail: detail})
+	}
+	if isolation != "" && isolation != "none" && filepath.IsAbs(strings.TrimSpace(a.SelfPath)) {
+		phase("checking terminal agents")
+		add(a.checkTerminalAgents(ctx, func(ctx context.Context, request slotprotocol.ExecRequest, stdio slotprotocol.Stdio) (int, error) {
+			request.Dir = slot.Root
+			return backend.Exec(ctx, slot.Handle, request, stdio)
+		}))
 	}
 	if profile.CheckoutMode == "clone" {
 		// A clone's files are reached through wi's helper running in the
@@ -384,3 +394,87 @@ func (a *App) destroyOrphanSlot(ctx context.Context, backend *placement.Backend,
 	defer done()
 	return true, backend.Destroy(ctx, slot.Handle)
 }
+
+// checkTerminalAgents does in a slot what a TUI agent's start does: it runs
+// the agent's private tmux in a pseudo-terminal, and in its pane wi's own
+// executable, which opens a runtime log granted as a file, as drivers do.
+// A slot that fails runs its agents headless only: the check warns, it does
+// not refuse the profile (terminals may be off on purpose).
+func (a *App) checkTerminalAgents(ctx context.Context, exec func(context.Context, slotprotocol.ExecRequest, slotprotocol.Stdio) (int, error)) PlacementCheck {
+	check := PlacementCheck{Name: "terminal agents", Required: false}
+	fail := func(detail string) PlacementCheck {
+		check.Detail = detail + "; TUI agents cannot start in this slot, run them headless"
+		return check
+	}
+	self := filepath.Clean(strings.TrimSpace(a.SelfPath))
+	dir, err := os.MkdirTemp("/tmp", "wi-doctor-")
+	if err != nil {
+		return fail(err.Error())
+	}
+	defer os.RemoveAll(dir)
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	socket, logPath := filepath.Join(dir, "tmux.sock"), filepath.Join(dir, "runtime.log")
+	master, terminal, err := pty.Open()
+	if err != nil {
+		return fail("no pseudo-terminal: " + err.Error())
+	}
+	defer master.Close()
+	defer terminal.Close()
+	_ = pty.Setsize(master, &pty.Winsize{Rows: 24, Cols: 80})
+	var screen bytes.Buffer
+	drained := make(chan struct{})
+	go func() {
+		defer close(drained)
+		_, _ = io.Copy(&placementCheckOutput{buffer: &screen}, master)
+	}()
+	grants := []slotprotocol.Grant{
+		{Path: dir, Access: slotprotocol.GrantListen},
+		{Path: logPath, Access: slotprotocol.GrantWrite},
+		{Path: self, Access: slotprotocol.GrantExecute},
+	}
+	tmux := []string{"tmux", "-S", socket, "-f", "/dev/null"}
+	run, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	code, err := exec(run, slotprotocol.ExecRequest{
+		Argv:      append(append([]string(nil), tmux...), "new-session", "--", self, runtimepath.CheckCommand, logPath),
+		Env:       map[string]string{"TERM": "xterm-256color"},
+		Grants:    grants,
+		Terminals: true,
+		TTY:       true,
+	}, slotprotocol.Stdio{Stdin: terminal, Stdout: terminal, Stderr: terminal})
+	stop, stopCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer stopCancel()
+	_, _ = exec(stop, slotprotocol.ExecRequest{Argv: append(append([]string(nil), tmux...), "kill-server"), Grants: grants, Terminals: true}, slotprotocol.Stdio{Stdout: io.Discard, Stderr: io.Discard})
+	terminal.Close()
+	master.Close()
+	<-drained
+	written, _ := os.ReadFile(logPath)
+	switch {
+	case err != nil:
+		return fail(err.Error())
+	case strings.Contains(string(written), runtimepath.CheckLine):
+		check.OK, check.Detail = true, "a private tmux runs in a terminal and its pane opens a granted runtime log"
+		return check
+	case code != 0:
+		return fail(fmt.Sprintf("the private tmux exited with status %d: %s", code, lastLine(screen.String())))
+	default:
+		return fail("the pane could not open a granted runtime log: " + lastLine(screen.String()))
+	}
+}
+
+// lastLine is the last non-empty line of a terminal's output, its control
+// sequences dropped.
+func lastLine(screen string) string {
+	screen = terminalSequence.ReplaceAllString(screen, "")
+	lines := strings.FieldsFunc(screen, func(r rune) bool { return r == '\n' || r == '\r' })
+	for i := len(lines) - 1; i >= 0; i-- {
+		if line := strings.TrimSpace(lines[i]); line != "" && line != "[exited]" && line != "[terminated]" {
+			return line
+		}
+	}
+	return "no output"
+}
+
+var terminalSequence = regexp.MustCompile(`\x1b(\[[0-9;?>=]*[a-zA-Z]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][0-9A-B]|[=>])`)

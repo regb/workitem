@@ -4,14 +4,27 @@ package wimain
 
 import (
 	"context"
+	"fmt"
 	"os"
 
 	antigravitydriver "github.com/regb/workitem/internal/agentdriver/antigravity"
 	claudedriver "github.com/regb/workitem/internal/agentdriver/claude"
 	pidriver "github.com/regb/workitem/internal/agentdriver/pi"
 	"github.com/regb/workitem/internal/cli"
+	"github.com/regb/workitem/internal/nofollow"
+	"github.com/regb/workitem/internal/runtimepath"
 	"github.com/regb/workitem/internal/slotfiles"
 )
+
+func runtimeCheck(logPath string) error {
+	log, err := nofollow.OpenLog(logPath)
+	if err != nil {
+		return fmt.Errorf("runtime check: open runtime log: %w", err)
+	}
+	defer log.Close()
+	_, err = log.WriteString(runtimepath.CheckLine + "\n")
+	return err
+}
 
 // Run runs wi with args, its command line without the program name, and
 // returns its exit status. A test binary that stands in for the wi
@@ -47,6 +60,15 @@ func Run(ctx context.Context, args []string) int {
 			return 2
 		}
 		if err := run(ctx); err != nil {
+			os.Stderr.WriteString(err.Error() + "\n")
+			return 1
+		}
+		return 0
+	}
+	// The placement doctor's stand-in for a TUI agent's driver: in a
+	// terminal, it opens a runtime log the way drivers do.
+	if len(args) == 2 && args[0] == runtimepath.CheckCommand {
+		if err := runtimeCheck(args[1]); err != nil {
 			os.Stderr.WriteString(err.Error() + "\n")
 			return 1
 		}

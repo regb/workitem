@@ -109,6 +109,12 @@ wi placement doctor sandboxed
 wi new --place sandboxed --title 'Work in a sandbox' --start
 ```
 
+Besides isolation, the doctor checks that a TUI agent can start in a slot:
+it runs the agent's private tmux in a pseudo-terminal, and in its pane wi's
+own executable opening a runtime log granted as a file, as an agent's driver
+does. A failure is a warning, not a refusal (`terminals` may be off on
+purpose): it names why, and the profile's agents then run headless only.
+
 Every process of the slot runs on the daemon's host under a policy that
 denies by default. It allows:
 

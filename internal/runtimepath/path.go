@@ -57,3 +57,11 @@ func Credential(itemID, runtimeID string) string {
 func DiagnosticLog(itemID, runtimeID string) string {
 	return path.Join("items", itemID, "runtimes", runtimeID, "runtime.log")
 }
+
+// CheckCommand is the wi command the placement doctor runs in a slot in
+// place of a TUI agent's driver: in the agent's private tmux, it opens a
+// runtime log the way drivers do and writes CheckLine to it.
+const CheckCommand = "internal-runtime-check"
+
+// CheckLine is what CheckCommand writes to its log.
+const CheckLine = "wi runtime check: terminal and log"

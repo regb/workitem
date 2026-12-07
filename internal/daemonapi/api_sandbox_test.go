@@ -330,10 +330,35 @@ func TestPlacementDoctorChecksSandbox(t *testing.T) {
 			t.Errorf("repository files note: %v", check)
 		}
 	}
-	for _, name := range []string{"isolation", "file helper", "export checks", "repository files"} {
+	for _, name := range []string{"isolation", "file helper", "export checks", "repository files", "terminal agents"} {
 		if !seen[name] {
 			t.Errorf("no %s check", name)
 		}
+	}
+	// A TUI agent's start works: its private tmux in a terminal, and a
+	// runtime log its driver opens as a granted file.
+	for _, check := range checks {
+		if check.Name == "terminal agents" && !check.Ok {
+			t.Errorf("terminal agents: %v", check)
+		}
+	}
+	// With terminals off, TUI agents cannot start: the doctor warns, and
+	// the profile stays usable.
+	settings, err := structpb.NewStruct(map[string]any{"dir": f.slots, "executables": []any{f.probe}, "network": sandbox.NetworkNone, "terminals": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "headless-only", Driver: "seatbelt", CheckoutMode: "clone", Reuse: "none", Isolation: "process", Config: settings}})
+	job = apitest.Wait(t, f.Clients, call(t, f.Clients.Placements.CheckPlacementProfile, &v1.CheckPlacementProfileRequest{Profile: "headless-only"}).Job)
+	warned := false
+	for _, check := range job.GetPlacementCheck().GetChecks() {
+		if check.Name == "terminal agents" {
+			warned = !check.Ok && !check.Required && strings.Contains(check.Detail, "run them headless")
+			t.Logf("terminals off: %s", check.Detail)
+		}
+	}
+	if !warned || !job.GetPlacementCheck().GetOk() {
+		t.Errorf("terminals off: %v", job.GetPlacementCheck())
 	}
 }
 
