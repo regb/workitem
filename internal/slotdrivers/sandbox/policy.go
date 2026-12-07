@@ -22,8 +22,13 @@ type Policy struct {
 	Bin string
 	// Executables may be read and run; Requires of each may be read and run.
 	Executables []Executable
-	Read        []Path
-	Write       []Path
+	// ToolDirs may be read and run from, with what is under them: the
+	// system's and package managers' programs. ToolLinks are the links
+	// they are named through.
+	ToolDirs  []Path
+	ToolLinks []string
+	Read      []Path
+	Write     []Path
 	// Connect are Unix sockets the process may connect to.
 	Connect []string
 	// Listen are directories where it may create and use Unix sockets.
@@ -51,7 +56,7 @@ type Policy struct {
 func (p Policy) links() []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, link := range p.Links {
+	for _, link := range append(append([]string(nil), p.Links...), p.ToolLinks...) {
 		if !seen[link] {
 			seen[link] = true
 			out = append(out, link)
@@ -69,7 +74,7 @@ func (p Policy) links() []string {
 }
 
 func (p Policy) execPaths() []Path {
-	paths := []Path{}
+	paths := append([]Path(nil), p.ToolDirs...)
 	for _, executable := range p.Executables {
 		paths = append(paths, Path{Path: executable.Path})
 		paths = append(paths, executable.Requires...)

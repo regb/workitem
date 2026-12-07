@@ -55,6 +55,19 @@ type Resolver struct {
 	// NixStore runs nix-store; empty looks it up on PATH and in the
 	// default profile.
 	NixStore string
+	// Covered are directories a slot may already read and run from: an
+	// executable in one needs no closure of its own.
+	Covered []Path
+}
+
+// covered reports path inside one of r.Covered.
+func (r Resolver) covered(path string) bool {
+	for _, dir := range r.Covered {
+		if dir.Dir && within(path, dir.Path) {
+			return true
+		}
+	}
+	return false
 }
 
 // Resolve finds name (a name on PATH or an absolute path) and its closure.
@@ -88,9 +101,11 @@ func (r Resolver) Resolve(ctx context.Context, name string) (Executable, error) 
 	if !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
 		return Executable{}, fmt.Errorf("%s is not an executable file", resolved)
 	}
-	requires, err := r.closure(ctx, resolved, 0)
-	if err != nil {
-		return Executable{}, err
+	var requires []Path
+	if !r.covered(resolved) {
+		if requires, err = r.closure(ctx, resolved, 0); err != nil {
+			return Executable{}, err
+		}
 	}
 	links, err := symlinkChain(found)
 	if err != nil {

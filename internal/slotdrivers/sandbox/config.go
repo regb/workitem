@@ -1,8 +1,9 @@
 // Package sandbox holds the process sandbox slot drivers: seatbelt on macOS
 // (sandbox-exec) and bwrap on Linux (bubblewrap). Both run every process of
 // a slot on the daemon's host under a policy that denies by default and
-// grants the slot's own directory, the host paths each exec names, an
-// enumerated set of executables with what they load, and a network rule.
+// grants the slot's own directory, the host paths each exec names, the
+// programs it may run (the system's and package managers' by default, or an
+// enumerated set) with what they load, and a network rule.
 //
 // A slot is a directory on the host disk, laid out by the directory driver:
 // DIR/SLOT/root is the slot's root, writable inside, holding the checkout,
@@ -35,6 +36,19 @@ const (
 	NetworkOutbound = "outbound"
 )
 
+// What a slot may run beyond the executables it names.
+const (
+	// ExecutablesSystem, the default, lets a slot run every program the
+	// system and its package managers hold: the system's directories,
+	// /nix/store, Homebrew's, /usr/local, every directory on the daemon's
+	// PATH outside the home directory, and each program of the PATH
+	// directories inside it, one by one.
+	ExecutablesSystem = "system"
+	// ExecutablesListed lets a slot run DefaultExecutables and the
+	// profile's executables only.
+	ExecutablesListed = "listed"
+)
+
 // DefaultExecutables are resolved on the daemon's PATH when a slot is
 // created: the shells, Git, and the base tools wi's own scripts and an
 // agent's shell commands use. A name not found is left out.
@@ -55,6 +69,9 @@ type Config struct {
 	// Executables are added to DefaultExecutables: names looked up on the
 	// daemon's PATH, or absolute paths. Each may be run, with what it loads.
 	Executables []string `json:"executables,omitempty"`
+	// ExecutablesDefault is what a slot may run besides: system (the
+	// default) or listed.
+	ExecutablesDefault string `json:"executables_default,omitempty"`
 	// Read and Write are further host paths the slot may read, or read and
 	// write: a file exactly, a directory and what is under it.
 	Read  []string `json:"read,omitempty"`
@@ -82,6 +99,10 @@ type Config struct {
 
 var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 var homeName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// SystemExecutables reports whether a slot may run the system's and package
+// managers' programs, the default.
+func (c Config) SystemExecutables() bool { return c.ExecutablesDefault != ExecutablesListed }
 
 // TerminalsAllowed reports whether a TUI agent's private tmux may create
 // pseudo-terminals, on by default.
@@ -117,6 +138,11 @@ func (c Config) Validate() error {
 	}
 	if len(c.Executables) > 64 || len(c.Read) > 64 || len(c.Write) > 64 || len(c.Home) > 64 || len(c.Environment) > 64 {
 		return fmt.Errorf("sandbox config: at most 64 entries per setting")
+	}
+	switch c.ExecutablesDefault {
+	case "", ExecutablesSystem, ExecutablesListed:
+	default:
+		return fmt.Errorf("sandbox config: executables_default must be %s or %s", ExecutablesSystem, ExecutablesListed)
 	}
 	for _, name := range c.Executables {
 		if name == "" || strings.ContainsRune(name, 0) || (strings.ContainsRune(name, '/') && !absolute(name)) {

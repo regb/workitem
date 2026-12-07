@@ -115,12 +115,25 @@ denies by default. It allows:
 - the slot's root (`DIR/SLOT/root`: the clone, a private home and tmp),
   read and write;
 - reading `/` as a literal, the system's libraries, data and configuration;
-- running an enumerated set of executables, each with what it loads (its
-  dynamic libraries, its script interpreter, its whole Nix closure): the
-  shells, Git and base tools found on the daemon's PATH, the profile's
-  `executables`, and what wi grants per exec (its own executable, an agent
-  driver). They are linked into a read-only `bin` first on the slot's PATH.
-  Programs the slot writes itself run only with `exec_slot`;
+- running the host's programs. By default (`executables_default` is
+  `system`) that is everything in the system's and package managers'
+  directories (`/bin`, `/sbin`, `/usr/bin`, `/usr/sbin`, `/usr/libexec`,
+  `/usr/local`, `/opt/homebrew`, `/opt/local`, `/nix/store`, the Command
+  Line Tools and Xcode's developer directory) and in every directory on the
+  daemon's PATH outside the home directory, read and run whole, and on the
+  slot's PATH in the daemon's order. A PATH directory inside the home
+  directory (`~/.local/bin`, `~/go/bin`) is never granted whole: each of its
+  programs is, with what it loads, linked into the slot's `bin`, and the
+  rest of the home directory stays out of reach. With `executables_default`
+  `listed`, the slot runs only an enumerated set: the shells, Git and base
+  tools found on the daemon's PATH and the profile's `executables`. Either
+  way the profile's `executables` and what wi grants per exec (its own
+  executable, an agent driver) are added, each with what it loads (its
+  dynamic libraries, its script interpreter, its whole Nix closure), and
+  linked into a read-only `bin` first on the slot's PATH. Programs the slot
+  writes itself run only with `exec_slot`. Running a program grants it
+  nothing more: it runs under the same policy, so `osascript`, `open` or
+  `security` reach no other application, nor the Keychain;
 - what wi grants each exec, by exact path: for an agent, its runtime socket
   directory (listen), its credential file (read), its conversation and log
   (write) and the daemon's API socket (connect); for a command run as the
@@ -170,6 +183,11 @@ Limits of `process` isolation, by design:
   copied into every slot of the repository, as into a worktree. The network
   rule decides where they can go from there; the placement doctor names the
   repositories that default to a sandbox profile and have such files.
+- Running the system's programs makes their directories readable whole:
+  `/nix/store` and Homebrew's among them. Every local process can read them
+  already, but a secret that ended up there (a Nix configuration holding a
+  token, say) is readable in the slot too, and the network rule decides
+  where it can go. Use `executables_default` `listed` for untrusted work.
 
 Settings:
 
@@ -177,6 +195,7 @@ Settings:
 | --- | --- |
 | `dir` | Holds the slots. Absolute; keep it short. |
 | `executables` | Names on the daemon's PATH or absolute paths, added to the defaults. |
+| `executables_default` | `system` (the default): the system's, package managers' and the daemon's PATH programs. `listed`: only the shells, Git, base tools and `executables`. |
 | `read`, `write` | Further host paths, a file exactly or a directory with what is under it. Refused: `/` and top-level directories; the home directory, a directory directly in it and its secret directories (`~/.ssh`, `~/.gnupg`, `~/.aws` and the like); wi's own data, configuration, state, cache and runtime directories, and anything above them. |
 | `home` | Paths in the slot's home linked to host files when the slot is created, such as an agent's login. Their targets are readable, under the same refusals as `read`; list them in `write` too when the agent updates them. |
 | `environment` | Variables for every process; `{root}`, `{home}` and `{tmp}` expand. Not for secrets. |

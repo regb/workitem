@@ -139,6 +139,9 @@ type meta struct {
 	// PATH the executables were resolved on.
 	PATH        string       `json:"path"`
 	Executables []Executable `json:"executables"`
+	// Tools are the program directories a slot that runs the system's
+	// programs may run from: none when the profile lists its executables.
+	Tools tools `json:"tools,omitzero"`
 }
 
 type slotPaths struct {
@@ -222,6 +225,10 @@ func (d Driver) prepare(ctx context.Context, c Config, p slotPaths) error {
 	}
 	m := meta{PATH: d.searchPath()}
 	resolver := Resolver{PATH: m.PATH}
+	if c.SystemExecutables() {
+		m.Tools = d.findTools(m.PATH)
+		resolver.Covered = m.Tools.Dirs
+	}
 	// The profile's executables come first: one named like a default
 	// replaces it.
 	names := append(append([]string(nil), c.Executables...), defaultExecutables()...)
@@ -234,6 +241,18 @@ func (d Driver) prepare(ctx context.Context, c Config, p slotPaths) error {
 		if err != nil {
 			return fmt.Errorf("executable %s: %w", name, err)
 		}
+		if seen[executable.Name] {
+			continue
+		}
+		seen[executable.Name] = true
+		m.Executables = append(m.Executables, executable)
+		if err := link(p.bin, executable.Name, executable.Path); err != nil {
+			return err
+		}
+	}
+	// The programs of the PATH directories inside the home directory, one
+	// by one, after the named ones.
+	for _, executable := range d.homeTools(ctx, resolver, m.Tools.Home) {
 		if seen[executable.Name] {
 			continue
 		}
@@ -406,10 +425,12 @@ func (d Driver) prepareExec(ctx context.Context, c Config, p slotPaths, request 
 	if err != nil {
 		return policy, nil, err
 	}
+	policy.ToolDirs, policy.ToolLinks = m.Tools.Dirs, m.Tools.Links
 	home, tmp := filepath.Join(p.root, HomeDir), filepath.Join(p.root, TmpDir)
+	searchPath := append([]string{p.bin}, m.Tools.PATH...)
 	env := map[string]string{
 		"HOME": home, "TMPDIR": tmp,
-		"PATH":  p.bin + ":/usr/bin:/bin:/usr/sbin:/sbin",
+		"PATH":  strings.Join(append(searchPath, "/usr/bin", "/bin", "/usr/sbin", "/sbin"), ":"),
 		"SHELL": firstShell(policy),
 	}
 	if u, err := user.Current(); err == nil {

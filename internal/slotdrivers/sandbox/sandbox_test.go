@@ -287,8 +287,25 @@ func TestSeatbeltEnclosesTheSlot(t *testing.T) {
 	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `ln -s "$0" "$HOME/planted" && cat "$HOME/planted"`, secret}}); code == 0 {
 		t.Fatalf("followed a planted link: %q", out)
 	}
-	// Executables outside the enumerated set do not run.
-	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `/usr/bin/osascript -e 1`}}); code == 0 {
+	// The system's programs run; what they could reach beyond the slot
+	// is still refused: other applications, the Keychain, the user's files.
+	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `/usr/bin/osascript -e 1`}}); code != 0 || out != "1\n" {
+		t.Fatalf("a system program: %d %q", code, out)
+	}
+	for _, script := range []string{
+		`/usr/bin/osascript -e 'tell application "System Events" to get name of every process'`,
+		`/usr/bin/security find-generic-password -s wi-sandbox-test-none`,
+		`/usr/bin/open -g -a TextEdit`,
+		`/usr/bin/less "$0" </dev/null`,
+	} {
+		// less reports a refused file and exits 0.
+		if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", script, secret}}); strings.Contains(out, "content of secret") || code == 0 && !strings.Contains(out, "not permitted") {
+			t.Fatalf("%s reached beyond the slot: %q", script, out)
+		}
+	}
+	// With executables listed, a program outside them does not run.
+	listed, listedRaw, listedHandle, _ := seatbeltSlot(t, Config{Network: NetworkNone, ExecutablesDefault: ExecutablesListed})
+	if out, code := execIn(t, listed, listedRaw, listedHandle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `/usr/bin/osascript -e 1`}}); code == 0 {
 		t.Fatalf("ran an executable that was not granted: %q", out)
 	}
 	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `printf '#!/bin/sh\necho "$@"\n' > "$HOME/e" && chmod +x "$HOME/e" && "$HOME/e" ran`}}); code == 0 {
@@ -600,4 +617,76 @@ func TestProtectedPathsSeeThroughLinks(t *testing.T) {
 			t.Errorf("%s: %v", path, err)
 		}
 	}
+}
+
+// A slot runs the programs of the PATH directories in the home directory
+// one by one, never the directories whole, and nothing of wi's own.
+func TestSystemExecutablesKeepTheHomeDirectory(t *testing.T) {
+	requireSeatbelt(t)
+	base := shortDir(t)
+	home := filepath.Join(base, "home")
+	homeBin := filepath.Join(home, ".local", "bin")
+	outsideBin := filepath.Join(base, "tools", "bin")
+	wiRoot := filepath.Join(base, "wi")
+	wiBin := filepath.Join(wiRoot, "bin")
+	for _, dir := range []string{homeBin, outsideBin, wiBin, filepath.Join(home, ".ssh")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(path, content string, mode os.FileMode) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(homeBin, "hometool"), "#!/bin/sh\necho home-tool-ran\n", 0o755)
+	write(filepath.Join(homeBin, "notes.txt"), "not a program", 0o644)
+	write(filepath.Join(home, ".ssh", "key"), "#!/bin/sh\necho key\n", 0o755)
+	if err := os.Symlink(filepath.Join(home, ".ssh", "key"), filepath.Join(homeBin, "sshkey")); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(home, "private"), "content of private", 0o600)
+	write(filepath.Join(outsideBin, "outsidetool"), "#!/bin/sh\necho outside-tool-ran\n", 0o755)
+	write(filepath.Join(wiBin, "witool"), "#!/bin/sh\necho wi-tool-ran\n", 0o755)
+
+	d := NewSeatbelt(filepath.Join(base, "slots"))
+	d.SearchPath = strings.Join([]string{homeBin, outsideBin, wiBin, "/usr/bin", "/bin"}, ":")
+	d.Protected = Protected{Home: home, Roots: []string{wiRoot}}
+
+	found := d.findTools(d.SearchPath)
+	resolvedOutside, _ := filepath.EvalSymlinks(outsideBin)
+	if !containsPath(found.Dirs, resolvedOutside) || containsPath(found.Dirs, homeBin) || containsPath(found.Dirs, wiBin) {
+		t.Fatalf("tool directories %v", found.Dirs)
+	}
+	if len(found.Home) != 1 || found.Home[0] != homeBin || len(found.PATH) != 3 || found.PATH[0] != outsideBin {
+		t.Fatalf("home %v, PATH %v", found.Home, found.PATH)
+	}
+
+	raw, _ := json.Marshal(Config{Dir: filepath.Join(base, "slots"), Network: NetworkNone})
+	slot, err := d.Create(context.Background(), raw, slotprotocol.CreateRequest{SlotID: "s1", Owner: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Destroy(context.Background(), raw, slot.Handle) })
+	run := func(script string) (string, int) {
+		return execIn(t, d, raw, slot.Handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", script, home}})
+	}
+	if out, code := run(`hometool && outsidetool`); code != 0 || out != "home-tool-ran\noutside-tool-ran\n" {
+		t.Fatalf("PATH programs: %d %q", code, out)
+	}
+	for _, script := range []string{`witool`, `sshkey`, `cat "$0/private"`, `ls "$0/.local/bin"`, `cat "$0/.local/bin/notes.txt"`} {
+		if out, code := run(script); code == 0 {
+			t.Fatalf("%s: %q", script, out)
+		}
+	}
+}
+
+func containsPath(paths []Path, path string) bool {
+	for _, p := range paths {
+		if p.Path == path {
+			return true
+		}
+	}
+	return false
 }
