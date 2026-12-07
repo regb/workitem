@@ -48,6 +48,13 @@ func RunIsolatedTests(run func() int) (code int) {
 			return 1
 		}
 	}
+	// Commits need an identity: without one Git guesses it from the user and
+	// host names, and refuses when the host has no domain. A repository's
+	// own configuration still overrides this one.
+	if err := os.WriteFile(filepath.Join(root, "home", ".gitconfig"), []byte("[user]\n\tname = wi tests\n\temail = wi-tests@example.invalid\n"), 0o600); err != nil {
+		fmt.Fprintln(os.Stderr, "isolate tests:", err)
+		return 1
+	}
 	// Preserve only the shared Go compiler/module caches, not installation
 	// destinations. This keeps real-binary tests offline after changing HOME.
 	if output, err := exec.Command("go", "env", "GOCACHE", "GOMODCACHE").Output(); err == nil {
