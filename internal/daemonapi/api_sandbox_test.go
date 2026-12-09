@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -453,8 +454,11 @@ EOF`, secret, conversation, logPath, sockets, filepath.Base(session)))
 			t.Fatal(err)
 		}
 	}
+	// The script's text, already in the conversation, names each result
+	// with "=$?": the answer is there once one carries a status.
+	answered := regexp.MustCompile(`swap-conversation=[0-9]`)
 	answer := ""
-	for deadline := time.Now().Add(20 * time.Second); !strings.Contains(answer, "swap-conversation="); time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); !answered.MatchString(answer); time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("no answer to the planting: %q", answer)
 		}
