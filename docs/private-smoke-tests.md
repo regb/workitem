@@ -30,6 +30,15 @@ directory. A surviving or unverifiable process fails the test run and preserves
 its root. Successful fallback cleanup reports
 the number of processes it found, so fixture leaks are visible in test output.
 
+A run whose supervisor is itself killed (SIGKILL, a closed terminal) cannot
+clean up. Each root records its supervisor's pid and start time in
+`supervisor`, and every isolated run first sweeps the `/tmp/wi-tests-*` roots of
+this user whose supervisor is gone: it stops the tmux servers on the root's
+sockets, then the processes running the root's executables and their
+descendants, and removes the root. A root without that file is left alone,
+since a run may be starting in it. Real-binary fixtures live inside the run's
+root, so the sweep covers their daemons too.
+
 Cleanup selects kernel executable paths, not process names or argv text. It
 checks each process's recorded start identity and executable again before each
 signal. Each sweep gives TERM three seconds, then KILL three seconds. Cleanup

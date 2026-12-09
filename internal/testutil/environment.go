@@ -36,6 +36,8 @@ func RunIsolatedTests(run func() int) (code int) {
 	if _, ok := isolatedRoot(); ok {
 		return run()
 	}
+	// Clean up after earlier runs that were killed before their own cleanup.
+	SweepStaleRoots("/tmp", os.Stderr)
 	root, err := os.MkdirTemp("/tmp", "wi-tests-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "isolate tests:", err)
@@ -50,6 +52,10 @@ func RunIsolatedTests(run func() int) (code int) {
 		}
 		_ = os.RemoveAll(root)
 	}()
+	if err := recordSupervisor(root); err != nil {
+		fmt.Fprintln(os.Stderr, "isolate tests:", err)
+		return 1
+	}
 	for _, part := range []string{"home", "data", "config", "cache", "state", "run", "pi", "tmux"} {
 		if err := os.Mkdir(filepath.Join(root, part), 0700); err != nil {
 			fmt.Fprintln(os.Stderr, "isolate tests:", err)

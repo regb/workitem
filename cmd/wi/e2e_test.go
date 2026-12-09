@@ -33,10 +33,9 @@ func newBinaryFixture(t *testing.T) *binaryFixture {
 	if testing.Short() {
 		t.Skip("real-binary API smoke test")
 	}
-	root, err := os.MkdirTemp("/tmp", "wi-bin-api-")
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Inside the isolated root: a run killed before its cleanup leaves the
+	// fixture to the next run's sweep of that root.
+	root := testutil.ShortTempDir(t)
 	binaries := apitest.Build(t)
 	f := &binaryFixture{root: root, wi: binaries.Wi, driver: binaries.Driver, source: filepath.Join(root, "source"), t: t}
 	t.Cleanup(func() {
@@ -57,7 +56,6 @@ func newBinaryFixture(t *testing.T) *binaryFixture {
 			_ = tmux.Run()
 		}
 		time.Sleep(150 * time.Millisecond)
-		_ = os.RemoveAll(root)
 	})
 	f.env = testutil.IsolatedEnvironment(os.Environ(), root)
 	for _, part := range []string{"home", "data", "config/wi", "cache", "state", "run", "pi", "tmux", "source"} {
@@ -79,6 +77,7 @@ func newBinaryFixture(t *testing.T) *binaryFixture {
 	f.run("list", "--json") // Read-only commands also exercise isolated daemon autostart.
 	f.run("daemon", "start")
 	f.socket, _ = coordinator.SocketPath(filepath.Join(root, "run"), filepath.Join(root, "data", "wi"))
+	var err error
 	f.clients, err = apitransport.NewClients(f.socket, credential.Source(credential.OperatorFile(filepath.Join(root, "data", "wi")), credential.Operator))
 	if err != nil {
 		t.Fatal(err)
