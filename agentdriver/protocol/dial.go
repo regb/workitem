@@ -38,13 +38,33 @@ func DialRuntimeSocket(ctx context.Context, path string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	bound := ""
-	if addr, ok := conn.RemoteAddr().(*net.UnixAddr); ok && addr != nil {
-		bound = addr.Name
-	}
+	bound := peerName(conn)
 	if bound == "" || filepath.Dir(filepath.Clean(bound)) != dir {
 		conn.Close()
 		return nil, fmt.Errorf("runtime socket %s leads to a socket bound elsewhere (%q)", path, bound)
 	}
 	return conn, nil
+}
+
+// peerName is the name the peer bound, asked of the kernel. Not
+// RemoteAddr: when getpeername fails, as once the peer has closed, the
+// dialer fills that in with the path dialed, which would pass any check.
+func peerName(conn net.Conn) string {
+	unixConn, ok := conn.(*net.UnixConn)
+	if !ok {
+		return ""
+	}
+	raw, err := unixConn.SyscallConn()
+	if err != nil {
+		return ""
+	}
+	name := ""
+	_ = raw.Control(func(fd uintptr) {
+		if sa, err := syscall.Getpeername(int(fd)); err == nil {
+			if unix, ok := sa.(*syscall.SockaddrUnix); ok {
+				name = unix.Name
+			}
+		}
+	})
+	return name
 }
