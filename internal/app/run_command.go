@@ -49,7 +49,7 @@ func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command strin
 		if a.APISocketPath != "" {
 			req.Grants = append(req.Grants, slotprotocol.Grant{Path: a.APISocketPath, Access: slotprotocol.GrantConnect})
 		}
-		if req.Explicit, err = a.repositoryVariableNames(ctx, m.Repository.ID); err != nil {
+		if req.Explicit, err = a.explicitVariableNames(ctx, m); err != nil {
 			return 0, err
 		}
 	}

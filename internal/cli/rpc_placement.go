@@ -55,7 +55,7 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 	}
 	fs := newFlagSet("placement profile "+action, cfg.Stderr)
 	var driver, label, checkout, isolation, reuse string
-	var settings, passEnvironment repeatFlag
+	var settings, passEnvironment, environment repeatFlag
 	if action != "remove" {
 		fs.StringVar(&driver, "driver", "host", "slot driver")
 		fs.StringVar(&label, "label", "", "label")
@@ -63,6 +63,7 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 		fs.StringVar(&isolation, "isolation", "", "isolation policy")
 		fs.StringVar(&reuse, "reuse", "", "slot reuse policy")
 		fs.Var(&passEnvironment, "pass-environment", "environment variable name; repeatable")
+		fs.Var(&environment, "env", "environment variable NAME=VALUE for the profile's agents and commands; repeatable")
 		fs.Var(&settings, "set", "driver config KEY=VALUE; repeatable")
 	}
 	if err := rpcParse(fs, args); err != nil {
@@ -84,6 +85,14 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 			parsed = value
 		}
 		values[key] = parsed
+	}
+	env := map[string]string{}
+	for _, entry := range environment {
+		key, value, ok := strings.Cut(entry, "=")
+		if !ok || strings.TrimSpace(key) == "" {
+			return usageErr{errors.New("placement profile environment uses NAME=VALUE")}
+		}
+		env[key] = value
 	}
 	current, err := cfg.API.Placements.ListPlacementProfiles(ctx, rpcRequest(cfg, &v1.ListPlacementProfilesRequest{}))
 	if err != nil {
@@ -107,7 +116,7 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 	if err != nil {
 		return err
 	}
-	profile := &v1.PlacementProfile{Name: name, Driver: driver, Label: label, Config: config, PassEnvironment: passEnvironment, CheckoutMode: checkout, Isolation: isolation, Reuse: reuse}
+	profile := &v1.PlacementProfile{Name: name, Driver: driver, Label: label, Config: config, PassEnvironment: passEnvironment, Environment: env, CheckoutMode: checkout, Isolation: isolation, Reuse: reuse}
 	value, err := cfg.API.Placements.PutPlacementProfile(ctx, rpcRequest(cfg, &v1.PutPlacementProfileRequest{Profile: profile, ExpectedRevision: &current.Msg.Revision}))
 	if err != nil {
 		return err

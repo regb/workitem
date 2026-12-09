@@ -38,6 +38,27 @@ refused on non-enclosing driver slots, so their agents run headless.
 Relayed transports and prepared images belong to later milestones. The
 directory driver does not allocate a terminal.
 
+## Profile environment
+
+A profile's `environment` (`--env NAME=VALUE`, repeatable) sets variables for
+the agents and `wi run` commands of items placed with it, whatever the driver,
+the built-in `host` included. They apply last, over the daemon's environment,
+the repository's variables and direnv, and cross into an enclosing slot like
+the repository's. They are pinned on each claim when it is made: editing the
+profile changes later claims only. Changing a profile's environment is the
+installation admin's, since it acts on every item placed with it. Values are
+visible to whoever may view the profile: name paths, not secrets.
+
+For example, items placed with a reviewer profile can run `gh` as a bot,
+whose token a service keeps fresh in its own gh configuration directory:
+
+```bash
+wi placement profile add reviewer --env GH_CONFIG_DIR=$HOME/.config/reviewer/gh
+```
+
+A prompt template's `placement: reviewer` frontmatter creates its items
+with that profile, unless the creation names one with `--place`.
+
 ## Clone mode
 
 A `clone` profile's slot holds its own repository at `ROOT/checkout`, with no
@@ -165,7 +186,7 @@ reachable: wi's data root and database, the operator's credential, other
 items' credentials and slots, the coordinator's private socket, the user's
 tmux, and the home directory with agents' configuration. The daemon's
 environment does not cross: a process gets wi's `WI_*` variables, the
-repository's variables, the profile's `pass_environment`, `TERM` and
+repository's variables, the profile's `environment` and `pass_environment`, `TERM` and
 `COLORTERM`, and the sandbox's own `HOME`, `TMPDIR`, `PATH` and `SHELL`.
 The daemon's certificate bundle variables (`SSL_CERT_FILE`,
 `NIX_SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`,

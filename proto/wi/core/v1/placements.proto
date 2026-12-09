@@ -27,6 +27,11 @@ message PlacementProfile {
   string checkout_mode = 6;
   string isolation = 7;
   string reuse = 8;
+  // environment sets variables for the agents and commands of items placed
+  // with this profile, over every other source, direnv included. Pinned on
+  // each claim when it is made. Values are visible to whoever may view the
+  // profile: name paths, not secrets.
+  map<string, string> environment = 9;
 }
 message Placement {
   string profile = 1;

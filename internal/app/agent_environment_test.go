@@ -223,6 +223,25 @@ func TestAgentRuntimeEnvironmentSetsTheRepositoryVariablesBeforeDirenv(t *testin
 	}
 }
 
+// The placement's variables apply over direnv and the repository's.
+func TestAgentRuntimeEnvironmentSetsThePlacementVariablesLast(t *testing.T) {
+	path := t.TempDir()
+	d := &runtimeDirenv{status: direnvpkg.Status{Found: true, Allowed: true, RCPath: path + "/.envrc"}, env: map[string]string{"GH_CONFIG_DIR": "from-envrc", "PORT": "from-envrc"}}
+	a := &App{Preparation: runtimeHooks(t, d), RepositoryEnvironment: func(context.Context, string) ([]model.EnvVar, error) {
+		return []model.EnvVar{{Key: "GH_CONFIG_DIR", Value: "from-repository"}}, nil
+	}}
+	m := withRepository(claimedManifest(path), "01KZYHGDCECSFS4BJ2SNTQP49V")
+	m.Checkout.Claim.Placement = &model.Placement{Profile: "reviewer", Driver: "host", Environment: map[string]string{"GH_CONFIG_DIR": "/bot/gh"}}
+	env, _, _, err := a.agentRuntimeEnvironment(context.Background(), m, agent.ModeHeadless)
+	if err != nil || env["GH_CONFIG_DIR"] != "/bot/gh" || env["PORT"] != "from-envrc" {
+		t.Fatalf("env=%v err=%v", env, err)
+	}
+	names, err := a.explicitVariableNames(context.Background(), m)
+	if err != nil || !slices.Equal(names, []string{"GH_CONFIG_DIR"}) {
+		t.Fatalf("explicit=%v err=%v", names, err)
+	}
+}
+
 func TestAgentRuntimeEnvironmentKeepsWiOnPath(t *testing.T) {
 	for _, tt := range []struct{ name, self, path, project, want string }{
 		{"stale server", "/home/user/go/bin/wi", "/clean/bin", "", "/home/user/go/bin:/clean/bin"},

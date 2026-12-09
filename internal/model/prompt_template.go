@@ -51,6 +51,8 @@ type RenderedPromptTemplate struct {
 	Labels        []string               `yaml:"labels"`
 	Access        string                 `yaml:"access"`
 	Upstream      string                 `yaml:"upstream"`
+	// Placement is the placement profile its items are created with.
+	Placement string `yaml:"placement"`
 }
 
 var promptTemplateName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
@@ -132,6 +134,7 @@ func parsePromptTemplate(content string) (RenderedPromptTemplate, error) {
 			Labels      []string  `yaml:"labels"`
 			Access      string    `yaml:"access"`
 			Upstream    string    `yaml:"upstream"`
+			Placement   string    `yaml:"placement"`
 		}
 		dec := yaml.NewDecoder(strings.NewReader(header))
 		dec.KnownFields(true)
@@ -156,9 +159,9 @@ func parsePromptTemplate(content string) (RenderedPromptTemplate, error) {
 				return out, fmt.Errorf("template inputs: %w", err)
 			}
 		}
-		out = RenderedPromptTemplate{Inputs: inputs, Body: strings.Join(lines[end+1:], "\n"), Title: meta.Title, Description: meta.Description, AgentProfile: meta.Agent, Model: meta.Model, Reasoning: meta.Reasoning, Labels: meta.Labels, Access: meta.Access, Upstream: meta.Upstream}
+		out = RenderedPromptTemplate{Inputs: inputs, Body: strings.Join(lines[end+1:], "\n"), Title: meta.Title, Description: meta.Description, AgentProfile: meta.Agent, Model: meta.Model, Reasoning: meta.Reasoning, Labels: meta.Labels, Access: meta.Access, Upstream: meta.Upstream, Placement: meta.Placement}
 	}
-	metadata := strings.Join([]string{out.Title, out.Description, out.AgentProfile, out.Model, out.Reasoning, out.Access, out.Upstream, strings.Join(out.Labels, "\n")}, "\n")
+	metadata := strings.Join([]string{out.Title, out.Description, out.AgentProfile, out.Model, out.Reasoning, out.Access, out.Upstream, out.Placement, strings.Join(out.Labels, "\n")}, "\n")
 	if err := validatePromptIncludeSyntax(out.Body); err != nil {
 		return out, err
 	}
@@ -202,7 +205,7 @@ func RenderPromptTemplate(content string, variables map[string]string) (Rendered
 func renderParsedPrompt(out RenderedPromptTemplate, variables map[string]string) (RenderedPromptTemplate, error) {
 	out.Labels = append([]string(nil), out.Labels...)
 	var err error
-	for field, value := range map[string]string{"access": out.Access, "labels": strings.Join(out.Labels, "\n"), "agent": out.AgentProfile, "model": out.Model, "reasoning": out.Reasoning, "upstream": out.Upstream} {
+	for field, value := range map[string]string{"access": out.Access, "labels": strings.Join(out.Labels, "\n"), "agent": out.AgentProfile, "model": out.Model, "reasoning": out.Reasoning, "upstream": out.Upstream, "placement": out.Placement} {
 		for _, key := range PromptTemplateVariableNames(value) {
 			if !ReservedPromptTemplateVariable(key) {
 				return out, fmt.Errorf("template field %s cannot use caller variable %q; only built-in variables are allowed", field, key)
@@ -221,7 +224,7 @@ func renderParsedPrompt(out RenderedPromptTemplate, variables map[string]string)
 	}
 	out.Body, out.Title, out.Description = expand(out.Body), expand(out.Title), expand(out.Description)
 	out.AgentProfile, out.Model, out.Reasoning = expand(out.AgentProfile), expand(out.Model), expand(out.Reasoning)
-	out.Access, out.Upstream = expand(out.Access), expand(out.Upstream)
+	out.Access, out.Upstream, out.Placement = expand(out.Access), expand(out.Upstream), expand(out.Placement)
 	for i := range out.Labels {
 		out.Labels[i] = expand(out.Labels[i])
 	}
@@ -249,6 +252,9 @@ func validatePromptTemplateDefaults(out RenderedPromptTemplate, placeholders boo
 	}
 	if out.Upstream != "" && out.Upstream != "none" && out.Upstream != "default" && !unresolved(out.Upstream) {
 		return fmt.Errorf("template upstream must be none or default")
+	}
+	if out.Placement != "" && !ValidPlacementProfileName(out.Placement) && out.Placement != ExecutorLocal && !unresolved(out.Placement) {
+		return fmt.Errorf("template placement must name a placement profile")
 	}
 	return nil
 }

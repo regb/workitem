@@ -93,6 +93,12 @@ func (a *App) agentRuntimeEnvironment(ctx context.Context, m model.Manifest, mod
 		return nil, scrub, warnings, err
 	}
 	base = overrides
+	// The placement's variables apply last: they say how anything run in
+	// this placement acts (the login gh uses, say), whatever the checkout's
+	// .envrc or the daemon's environment set.
+	for key, value := range placementEnvironment(m) {
+		base[key] = value
+	}
 	// A long-lived tmux server may predate installation of wi. Keep the
 	// running executable discoverable without importing another item's PATH
 	// or secrets from the caller. Apply after extensions so they cannot hide wi.
@@ -131,6 +137,30 @@ func (a *App) agentRuntimeEnvironment(ctx context.Context, m model.Manifest, mod
 		base[credential.APISocketVariable] = a.APISocketPath
 	}
 	return base, scrub, warnings, nil
+}
+
+// placementEnvironment is the environment pinned on the item's claim from
+// its placement profile.
+func placementEnvironment(m model.Manifest) map[string]string {
+	if c := m.Checkout.Claim; c != nil && c.Placement != nil {
+		return c.Placement.Environment
+	}
+	return nil
+}
+
+// explicitVariableNames names the variables set on purpose for an item's
+// processes, which cross into an enclosing slot: its repository's and its
+// placement's.
+func (a *App) explicitVariableNames(ctx context.Context, m model.Manifest) ([]string, error) {
+	names, err := a.repositoryVariableNames(ctx, m.Repository.ID)
+	if err != nil {
+		return nil, err
+	}
+	for name := range placementEnvironment(m) {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return slices.Compact(names), nil
 }
 
 // repositoryVariableNames names a repository's environment variables, which

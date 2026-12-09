@@ -56,6 +56,7 @@ func newSandboxFixture(t *testing.T, name string, network string) sandboxFixture
 	}
 	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{
 		Name: "sandboxed", Driver: "seatbelt", CheckoutMode: "clone", Reuse: "none", Isolation: "process", Config: settings,
+		Environment: map[string]string{"PLACED": "by-profile"},
 	}})
 	return sandboxFixture{Fixture: f, repo: repo, slots: slots, probe: probe}
 }
@@ -178,6 +179,11 @@ func TestSandboxedItemReachesOnlyItsOwn(t *testing.T) {
 	b, claimB := f.start(t, "sandboxed b")
 	startAgent(t, f.Fixture, a.Id)
 	startAgent(t, f.Fixture, b.Id)
+	// The profile's environment crosses into the slot, which the daemon's
+	// does not.
+	if out := f.run(t, a.Id, `echo "placed=${PLACED:-none}"`); !strings.Contains(out, "placed=by-profile") {
+		t.Fatalf("profile environment in the slot:\n%s", out)
+	}
 
 	// What a hostile slot would look for, made real so that a refusal is
 	// the sandbox's and not a missing path's.
@@ -421,6 +427,9 @@ func TestSandboxedItemCannotLeadTheHostThroughLinks(t *testing.T) {
 	conversation := variable("WI_AGENT_CONVERSATION_DIR")
 	sockets := filepath.Dir(variable("WI_AGENT_CONTROL_SOCKET"))
 	home := variable("HOME")
+	if placed := variable("PLACED"); placed != "by-profile" {
+		t.Fatalf("the agent's profile environment: %q", placed)
+	}
 	runtimeA, err := f.App().Store.LoadAgentRuntime(a.Id)
 	if err != nil || runtimeA == nil {
 		t.Fatalf("runtime: %v %v", runtimeA, err)

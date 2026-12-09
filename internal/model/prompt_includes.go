@@ -163,7 +163,7 @@ func PlanPromptTemplate(root PromptTemplate, repository string, lookup PromptLoo
 		}
 		text := parsed.Body
 		if depth == 0 {
-			text += "\n" + parsed.Title + "\n" + parsed.Description + "\n" + parsed.AgentProfile + "\n" + parsed.Model + "\n" + parsed.Reasoning + "\n" + parsed.Access + "\n" + parsed.Upstream + "\n" + strings.Join(parsed.Labels, "\n")
+			text += "\n" + parsed.Title + "\n" + parsed.Description + "\n" + parsed.AgentProfile + "\n" + parsed.Model + "\n" + parsed.Reasoning + "\n" + parsed.Access + "\n" + parsed.Upstream + "\n" + parsed.Placement + "\n" + strings.Join(parsed.Labels, "\n")
 		}
 		p.nodes = append(p.nodes, promptNode{name, text})
 		var expandErr error

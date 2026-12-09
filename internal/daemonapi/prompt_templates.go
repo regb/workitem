@@ -182,7 +182,7 @@ func (s *Server) renderPromptPlan(ctx context.Context, use *v1.PromptTemplateUse
 	for i, t := range plan.Sources {
 		sources = append(sources, &v1.PromptRenderSource{Name: t.Name, RepositoryId: t.RepositoryID, Revision: t.Revision, Inline: i == 0 && use.Inline != "", ContentSha256: promptHash(t.Content)})
 	}
-	return &v1.RenderedPromptTemplate{Warnings: warnings, Body: out.Body, Title: out.Title, Description: out.Description, AgentProfile: out.AgentProfile, AgentSettings: out.AgentSettings, Labels: out.Labels, Access: out.Access, Upstream: out.Upstream, RenderRecord: &v1.PromptRenderRecord{Sources: sources, BodySha256: promptHash(out.Body)}}, nil
+	return &v1.RenderedPromptTemplate{Warnings: warnings, Body: out.Body, Title: out.Title, Description: out.Description, AgentProfile: out.AgentProfile, AgentSettings: out.AgentSettings, Labels: out.Labels, Access: out.Access, Upstream: out.Upstream, Placement: out.Placement, RenderRecord: &v1.PromptRenderRecord{Sources: sources, BodySha256: promptHash(out.Body)}}, nil
 }
 
 func promptHash(content string) string {

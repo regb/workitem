@@ -60,6 +60,9 @@ message RenderedPromptTemplate {
   string upstream = 8;
   PromptRenderRecord render_record = 9;
   repeated string warnings = 10;
+  // placement is the placement profile the template's items are created
+  // with, unless the creation names one.
+  string placement = 11;
 }
 
 // PromptRenderSource identifies a template as read at rendering time.

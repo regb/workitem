@@ -26,6 +26,7 @@ reasoning: high
 labels: [review-worker]
 access: message
 upstream: none
+placement: reviewer
 title: "Review {{target.slug}}"
 inputs:
   focus:
@@ -44,7 +45,7 @@ wi start parser-fix --prompt-template continue --var focus=tests
 wi send parser-fix --prompt-template follow-up --var focus=errors
 ```
 
-The CLI sends the template reference and variables to the daemon, which renders it. For new work, the body becomes the description and, with `--start`, the first message. A template does not imply `--start`. Explicit `--title`, `--agent`, `--model` and `--reasoning` override frontmatter. Explicit `--label` values replace template labels; configured and environment default labels remain additive unless `--no-default-labels` is set. Without an explicit or template title, the daemon generates one. Start and send only use the rendered body; template settings do not change an existing item.
+The CLI sends the template reference and variables to the daemon, which renders it. For new work, the body becomes the description and, with `--start`, the first message. A template does not imply `--start`. Explicit `--title`, `--agent`, `--model`, `--reasoning` and `--place` override frontmatter. `placement` names the placement profile new items are created with; the creator needs access to it, as with `--place`. Explicit `--label` values replace template labels; configured and environment default labels remain additive unless `--no-default-labels` is set. Without an explicit or template title, the daemon generates one. Start and send only use the rendered body; template settings do not change an existing item.
 
 `--about TARGET` selects the target's repository and the outstanding merge request's revision, otherwise its latest captured revision. A target without either is refused; capture a revision with `wi review checkpoint --item TARGET` or request a merge first. The starting commit and all revision variables use that same selection. The new item records the target and selected revision as immutable creation context. `wi show` displays them; `wi show --json` exposes `item.about.item_id` and `item.about.revision`. Older creation records may have an empty revision from the former head fallback. Older items and ordinary items have no `about` record. Frontmatter `access` may grant the new item `view` or `message` on the target only if the creator can grant that level. `upstream: none` uses the repository integration branch; `default` uses the normal upstream. Explicit upstream flags win.
 
@@ -90,7 +91,7 @@ The API equivalent is `RenderPromptTemplate`, with the template selection, repos
 
 Use `{{name}}` in the body or frontmatter. Substitution happens once, so placeholders inside substituted values stay literal. Unknown variables fail rendering. Repeat `--var key=value` for custom variables; values may contain `=`. Keys contain only letters, digits and underscores. Dots are reserved for the built-in `item.` and `target.` namespaces. Invalid placeholder keys fail when a template is saved; invalid `--var` keys fail before rendering.
 
-Only built-in variables may appear in `access`, `labels`, `agent`, `model`, `reasoning` and `upstream`. Rendering refuses caller variables in these fields, naming the field and variable. The title, description and body accept caller variables.
+Only built-in variables may appear in `access`, `labels`, `agent`, `model`, `reasoning`, `upstream` and `placement`. Rendering refuses caller variables in these fields, naming the field and variable. The title, description and body accept caller variables.
 
 Common variables are `repo`, `date`, `time`, `datetime` and `weekday`. Start and send provide item facts under `item.`, and new with `--about` provides them under `target.`. Start and send also provide `target.*` from the item's recorded `about` target and revision. They do not silently switch to a newer target revision. Without `about`, `target.*` remains unknown. The caller must be able to view the target.
 

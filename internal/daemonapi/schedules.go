@@ -195,7 +195,7 @@ func (s *Server) fireSchedule(ctx context.Context, value model.Schedule, at time
 		return "", err
 	}
 	request := &v1.CreateAndStartItemRequest{
-		Item:  &v1.CreateItemRequest{RepositoryId: value.RepositoryID, Title: rendered.Title, GenerateTitle: rendered.Title == "", Description: rendered.Body, Labels: rendered.Labels, AgentProfile: rendered.AgentProfile, AgentSettings: rendered.AgentSettings, RequestId: key},
+		Item:  &v1.CreateItemRequest{RepositoryId: value.RepositoryID, Title: rendered.Title, GenerateTitle: rendered.Title == "", Description: rendered.Body, Labels: rendered.Labels, AgentProfile: rendered.AgentProfile, AgentSettings: rendered.AgentSettings, PlacementProfile: rendered.Placement, RequestId: key},
 		Start: &v1.StartOptions{Prompt: rendered.Body, Mode: v1.AgentMode_AGENT_MODE_HEADLESS, ClientMessageId: key},
 	}
 	itemID, failure := "", ""

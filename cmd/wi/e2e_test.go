@@ -581,3 +581,43 @@ func TestCLIDirectoryCloneEndToEnd(t *testing.T) {
 		t.Fatalf("closed clone slot remains: %v", err)
 	}
 }
+
+// A profile's --env reaches the commands of items a template places with it.
+func TestCLIPlacementEnvironmentEndToEnd(t *testing.T) {
+	f := newBinaryFixture(t)
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "placed-env", "--from", f.source, "--local")
+	f.run("placement", "profile", "add", "reviewer", "--env", "GH_CONFIG_DIR=/bot/gh", "--env", "EMPTY=")
+	var listed v1.ListPlacementProfilesResponse
+	f.json(&listed, "placement", "profile", "list")
+	found := false
+	for _, p := range listed.Profiles {
+		if p.Name == "reviewer" {
+			found = p.Environment["GH_CONFIG_DIR"] == "/bot/gh" && len(p.Environment) == 2
+		}
+	}
+	if !found {
+		t.Fatal(listed.String())
+	}
+	template := filepath.Join(f.root, "review.md")
+	if err := os.WriteFile(template, []byte("---\ntitle: Placed review\nplacement: reviewer\n---\nReview.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.run("prompt", "add", "placed-review", "--file", template)
+	var started v1.CreateAndStartItemResponse
+	f.json(&started, "new", "--repo", added.Repository.Id, "--prompt-template", "placed-review", "--start", "--agent-mode", "headless")
+	item := started.Item.Id
+	f.idle(item)
+	var shown v1.GetItemResponse
+	f.json(&shown, "show", item)
+	if shown.Item.Checkout.Claim.GetPlacement().GetProfile() != "reviewer" {
+		t.Fatal(shown.String())
+	}
+	running, err := f.clients.Workspaces.RunCommand(t.Context(), connect.NewRequest(&v1.RunCommandRequest{ItemId: item, Command: `echo "gh=$GH_CONFIG_DIR"`, TimeoutSeconds: 10}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job := apitest.Wait(t, f.clients, running.Msg.Job); !strings.Contains(job.LogTail, "gh=/bot/gh") {
+		t.Fatal(job.String())
+	}
+}

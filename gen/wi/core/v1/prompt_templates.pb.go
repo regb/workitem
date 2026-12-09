@@ -264,9 +264,12 @@ type RenderedPromptTemplate struct {
 	// access is empty, view or message; it applies only to creation about an item.
 	Access string `protobuf:"bytes,7,opt,name=access,proto3" json:"access,omitempty"`
 	// upstream is empty, default or none.
-	Upstream      string              `protobuf:"bytes,8,opt,name=upstream,proto3" json:"upstream,omitempty"`
-	RenderRecord  *PromptRenderRecord `protobuf:"bytes,9,opt,name=render_record,json=renderRecord,proto3" json:"render_record,omitempty"`
-	Warnings      []string            `protobuf:"bytes,10,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	Upstream     string              `protobuf:"bytes,8,opt,name=upstream,proto3" json:"upstream,omitempty"`
+	RenderRecord *PromptRenderRecord `protobuf:"bytes,9,opt,name=render_record,json=renderRecord,proto3" json:"render_record,omitempty"`
+	Warnings     []string            `protobuf:"bytes,10,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	// placement is the placement profile the template's items are created
+	// with, unless the creation names one.
+	Placement     string `protobuf:"bytes,11,opt,name=placement,proto3" json:"placement,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -369,6 +372,13 @@ func (x *RenderedPromptTemplate) GetWarnings() []string {
 		return x.Warnings
 	}
 	return nil
+}
+
+func (x *RenderedPromptTemplate) GetPlacement() string {
+	if x != nil {
+		return x.Placement
+	}
+	return ""
 }
 
 // PromptRenderSource identifies a template as read at rendering time.
@@ -1053,7 +1063,7 @@ const file_wi_core_v1_prompt_templates_proto_rawDesc = "" +
 	"\tvariables\x18\x03 \x03(\v2,.wi.core.v1.PromptTemplateUse.VariablesEntryR\tvariables\x1a<\n" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd6\x03\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf4\x03\n" +
 	"\x16RenderedPromptTemplate\x12\x12\n" +
 	"\x04body\x18\x01 \x01(\tR\x04body\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -1065,7 +1075,8 @@ const file_wi_core_v1_prompt_templates_proto_rawDesc = "" +
 	"\bupstream\x18\b \x01(\tR\bupstream\x12C\n" +
 	"\rrender_record\x18\t \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\x12\x1a\n" +
 	"\bwarnings\x18\n" +
-	" \x03(\tR\bwarnings\x1a@\n" +
+	" \x03(\tR\bwarnings\x12\x1c\n" +
+	"\tplacement\x18\v \x01(\tR\tplacement\x1a@\n" +
 	"\x12AgentSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa8\x01\n" +

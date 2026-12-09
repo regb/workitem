@@ -16,9 +16,12 @@ type PlacementProfile struct {
 	Label           string         `json:"label,omitempty"`
 	Config          map[string]any `json:"config,omitempty"`
 	PassEnvironment []string       `json:"pass_environment,omitempty"`
-	CheckoutMode    string         `json:"checkout_mode"`
-	Isolation       string         `json:"isolation"`
-	Reuse           string         `json:"reuse"`
+	// Environment sets variables for the agents and commands of items placed
+	// with the profile, over every other source.
+	Environment  map[string]string `json:"environment,omitempty"`
+	CheckoutMode string            `json:"checkout_mode"`
+	Isolation    string            `json:"isolation"`
+	Reuse        string            `json:"reuse"`
 }
 type PlacementProfiles struct {
 	Owner              string             `json:"owner,omitempty"`
@@ -88,6 +91,24 @@ func (p PlacementProfile) Validate() error {
 			return fmt.Errorf("invalid passed environment variable %q", name)
 		}
 	}
+	return ValidatePlacementEnvironment(p.Environment)
+}
+
+// ValidatePlacementEnvironment checks a profile's environment: at most 64
+// variables, named as the shell names them, none of wi's own WI_*, with
+// values of at most 4096 bytes and no NUL.
+func ValidatePlacementEnvironment(env map[string]string) error {
+	if len(env) > 64 {
+		return fmt.Errorf("too many placement environment variables")
+	}
+	for name, value := range env {
+		if !placementEnvironmentName.MatchString(name) || strings.HasPrefix(name, "WI_") {
+			return fmt.Errorf("invalid placement environment variable %q", name)
+		}
+		if len(value) > 4096 || strings.ContainsRune(value, 0) {
+			return fmt.Errorf("invalid value for placement environment variable %q", name)
+		}
+	}
 	return nil
 }
 
@@ -111,11 +132,13 @@ type Placement struct {
 	Reuse           string          `json:"reuse"`
 	Config          json.RawMessage `json:"config,omitempty"`
 	PassEnvironment []string        `json:"pass_environment,omitempty"`
-	DriverPath      string          `json:"driver_path,omitempty"`
-	SlotID          string          `json:"slot_id"`
-	State           string          `json:"state"`
-	OS              string          `json:"os,omitempty"`
-	Arch            string          `json:"arch,omitempty"`
+	// Environment is the profile's, as it was when the claim was made.
+	Environment map[string]string `json:"environment,omitempty"`
+	DriverPath  string            `json:"driver_path,omitempty"`
+	SlotID      string            `json:"slot_id"`
+	State       string            `json:"state"`
+	OS          string            `json:"os,omitempty"`
+	Arch        string            `json:"arch,omitempty"`
 }
 
 func (m Manifest) PlacementProfileName() string {

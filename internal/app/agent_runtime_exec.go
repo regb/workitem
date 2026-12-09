@@ -116,7 +116,7 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 			if executable := profileExecutable(configJSON); executable != "" {
 				grants = append(grants, slotprotocol.Grant{Path: executable, Access: slotprotocol.GrantExecute})
 			}
-			if explicit, err = a.repositoryVariableNames(ctx, manifest.Repository.ID); err != nil {
+			if explicit, err = a.explicitVariableNames(ctx, manifest); err != nil {
 				_ = events.Close()
 				<-relayDone
 				return err

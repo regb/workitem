@@ -60,3 +60,27 @@ func TestPromptTemplateUseAndVariables(t *testing.T) {
 		t.Fatal(names)
 	}
 }
+
+func TestPromptTemplatePlacement(t *testing.T) {
+	got, err := RenderPromptTemplate("---\nplacement: reviewer\n---\nReview.", nil)
+	if err != nil || got.Placement != "reviewer" {
+		t.Fatalf("placement: %+v %v", got, err)
+	}
+	if _, err := RenderPromptTemplate("---\nplacement: Not A Profile\n---\nx", nil); err == nil || !strings.Contains(err.Error(), "placement") {
+		t.Fatalf("invalid placement: %v", err)
+	}
+	if _, err := RenderPromptTemplate("---\nplacement: '{{who}}'\n---\nx", map[string]string{"who": "reviewer"}); err == nil || !strings.Contains(err.Error(), "placement") {
+		t.Fatalf("caller variable in placement: %v", err)
+	}
+}
+
+func TestPlacementEnvironmentValidation(t *testing.T) {
+	for _, env := range []map[string]string{{"WI_ID": "x"}, {"1A": "x"}, {"A": "x\x00y"}, {"A": strings.Repeat("x", 4097)}} {
+		if err := ValidatePlacementEnvironment(env); err == nil {
+			t.Errorf("accepted %q", env)
+		}
+	}
+	if err := ValidatePlacementEnvironment(map[string]string{"GH_CONFIG_DIR": "/bot/gh", "EMPTY": ""}); err != nil {
+		t.Fatal(err)
+	}
+}
