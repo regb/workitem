@@ -163,7 +163,11 @@ func (s *Server) deliverTurnNotice(ctx context.Context, receiverID string, answe
 		// The agent may have started a turn since it was seen idle: hold the
 		// notice for its next settle rather than lose it.
 		fmt.Fprintf(os.Stderr, "wi: notice to %s of %s's turn: %v; held\n", receiverID, answering.ID, err)
-		return s.holdNotice(receiverID, answering.ID, kind, eventID)
+		if err := s.holdNotice(receiverID, answering.ID, kind, eventID); err != nil {
+			return err
+		}
+		s.retryHeldSoon(receiverID, 0)
+		return nil
 	}
 	return nil
 }

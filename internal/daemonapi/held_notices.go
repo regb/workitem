@@ -169,7 +169,38 @@ func (s *Server) rehold(notice heldNotice) {
 	if err != nil {
 		return
 	}
-	_ = database.UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Value: value}})
+	if database.UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Value: value}}) == nil {
+		s.retryHeldSoon(notice.Receiver, notice.Attempts)
+	}
+}
+
+// heldNoticeRetry, times a notice's failed attempts, is how soon a notice
+// held after a failed delivery is tried again. A transient failure, such as
+// a runtime socket dial timing out under load, would otherwise leave an idle
+// agent without it until the next sweep.
+var heldNoticeRetry = time.Second
+
+// retryHeldSoon tries receiver's held notices again shortly. Attempts are
+// bounded by rehold.
+func (s *Server) retryHeldSoon(receiver string, attempts int) {
+	s.callbackMu.Lock()
+	if s.callbacksClosed {
+		s.callbackMu.Unlock()
+		return
+	}
+	s.callbacks.Add(1)
+	s.callbackMu.Unlock()
+	go func() {
+		defer s.callbacks.Done()
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-time.After(time.Duration(attempts+1) * heldNoticeRetry):
+		}
+		ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
+		defer cancel()
+		s.deliverHeld(ctx, receiver)
+	}()
 }
 
 // deliverHeldSoon delivers what is held for an agent that just settled,
