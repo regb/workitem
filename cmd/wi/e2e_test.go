@@ -427,6 +427,7 @@ func TestCLIAPIEndToEnd(t *testing.T) {
 		t.Fatalf("a stopped agent's credential: %v %s", err, out)
 	}
 	f.tui(repo)
+	f.wimux(repo)
 	// A restarted daemon keeps its items and its finished jobs.
 	f.run("daemon", "stop")
 	f.run("daemon", "start")

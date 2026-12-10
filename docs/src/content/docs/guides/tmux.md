@@ -3,22 +3,24 @@ title: Use tmux
 description: Enter TUI agents and navigate active work through tmux.
 ---
 
-Tmux is optional. `wi` uses it as the human-access layer for native agent TUIs, such as Pi's or Claude's. Headless mode remains tmux-independent.
+Tmux is optional. It is the human-access layer for native agent TUIs, such as Pi's or Claude's. Headless mode remains tmux-independent.
 
-The daemon starts TUI agents in tmux and reports where each one runs: the tmux socket, session and window, and how many clients are attached. Commands that enter an item read that report and attach with tmux themselves, from your terminal; the daemon never attaches anyone.
+The daemon starts TUI agents in tmux and reports where each one runs: the tmux socket, session and window, and how many clients are attached. `wimux` is the tmux client: a separate program that reads that report through the daemon's API and attaches with tmux itself, from your terminal. The daemon never attaches anyone, and `wi` itself has no command that enters a terminal.
+
+`wimux` only talks to a running daemon; it does not start one. Any `wi` command does.
 
 ## Enter an item
 
 ```bash
-wi switch auth
+wimux switch auth
 ```
 
-With an explicit item, `switch` validates active work, has the daemon ensure its worktree and TUI agent, then attaches to the session the agent reports, or switches the current tmux client to it. Switching marks the conversation read and takes [control](../../concepts/agents/#controllers-and-observers) when nobody else holds it. If another client, such as a browser, controls the agent, the TUI opens read-only: pane input stays disabled and a status message explains how to take over. `wi switch --take` aborts a turn in flight, replaces a headless agent with a TUI on the same conversation, and re-enables input. A switch that would abort a turn asks for `--take` instead, saying what taking control would do; that includes a turn the agent starts on its own while the switch runs, such as when a background task finishes: the switch then gives control back and leaves the agent running as it was.
+With an explicit item, `wimux switch` validates active work, has the daemon ensure its worktree and TUI agent, then attaches to the session the agent reports, or switches the current tmux client to it. Switching marks the conversation read and takes [control](../../concepts/agents/#controllers-and-observers) when nobody else holds it. If another client, such as a browser, controls the agent, the TUI opens read-only: pane input stays disabled and a status message explains how to take over. `wimux switch --take` aborts a turn in flight, replaces a headless agent with a TUI on the same conversation, and re-enables input. A switch that would abort a turn asks for `--take` instead, saying what taking control would do; that includes a turn the agent starts on its own while the switch runs, such as when a background task finishes: the switch then gives control back and leaves the agent running as it was.
 
-Without an item, `switch` opens an `fzf` picker:
+Without an item, `switch` runs `wi pick`, the `fzf` picker, and enters the item chosen:
 
 ```bash
-wi switch
+wimux switch
 ```
 
 The picker shows active items first (including waiting ones), followed by backlog items in a distinct color. It initially selects the current item when that item is present. Typing a filter moves the cursor to the first match. Rows show **status, title, repository**, in that order. Status and repository widths come from the longest values in the full candidate snapshot and stay stable while filtering. The title takes the remaining list-pane width and truncates at the end rather than wrapping. Resizing the terminal or toggling the preview recalculates the title width without refreshing candidates or changing the selected item. Full titles remain searchable even when truncated. The slug stays in the details preview; older items without a title use it as a fallback. The preview uses 40% of the width on wide terminals and moves below the list on narrower terminals, adapting when resized. Press `Alt-P` to hide or show it and give the list the full window. Selecting a backlog item starts it; selecting an active item, waiting or not, is state-neutral. Unread titles are bold, and what a waiting item waits for follows its title in yellow. Either choice then enters the item's TUI.
@@ -26,27 +28,26 @@ The picker shows active items first (including waiting ones), followed by backlo
 ## Navigate by attention
 
 ```bash
-wi next
-wi next --defer
-wi next --wait --until tomorrow
-wi next --wait --on -
-wi next --close --resolution abandoned
+wimux next
+wimux next --defer
+wimux next --close --resolution abandoned
+wi wait --until tomorrow && wimux next
+wi wait --on - && wimux next
 ```
 
-`next` chooses from work that currently needs attention. It is not a static tmux window rotation. `--wait` makes the current item wait first, with the same conditions as `wi wait`; `--on -` picks the other item interactively. `--close` closes the current item once a distinct successor is open.
+`next` chooses from work that currently needs attention. It is not a static tmux window rotation. `--close` closes the current item once a distinct successor is open. To make the current item wait first, run `wi wait` with any of its conditions, then `wimux next`; `wi wait --on -` picks the other item interactively.
 
-## Low-level terminal commands
+## The agent's terminal without wimux
 
-Use these when you need direct control over the TUI agent's terminal without changing lifecycle:
+The terminal is the TUI agent's, and `wi` manages the agent:
 
 ```bash
-wi terminal status --item auth
-wi terminal ensure --item auth
-wi terminal enter --item auth
-wi terminal close --item auth
+wi agent status --item auth                      # the agent, with its reported terminal
+wi resume --item auth --agent-mode tui           # start the agent in TUI mode
+wi agent runtime stop --item auth                # stop it, disconnecting attached clients
 ```
 
-The terminal is the TUI agent's: `terminal status` shows the agent with its reported terminal, `terminal ensure` starts the agent in TUI mode (it needs an active item with a checkout), `terminal enter` attaches to it, and `terminal close` stops the agent, disconnecting attached clients. None of them changes lifecycle.
+None of them enters the terminal: that is `wimux switch`.
 
 ## Add tmux bindings
 
@@ -54,37 +55,38 @@ Add the commands you want directly to `~/.tmux.conf`:
 
 ```text
 # Work-item navigation. Each binding runs in the current pane's directory so
-# wi resolves the current item; WI_TMUX_CLIENT names the client to switch.
+# the current item resolves; WI_TMUX_CLIENT names the client to switch.
 # Preserve tmux's built-in prefix+w and prefix+n actions.
 
-# Pick an item in a popup.
-bind-key O display-popup -EE -d "#{pane_current_path}" -w 90% -h 80% \
-  -T "wi work items" "WI_TMUX_CLIENT=#{client_name} wi switch"
+# Pick an item in a popup. run-shell expands the client and directory first:
+# display-popup passes formats in its command and -e values literally.
+bind-key O run-shell -b \
+  'tmux display-popup -EE -c #{q:client_name} -d #{q:pane_current_path} -w 90% -h 80% -e WI_TMUX_CLIENT=#{q:client_name} -T "wi work items" "wimux switch"'
 
 # Next item that needs attention; defer the current one first.
 # Navigation stays silent on success; tmux shows stderr on failure.
 bind-key N run-shell -b -E -c "#{pane_current_path}" \
-  "WI_TMUX_CLIENT=#{client_name} wi next >/dev/null"
+  "WI_TMUX_CLIENT=#{client_name} wimux next >/dev/null"
 bind-key P run-shell -b -E -c "#{pane_current_path}" \
-  "WI_TMUX_CLIENT=#{client_name} wi next --defer >/dev/null"
+  "WI_TMUX_CLIENT=#{client_name} wimux next --defer >/dev/null"
 
 # Wait menu: snooze, or wait on another item, then go to the next item.
 # A snooze ends on its own when the time passes or when you next prompt the item.
 bind-key W display-menu -T "Wait, then go to next" \
-  "Snooze 1 hour"           1 "run-shell -b -E -c '#{pane_current_path}' 'WI_TMUX_CLIENT=#{client_name} wi next --wait --until 1h >/dev/null'" \
-  "Snooze 4 hours"          4 "run-shell -b -E -c '#{pane_current_path}' 'WI_TMUX_CLIENT=#{client_name} wi next --wait --until 4h >/dev/null'" \
-  "Snooze until tomorrow"   t "run-shell -b -E -c '#{pane_current_path}' 'WI_TMUX_CLIENT=#{client_name} wi next --wait --until tomorrow >/dev/null'" \
-  "Snooze until Monday"     m "run-shell -b -E -c '#{pane_current_path}' 'WI_TMUX_CLIENT=#{client_name} wi next --wait --until monday >/dev/null'" \
+  "Snooze 1 hour"           1 "run-shell -b -E -c '#{pane_current_path}' 'wi wait --until 1h >/dev/null && WI_TMUX_CLIENT=#{client_name} wimux next >/dev/null'" \
+  "Snooze 4 hours"          4 "run-shell -b -E -c '#{pane_current_path}' 'wi wait --until 4h >/dev/null && WI_TMUX_CLIENT=#{client_name} wimux next >/dev/null'" \
+  "Snooze until tomorrow"   t "run-shell -b -E -c '#{pane_current_path}' 'wi wait --until tomorrow >/dev/null && WI_TMUX_CLIENT=#{client_name} wimux next >/dev/null'" \
+  "Snooze until Monday"     m "run-shell -b -E -c '#{pane_current_path}' 'wi wait --until monday >/dev/null && WI_TMUX_CLIENT=#{client_name} wimux next >/dev/null'" \
   "" \
-  "Wait on another item…"   i "display-popup -EE -d '#{pane_current_path}' -w 90% -h 80% -T 'Wait on another item' 'WI_TMUX_CLIENT=#{client_name} wi next --wait --on -'" \
+  "Wait on another item…"   i "run-shell -b 'tmux display-popup -EE -c #{q:client_name} -d #{q:pane_current_path} -w 90% -h 80% -e WI_TMUX_CLIENT=#{q:client_name} -T \"Wait on another item\" \"wi wait --on - && wimux next || test \\$? -eq 130\"'" \
   "" \
   "Stop waiting"            c "run-shell -b -E -c '#{pane_current_path}' 'WI_TMUX_CLIENT=#{client_name} wi wait --clear >/dev/null'"
 
 # Close menu: close the current item with a resolution, then go to the next item.
 bind-key X display-menu -T "Close, then go to next" \
-  "Completed"   c "run-shell -b -E -c '#{pane_current_path}' 'WI_TMUX_CLIENT=#{client_name} wi next --close --resolution completed >/dev/null'" \
-  "Abandoned"   a "run-shell -b -E -c '#{pane_current_path}' 'WI_TMUX_CLIENT=#{client_name} wi next --close --resolution abandoned >/dev/null'" \
-  "Superseded"  s "run-shell -b -E -c '#{pane_current_path}' 'WI_TMUX_CLIENT=#{client_name} wi next --close --resolution superseded >/dev/null'"
+  "Completed"   c "run-shell -b -E -c '#{pane_current_path}' 'WI_TMUX_CLIENT=#{client_name} wimux next --close --resolution completed >/dev/null'" \
+  "Abandoned"   a "run-shell -b -E -c '#{pane_current_path}' 'WI_TMUX_CLIENT=#{client_name} wimux next --close --resolution abandoned >/dev/null'" \
+  "Superseded"  s "run-shell -b -E -c '#{pane_current_path}' 'WI_TMUX_CLIENT=#{client_name} wimux next --close --resolution superseded >/dev/null'"
 ```
 
 | Key | Action |
@@ -103,19 +105,19 @@ Reload tmux:
 tmux source-file ~/.tmux.conf
 ```
 
-These are ordinary tmux bindings, not a plugin. Change the keys, popup dimensions, or commands directly in your configuration. `WI_TMUX_CLIENT` tells `wi` which client initiated the command when more than one client is attached.
+These are ordinary tmux bindings, not a plugin. Change the keys, popup dimensions, or commands directly in your configuration. `WI_TMUX_CLIENT` tells `wimux` which client initiated the command when more than one client is attached.
 
-For `run-shell`, `-E` redirects stderr to stdout so tmux displays failures in view mode. Redirecting ordinary stdout keeps successful navigation silent. Pickers use `display-popup -EE`; two `-E` flags close the popup on success but leave it open when selection or startup fails.
+For `run-shell`, `-E` redirects stderr to stdout so tmux displays failures in view mode. Redirecting ordinary stdout keeps successful navigation silent. Pickers use `display-popup -EE`; two `-E` flags close the popup on success but leave it open when selection or startup fails. A cancelled picker exits 130: `wimux switch` treats that as success, and the wait entry's `|| test $? -eq 130` does the same, so cancelling closes the popup without going anywhere.
 
-`wi` reads `WI_LIST_LABELS` and `WI_ITEM_DEFAULT_LABELS` from its own environment only; it does not load an `.envrc`. A binding that should use a directory's values can run the command through direnv, for example `direnv exec #{pane_current_path} wi next`.
+`wi` and `wimux` read `WI_LIST_LABELS` from their own environment only; they do not load an `.envrc`. A binding that should use a directory's values can run the command through direnv, for example `direnv exec #{pane_current_path} wimux next`.
 
 Agents the daemon starts include the directory of the daemon's `wi` executable in PATH, even if the tmux server predates its installation. This preserves the clean server environment without copying another work item’s PATH or secrets.
 
 ## Create from a prompt popup
 
-The external `scripts/wi-tmux-new` helper takes a single-line prompt, asks Pi for a short title, then calls `wi new --title=... --start --prompt=... --json` and enters the new TUI. It requires the current item’s `WI_ID`; repository selection stays implicit. The prompt is sent unchanged, the description stays empty, and Wi derives the slug. Blank input cancels.
+The external `scripts/wi-tmux-new` helper takes a single-line prompt, asks Pi for a short title, then calls `wi new --title=... --start --prompt=... --json` and enters the new TUI with `wimux switch`. It requires the current item’s `WI_ID`; repository selection stays implicit. The prompt is sent unchanged, the description stays empty, and Wi derives the slug. Blank input cancels.
 
-Install the helper from the Wi source checkout. Python 3, Pi, and Wi must be on PATH:
+Install the helper from the Wi source checkout. Python 3, Pi, `wi` and `wimux` must be on PATH:
 
 ```bash
 install -Dm755 scripts/wi-tmux-new ~/.local/bin/wi-tmux-new
@@ -137,8 +139,8 @@ Test the harness without an agent or tmux server using `python3 scripts/test_wi_
 ## JSON does not attach
 
 ```bash
-wi --json switch auth
-wi --json next
+wimux --json switch auth
+wimux --json next
 ```
 
 JSON mode may select and ensure a target and prints its agent, including the reported terminal, but it never moves the invoking tmux client. This keeps structured commands safe for scripts.

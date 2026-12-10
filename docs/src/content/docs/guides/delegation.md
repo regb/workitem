@@ -14,7 +14,7 @@ wi new --desc-file audit.md --start --agent-mode headless \
 
 Wi stores the description, activates the item, materializes a workspace, starts an unattached agent, and sends the configured startup message asking the agent to read `wi show`. The daemon does the starting as a job, so it finishes even if the command is interrupted.
 
-Omit `--agent-mode headless` for an unattached TUI you can enter with `wi switch`. `--prompt TEXT` overrides only the startup message, not the description. Resume never sends it again.
+Omit `--agent-mode headless` for an unattached TUI you can enter with `wimux switch`. `--prompt TEXT` overrides only the startup message, not the description. Resume never sends it again.
 
 ## Merge a delegation back into its parent
 

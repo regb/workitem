@@ -294,8 +294,11 @@ func Run(ctx context.Context, args []string, cfg Config) int {
 			}
 			err = rpcEmit(cfg, jsonOut, value.Msg)
 		}
-	case "terminal", "switch", "next", "pick":
-		err = rpcNavigation(ctx, args[0], args[1:], cfg, jsonOut)
+	case "pick":
+		err = rpcPick(ctx, args[1:], cfg, jsonOut)
+	case "switch", "next", "terminal":
+		// Entering terminals is the tmux client's, not the core CLI's.
+		err = usageErr{fmt.Errorf("wi %s moved to wimux, the tmux client: run wimux help", args[0])}
 	case "info", "version", "config", "shutdown":
 		err = rpcSystem(ctx, args[0], args[1:], cfg, jsonOut)
 	case "plugin":

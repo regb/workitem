@@ -27,9 +27,9 @@ repeatable installation.
 
 The package contains the Wi executable and its embedded resources. It does
 not wrap PATH or install an agent. Supply Git on PATH for repository operations,
-tmux for interactive TUI agents, and fzf 0.71 or newer for `wi switch` and file
+tmux for interactive TUI agents, and fzf 0.71 or newer for `wimux switch` and file
 search. The daemon runs Git, tmux, the agents and the file search, so they must
-be on the daemon's PATH; the `wi switch` picker runs fzf in the command itself.
+be on the daemon's PATH; the `wimux switch` picker runs fzf in the command itself.
 Headless operation needs neither tmux nor fzf. Install your chosen agent
 separately and select its executable through Wi configuration or PATH. Optional
 direnv integration also requires direnv. Plugins and editors may need their own

@@ -63,10 +63,10 @@ tmux -V
 fzf --version
 ```
 
-TUI mode requires Pi and tmux. The daemon runs tmux and the agents, so they must be found on the daemon's PATH, which an auto-started daemon took from the shell that started it; see [Daemon startup environment](../configuration/#daemon-startup-environment). The selector-less `wi switch` picker also requires fzf, which runs in the command itself. Use an explicit item to bypass the picker, or headless mode to avoid tmux:
+TUI mode requires Pi and tmux. The daemon runs tmux and the agents, so they must be found on the daemon's PATH, which an auto-started daemon took from the shell that started it; see [Daemon startup environment](../configuration/#daemon-startup-environment). The selector-less `wimux switch` picker also requires fzf, which runs in the command itself. Use an explicit item to bypass the picker, or headless mode to avoid tmux:
 
 ```bash
-wi switch item-slug
+wimux switch item-slug
 wi start --agent-mode headless item-slug
 ```
 
@@ -84,7 +84,7 @@ wi send --item ITEM 'Read the task with wi show, implement it, and report the re
 
 Wi loads a worktree's `.envrc` when an agent starts, without asking, unless the repository turns loading off: check `wi repo settings show NAME` for `plugins.direnv.load`. Existing agent environments are not changed in place; restart the agent to pick up a changed `.envrc`. A start reports a warning when direnv cannot evaluate the file. See [Configuration](../configuration/#direnv).
 
-## `wi next` says nothing needs attention
+## `wimux next` says nothing needs attention
 
 The attention queue contains active items whose agents are idle, whose agent and worktree observations do not report a problem, and that are either not waiting or waiting with an unread response.
 
@@ -104,7 +104,7 @@ One durable conversation has at most one running agent. Pi cannot attach its TUI
 wi agent runtime ensure --mode headless ITEM
 # or, for a busy agent, abort its turn and stop it first:
 wi agent runtime stop --force ITEM
-wi switch ITEM
+wimux switch ITEM
 ```
 
 ## Shelve or close refuses cleanup
@@ -160,7 +160,7 @@ Restarting the tmux server (or `tmux kill-server`) removes every wi-owned sessio
 
 ```bash
 wi agent runtime stop --force --item ITEM
-wi switch ITEM
+wimux switch ITEM
 ```
 
 To recover every item at once, stop all agents and terminals:

@@ -186,9 +186,8 @@ The former title, label, and deep metadata commands have been removed; there are
 
 | Command | Purpose |
 | --- | --- |
-| `wi terminal status\|ensure\|enter\|close` | Low-level tmux access |
-| `wi switch` | Pick or enter active work |
-| `wi next` | Select ready work and enter it |
+| `wimux switch` | Pick or enter active work (the tmux client, a separate program) |
+| `wimux next` | Select ready work and enter it |
 
 ## Workflow commands
 

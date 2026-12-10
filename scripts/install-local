@@ -70,7 +70,7 @@ fi
 if [ -n "${WI_ITEM_CREDENTIAL_FILE:-}" ] && [ "$shared" -eq 0 ]; then
     private="${XDG_STATE_HOME:-$HOME/.local/state}/wi/builds/${WI_ID:-item}/bin"
     mkdir -p "$private"
-    GOBIN="$private" go install -ldflags "$ldflags" ./cmd/wi ./cmd/wi-github ./cmd/wi-usage ./cmd/wi-smoke
+    GOBIN="$private" go install -ldflags "$ldflags" ./cmd/wi ./cmd/wimux ./cmd/wi-github ./cmd/wi-usage ./cmd/wi-smoke
     echo "built: $private/wi ($("$private/wi" version 2>/dev/null | head -1 || true))"
     echo "The shared wi and its daemon are unchanged. Smoke-test in disposable roots:"
     echo "  $private/wi-smoke sh -c 'wi version; wi daemon start'"
@@ -85,7 +85,7 @@ fi
 stage="$gobin/.wi-stage.$$"
 trap 'rm -rf "$stage"' EXIT HUP INT TERM
 mkdir -p "$stage"
-GOBIN="$stage" go install -ldflags "$ldflags" ./cmd/wi ./cmd/wi-github ./cmd/wi-usage
+GOBIN="$stage" go install -ldflags "$ldflags" ./cmd/wi ./cmd/wimux ./cmd/wi-github ./cmd/wi-usage
 
 # The daemon accepts only agents of its own build: stop it with the build
 # that started it, swap the binaries in at once, and start it with the new
@@ -99,7 +99,7 @@ if [ -x "$gobin/wi" ]; then
         "$gobin/wi" daemon stop >/dev/null
     fi
 fi
-for name in wi wi-github wi-usage; do
+for name in wi wimux wi-github wi-usage; do
     mv -f "$stage/$name" "$gobin/$name"
 done
 
@@ -142,6 +142,7 @@ fi
 if [ "$quiet" -eq 0 ]; then
     "$gobin/wi" version
     echo "installed: $gobin/wi"
+    echo "installed: $gobin/wimux (the tmux client: wimux switch, wimux next)"
     echo "installed: $gobin/wi-github (optional plugin, enabled through [plugins.github])"
     echo "installed: $gobin/wi-usage (optional plugin, enabled through [plugins.usage])"
     [ "$running" -eq 1 ] && echo "restarted the daemon with this build"

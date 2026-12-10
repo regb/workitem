@@ -25,7 +25,7 @@ elif args[0]=="new":
   print("created work item retained-item, but could not start its agent",file=sys.stderr)
   sys.exit(1)
  print(json.dumps({"new":{"manifest":{"id":"new-item"}}}))
-elif args!=["switch","new-item"]: sys.exit(2)
+elif name!="wimux" or args!=["switch","new-item"]: sys.exit(2)
 '''
 
 
@@ -33,7 +33,7 @@ class PopupTests(unittest.TestCase):
     def invoke(self, prompt="Why does refresh hang?", mode="", context=True):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
-            for name in ("wi", "pi"):
+            for name in ("wi", "pi", "wimux"):
                 (path / name).write_text(STUB)
                 (path / name).chmod(0o700)
             env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}",
@@ -49,7 +49,7 @@ class PopupTests(unittest.TestCase):
         prompt = '@secret.md $(touch /tmp/nope) "quoted" \\ path  '
         result, calls = self.invoke(prompt)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([c["name"] for c in calls], ["wi", "pi", "wi", "wi"])
+        self.assertEqual([c["name"] for c in calls], ["wi", "pi", "wi", "wimux"])
         self.assertEqual(calls[1]["stdin"], prompt)
         for flag in ("--print", "--no-session", "--no-tools", "--no-extensions", "--no-mcp", "--no-context-files", "--no-approve"):
             self.assertIn(flag, calls[1]["args"])

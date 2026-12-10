@@ -227,63 +227,6 @@ func TestLifecycleForceReachesStartOptions(t *testing.T) {
 		})
 	}
 }
-func TestTerminalTargetUsesOriginatingClient(t *testing.T) {
-	for _, inTmux := range []bool{false, true} {
-		cfg := Config{Env: map[string]string{}}
-		var args []string
-		cfg.RunTerminal = func(_ context.Context, argv []string) error { args = argv; return nil }
-		if inTmux {
-			cfg.Env["WI_TMUX_CLIENT"] = "client-7"
-		}
-		if err := runTerminalTarget(context.Background(), cfg, &v1.Terminal{TmuxSocket: "/tmp/owned.sock", Session: "wi-owned", Window: "agent"}); err != nil {
-			t.Fatal(err)
-		}
-		text := strings.Join(args, " ")
-		if !strings.Contains(text, "-S /tmp/owned.sock") || !strings.Contains(text, "wi-owned:agent") {
-			t.Fatal(args)
-		}
-		if inTmux && !strings.Contains(text, "switch-client -c client-7") {
-			t.Fatal(args)
-		}
-		if !inTmux && !strings.Contains(text, "attach-session") {
-			t.Fatal(args)
-		}
-	}
-}
-func TestNextUsesConfigLabelsAndMarksItemLeftRead(t *testing.T) {
-	f := newClientFixture(t)
-	var left, target v1.CreateItemResponse
-	f.decode(t, f.run(t, "new", "--repo", f.repo, "--title", "left", "--json"), &left)
-	f.decode(t, f.run(t, "new", "--repo", f.repo, "--title", "target", "--json"), &target)
-	f.cfg.Env["WI_ID"] = left.Item.Id
-	f.cfg.GlobalConfig.List.Labels = []string{"+team"}
-	actual := f.cfg.API.Items
-	f.cfg.API.Items = captureItems{ItemServiceClient: actual, list: func(_ context.Context, r *connect.Request[v1.ListItemsRequest]) (*connect.Response[v1.ListItemsResponse], error) {
-		if len(r.Msg.LabelRules) != 1 || r.Msg.LabelRules[0].GetRequire() != "team" {
-			t.Fatalf("lost defaults: %v", r.Msg)
-		}
-		return connect.NewResponse(&v1.ListItemsResponse{Items: []*v1.ItemSummary{{Id: target.Item.Id, Observation: &v1.ItemObservation{NeedsAttention: true}}}}), nil
-	}}
-	f.cfg.API.Control = captureControl{}
-	f.cfg.API.Agents = captureAgents{get: func(_ context.Context, r *connect.Request[v1.GetAgentRequest]) (*connect.Response[v1.GetAgentResponse], error) {
-		return connect.NewResponse(&v1.GetAgentResponse{Agent: &v1.Agent{Online: true, Mode: v1.AgentMode_AGENT_MODE_TUI, Terminal: &v1.Terminal{Session: "owned", Window: "agent"}}}), nil
-	}}
-	attached := 0
-	f.cfg.Interactive = func() bool { return true }
-	f.cfg.RunTerminal = func(context.Context, []string) error { attached++; return nil }
-	f.run(t, "next", "--json")
-	if attached != 0 {
-		t.Fatal("--json attached a terminal")
-	}
-	f.run(t, "next")
-	if attached != 1 {
-		t.Fatal("interactive next did not enter the TUI")
-	}
-	shown, err := actual.GetItem(context.Background(), connect.NewRequest(&v1.GetItemRequest{ItemId: left.Item.Id}))
-	if err != nil || shown.Msg.Observation.GetActivity().GetLastReadAt() == nil {
-		t.Fatalf("left item not marked: %v %v", shown, err)
-	}
-}
 
 // A client told where the daemon's socket is, as in a sandboxed slot, has
 // another home than the daemon: info reports the daemon's data root, not

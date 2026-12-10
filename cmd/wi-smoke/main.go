@@ -65,7 +65,7 @@ func runInRoot(root, bin string, args []string) (code int) {
 			return 1
 		}
 	}
-	for _, name := range []string{"wi", "wi-github", "wi-usage"} {
+	for _, name := range []string{"wi", "wimux", "wi-github", "wi-usage"} {
 		err := privateprocess.CopyExecutable(filepath.Join(bin, name), filepath.Join(root, "bin", name))
 		if os.IsNotExist(err) && name != "wi" {
 			continue

@@ -26,7 +26,7 @@ class PopupEnvironmentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             sock = root + "/tmux.sock"
             result = root + "/env.json"
-            helper = Path(root) / (".local/bin/wi-tmux-new" if key == "I" else "go/bin/wi")
+            helper = Path(root) / (".local/bin/wi-tmux-new" if key == "I" else "go/bin/wimux")
             helper.parent.mkdir(parents=True)
             helper.write_text('#!/usr/bin/env python3\nimport os,json\n'
                               'json.dump({k:os.environ.get(k) for k in ("WI_ID","WI_TMUX_CLIENT")},'
