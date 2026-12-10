@@ -171,7 +171,7 @@ var helpDocs = map[string]helpDoc{
 			"When invoked from tmux or an agent runtime, wi starts a detached worker so the shutdown can finish after closing the caller's own process and session. The command prints the user-only result log path.",
 		},
 		Options: []helpOption{{"--force", "Abort busy turns and terminate verified runtime process groups if graceful shutdown times out."}},
-		SeeAlso: []string{"agent runtime stop", "terminal close", "daemon stop"},
+		SeeAlso: []string{"agent runtime stop", "daemon stop"},
 	},
 	"config": {
 		Summary:     "Inspect the daemon's effective global configuration",
@@ -201,7 +201,7 @@ var helpDocs = map[string]helpDoc{
 		Usage:   []string{"wi new --title <text> [options]", "wi new --untitled [options]", "wi new --prompt-template NAME [--about TARGET] [--var KEY=VALUE]... [options]"},
 		Description: []string{
 			"Normally creates a work item in backlog. Durable metadata and DESCRIPTION.md are written immediately; no terminal session, conversation or agent process is started. Creation runs in the daemon through the API. Items begin with an absent managed-slot checkout. Select a registered repository with --repo NAME, or inherit the current item’s repository. Without --base, the immutable starting commit comes from the resolved upstream, with no fallback to HEAD. An item's agent defaults to its creating item in the same repository; people and cross-repository delegations default to the integration branch. Explicit --upstream wins; --no-upstream selects the integration branch. When the resolved upstream is the integration branch, the repository has a remote upstream and repo.follow_upstream is fast-forward (the default), the branch is first fetched and fast-forwarded like wi repo sync; if that fails or the histories diverged, the item starts from the local branch with a warning. An explicit --base never fetches.",
-			"With --start, the item moves to active and an unattached agent receives the global agent.startup_message through runtime control. --prompt supplies that message and implies --start; it never changes DESCRIPTION.md. --desc-file remains the durable task description. TUI mode is the default (headless when an item's agent runs the command): it creates the normal tmux runtime for later entry but does not switch or attach the caller. Use --agent-mode headless for an explicitly headless runtime. If startup or delivery fails, the command reports the durable partial outcome instead of deleting the item.",
+			"With --start, the item moves to active and an unattached agent receives the global agent.startup_message through runtime control. --prompt supplies that message and implies --start; it never changes DESCRIPTION.md. --desc-file remains the durable task description. TUI mode is the default (headless when an item's agent runs the command): it creates the normal tmux runtime for wimux switch to enter. Use --agent-mode headless for an explicitly headless runtime. If startup or delivery fails, the command reports the durable partial outcome instead of deleting the item.",
 			"Run by an item's agent, wi new delegates: the new item is owned by the agent's item, whose agent follows it up and is sent a notice when it finishes a turn or waits on a question. It is left out of your list; the owning item's page shows it, and wi edit --owner me takes it.",
 			"Use --desc-file for a backlog item's self-contained multiline description. Labels are repeatable and augment defaults from user config and WI_ITEM_DEFAULT_LABELS; use --no-default-labels to opt out. Deep work is a built-in attribute, not a label.",
 		},
@@ -371,7 +371,7 @@ var helpDocs = map[string]helpDoc{
 		Summary:     "Inspect attention activity, ranking, deferral, and read state",
 		Usage:       []string{"wi attention <activity|defer|queue|read|unread> [options]"},
 		Description: []string{"Attention facts and ranking are independent of lifecycle state mutation and workspace navigation."},
-		SeeAlso:     []string{"attention activity", "attention defer", "attention queue", "attention read", "attention unread", "next"},
+		SeeAlso:     []string{"attention activity", "attention defer", "attention queue", "attention read", "attention unread"},
 	},
 	"attention activity": {
 		Summary:     "Show prompt, completion, and defer timestamps",
@@ -382,13 +382,13 @@ var helpDocs = map[string]helpDoc{
 	"attention defer": {
 		Summary:     "Move a NEEDS ATTENTION item to the back of the queue",
 		Usage:       []string{"wi attention defer [--item <selector>] [item]"},
-		Description: []string{"Records attention.deferred for an active item without inspecting agent or workspace eligibility. It never changes lifecycle state or workspace resources. Most interactive navigation should use wi next --defer, which conditionally defers only a current NEEDS ATTENTION item."},
+		Description: []string{"Records attention.deferred for an active item without inspecting agent or workspace eligibility. It never changes lifecycle state or workspace resources. Interactive navigation can use wimux next --defer, which defers the current item and enters the next."},
 		Options:     []helpOption{{"--item <selector>", "Select an item explicitly."}},
 	},
 	"attention read": {
 		Summary:     "Mark the agent's responses read",
 		Usage:       []string{"wi attention read [--item <selector>] [item]"},
-		Description: []string{"Records attention.read. Reading never moves an item that is not waiting; a waiting item with an unread response leaves NEEDS ATTENTION once read. wi switch, the picker, wi next, and opening a web conversation mark the item read."},
+		Description: []string{"Records attention.read. Reading never moves an item that is not waiting; a waiting item with an unread response leaves NEEDS ATTENTION once read. wimux switch, wimux next, and opening a web conversation mark the item read."},
 		Options:     []helpOption{{"--item <selector>", "Select an item explicitly."}},
 	},
 	"attention unread": {
@@ -409,7 +409,7 @@ var helpDocs = map[string]helpDoc{
 		},
 		Options: []helpOption{
 			{"--until <when>", "Snooze until a time: a duration such as 90m, 4h, or 2d; tomorrow or a weekday such as monday (the next one at 09:00); or a local date/time such as 2026-10-20 or 2026-10-20T09:00."},
-			{"--on <item>", "Wait until another work item closes; - chooses it in the picker. Dependency cycles are refused."},
+			{"--on <item>", "Wait until another work item closes; - chooses it in the picker, and cancelling it exits 130 without waiting. Dependency cycles are refused."},
 			{"--for <event>", "Wait for an external event, named by the text."},
 			{"--then <message>", "Send this message to the agent once the item no longer waits."},
 			{"--clear", "Clear every blocker."},
@@ -574,7 +574,7 @@ var helpDocs = map[string]helpDoc{
 		Usage:   []string{"wi start [--agent-mode <tui|headless>] [--model <model>] [--reasoning <level>] [--force] [--skip-setup] [--refresh] [--place PROFILE] <slug>"},
 		Description: []string{
 			"Resolves the selector through ItemService.ResolveItem. IDs, slugs, --item and current-item context are supported; ambiguous selectors fail rather than choosing a match.",
-			"Transitions backlog -> active, enforces deep-work capacity, materializes the worktree, and ensures the selected primary runtime. TUI mode attaches terminal access; headless mode remains tmux-independent. JSON never attaches. Starting an existing item does not send a message unless --refresh advances its base.",
+			"Transitions backlog -> active, enforces deep-work capacity, materializes the worktree, and ensures the selected primary runtime. TUI mode runs the agent in tmux for wimux switch to enter; headless mode remains tmux-independent. The command never attaches. Starting an existing item does not send a message unless --refresh advances its base.",
 			"To create and start an item, use wi new --title TEXT --start.",
 			"--refresh synchronizes the resolved upstream where possible and fast-forwards an absent branch or one still at its created-from commit. It refuses own commits or an unrelated upstream history. History records the actual start; the agent receives both commits and the distance.",
 		},
@@ -590,32 +590,6 @@ var helpDocs = map[string]helpDoc{
 			{"--place PROFILE", "Select a placement profile when starting."},
 		},
 		Examples: []string{`wi start auth-race`, `wi start --agent-mode headless audit`, `wi start --reasoning high auth-race`},
-	},
-	"switch": {
-		Summary: "Select and switch to a work item",
-		Usage: []string{
-			"wi switch [--no-agent] [--no-preview] [--label <rule>]...",
-			"wi switch [--take] [--item <selector>] <item>",
-			"wi switch [--take] --current",
-		},
-		Description: []string{
-			"Without an item, opens an interactive fzf picker over active and backlog items using the same actionability projection and label rules as wi list. Backlog items appear last in a distinct color. The picker initially selects the current item when present; changing the filter resets the cursor to the first match. Rows show status, title, then repository. Status and repository widths use the longest values in the full snapshot and stay fixed while filtering. The title uses the remaining list-pane width and truncates at the end, adapting on resize or preview toggles. Full titles remain searchable; slugs are available in the details preview. The preview uses 40% of the width on wide terminals and moves below the list on narrow terminals; Alt-P hides or shows it. Selecting a backlog item starts it; selecting an active item is state-neutral before entering its TUI, including a waiting one. The daemon refreshes native activity before capturing candidates; the open picker is an explicitly marked frozen snapshot and can be reopened to refresh. A tmux key binding can host the complete operation in a popup so startup prompts and errors remain visible.",
-			"With an explicit item, or with --current, performs the existing state-neutral switch directly: enter a verified existing TUI terminal even when its checkout needs repair, otherwise ensure the worktree, primary TUI runtime, and tmux access, then attach or switch the client. JSON requires an explicit item or --current and never attaches.",
-			"Each agent has one controller and any number of observers. Switching takes control when nobody else holds it, replacing an idle headless runtime with a TUI on the same conversation. When a web client controls the agent, switch enters the TUI read-only: tmux pane input stays disabled. --take displaces the other controller, aborting a turn in flight and restarting a headless runtime as a TUI. Switching marks the conversation read.",
-		},
-		Options: []helpOption{
-			{"--item <selector>", "Select an item explicitly instead of opening the picker."},
-			{"--current", "Use implicit WI_ID, tmux, or checkout resolution instead of opening the picker."},
-			{"--take", "Take control from another client; aborts a turn in flight and replaces a headless runtime."},
-			{"--no-agent", "In picker mode, skip live agent/worktree inspection."},
-			{"--no-preview", "In picker mode, disable the durable-details and observed-status preview pane."},
-			{"--label <rule>", "In picker mode, apply the same repeatable label rules as wi list."},
-		},
-		Environment: []helpOption{
-			{"WI_FZF", "Override the fzf-compatible picker executable."},
-			{"WI_LIST_LABELS", "Comma-separated label rules overlaid on config."},
-		},
-		Examples: []string{`wi switch`, `wi switch agent-context`, `wi switch --current`, `wi switch --take auth`, `wi switch --label +backend --label -blocked`},
 	},
 	"review": {
 		Summary: "Inspect and capture retained code revisions",
@@ -637,7 +611,7 @@ var helpDocs = map[string]helpDoc{
 		Summary:     "Inspect and manage the repository worktree",
 		Usage:       []string{"wi workspace <status|ensure|setup|release> [options] [item]"},
 		Description: []string{"This core area owns only repository checkout claims and materialization. Tmux access and agent runtimes are separate resources."},
-		SeeAlso:     []string{"workspace status", "workspace ensure", "workspace setup", "workspace release", "terminal", "agent runtime"},
+		SeeAlso:     []string{"workspace status", "workspace ensure", "workspace setup", "workspace release", "agent runtime"},
 	},
 	"workspace setup": {
 		Summary: "Set the item's checkout up again",
@@ -668,31 +642,10 @@ var helpDocs = map[string]helpDoc{
 		Description: []string{"Releases only the workspace claim. Managed slots are retained for reuse. Active agent runtimes and terminal sessions must be stopped explicitly first."},
 		Options:     []helpOption{{"--item <selector>", "Select an item explicitly."}},
 	},
-	"terminal": {
-		Summary:     "Manage optional terminal access",
-		Usage:       []string{"wi terminal <status|ensure|enter|close> [options] [item]"},
-		Description: []string{"Uses the agent API for status, TUI startup and stop. Ensure or enter can activate and materialize an item through StartItem; close stops its agent. The CLI only attaches or switches using the terminal target returned by GetAgent."},
-		SeeAlso:     []string{"terminal status", "terminal ensure", "terminal enter", "terminal close", "workspace"},
-	},
-	"terminal status": {Summary: "Inspect optional terminal access", Usage: []string{"wi terminal status [--item <selector>] [item]"}, Options: []helpOption{{"--item <selector>", "Select an item explicitly."}}},
-	"terminal ensure": {Summary: "Ensure optional terminal access", Usage: []string{"wi terminal ensure [--item <selector>] [item]"}, Description: []string{"Ensures a TUI agent through the lifecycle API without attaching; may activate the item and set up its checkout."}, Options: []helpOption{{"--item <selector>", "Select an item explicitly."}}},
-	"terminal enter":  {Summary: "Enter optional terminal access", Usage: []string{"wi terminal enter [--item <selector>] [item]"}, Description: []string{"Ensures a TUI agent through the API and enters the target from GetAgent when interactive. JSON never attaches."}, Options: []helpOption{{"--item <selector>", "Select an item explicitly."}}},
-	"terminal close":  {Summary: "Close optional terminal access", Usage: []string{"wi terminal close [--item <selector>] [item]"}, Description: []string{"Stops the agent through AgentService.StopAgent; busy agents require --force."}, Options: []helpOption{{"--item <selector>", "Select an item explicitly."}}},
-	"next": {
-		Summary: "Switch to the next item in the NEEDS ATTENTION ring",
-		Usage:   []string{"wi next [--label <rule>]..."},
-		Description: []string{
-			"Reads the daemon's attention-ordered list with config list.labels, WI_LIST_LABELS and command-line label rules. Selects the current item's successor, wrapping at the end; if the current item is outside the ring, selects the first candidate.",
-			"Ensures the selected item's TUI through the API, obtains its terminal target from GetAgent, and enters it when interactive. Marks the entered conversation read and the item left read unless it was explicitly marked unread. --json returns API data without attaching.",
-		},
-		Options:     []helpOption{{"--label <rule>", "Apply the same additive label rules as wi list."}},
-		Environment: []helpOption{{"WI_LIST_LABELS", "Comma-separated rules overlaid on config."}, {"WI_TMUX_CLIENT", "Originating tmux client to switch explicitly."}},
-		Examples:    []string{"wi next", "wi next --label +backend --label -blocked"},
-	},
 	"resume": {
 		Summary:     "Ensure an active item's agent runtime",
 		Usage:       []string{"wi resume [--item <selector>] [--agent-mode <tui|headless>] [--skip-setup] [item]"},
-		Description: []string{"Ensures the selected primary-agent runtime of an active item like wi start, without changing lifecycle state or waiting. Backlog items must use wi start. JSON output never attaches."},
+		Description: []string{"Ensures the selected primary-agent runtime of an active item like wi start, without changing lifecycle state or waiting. Backlog items must use wi start. Enter a TUI agent with wimux switch."},
 		Options: []helpOption{
 			{"--item <selector>", "Select an item explicitly."},
 			{"--agent-mode <tui|headless>", "Start native TUI (default) or headless mode (default for an item's agent)."},
@@ -704,7 +657,7 @@ var helpDocs = map[string]helpDoc{
 		Summary: "Reopen a closed work item",
 		Usage:   []string{"wi reopen [--backlog] [--agent-mode <tui|headless>] [--model <model>] [--reasoning <level>] [--force] [--skip-setup] [--item <item-id>] [item-id]"},
 		Description: []string{
-			"Returns a closed item to work: it keeps its ID, branch, conversation and history, clears its resolution, gets a fresh active slug, and starts as wi start does, materializing the worktree and resuming the conversation. TUI mode attaches terminal access; JSON never attaches.",
+			"Returns a closed item to work: it keeps its ID, branch, conversation and history, clears its resolution, gets a fresh active slug, and starts as wi start does, materializing the worktree and resuming the conversation. Enter a TUI agent with wimux switch.",
 			"With --backlog the item only returns to the backlog, without workspace or agent resources; start it later with wi start <slug>. If starting fails, the item stays reopened in the backlog and the error names its slug.",
 			"Closed items have no active slug, so select one by ID or ID prefix; wi list --closed --ids lists them.",
 		},
@@ -746,7 +699,7 @@ var helpDocs = map[string]helpDoc{
 	"pick": {
 		Summary:     "Choose an item in the picker and print its ID",
 		Usage:       []string{"wi pick [--exclude-current] [--no-agent] [--no-preview] [--label <rule>]..."},
-		Description: []string{"Opens the same fzf picker as wi switch, without switching or starting anything, and prints the chosen item's ID for scripts and key bindings. JSON output adds the slug and title. Cancelling exits with an error."},
+		Description: []string{"Opens an interactive fzf picker over active and backlog items, using the same actionability projection and label rules as wi list, without switching or starting anything, and prints the chosen item's ID for scripts and key bindings. The current item is selected first when present; backlog items come last. The preview shows details and observed status; Alt-P hides or shows it. JSON output adds the slug and title. Cancelling exits 130, as fzf does. wimux switch uses this picker to choose the item to enter."},
 		Options: []helpOption{
 			{"--exclude-current", "Leave out the current item."},
 			{"--no-agent", "Skip live agent/worktree inspection."},
@@ -886,13 +839,13 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  wi help [command [subcommand]]")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Work:")
-	printCommandRows(w, [][2]string{{"new", "Create a work item"}, {"list", "List work"}, {"show", "Show an item"}, {"search", "Find items by text"}, {"start", "Start backlog work"}, {"switch", "Open active work"}, {"next", "Open the next item needing attention"}, {"resume", "Ensure an active item's agent"}, {"wait", "Make an item wait"}, {"pick", "Choose an item and print its ID"}, {"blocker", "Edit an item's blockers"}, {"shelve", "Return active work to backlog"}, {"close", "Close work with a resolution"}, {"reopen", "Reopen closed work"}})
+	printCommandRows(w, [][2]string{{"new", "Create a work item"}, {"list", "List work"}, {"show", "Show an item"}, {"search", "Find items by text"}, {"start", "Start backlog work"}, {"resume", "Ensure an active item's agent"}, {"wait", "Make an item wait"}, {"pick", "Choose an item and print its ID"}, {"blocker", "Edit an item's blockers"}, {"shelve", "Return active work to backlog"}, {"close", "Close work with a resolution"}, {"reopen", "Reopen closed work"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Metadata and history:")
 	printCommandRows(w, [][2]string{{"state", "Inspect or set lifecycle state"}, {"edit", "Edit title, description, labels, and deep work"}, {"events", "Show item history"}, {"send", "Say something to an item's agent"}, {"auth", "Replace the operator's and wi web's credentials"}, {"access", "Say what items' agents may do to other items"}, {"note", "Add a note to an item's log"}, {"notes", "Show an item's notes"}, {"attach", "Attach a file to an item"}, {"attachments", "List an item's attachments"}, {"attention", "Inspect, defer, or mark attention read"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Agent and checkout:")
-	printCommandRows(w, [][2]string{{"review", "Inspect and capture retained code revisions"}, {"workspace", "Inspect or manage the worktree"}, {"terminal", "Inspect or manage tmux access"}, {"agent", "Inspect or control the primary agent"}})
+	printCommandRows(w, [][2]string{{"review", "Inspect and capture retained code revisions"}, {"workspace", "Inspect or manage the worktree"}, {"agent", "Inspect or control the primary agent"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Administration:")
 	printCommandRows(w, [][2]string{{"config", "Inspect global settings"}, {"schedule", "Start new items on a cron schedule"}, {"prompt", "Manage prompt templates"}, {"merge", "Request or merge an item's work into its target"}, {"delete", "Delete closed work"}, {"shutdown", "Stop wi processes and terminals"}, {"daemon", "Inspect or control the daemon"}, {"plugin", "List and run optional plugins"}, {"info", "Show resolved paths"}, {"version", "Show version information"}})
@@ -905,7 +858,10 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  Selectors may be IDs, active slugs, or unique active-item keywords.")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Global options:")
-	printOptions(w, []helpOption{{"--json", "Emit API protojson; interactive commands do not attach."}, {"-h, --help", "Show global or command-specific help."}})
+	printOptions(w, []helpOption{{"--json", "Emit API protojson."}, {"-h, --help", "Show global or command-specific help."}})
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Tmux:")
+	fmt.Fprintln(w, "  Entering a TUI agent's terminal is wimux's: wimux switch, wimux next.")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Run 'wi help <command>' for command details.")
 }

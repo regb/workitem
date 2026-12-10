@@ -49,7 +49,7 @@ wi wait --clear auth                      # stop waiting
 wi wait --on api-schema --then "Rebase on main now that the schema landed" auth
 ```
 
-Each condition adds one blocker, and the item waits until all are cleared. `wi list` and the picker show what an item waits for after its name in yellow: a compact form such as `until Fri 09:00` or `on api-schema`, or the blocker's label when it has one. `wi next --wait` takes the same conditions, at least one required, before moving on.
+Each condition adds one blocker, and the item waits until all are cleared. `wi list` and the picker show what an item waits for after its name in yellow: a compact form such as `until Fri 09:00` or `on api-schema`, or the blocker's label when it has one. `wimux next --wait` takes the same conditions, at least one required, before moving on.
 
 A time blocker is a snooze: prompting the item means you decided to work on it, so the snooze ends then too. Item and event waits are facts about the world and survive your prompts. `--until` accepts durations (`90m`, `4h`, `2d`), `tomorrow` or a weekday (`monday`, the next one at 09:00), or a local date or date-time. `wi wait --on -` picks the other item interactively.
 

@@ -19,7 +19,7 @@
             version = "unstable-${if revision == "" then "unknown" else builtins.substring 0 12 revision}${if modified == "true" then "-dirty" else ""}";
             src = self;
             vendorHash = "sha256-GpjNp0eHXF9c+AGWeS4lPrs1QdTE0KZkHopOsCxJFFo=";
-            subPackages = [ "cmd/wi" ];
+            subPackages = [ "cmd/wi" "cmd/wimux" ];
             ldflags = [
               "-s" "-w"
               "-X=github.com/regb/workitem/internal/version.sourceRevision=${revision}"

@@ -87,7 +87,6 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 	confirmed := fs.Bool("confirm-attached-terminal", false, "confirm disconnecting terminal clients")
 	modelName := fs.String("model", "", "model")
 	reasoning := fs.String("reasoning", "", "reasoning")
-	noAttach := fs.Bool("no-attach", false, "do not attach")
 	refresh := fs.Bool("refresh", false, "fast-forward an unmodified item to its upstream before starting")
 	place := fs.String("place", "", "placement profile")
 	if err := rpcParse(fs, args); err != nil {
@@ -144,13 +143,7 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 		if err != nil {
 			return err
 		}
-		if err := rpcEmit(cfg, jsonOut, value.Msg); err != nil {
-			return err
-		}
-		if !jsonOut && !*noAttach && wanted == v1.AgentMode_AGENT_MODE_TUI && interactiveCLI(cfg) {
-			return rpcEnterTerminal(ctx, cfg, id, false, false)
-		}
-		return nil
+		return rpcEmit(cfg, jsonOut, value.Msg)
 	case "shelve":
 		if *force {
 			return usageErr{errors.New("ShelveItem refuses busy agents; stop the agent with --force first")}
@@ -214,13 +207,7 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 		if err != nil {
 			return err
 		}
-		if err := rpcEmit(cfg, jsonOut, value.Msg); err != nil {
-			return err
-		}
-		if !jsonOut && !*backlog && !*noAttach && wanted == v1.AgentMode_AGENT_MODE_TUI && interactiveCLI(cfg) {
-			return rpcEnterTerminal(ctx, cfg, id, false, false)
-		}
-		return nil
+		return rpcEmit(cfg, jsonOut, value.Msg)
 	}
 	return nil
 }

@@ -32,19 +32,18 @@ const (
 	ExitUsage     = 2
 	ExitNotFound  = 3
 	ExitAmbiguous = 4
+	// ExitCancelled is a picker closed without a choice, as fzf reports it.
+	ExitCancelled = 130
 )
 
 type Config struct {
-	Stdout    io.Writer
-	Stderr    io.Writer
-	Stdin     io.Reader
-	CWD       string
-	Env       map[string]string
-	StateRoot string
-	Paths     xdg.Paths
-	// Testable client-side terminal detection and attachment, never daemon use cases.
-	Interactive  func() bool
-	RunTerminal  func(context.Context, []string) error
+	Stdout       io.Writer
+	Stderr       io.Writer
+	Stdin        io.Reader
+	CWD          string
+	Env          map[string]string
+	StateRoot    string
+	Paths        xdg.Paths
 	API          *apitransport.Clients
 	SocketPath   string
 	GlobalConfig *config.Config
@@ -282,9 +281,12 @@ func (e usageErr) Unwrap() error { return e.err }
 func exitCode(err error) int {
 	var amb store.AmbiguousError
 	var configKey configKeyNotFoundError
+	var cancelled pickCancelled
 	switch {
 	case err == nil:
 		return ExitOK
+	case errors.As(err, &cancelled):
+		return ExitCancelled
 	case errors.As(err, &amb):
 		return ExitAmbiguous
 	case errors.As(err, &configKey):

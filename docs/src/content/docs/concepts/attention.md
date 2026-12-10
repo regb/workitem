@@ -19,13 +19,13 @@ An unfinished turn that has been quiet for longer is a problem, since the agent 
 
 The daemon keeps the facts attention works from: each item's activity (when you last prompted it, when the agent last completed, read, unread, deferred), whether a response is unread, its blockers, the latest agent and worktree observations, and whether it **needs attention**: an unread response or an idle agent waiting for input, unless the agent is still working; a question; or a problem. It also keeps ranking knobs that people or automation set on an item: `priority` (higher first), `pinned`, and `snoozed_until`.
 
-The built-in ranking is the attention order of `ItemService.ListItems`: it sets each item's `attention_group` (`NEEDS_ATTENTION`, `WORKING`, `WAITING`, `BACKLOG` or `CLOSED`) and orders the items within each group. `wi list`, `wi next`, the picker and the web dashboard use it. Any client may instead read the same state and rank items its own way, to suit its medium or its user. Customization works through that state, never through code inside the daemon: automation such as automatic deferral is a client that watches the [change feed](../../reference/api/#conventions) and updates the knobs.
+The built-in ranking is the attention order of `ItemService.ListItems`: it sets each item's `attention_group` (`NEEDS_ATTENTION`, `WORKING`, `WAITING`, `BACKLOG` or `CLOSED`) and orders the items within each group. `wi list`, `wimux next`, the picker and the web dashboard use it. Any client may instead read the same state and rank items its own way, to suit its medium or its user. Customization works through that state, never through code inside the daemon: automation such as automatic deferral is a client that watches the [change feed](../../reference/api/#conventions) and updates the knobs.
 
 ## Three tiers
 
 | Tier | Contents | How it is used |
 | --- | --- | --- |
-| Queue (NEEDS ATTENTION) | Active, idle items that are not waiting | Ranked; `wi next` walks it |
+| Queue (NEEDS ATTENTION) | Active, idle items that are not waiting | Ranked; `wimux next` walks it |
 | WAITING | Active items with an open blocker | Outside any ranking; review it periodically, like a GTD waiting-for list |
 | Backlog | Items holding no resources | Started deliberately |
 
@@ -40,14 +40,14 @@ An agent response you have not read is **unread**. Unread titles are bold in `wi
 
 The picker shows waiting alongside the agent's status, including busy items and waiting items with unread responses. The item name and blocker label share the available column width, borrowing space from each other when one is short. Only when both cannot fit does the picker truncate them, keeping a visible condition label. Conditions appear in yellow after `·`, without a redundant `waiting:` prefix. The complete condition remains searchable.
 
-`wi switch`, the picker, and `wi next` mark the item read; other clients record the same fact with `wi attention read`. So does `wi wait`, because parking an item is a decision made after seeing it. If you opened something without really reading it, mark it unread again:
+`wimux switch`, the picker, and `wimux next` mark the item read; other clients record the same fact with `wi attention read`. So does `wi wait`, because parking an item is a decision made after seeing it. If you opened something without really reading it, mark it unread again:
 
 ```bash
 wi attention unread auth
 wi attention read auth
 ```
 
-A tmux client left attached to a pane never marks anything read while it stays; wi cannot tell whether you are looking at it. Switching away from an item's session with `wi switch`, the picker, or `wi next` marks the item you leave read, unless you marked it unread: a reply that finished while you watched is not news. A turn still running ends after that mark, so its reply is still unread.
+A tmux client left attached to a pane never marks anything read while it stays; wi cannot tell whether you are looking at it. Switching away from an item's session with `wimux switch`, the picker, or `wimux next` marks the item you leave read, unless you marked it unread: a reply that finished while you watched is not news. A turn still running ends after that mark, so its reply is still unread.
 
 Aborting a turn, with the web client's stop button, `wi agent control abort`, or the agent's own interrupt key, ends it normally: the agent is idle, not a problem, and the item comes back to NEEDS ATTENTION with an unread reply. The conversation marks the stopped reply as aborted, and the next message continues as usual.
 
@@ -70,7 +70,7 @@ The daemon's `attention.priority` setting selects the built-in ranking strategy;
 ## Move through ready work
 
 ```bash
-wi next
+wimux next
 ```
 
 `next` selects from the ranked attention queue and enters the selected item's TUI. It wraps when it reaches the end.
@@ -78,9 +78,9 @@ wi next
 Common variants combine an explicit action on the current item with selection of the next one:
 
 ```bash
-wi next --defer                      # move the current ready item behind the others
-wi next --wait --for "PR review"     # park the current item until a review lands
-wi next --close                      # close safely as completed, then enter a distinct successor
+wimux next --defer                      # move the current ready item behind the others
+wi wait --for "PR review" \&\& wimux next   # park the current item until a review lands
+wimux next --close                      # close safely as completed, then enter a distinct successor
 ```
 
 These actions preserve successful partial outcomes. For example, a recorded defer remains even if entering the next tmux session fails.
@@ -89,17 +89,17 @@ These actions preserve successful partial outcomes. For example, a recorded defe
 
 ```bash
 wi --json list | jq -r '.items[] | select(.attention_group == "ATTENTION_GROUP_NEEDS_ATTENTION") | .id'
-wi --json next
+wimux --json next
 ```
 
-`wi --json list` prints the `ListItems` response in attention order: each entry of `items` carries its `attention_group` and its `observation`, including `needs_attention` and `activity`. `wi --json next` selects from the same order and prints the selected item's agent, but never attaches a terminal. Scripts that want another order can request the items and sort them themselves.
+`wi --json list` prints the `ListItems` response in attention order: each entry of `items` carries its `attention_group` and its `observation`, including `needs_attention` and `activity`. `wimux --json next` selects from the same order and prints the selected item's agent, but never attaches a terminal. Scripts that want another order can request the items and sort them themselves.
 
 ## Filter the working set
 
 Attention uses the same label rules as `wi list`:
 
 ```bash
-wi next --label +backend --label -blocked
+wimux next --label +backend --label -blocked
 ```
 
 Rules can come from configuration, `WI_LIST_LABELS`, and repeatable command-line flags. The command combines them and sends the result to the daemon as explicit label rules; the daemon applies no filter of its own.

@@ -1,6 +1,6 @@
-//go:build darwin
+//go:build linux
 
-package cli
+package wimux
 
 import (
 	"golang.org/x/sys/unix"
@@ -8,6 +8,6 @@ import (
 )
 
 func terminalFile(file *os.File) bool {
-	_, err := unix.IoctlGetTermios(int(file.Fd()), unix.TIOCGETA)
+	_, err := unix.IoctlGetTermios(int(file.Fd()), unix.TCGETS)
 	return err == nil
 }

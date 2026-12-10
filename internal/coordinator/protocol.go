@@ -2,16 +2,11 @@ package coordinator
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
-	"strings"
 	"time"
 
+	"github.com/regb/workitem/internal/apitransport"
 	"github.com/regb/workitem/internal/apperr"
-	"github.com/regb/workitem/internal/dataroot"
 	"github.com/regb/workitem/internal/model"
 )
 
@@ -181,23 +176,9 @@ type Status struct {
 const ManagedDaemonMessage = "the wi daemon is managed by a service manager; start, stop or restart it there (for example: systemctl --user restart wi-daemon), and use the wi build it runs"
 
 func SocketPath(runtimeDir, dataRoot string) (string, error) {
-	if strings.TrimSpace(runtimeDir) == "" || strings.TrimSpace(dataRoot) == "" {
-		return "", errors.New("runtime directory and data root are required")
-	}
-	key, err := dataroot.Key(dataRoot)
-	if err != nil {
-		return "", err
-	}
-	name := key + ".sock"
-	return portableSocketPath(filepath.Join(runtimeDir, "wi", name), "wi", name), nil
+	return apitransport.SocketPath(runtimeDir, dataRoot)
 }
 
 func portableSocketPath(candidate string, parts ...string) string {
-	// Darwin limits Unix socket addresses to 104 bytes. Its default temporary
-	// directory is often already long enough to consume most of that budget.
-	if runtime.GOOS == "darwin" && len(candidate) >= 100 {
-		base := filepath.Join("/tmp", fmt.Sprintf("wi-%d", os.Getuid()))
-		return filepath.Join(append([]string{base}, parts...)...)
-	}
-	return candidate
+	return apitransport.PortableSocketPath(candidate, parts...)
 }

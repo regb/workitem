@@ -163,7 +163,7 @@ func selectWithFZF(ctx context.Context, cfg Config, candidates []pickerCandidate
 			return pickerCandidate{}, false, nil
 		}
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
-			return pickerCandidate{}, false, fmt.Errorf("fzf 0.71+ is required for interactive wi switch; install fzf or set WI_FZF to a compatible executable")
+			return pickerCandidate{}, false, fmt.Errorf("fzf 0.71+ is required for the item picker; install fzf or set WI_FZF to a compatible executable")
 		}
 		return pickerCandidate{}, false, fmt.Errorf("run work-item picker (requires fzf 0.71+): %w", err)
 	}

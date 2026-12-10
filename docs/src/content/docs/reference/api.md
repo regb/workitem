@@ -119,4 +119,4 @@ The daemon enforces lifecycle invariants in the plumbing itself, so no order of 
 
 ## What stays in clients
 
-Clients keep only what belongs to their medium: argument parsing and selector resolution (through `ResolveItem`), default labels and label filters from configuration and environment, reading files and standard input, the editor for `wi edit`, fzf selection in `wi switch`, `wi next` and `wi pick`, attaching to tmux with the terminal the daemon reports, rendering and exit codes, `wi daemon start|stop`, and plugin commands such as `wi usage`, which [is not part of the API](../provider-usage/).
+Clients keep only what belongs to their medium: argument parsing and selector resolution (through `ResolveItem`), default labels and label filters from configuration and environment, reading files and standard input, the editor for `wi edit`, fzf selection in `wimux switch`, `wimux next` and `wi pick`, attaching to tmux with the terminal the daemon reports, rendering and exit codes, `wi daemon start|stop`, and plugin commands such as `wi usage`, which [is not part of the API](../provider-usage/).

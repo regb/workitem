@@ -8,12 +8,11 @@ import (
 
 func TestAllPublicHelpTopicsAreDocumented(t *testing.T) {
 	topics := []string{
-		"config", "config show", "config get", "config drivers", "config plugins", "version", "new", "list", "show", "events", "start", "switch", "next", "resume", "merge", "shelve", "close", "wait", "blocker", "blocker add", "blocker list", "blocker clear", "pick", "plugin", "reopen", "delete", "shutdown", "edit", "note", "notes", "attach", "attachments", "attachment", "attachment cat",
+		"config", "config show", "config get", "config drivers", "config plugins", "version", "new", "list", "show", "events", "start", "resume", "merge", "shelve", "close", "wait", "blocker", "blocker add", "blocker list", "blocker clear", "pick", "plugin", "reopen", "delete", "shutdown", "edit", "note", "notes", "attach", "attachments", "attachment", "attachment cat",
 		"repo", "repo list", "repo rename", "repo archive", "repo restore", "repo settings", "repo settings show", "repo settings set", "repo settings unset",
 		"state", "state show", "state set",
 		"attention", "attention activity", "attention defer", "attention queue", "attention read", "attention unread",
 		"workspace", "workspace status", "workspace ensure", "workspace release",
-		"terminal", "terminal status", "terminal ensure", "terminal enter", "terminal close",
 		"agent", "agent status", "agent control", "agent control abort", "agent control shutdown",
 		"agent runtime", "agent runtime status", "agent runtime ensure", "agent runtime stop", "agent monitor",
 	}

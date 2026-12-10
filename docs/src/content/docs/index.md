@@ -19,7 +19,7 @@ Follow [Installation](getting-started/installation/) and the [Quick start](getti
 wi repo add project --from /path/to/repository
 wi new --title "Add request retries" --repo project --desc-file task.md --start
 wi list
-wi switch add-request-retries
+wimux switch add-request-retries
 ```
 
 After reviewing, testing, and committing the changes:

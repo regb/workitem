@@ -45,6 +45,7 @@ tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
 ldflags="-X github.com/regb/workitem/internal/version.release=$version"
 go build -buildvcs=true -trimpath -ldflags "$ldflags" -o "$tmpdir/wi" ./cmd/wi
+go build -buildvcs=true -trimpath -ldflags "$ldflags" -o "$tmpdir/wimux" ./cmd/wimux
 
 # Tag only after tests and the exact release artifact have been built.
 git tag -a "$version" -m "wi $version"
@@ -55,11 +56,14 @@ if [ -z "$gobin" ]; then
     gobin=${gopath%%:*}/bin
 fi
 mkdir -p "$gobin"
-staged="$gobin/.wi.$$.tmp"
-install -m 0755 "$tmpdir/wi" "$staged"
-mv -f "$staged" "$gobin/wi"
+for name in wi wimux; do
+    staged="$gobin/.$name.$$.tmp"
+    install -m 0755 "$tmpdir/$name" "$staged"
+    mv -f "$staged" "$gobin/$name"
+done
 
 "$gobin/wi" version
 echo "created local tag: $version"
 echo "installed: $gobin/wi"
+echo "installed: $gobin/wimux"
 echo "tag was not pushed"

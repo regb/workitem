@@ -20,8 +20,8 @@ Describe enough context and completion criteria for someone else to act independ
 
 ```bash
 wi list
-wi switch harden-token-refresh
-wi next
+wimux switch harden-token-refresh
+wimux next
 ```
 
 `show` reads task context; `events` reads its history. Agent and worktree status are separate observations, not proof that the task is complete.

@@ -158,7 +158,7 @@ WI_LIST_LABELS="!,+personal" wi list --json
 
 ## Attention ranking
 
-`attention.priority` selects the strategy of the daemon's built-in ranking, the attention order of `ListItems` used by `wi list`, `wi attention queue`, `wi switch` and `wi next`. The current strategy is `recent-request`. Unknown names are rejected so a misspelled strategy cannot silently change queue behavior. Other clients may rank items differently from the same state; see [Attention](../../concepts/attention/#state-in-the-daemon-ranking-in-clients).
+`attention.priority` selects the strategy of the daemon's built-in ranking, the attention order of `ListItems` used by `wi list`, `wi attention queue`, `wimux switch` and `wimux next`. The current strategy is `recent-request`. Unknown names are rejected so a misspelled strategy cannot silently change queue behavior. Other clients may rank items differently from the same state; see [Attention](../../concepts/attention/#state-in-the-daemon-ranking-in-clients).
 
 ## Following the upstream
 

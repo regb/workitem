@@ -23,7 +23,7 @@ TUI is the default and runs the driver's interactive backend in tmux:
 
 ```bash
 wi start item-slug
-wi switch item-slug
+wimux switch item-slug
 ```
 
 Headless mode does not use tmux:
@@ -57,15 +57,15 @@ Observing (history and live output) works in every mode. Clients differ in what 
 
 ## The terminal
 
-An agent in TUI mode runs its native interface in a tmux window, and reports where: the tmux socket, session and window, and how many clients are attached. `wi switch` and the other navigation commands read that and attach with tmux themselves; the daemon starts the terminal but does not mediate attaching. TUI mode exists for what the structured channel does not cover, such as answering the agent's own questions or permission prompts. Stopping an agent with attached clients disconnects them, so it needs confirmation.
+An agent in TUI mode runs its native interface in a tmux window, and reports where: the tmux socket, session and window, and how many clients are attached. `wimux switch` and the other navigation commands read that and attach with tmux themselves; the daemon starts the terminal but does not mediate attaching. TUI mode exists for what the structured channel does not cover, such as answering the agent's own questions or permission prompts. Stopping an agent with attached clients disconnects them, so it needs confirmation.
 
 ## Controllers and observers
 
 Each agent has at most one **controller**, the only client allowed to send input, and any number of **observers**. The controller holds a lease kept in the daemon's memory; leases never persist across a daemon restart. Lease holders are terminals and browser clients (holder `web`); a browser lease expires unless renewed.
 
-- **Vacant control is invisible.** The first client that sends takes the lease. If the agent lacks the channel it needs and is idle, Wi restarts it in the right mode on the same conversation without asking: a browser client restarts a keystroke-driven TUI headless, and `wi switch` restarts a headless agent as a TUI.
-- **Taking over is explicit.** When another client controls the agent, `wi switch --take` (or a browser client's takeover) asks first. Taking over aborts a turn in flight, and may restart the agent as above. The daemon first describes what taking over would do; confirming sends back a token from that description, and a takeover whose situation changed since is refused, so the client asks again.
-- **Terminals become read-only.** While a browser client controls a TUI agent, Wi disables input to its tmux pane; attached terminals keep rendering. `wi switch` without `--take` enters read-only. When the browser lease expires, the next status check re-enables input.
+- **Vacant control is invisible.** The first client that sends takes the lease. If the agent lacks the channel it needs and is idle, Wi restarts it in the right mode on the same conversation without asking: a browser client restarts a keystroke-driven TUI headless, and `wimux switch` restarts a headless agent as a TUI.
+- **Taking over is explicit.** When another client controls the agent, `wimux switch --take` (or a browser client's takeover) asks first. Taking over aborts a turn in flight, and may restart the agent as above. The daemon first describes what taking over would do; confirming sends back a token from that description, and a takeover whose situation changed since is refused, so the client asks again.
+- **Terminals become read-only.** While a browser client controls a TUI agent, Wi disables input to its tmux pane; attached terminals keep rendering. `wimux switch` without `--take` enters read-only. When the browser lease expires, the next status check re-enables input.
 - **A terminal counts as controlling** while a tmux client is attached to the item's session, even without an explicit lease.
 
 Structured sends validate the current lease as well as terminal entry. Each client names itself to the daemon; a send carries the client's lease, and a lease that is no longer current is rejected. CLI commands identify as `cli`, or as `WI_CLIENT_ID` when it is set, and cannot send while a browser controls the agent. Browser leases default to 45 seconds and need renewal.

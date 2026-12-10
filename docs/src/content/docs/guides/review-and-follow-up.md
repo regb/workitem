@@ -10,7 +10,7 @@ An idle agent is waiting for input, not necessarily finished or correct. Review 
 ```bash
 wi agent status add-api-retries
 wi agent monitor --content --item add-api-retries
-wi switch add-api-retries
+wimux switch add-api-retries
 ```
 
 The monitor follows the reply being written, shared reasoning, tool calls and activity while the agent works; it keeps nothing. The TUI provides the full conversation.

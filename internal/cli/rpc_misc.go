@@ -137,8 +137,9 @@ func rpcBlockers(ctx context.Context, command string, args []string, cfg Config,
 		}
 	}
 	if r == nil {
-		// The operator cancelled the picker for --on -.
-		return nil
+		// The operator cancelled the picker for --on -: nothing waits, and
+		// a command chained after this one must not run.
+		return pickCancelled{}
 	}
 	r.Label, r.Meta, r.FollowUp = *label, metadata, *then
 	value, err := cfg.API.Items.AddBlocker(ctx, rpcRequest(cfg, r))
@@ -269,113 +270,41 @@ func printConfigKeys(out io.Writer, prefix string, value any) error {
 	_, err := fmt.Fprintln(out, prefix)
 	return err
 }
-func rpcNavigation(ctx context.Context, command string, args []string, cfg Config, jsonOut bool) error {
-	action := "enter"
-	if command == "terminal" {
-		if len(args) == 0 {
-			return usageErr{errors.New("terminal requires status, ensure, enter or close")}
-		}
-		action, args = args[0], args[1:]
-	}
-	fs := newFlagSet(command, cfg.Stderr)
-	selected := fs.String("item", "", "item")
-	force := fs.Bool("force", false, "force stop or capacity override")
-	take := fs.Bool("take", false, "take control in the TUI")
-	currentFlag := fs.Bool("current", false, "select current item")
+
+// pickCancelled reports a picker the operator closed without choosing.
+// It exits 130, as fzf does, so callers can tell it from a failure.
+type pickCancelled struct{}
+
+func (pickCancelled) Error() string { return "no item selected" }
+
+// rpcPick shows the picker and prints the chosen item's ID.
+func rpcPick(ctx context.Context, args []string, cfg Config, jsonOut bool) error {
+	fs := newFlagSet("pick", cfg.Stderr)
 	noAgent := fs.Bool("no-agent", false, "skip fresh observations in picker")
 	noPreview := fs.Bool("no-preview", false, "hide preview")
-	excludeCurrent := fs.Bool("exclude-current", false, "with pick, leave out the current item")
-	var next nextOptions
-	if command == "next" {
-		fs.BoolVar(&next.deferCurrent, "defer", false, "defer the current item before navigating")
-		fs.BoolVar(&next.waitCurrent, "wait", false, "make the current item wait before navigating")
-		fs.StringVar(&next.until, "until", "", "with --wait: a duration or local date/time")
-		fs.StringVar(&next.on, "on", "", "with --wait: the item to wait on, or - to pick it")
-		fs.StringVar(&next.event, "for", "", "with --wait: the external event to wait for")
-		fs.BoolVar(&next.closeCurrent, "close", false, "switch to the next item, then close the previous one")
-		fs.StringVar(&next.resolution, "resolution", "", "with --close: completed (default), abandoned or superseded")
-	}
+	excludeCurrent := fs.Bool("exclude-current", false, "leave out the current item")
 	var labels repeatFlag
 	fs.Var(&labels, "label", "label filter")
 	if err := rpcParse(fs, args); err != nil {
 		return err
 	}
-	selector, err := itemSelectorFromFlag(fs, *selected)
-	if err != nil {
-		return usageErr{err}
+	if fs.NArg() > 0 {
+		return usageErr{errors.New("pick takes no item")}
 	}
-	if command == "next" {
-		if selector != "" {
-			return usageErr{errors.New("next accepts label filters, not an item selector")}
-		}
-		next.labels, next.noAgent = labels, *noAgent
-		return rpcNext(ctx, cfg, next, jsonOut)
-	}
-	if command == "pick" || (command == "switch" && selector == "" && !*currentFlag) {
-		if command == "switch" && jsonOut {
-			return usageErr{errors.New("interactive wi switch requires a terminal; pass --current or an item selector with --json")}
-		}
-		candidate, ok, err := rpcPickItem(ctx, cfg, labels, *noAgent, *noPreview, command == "pick" && *excludeCurrent)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			if command == "pick" {
-				return errors.New("no item selected")
-			}
-			// Cancelling the picker is not an error, so a popup closes.
-			return nil
-		}
-		selector = candidate.Item.ID
-	}
-	id, err := rpcSelect(ctx, cfg, selector)
+	candidate, ok, err := rpcPickItem(ctx, cfg, labels, *noAgent, *noPreview, *excludeCurrent)
 	if err != nil {
 		return err
 	}
-	if command == "pick" {
-		if jsonOut {
-			value, err := cfg.API.Items.GetItem(ctx, rpcRequest(cfg, &v1.GetItemRequest{ItemId: id}))
-			if err != nil {
-				return err
-			}
-			return rpcEmit(cfg, true, value.Msg)
-		}
-		fmt.Fprintln(cfg.Stdout, id)
-		return nil
+	if !ok {
+		return pickCancelled{}
 	}
-	if command == "terminal" && action == "close" {
-		value, err := cfg.API.Agents.StopAgent(ctx, rpcRequest(cfg, &v1.StopAgentRequest{ItemId: id, Force: *force, ConfirmAttachedTerminal: true}))
+	if jsonOut {
+		value, err := cfg.API.Items.GetItem(ctx, rpcRequest(cfg, &v1.GetItemRequest{ItemId: candidate.Item.ID}))
 		if err != nil {
 			return err
 		}
-		return rpcEmit(cfg, jsonOut, value.Msg)
+		return rpcEmit(cfg, true, value.Msg)
 	}
-	if action == "status" {
-		value, err := cfg.API.Agents.GetAgent(ctx, rpcRequest(cfg, &v1.GetAgentRequest{ItemId: id}))
-		if err != nil {
-			return err
-		}
-		return rpcEmit(cfg, jsonOut, value.Msg)
-	}
-	view, err := cfg.API.Agents.GetAgent(ctx, terminalRequest(cfg, &v1.GetAgentRequest{ItemId: id}))
-	if err != nil {
-		return err
-	}
-	if !view.Msg.Agent.GetOnline() {
-		started, err := cfg.API.Lifecycle.StartItem(ctx, rpcRequest(cfg, &v1.StartItemRequest{ItemId: id, Start: &v1.StartOptions{Mode: v1.AgentMode_AGENT_MODE_TUI, SendNothing: true, OverrideCapacity: *force}}))
-		if err != nil {
-			return err
-		}
-		if _, err := rpcWaitJob(ctx, cfg, started.Msg.Job, jsonOut); err != nil {
-			return err
-		}
-	}
-	if action == "ensure" {
-		fresh, err := cfg.API.Agents.GetAgent(ctx, terminalRequest(cfg, &v1.GetAgentRequest{ItemId: id}))
-		if err != nil {
-			return err
-		}
-		return rpcEmit(cfg, jsonOut, fresh.Msg)
-	}
-	return rpcEnterTerminal(ctx, cfg, id, *take, jsonOut)
+	fmt.Fprintln(cfg.Stdout, candidate.Item.ID)
+	return nil
 }

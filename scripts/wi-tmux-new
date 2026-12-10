@@ -57,7 +57,7 @@ def main():
     ).stdout)
     item_id = created["new"]["manifest"]["id"]
     print(f"Created {item_id}. Entering its TUI…", flush=True)
-    run(["wi", "switch", item_id])
+    run(["wimux", "switch", item_id])
 
 
 if __name__ == "__main__":
