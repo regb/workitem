@@ -31,6 +31,9 @@ type HistoryMessage struct {
 	// UsageProvider names whose quota ran out, for an Error that reports a
 	// usage limit, as the usage plugin names providers (claude, codex).
 	UsageProvider string `json:"usage_provider,omitempty"`
+	// UsageResetsAt is when the usage limit the message reports resets, in
+	// RFC 3339, when the driver can read it from the notice.
+	UsageResetsAt string `json:"usage_resets_at,omitempty"`
 	// Aborted marks a reply the operator stopped before it finished; the
 	// turn ended there, and the agent takes the next message as usual.
 	Aborted bool `json:"aborted,omitempty"`

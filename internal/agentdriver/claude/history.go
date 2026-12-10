@@ -246,6 +246,13 @@ func readHistoryPage(ctx context.Context, session, path, leaf, before string, si
 		if message.Role == "user" {
 			unpaste(&message)
 		}
+		if message.UsageProvider != "" {
+			if written, err := time.Parse(time.RFC3339Nano, record.Timestamp); err == nil {
+				if reset, ok := usageResetAt(message.Text(), written); ok {
+					message.UsageResetsAt = reset.Format(time.RFC3339)
+				}
+			}
+		}
 		if record.Origin.Kind == "task-notification" {
 			taskNotification(&message)
 		}
@@ -364,6 +371,9 @@ func readHistoryPage(ctx context.Context, session, path, leaf, before string, si
 			target.Error = target.Error || message.Error
 			if target.UsageProvider == "" {
 				target.UsageProvider = message.UsageProvider
+			}
+			if target.UsageResetsAt == "" {
+				target.UsageResetsAt = message.UsageResetsAt
 			}
 			for _, part := range message.Parts {
 				target.Parts = appendPart(target.Parts, part)
