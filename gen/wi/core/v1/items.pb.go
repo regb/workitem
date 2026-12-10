@@ -2492,8 +2492,9 @@ type ListItemsRequest struct {
 	// otherwise the daemon answers from its latest observations.
 	Inspect bool      `protobuf:"varint,4,opt,name=inspect,proto3" json:"inspect,omitempty"`
 	Order   ListOrder `protobuf:"varint,5,opt,name=order,proto3,enum=wi.core.v1.ListOrder" json:"order,omitempty"`
-	// closed_limit bounds the number of closed items in the sorted results
-	// before pagination; zero uses the daemon's default of 50.
+	// closed_limit keeps that many of the most recently updated closed items,
+	// whatever the order, before pagination; zero uses the daemon's default
+	// of 50.
 	ClosedLimit uint32 `protobuf:"varint,6,opt,name=closed_limit,json=closedLimit,proto3" json:"closed_limit,omitempty"`
 	// page_size limits the page after filtering and sorting. Zero returns all
 	// remaining results, subject to closed_limit.

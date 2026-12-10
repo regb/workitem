@@ -9,6 +9,7 @@ import (
 	"io"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -476,6 +477,7 @@ func (s *Server) ListItems(ctx context.Context, req *connect.Request[v1.ListItem
 		}
 		out.Items = append(out.Items, row)
 	}
+	out.Items = recentClosed(out.Items, r.ClosedLimit)
 	sort.SliceStable(out.Items, func(i, j int) bool {
 		a, b := out.Items[i], out.Items[j]
 		if r.Order == v1.ListOrder_LIST_ORDER_ATTENTION {
@@ -513,28 +515,44 @@ func (s *Server) ListItems(ctx context.Context, req *connect.Request[v1.ListItem
 		}
 		return a.Id < b.Id
 	})
-	closedLimit := r.ClosedLimit
-	if closedLimit == 0 {
-		closedLimit = 50
-	}
-	closed := uint32(0)
-	filtered := out.Items[:0]
-	for _, row := range out.Items {
-		if row.State == v1.ItemState_ITEM_STATE_CLOSED {
-			closed++
-			if closed > closedLimit {
-				continue
-			}
-		}
-		filtered = append(filtered, row)
-	}
-	start, end, next, err := page(r.PageToken, r.PageSize, len(filtered), 0)
+	start, end, next, err := page(r.PageToken, r.PageSize, len(out.Items), 0)
 	if err != nil {
 		return nil, err
 	}
-	out.Items, out.NextPageToken = filtered[start:end], next
+	out.Items, out.NextPageToken = out.Items[start:end], next
 	return response(out, nil)
 }
+
+// recentClosed keeps the limit most recently updated closed rows, zero
+// meaning 50, whatever order the list is then sorted in. Other rows stay.
+func recentClosed(rows []*v1.ItemSummary, limit uint32) []*v1.ItemSummary {
+	if limit == 0 {
+		limit = 50
+	}
+	var closed []*v1.ItemSummary
+	for _, row := range rows {
+		if row.State == v1.ItemState_ITEM_STATE_CLOSED {
+			closed = append(closed, row)
+		}
+	}
+	if uint64(len(closed)) <= uint64(limit) {
+		return rows
+	}
+	slices.SortStableFunc(closed, func(a, b *v1.ItemSummary) int {
+		if c := b.UpdatedAt.AsTime().Compare(a.UpdatedAt.AsTime()); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Id, b.Id)
+	})
+	kept := map[string]bool{}
+	for _, row := range closed[:limit] {
+		kept[row.Id] = true
+	}
+	return slices.DeleteFunc(rows, func(row *v1.ItemSummary) bool {
+		return row.State == v1.ItemState_ITEM_STATE_CLOSED && !kept[row.Id]
+	})
+}
+
 func (s *Server) SearchItems(ctx context.Context, req *connect.Request[v1.SearchItemsRequest]) (*connect.Response[v1.SearchItemsResponse], error) {
 	found := view.New(s.App.Store).Search(view.SearchOptions{Query: req.Msg.Query, Limit: 1 << 30}, s.Config.List.RepositoryFolders, func(m model.Manifest) view.SearchText {
 		description, _ := coordinator.ReadEditDescription(s.App.Store, m.ID)

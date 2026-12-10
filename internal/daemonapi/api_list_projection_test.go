@@ -3,6 +3,7 @@ package daemonapi_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
@@ -91,4 +92,35 @@ func TestListIncludesOnlyVisibleDelegations(t *testing.T) {
 	assertIDs(call(t, operator.ListItems, req), child.Id)
 	req.PageToken = "!"
 	refused(t, connect.CodeInvalidArgument, operator.ListItems, req)
+}
+
+func TestListClosedLimitKeepsTheMostRecentlyUpdatedInAnyOrder(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t)
+	repo := f.Repository(t, "home")
+	var ids []string
+	for _, title := range []string{"first", "second", "third"} {
+		ids = append(ids, newItem(t, f, repo, title).Id)
+	}
+	// Closed in creation order: the oldest is the least recently updated, so
+	// a cap applied after sorting by creation would keep it.
+	for _, id := range ids {
+		call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: id, State: v1.ItemState_ITEM_STATE_CLOSED, Resolution: v1.Resolution_RESOLUTION_COMPLETED})
+		time.Sleep(10 * time.Millisecond)
+	}
+	for order, want := range map[v1.ListOrder][]string{
+		v1.ListOrder_LIST_ORDER_CREATED:      {ids[1], ids[2]},
+		v1.ListOrder_LIST_ORDER_CREATED_DESC: {ids[2], ids[1]},
+		v1.ListOrder_LIST_ORDER_UPDATED:      {ids[2], ids[1]},
+		v1.ListOrder_LIST_ORDER_ATTENTION:    {ids[2], ids[1]},
+	} {
+		listed := call(t, f.Clients.Items.ListItems, &v1.ListItemsRequest{States: []v1.ItemState{v1.ItemState_ITEM_STATE_CLOSED}, ClosedLimit: 2, Order: order})
+		var got []string
+		for _, row := range listed.Items {
+			got = append(got, row.Id)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%v listed %v, want %v", order, got, want)
+		}
+	}
 }

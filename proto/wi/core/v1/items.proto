@@ -470,8 +470,9 @@ message ListItemsRequest {
   // otherwise the daemon answers from its latest observations.
   bool inspect = 4;
   ListOrder order = 5;
-  // closed_limit bounds the number of closed items in the sorted results
-  // before pagination; zero uses the daemon's default of 50.
+  // closed_limit keeps that many of the most recently updated closed items,
+  // whatever the order, before pagination; zero uses the daemon's default
+  // of 50.
   uint32 closed_limit = 6;
   // page_size limits the page after filtering and sorting. Zero returns all
   // remaining results, subject to closed_limit.
