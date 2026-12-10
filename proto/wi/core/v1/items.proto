@@ -349,6 +349,7 @@ message ItemSummary {
   string owner = 17;
   // repository_name is registry metadata, without live Git inspection.
   string repository_name = 18;
+  google.protobuf.Timestamp created_at = 19;
 }
 
 // ListSection is a section of the built-in work list. A waiting item stays
@@ -453,35 +454,47 @@ enum ListOrder {
   LIST_ORDER_UPDATED = 1;
   // ATTENTION is the daemon's built-in ranking, grouped by AttentionGroup.
   LIST_ORDER_ATTENTION = 2;
+  // CREATED is oldest first. Equal creation times sort by item ID.
+  LIST_ORDER_CREATED = 3;
+  // CREATED_DESC is newest first. Equal creation times sort by item ID.
+  LIST_ORDER_CREATED_DESC = 4;
 }
 
 message ListItemsRequest {
   // states narrows the list; empty means backlog and active.
   repeated ItemState states = 1;
   repeated LabelRule label_rules = 2;
+  // repository_ids filters by registered repository IDs, not names.
   repeated string repository_ids = 3;
   // inspect re-observes agents, worktrees and conversations first;
   // otherwise the daemon answers from its latest observations.
   bool inspect = 4;
   ListOrder order = 5;
-  // closed_limit bounds how many closed items are returned, most recent
-  // first; zero uses the daemon's default.
+  // closed_limit bounds the number of closed items in the sorted results
+  // before pagination; zero uses the daemon's default of 50.
   uint32 closed_limit = 6;
+  // page_size limits the page after filtering and sorting. Zero returns all
+  // remaining results, subject to closed_limit.
   uint32 page_size = 7;
-  // Offset-based, best-effort under concurrent changes; later pages may shift.
+  // page_token continues from next_page_token with the same query. Tokens are
+  // offsets: best-effort under concurrent changes, so later pages may shift.
   string page_token = 8;
   // owner lists only the items this principal owns, such as an item's
-  // delegations ("item:<id>"). Without it the list leaves out items owned by
-  // items, unless about_item_id is set: their owner follows them up.
+  // delegations ("item:<id>"). By default the list leaves out items owned by
+  // other items, unless owner, about_item_id, or include_delegations is set.
   string owner = 9;
   // about_item_id lists items created about this target, including delegations.
   // Normal state defaults still apply: only open items unless states is set.
   // Only items visible to the caller are returned.
   string about_item_id = 10;
+  // include_delegations includes items owned by other items when the caller
+  // may view them. Mutually exclusive with owner.
+  bool include_delegations = 11;
 }
 
 message ListItemsResponse {
   repeated ItemSummary items = 1;
+  // next_page_token continues the list; empty on its last page.
   string next_page_token = 2;
   repeated string warnings = 3;
   // Visible, non-delegated active deep-work items, before request filters

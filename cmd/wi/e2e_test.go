@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -248,6 +249,95 @@ func TestCLIItemAboutSurvivesDaemonRestart(t *testing.T) {
 	list, err := f.clients.Items.ListItems(context.Background(), connect.NewRequest(&v1.ListItemsRequest{AboutItemId: target.Item.Id}))
 	if err != nil || len(list.Msg.Items) != 2 {
 		t.Fatalf("open about list after restart: %v %v", list, err)
+	}
+}
+
+func TestCLIListFactoryQuery(t *testing.T) {
+	f := newBinaryFixture(t)
+	addRepo := func(name string) string {
+		var added v1.AddRepositoryResponse
+		f.json(&added, "repo", "add", name, "--from", f.source, "--local")
+		return added.Repository.Id
+	}
+	factory, other := addRepo("factory"), addRepo("other")
+	create := func(repo, title, label string) *v1.Item {
+		var created v1.CreateItemResponse
+		f.json(&created, "new", "--repo", repo, "--title", title, "--label", label)
+		return created.Item
+	}
+	oldest := create(factory, "first worker", "worker")
+	delegate := create(factory, "second worker", "worker")
+	active := create(factory, "active worker", "worker")
+	closed := create(factory, "closed worker", "worker")
+	create(factory, "worker", "worker-extra") // Title and partial label matches do not count.
+	create(other, "other worker", "worker")
+	if _, err := f.clients.Items.UpdateItem(t.Context(), connect.NewRequest(&v1.UpdateItemRequest{ItemId: delegate.Id, Owner: "item:" + oldest.Id})); err != nil {
+		t.Fatal(err)
+	}
+	f.run("state", "set", "active", "--item", active.Id)
+	f.run("close", closed.Id, "--resolution", "completed")
+	// Change update order without changing creation order.
+	f.run("edit", "--item", oldest.Id, "--label", "touched")
+	f.env = append(f.env, "WI_LIST_LABELS=-worker,+absent")
+
+	list := func(args ...string) *v1.ListItemsResponse {
+		t.Helper()
+		var listed v1.ListItemsResponse
+		f.json(&listed, append([]string{"list", "--label", "!", "--label", "worker"}, args...)...)
+		return &listed
+	}
+	assertIDs := func(listed *v1.ListItemsResponse, want ...*v1.Item) {
+		t.Helper()
+		var ids, expected []string
+		for _, row := range listed.Items {
+			ids = append(ids, row.Id)
+		}
+		for i, item := range want {
+			expected = append(expected, item.Id)
+			if i < len(listed.Items) && !proto.Equal(listed.Items[i].CreatedAt, item.CreatedAt) {
+				t.Fatalf("created_at for %s = %v, want %v", item.Id, listed.Items[i].CreatedAt, item.CreatedAt)
+			}
+		}
+		if !slices.Equal(ids, expected) {
+			t.Fatalf("listed %v, want %v", ids, expected)
+		}
+	}
+	var inherited v1.ListItemsResponse
+	f.json(&inherited, "list", "--repo", factory, "--include-delegations", "--label", "worker")
+	assertIDs(&inherited) // The CLI's worker rule overrides -worker, but +absent still applies.
+	assertIDs(list("--repo", "factory", "--state", "backlog"), oldest)
+	assertIDs(list("--repo", "factory", "--delegated-by", oldest.Id), delegate)
+	for _, repo := range []string{"factory", factory} {
+		query := []string{"--repo", repo, "--include-delegations"}
+		backlogQuery := append(slices.Clone(query), "--state", "backlog")
+		backlog := append(slices.Clone(backlogQuery), "--sort", "created")
+		assertIDs(list(backlog...), oldest, delegate)
+		first := list(append(slices.Clone(backlog), "--limit", "1")...)
+		assertIDs(first, oldest)
+		if first.NextPageToken == "" {
+			t.Fatal("first page has no token")
+		}
+		last := list(append(slices.Clone(backlog), "--limit", "1", "--page-token", first.NextPageToken)...)
+		assertIDs(last, delegate)
+		if last.NextPageToken != "" {
+			t.Fatalf("last page has token %q", last.NextPageToken)
+		}
+		assertIDs(list(append(slices.Clone(query), "--closed")...), closed)
+		assertIDs(list(append(slices.Clone(query), "--all", "--sort", "created-desc")...), closed, active, delegate, oldest)
+		assertIDs(list(append(slices.Clone(backlogQuery), "--sort", "updated")...), oldest, delegate)
+	}
+	args := []string{"list", "--repo", factory, "--all", "--include-delegations", "--label", "!", "--label", "worker", "--sort", "created"}
+	out := string(f.run(args...))
+	lastPos := -1
+	for _, name := range []string{oldest.Slug, delegate.Slug, active.Slug, closed.Title} {
+		pos := strings.Index(out, name)
+		if pos <= lastPos {
+			t.Fatalf("text list is missing %s or showing it out of order:\n%s", name, out)
+		}
+		lastPos = pos
+	}
+	if out := f.run(append(args, "--limit", "1")...); !strings.Contains(string(out), "More items: repeat this query with --page-token ") {
+		t.Fatalf("text page has no continuation notice:\n%s", out)
 	}
 }
 

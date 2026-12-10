@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -506,8 +507,12 @@ func rpcList(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	ids := fs.Bool("ids", false, "show ID column")
 	noAgent := fs.Bool("no-agent", false, "omit agent and worktree inspection")
 	inspect := fs.Bool("inspect", false, "refresh observations")
-	repo := fs.String("repo", "", "repository")
+	repo := fs.String("repo", "", "repository name or ID")
 	delegatedBy := fs.String("delegated-by", "", "items an item delegated")
+	includeDelegations := fs.Bool("include-delegations", false, "include items owned by other items")
+	sortBy := fs.String("sort", "attention", "attention, created, created-desc, or updated")
+	limit := fs.Uint64("limit", 0, "maximum items per page")
+	pageToken := fs.String("page-token", "", "continue from a previous page")
 	var labels repeatFlag
 	fs.Var(&labels, "label", "label filter")
 	if err := rpcParse(fs, args); err != nil {
@@ -522,7 +527,25 @@ func rpcList(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	if *closed && *selected != "" && *selected != "closed" {
 		return usageErr{errors.New("--closed conflicts with --state")}
 	}
-	r := &v1.ListItemsRequest{Order: v1.ListOrder_LIST_ORDER_ATTENTION, Inspect: !*noAgent && *inspect}
+	if *includeDelegations && *delegatedBy != "" {
+		return usageErr{errors.New("--include-delegations conflicts with --delegated-by")}
+	}
+	if *limit > math.MaxUint32 {
+		return usageErr{fmt.Errorf("--limit must be at most %d", uint64(math.MaxUint32))}
+	}
+	r := &v1.ListItemsRequest{Inspect: !*noAgent && *inspect, IncludeDelegations: *includeDelegations, PageSize: uint32(*limit), PageToken: *pageToken}
+	switch *sortBy {
+	case "attention":
+		r.Order = v1.ListOrder_LIST_ORDER_ATTENTION
+	case "created":
+		r.Order = v1.ListOrder_LIST_ORDER_CREATED
+	case "created-desc":
+		r.Order = v1.ListOrder_LIST_ORDER_CREATED_DESC
+	case "updated":
+		r.Order = v1.ListOrder_LIST_ORDER_UPDATED
+	default:
+		return usageErr{fmt.Errorf("unknown --sort %q: use attention, created, created-desc, or updated", *sortBy)}
+	}
 	if *all || *selected == "all" {
 		r.States = []v1.ItemState{1, 2, 3}
 		r.ClosedLimit = ^uint32(0)
@@ -578,7 +601,7 @@ func rpcList(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	if *closed || *selected == "closed" {
 		mode = "archived"
 	}
-	return rpcRenderList(ctx, cfg, value.Msg, mode, *ids, *noAgent)
+	return rpcRenderList(ctx, cfg, value.Msg, mode, *ids, *noAgent, r.Order == v1.ListOrder_LIST_ORDER_ATTENTION)
 }
 func rpcSearch(ctx context.Context, args []string, cfg Config, jsonOut bool) error {
 	fs := newFlagSet("search", cfg.Stderr)

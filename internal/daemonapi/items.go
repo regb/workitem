@@ -346,7 +346,7 @@ func (s *Server) GetItem(ctx context.Context, req *connect.Request[v1.GetItemReq
 	return response(out, err)
 }
 func (s *Server) summary(ctx context.Context, m model.Manifest) *v1.ItemSummary {
-	return &v1.ItemSummary{Id: m.ID, Slug: m.Slug, Title: m.Title, State: state(m.State), Resolution: resolution(m.Resolution), Labels: m.Labels, DeepWork: m.DeepWork, RepositoryId: m.Repository.ID, RepositoryName: m.Repository.Name, Blockers: blockers(m.Blockers), Observation: s.observation(ctx, m), Priority: m.Priority, Pinned: m.Pinned, SnoozedUntil: optionalStamp(m.SnoozedUntil), UpdatedAt: stamp(m.UpdatedAt), Owner: m.OwnerPrincipal()}
+	return &v1.ItemSummary{Id: m.ID, Slug: m.Slug, Title: m.Title, State: state(m.State), Resolution: resolution(m.Resolution), Labels: m.Labels, DeepWork: m.DeepWork, RepositoryId: m.Repository.ID, RepositoryName: m.Repository.Name, Blockers: blockers(m.Blockers), Observation: s.observation(ctx, m), Priority: m.Priority, Pinned: m.Pinned, SnoozedUntil: optionalStamp(m.SnoozedUntil), UpdatedAt: stamp(m.UpdatedAt), CreatedAt: stamp(m.CreatedAt), Owner: m.OwnerPrincipal()}
 }
 func allowedState(states []v1.ItemState, m model.Manifest, defaults bool) bool {
 	if len(states) == 0 {
@@ -380,6 +380,9 @@ func labelMatch(rules []*v1.LabelRule, labels []string) bool {
 }
 func (s *Server) ListItems(ctx context.Context, req *connect.Request[v1.ListItemsRequest]) (*connect.Response[v1.ListItemsResponse], error) {
 	r := req.Msg
+	if r.IncludeDelegations && r.Owner != "" {
+		return nil, invalid("include_delegations conflicts with owner")
+	}
 	for _, v := range r.States {
 		if v < 1 || v > 3 {
 			return nil, invalid("unknown item state")
@@ -452,7 +455,7 @@ func (s *Server) ListItems(ctx context.Context, req *connect.Request[v1.ListItem
 		}
 		// Items an item owns are its agent's to follow up: their attention
 		// goes to it, as notices.
-		if r.Owner == "" && r.AboutItemId == "" && m.Delegated() {
+		if r.Owner == "" && r.AboutItemId == "" && !r.IncludeDelegations && m.Delegated() {
 			continue
 		}
 		row := s.summary(ctx, m)
@@ -489,6 +492,21 @@ func (s *Server) ListItems(ctx context.Context, req *connect.Request[v1.ListItem
 			if ra != 0 && rb != 0 && ra != rb {
 				return ra < rb
 			}
+			// Delegations have no attention rank. Keep them from splitting
+			// ranked rows with the same attention group, pin and priority.
+			if r.IncludeDelegations && (ra == 0) != (rb == 0) {
+				return ra != 0
+			}
+		}
+		if r.Order == v1.ListOrder_LIST_ORDER_CREATED || r.Order == v1.ListOrder_LIST_ORDER_CREATED_DESC {
+			aCreated, bCreated := a.CreatedAt.AsTime(), b.CreatedAt.AsTime()
+			if aCreated.Equal(bCreated) {
+				return a.Id < b.Id
+			}
+			if r.Order == v1.ListOrder_LIST_ORDER_CREATED_DESC {
+				return aCreated.After(bCreated)
+			}
+			return aCreated.Before(bCreated)
 		}
 		if !a.UpdatedAt.AsTime().Equal(b.UpdatedAt.AsTime()) {
 			return a.UpdatedAt.AsTime().After(b.UpdatedAt.AsTime())

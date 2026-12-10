@@ -36,12 +36,18 @@ type workDisplaySection struct {
 type listDisplayOptions struct {
 	ShowIDs   bool
 	CurrentID string
+	Ordered   []app.WorkListItem // Non-nil renders a single section in API order.
 }
 
 func printWorkList(w io.Writer, res app.WorkListResult, mode string, color bool, agents map[string]string, opts listDisplayOptions) {
 	fmt.Fprintf(w, "Deep work active: %d/%d\n", res.DeepWork.Active, res.DeepWork.Limit)
 	showAgent := len(agents) > 0
-	displaySections := workDisplaySections(res, mode, agents)
+	var displaySections []workDisplaySection
+	if opts.Ordered != nil {
+		displaySections = []workDisplaySection{{Name: "ITEMS", Items: opts.Ordered}}
+	} else {
+		displaySections = workDisplaySections(res, mode, agents)
+	}
 	ids := []string{}
 	nameWidth := len("ITEM")
 	labelWidth := len("LABELS")
@@ -50,7 +56,7 @@ func printWorkList(w io.Writer, res app.WorkListResult, mode string, color bool,
 	worktreeWidth := len("WORKTREE")
 	resolutionWidth := len("RESOLUTION")
 	showWorktree, showResolution := false, false
-	slugs := listSlugs(res)
+	slugs := listSlugs(displaySections)
 	for _, section := range displaySections {
 		for _, item := range section.Items {
 			if opts.ShowIDs {
@@ -313,10 +319,10 @@ func waitingSuffix(item app.WorkListItem, slugs map[string]string) string {
 }
 
 // listSlugs names every listed item so item blockers can show a slug.
-func listSlugs(res app.WorkListResult) map[string]string {
+func listSlugs(sections []workDisplaySection) map[string]string {
 	slugs := map[string]string{}
-	for _, items := range [][]app.WorkListItem{res.Sections.Active, res.Sections.Waiting, res.Sections.Backlog, res.Sections.Closed} {
-		for _, item := range items {
+	for _, section := range sections {
+		for _, item := range section.Items {
 			slugs[item.ID] = itemDisplayName(item)
 		}
 	}

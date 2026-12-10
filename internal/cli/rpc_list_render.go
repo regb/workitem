@@ -13,11 +13,8 @@ import (
 	"github.com/regb/workitem/internal/config"
 )
 
-func rpcRenderList(ctx context.Context, cfg Config, value *v1.ListItemsResponse, mode string, ids, noAgent bool) error {
-	result, agents, err := rpcWorkList(ctx, cfg, value, mode, noAgent)
-	if err != nil {
-		return err
-	}
+func rpcRenderList(ctx context.Context, cfg Config, value *v1.ListItemsResponse, mode string, ids, noAgent, grouped bool) error {
+	result, agents, ordered := rpcWorkList(cfg, value, mode, noAgent, grouped)
 	current := ""
 	if selected, e := rpcSelect(ctx, cfg, ""); e == nil {
 		current = selected
@@ -25,13 +22,16 @@ func rpcRenderList(ctx context.Context, cfg Config, value *v1.ListItemsResponse,
 	for _, warning := range value.Warnings {
 		fmt.Fprintln(cfg.Stderr, "warning:", warning)
 	}
-	printWorkList(cfg.Stdout, result, mode, colorEnabled(cfg.Env, cfg.Stdout), agents, listDisplayOptions{ShowIDs: ids || mode != "active", CurrentID: current})
+	printWorkList(cfg.Stdout, result, mode, colorEnabled(cfg.Env, cfg.Stdout), agents, listDisplayOptions{ShowIDs: ids || mode != "active", CurrentID: current, Ordered: ordered})
+	if value.NextPageToken != "" {
+		fmt.Fprintf(cfg.Stderr, "More items: repeat this query with --page-token %s\n", value.NextPageToken)
+	}
 	return nil
 }
 
-// rpcWorkList turns an API list into the work-list presentation model that
-// the list and the picker render, with each active item's agent status.
-func rpcWorkList(ctx context.Context, cfg Config, value *v1.ListItemsResponse, mode string, noAgent bool) (app.WorkListResult, map[string]string, error) {
+// rpcWorkList turns an API list into the work-list presentation model. When
+// grouping is disabled it also supplies the rows in the API's order.
+func rpcWorkList(cfg Config, value *v1.ListItemsResponse, mode string, noAgent, grouped bool) (app.WorkListResult, map[string]string, []app.WorkListItem) {
 	result := app.WorkListResult{}
 	result.DeepWork.Limit = config.Default().DeepWork.MaxActive
 	if cfg.GlobalConfig != nil {
@@ -39,6 +39,10 @@ func rpcWorkList(ctx context.Context, cfg Config, value *v1.ListItemsResponse, m
 	}
 	result.DeepWork.Active = int(value.DeepWorkActive)
 	agents := map[string]string{}
+	var ordered []app.WorkListItem
+	if !grouped {
+		ordered = make([]app.WorkListItem, 0, len(value.Items))
+	}
 	for i, row := range value.Items {
 		blockers := apiview.Blockers(row.Blockers)
 		waiting := false
@@ -68,6 +72,10 @@ func rpcWorkList(ctx context.Context, cfg Config, value *v1.ListItemsResponse, m
 				item.Worktree = &view.WorktreeStatus{Status: apiview.Worktree(o.WorktreeStatus), Dirty: o.WorktreeDirty, Reason: o.WorktreeReason, BranchMismatch: o.BranchMismatch}
 			}
 		}
+		if !grouped {
+			ordered = append(ordered, item)
+			continue
+		}
 		switch item.State {
 		case "closed":
 			result.Sections.Closed = append(result.Sections.Closed, item)
@@ -81,5 +89,5 @@ func rpcWorkList(ctx context.Context, cfg Config, value *v1.ListItemsResponse, m
 			}
 		}
 	}
-	return result, agents, nil
+	return result, agents, ordered
 }

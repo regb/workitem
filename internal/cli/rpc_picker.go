@@ -44,10 +44,7 @@ func rpcPickItem(ctx context.Context, cfg Config, labels []string, noAgent, noPr
 	if err != nil {
 		return pickerCandidate{}, false, fmt.Errorf("load picker candidates: %w", err)
 	}
-	res, agents, err := rpcWorkList(ctx, cfg, value.Msg, "active", noAgent)
-	if err != nil {
-		return pickerCandidate{}, false, fmt.Errorf("load picker candidates: %w", err)
-	}
+	res, agents, _ := rpcWorkList(cfg, value.Msg, "active", noAgent, true)
 	for _, warning := range value.Msg.Warnings {
 		fmt.Fprintf(cfg.Stderr, "warning: %s\n", warning)
 	}

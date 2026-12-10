@@ -1,10 +1,13 @@
 package daemonapi_test
 
 import (
+	"slices"
 	"testing"
 
+	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/internal/apitest"
+	"github.com/regb/workitem/internal/model"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -36,4 +39,56 @@ func TestListIncludesRegistryNamesAndVisibleCapacity(t *testing.T) {
 	if listed.DeepWorkActive != 1 {
 		t.Fatal(listed)
 	}
+	withDelegations := call(t, f.Clients.Items.ListItems, &v1.ListItemsRequest{IncludeDelegations: true})
+	if withDelegations.DeepWorkActive != 1 || len(withDelegations.Items) != 3 {
+		t.Fatal(withDelegations)
+	}
+}
+
+func TestListIncludesOnlyVisibleDelegations(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t)
+	repo, other := f.Repository(t, "home"), f.Repository(t, "other")
+	parent := newItem(t, f, repo, "parent")
+	child := newItem(t, f, repo, "child")
+	stranger := newItem(t, f, repo, "stranger")
+	private := newItem(t, f, other, "private")
+	for id, owner := range map[string]string{child.Id: parent.Id, private.Id: stranger.Id} {
+		call(t, f.Clients.Items.UpdateItem, &v1.UpdateItemRequest{ItemId: id, Owner: model.ItemPrincipal(owner)})
+	}
+	agent, _ := f.AgentClients(t, parent.Id)
+	operator := f.Clients.Items
+	req := &v1.ListItemsRequest{Order: v1.ListOrder_LIST_ORDER_CREATED}
+	assertIDs := func(result *v1.ListItemsResponse, want ...string) {
+		t.Helper()
+		var ids []string
+		for _, row := range result.Items {
+			ids = append(ids, row.Id)
+		}
+		if !slices.Equal(ids, want) {
+			t.Fatalf("listed %v, want %v", ids, want)
+		}
+	}
+	assertIDs(call(t, operator.ListItems, req), parent.Id, stranger.Id)
+	assertIDs(call(t, agent.Items.ListItems, req), parent.Id)
+	req.IncludeDelegations = true
+	assertIDs(call(t, operator.ListItems, req), parent.Id, child.Id, stranger.Id, private.Id)
+	req.PageSize = 2
+	result := call(t, agent.Items.ListItems, req)
+	assertIDs(result, parent.Id, child.Id)
+	if result.NextPageToken != "" {
+		t.Fatalf("visibility must be filtered before paging, got token %q", result.NextPageToken)
+	}
+	req.RepositoryIds = []string{other}
+	assertIDs(call(t, agent.Items.ListItems, req))
+	assertIDs(call(t, operator.ListItems, req), private.Id)
+	req.RepositoryIds = []string{repo}
+	assertIDs(call(t, agent.Items.ListItems, req), parent.Id, child.Id)
+
+	req.Owner = model.ItemPrincipal(parent.Id)
+	refused(t, connect.CodeInvalidArgument, operator.ListItems, req)
+	req.IncludeDelegations = false
+	assertIDs(call(t, operator.ListItems, req), child.Id)
+	req.PageToken = "!"
+	refused(t, connect.CodeInvalidArgument, operator.ListItems, req)
 }

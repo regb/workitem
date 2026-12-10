@@ -60,7 +60,13 @@ Single-repository commands default to the current item's registered repository w
 
 ## List JSON
 
-`wi list --json` prints the `ItemService.ListItems` response: an object whose `items` array holds the listed items in the daemon's attention order, and `warnings`. It is not a top-level array. Each item has its full `id`, `slug`, `title`, `state` (such as `ITEM_STATE_ACTIVE`), `labels`, `repository_id`, `blockers`, ranking knobs, `observation` (agent and worktree status, `unread`, `needs_attention`, `activity`) and `attention_group`, regardless of text truncation. Fields at their default value are omitted.
+`wi list --json` prints an `ItemService.ListItems` response object, not a top-level array. The `items` array contains rows with full `id`, `slug`, `title`, `state`, `labels`, `repository_id`, `owner`, `created_at`, `updated_at`, `blockers`, ranking settings and `observation`. The default attention sort adds `attention_group` and `section` to each row. Fields at their default value are omitted.
+
+Use `--repo NAME_OR_ID` to restrict the list to a registered repository. Delegated items are hidden by default. `--include-delegations` adds every matching delegation the caller can view. Use `--delegated-by ITEM` instead to see only that item's direct delegations. `--label '!'` clears inherited label rules so a following `--label worker` requires the exact label `worker` without applying config or environment defaults.
+
+The default `--sort attention` groups text output by actionability. `--sort created` lists the oldest items first, `created-desc` lists the newest first, and `updated` puts the most recently updated first. These sorts produce a single table in the same order as the JSON rows. Items with equal timestamps sort by ID.
+
+Without a limit, the CLI returns all matching items, including all matching closed items with `--closed` or `--all`. Set `--limit N` to request a page of up to N items. If the response has a nonempty `next_page_token`, pass it as `--page-token` with the same filters and sort. Stop when the field is absent. Tokens are offsets, not snapshots: if items change while you page, a row may be skipped or repeated.
 
 ```bash
 # All listed items, using stable IDs instead of truncated text selectors.
@@ -68,6 +74,9 @@ wi list --json | jq -r '.items[] | [.id, .slug, .title] | @tsv'
 
 # Items in the NEEDS ATTENTION group, in ranking order.
 wi list --json | jq -r '.items[] | select(.attention_group == "ATTENTION_GROUP_NEEDS_ATTENTION") | .id'
+
+# First page of the oldest backlog items in a repo with the exact worker label.
+wi list --repo api --state backlog --include-delegations --label '!' --label worker --sort created --limit 10 --json
 ```
 
 Use a JSON parser rather than matching serialized whitespace. An active item can be in any of the needs-attention, working or waiting groups without changing its lifecycle state.

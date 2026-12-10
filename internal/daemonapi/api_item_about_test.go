@@ -33,14 +33,17 @@ func TestItemAboutRevisionPersistenceAndVisibleOpenList(t *testing.T) {
 	if updated.About.GetItemId() != target.Id || updated.About.GetRevision() != first.Revision.Id {
 		t.Fatalf("update lost about: %v", updated)
 	}
-	list := call(t, f.Clients.Items.ListItems, &v1.ListItemsRequest{AboutItemId: target.Id}).Items
-	if len(list) != 1 || list[0].Id != created.Id {
-		t.Fatalf("open about list must include delegations: %v", list)
-	}
 	outsider := newItem(t, f, repo, "Outsider")
 	other, _ := f.AgentClients(t, outsider.Id)
-	if list := call(t, other.Items.ListItems, &v1.ListItemsRequest{AboutItemId: target.Id}).Items; len(list) != 0 {
-		t.Fatalf("about list leaked invisible items: %v", list)
+	for _, include := range []bool{false, true} {
+		req := &v1.ListItemsRequest{AboutItemId: target.Id, IncludeDelegations: include}
+		list := call(t, f.Clients.Items.ListItems, req).Items
+		if len(list) != 1 || list[0].Id != created.Id {
+			t.Fatalf("open about list must include only matching delegations with include_delegations=%t: %v", include, list)
+		}
+		if list := call(t, other.Items.ListItems, req).Items; len(list) != 0 {
+			t.Fatalf("about list leaked invisible items with include_delegations=%t: %v", include, list)
+		}
 	}
 	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: created.Id, State: v1.ItemState_ITEM_STATE_CLOSED, Resolution: v1.Resolution_RESOLUTION_COMPLETED})
 	if list := call(t, f.Clients.Items.ListItems, &v1.ListItemsRequest{AboutItemId: target.Id}).Items; len(list) != 0 {
