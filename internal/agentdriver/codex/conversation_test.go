@@ -531,3 +531,27 @@ func TestStaleOverlaysAreSwept(t *testing.T) {
 		}
 	}
 }
+
+// In a process sandbox, Codex gets a certificate bundle in place of the
+// system trust store it cannot reach; elsewhere its trust is left alone.
+func TestSandboxedCodexGetsACertificateBundle(t *testing.T) {
+	for _, c := range []struct {
+		env  map[string]string
+		want string
+	}{
+		{map[string]string{}, ""},
+		{map[string]string{"NIX_SSL_CERT_FILE": "/nix/certs.pem"}, ""},
+		{map[string]string{slotIsolationVariable: "process", "NIX_SSL_CERT_FILE": "/nix/certs.pem"}, "/nix/certs.pem"},
+		{map[string]string{slotIsolationVariable: "process", "SSL_CERT_FILE": "/mine.pem", "NIX_SSL_CERT_FILE": "/nix/certs.pem"}, ""},
+		{map[string]string{slotIsolationVariable: "container", "NIX_SSL_CERT_FILE": "/nix/certs.pem"}, ""},
+	} {
+		if got := sandboxCertificates(c.env); got != c.want {
+			t.Errorf("%v: %q, want %q", c.env, got, c.want)
+		}
+	}
+	if got := sandboxCertificates(map[string]string{slotIsolationVariable: "process"}); got == "" {
+		if _, err := os.Stat("/etc/ssl/cert.pem"); err == nil {
+			t.Error("no system bundle in a sandbox")
+		}
+	}
+}

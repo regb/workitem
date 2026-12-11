@@ -375,7 +375,8 @@ write, and stop processes as that user.
 
 The image provides `sh`, Git, the agents' CLIs and tmux for TUI agents.
 `scripts/slot-image/` is a prepared image (Debian with Node, Git, tmux,
-ripgrep, Claude Code and Pi, user `wi`), built with `scripts/build-slot-image
+ripgrep, Claude Code, Pi and Codex at the version wi's Codex driver was
+tested with, user `wi`), built with `scripts/build-slot-image
 [--engine docker|apple|both] [TAG]`. It tags the same name on each engine it
 builds for, `wi-slot` (`wi-slot:latest`) unless TAG says otherwise, and
 builds for both engines by default; the docker engine is the one the docker

@@ -268,7 +268,7 @@ func writeSkills(root string, skills []protocol.Skill) error {
 // the account's API key, which reaches Codex only through its login, with
 // CODEX_HOME the overlay.
 func codexEnvironment(env map[string]string, home string) []string {
-	out := make([]string, 0, len(env)+1)
+	out := make([]string, 0, len(env)+2)
 	for key, value := range env {
 		switch key {
 		case "TMUX", "TMUX_PANE", "TMUX_TMPDIR", homeVariable, apiKeyVariable, accountConfigVariable:
@@ -276,5 +276,30 @@ func codexEnvironment(env map[string]string, home string) []string {
 		}
 		out = append(out, key+"="+value)
 	}
+	if bundle := sandboxCertificates(env); bundle != "" {
+		out = append(out, "SSL_CERT_FILE="+bundle)
+	}
 	return append(out, homeVariable+"="+home)
+}
+
+// systemCertificates is macOS's and most Linux systems' bundle.
+var systemCertificates = []string{"/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"}
+
+// sandboxCertificates is the certificate bundle Codex needs in a process
+// sandbox, which denies it the system's trust store: without one, every
+// TLS connection fails. Elsewhere Codex keeps the system's trust, with
+// what it adds (a company's certificate authority, say).
+func sandboxCertificates(env map[string]string) string {
+	if env[slotIsolationVariable] != "process" || env["SSL_CERT_FILE"] != "" {
+		return ""
+	}
+	if bundle := env["NIX_SSL_CERT_FILE"]; bundle != "" {
+		return bundle
+	}
+	for _, bundle := range systemCertificates {
+		if info, err := os.Stat(bundle); err == nil && info.Mode().IsRegular() {
+			return bundle
+		}
+	}
+	return ""
 }

@@ -164,6 +164,11 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 	}()
 	if tui {
 		ws, err := dialAppServer(ctx, socket, exited)
+		if err != nil && env[slotIsolationVariable] == "process" {
+			// Codex puts every socket it listens on under
+			// /tmp/codex-daemon-UID, which a process sandbox denies.
+			err = fmt.Errorf("%w; Codex's TUI listens under /tmp, outside a process sandbox's reach: start this agent headless", err)
+		}
 		if err != nil {
 			if summary := rt.stderr.summary(); summary != "" {
 				err = fmt.Errorf("%w\n%s", err, summary)

@@ -1,6 +1,6 @@
 # The prepared image for container and VM slots (the docker and apple slot
 # drivers): Linux with git, tmux, Nix and the agents wi's bundled drivers run,
-# Claude Code and pi, for a non-root user. wi copies its own build in at
+# Claude Code, pi and Codex, for a non-root user. wi copies its own build in at
 # each launch; agents' credentials come in through a placement profile's
 # environment_secrets (a Claude setup-token, say) or pass_environment, never
 # in the image.
@@ -30,6 +30,10 @@ RUN curl -fsSL https://nixos.org/nix/install | sh -s -- --no-daemon \
 
 ARG CLAUDE_CODE_VERSION=latest
 ARG PI_VERSION=latest
+# Codex at the version wi's Codex driver was tested with
+# (internal/agentdriver/codex/appserver.go); a newer one starts with a warning.
+ARG CODEX_VERSION=0.177.1
 RUN npm config set prefix /home/wi/.local \
  && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@earendil-works/pi-coding-agent@${PI_VERSION}" \
+      "@openai/codex@${CODEX_VERSION}" \
  && npm cache clean --force
