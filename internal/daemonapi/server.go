@@ -37,19 +37,21 @@ const HolderHeader = "Wi-Client-Kind"
 // All structured writes still pass through the coordinator's database.
 type Server struct {
 	// accessRequests are refusals a person may grant.
-	accessRequests     accessRequests
-	App                *app.App
-	Core               *coordinator.Server
-	Local              *coordinator.Client
-	Config             config.Config
-	Plugins            *plugin.Host
-	Root               string
-	StartedAt          time.Time
-	ctx                context.Context
-	cancel             context.CancelFunc
-	locks              sync.Map
-	jobs               *jobRegistry
-	leases             sync.Map
+	accessRequests accessRequests
+	App            *app.App
+	Core           *coordinator.Server
+	Local          *coordinator.Client
+	Config         config.Config
+	Plugins        *plugin.Host
+	Root           string
+	StartedAt      time.Time
+	ctx            context.Context
+	cancel         context.CancelFunc
+	locks          sync.Map
+	jobs           *jobRegistry
+	leases         sync.Map
+	// terminals are the open terminals of API clients, by ID.
+	terminals          sync.Map
 	planSecret         [32]byte
 	credentials        credentials
 	commandCredentials commandCredentials

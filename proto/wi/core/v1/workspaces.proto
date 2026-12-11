@@ -71,6 +71,16 @@ service WorkspaceService {
   // RunCommandAsMe runs on the host with the operator's powers. Installation
   // admin only, never grantable. Clients must show and confirm the command.
   rpc RunCommandAsMe(RunCommandAsMeRequest) returns (RunCommandAsMeResponse);
+  // OpenTerminal runs a login shell in the checkout of an item whose slot
+  // encloses its processes (a sandbox, a container, a VM), in a terminal:
+  // the first message names the terminal, then its output follows, and the
+  // last message is its exit. The shell has no daemon access. A slot on the
+  // host fails with FAILED_PRECONDITION: a host shell is the user's own
+  // terminal. Ending the stream ends the shell. Requires write.
+  rpc OpenTerminal(OpenTerminalRequest) returns (stream OpenTerminalResponse);
+  // WriteTerminal sends input to, or resizes, a terminal the caller opened.
+  // A terminal that has ended, or another caller's, is NOT_FOUND.
+  rpc WriteTerminal(WriteTerminalRequest) returns (WriteTerminalResponse);
 }
 
 // SourceFile is a file's text as read, up to 1 MiB.
@@ -270,3 +280,39 @@ message RunCommandAsMeRequest {
 message RunCommandAsMeResponse {
   Job job = 1;
 }
+
+message OpenTerminalRequest {
+  string item_id = 1;
+  // rows and columns are the terminal's size; zero is 24 by 80.
+  uint32 rows = 2;
+  uint32 columns = 3;
+}
+
+message OpenTerminalResponse {
+  oneof event {
+    // terminal_id names the terminal for WriteTerminal: the first message.
+    string terminal_id = 1;
+    // output is what the terminal printed, in order.
+    bytes output = 2;
+    // exit ends the stream.
+    TerminalExit exit = 3;
+  }
+}
+
+message TerminalExit {
+  int32 exit_code = 1;
+  // error says why the shell could not run or ended abnormally.
+  string error = 2;
+}
+
+message WriteTerminalRequest {
+  string item_id = 1;
+  string terminal_id = 2;
+  // input is typed into the terminal, at most 64 KiB.
+  bytes input = 3;
+  // rows and columns, when both are set, resize the terminal.
+  uint32 rows = 4;
+  uint32 columns = 5;
+}
+
+message WriteTerminalResponse {}

@@ -55,6 +55,8 @@ var webProcedures = map[string]bool{
 	corev1connect.ItemServiceCheckAccessProcedure:                        true,
 	corev1connect.WorkspaceServiceRunCommandProcedure:                    true,
 	corev1connect.WorkspaceServiceRunCommandAsMeProcedure:                true,
+	corev1connect.WorkspaceServiceOpenTerminalProcedure:                  true,
+	corev1connect.WorkspaceServiceWriteTerminalProcedure:                 true,
 	corev1connect.ItemServiceListAccessRequestsProcedure:                 true,
 	corev1connect.ItemServiceDismissAccessRequestProcedure:               true,
 	corev1connect.ItemServiceGrantAccessProcedure:                        true,

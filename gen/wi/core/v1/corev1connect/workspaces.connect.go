@@ -72,6 +72,12 @@ const (
 	// WorkspaceServiceRunCommandAsMeProcedure is the fully-qualified name of the WorkspaceService's
 	// RunCommandAsMe RPC.
 	WorkspaceServiceRunCommandAsMeProcedure = "/wi.core.v1.WorkspaceService/RunCommandAsMe"
+	// WorkspaceServiceOpenTerminalProcedure is the fully-qualified name of the WorkspaceService's
+	// OpenTerminal RPC.
+	WorkspaceServiceOpenTerminalProcedure = "/wi.core.v1.WorkspaceService/OpenTerminal"
+	// WorkspaceServiceWriteTerminalProcedure is the fully-qualified name of the WorkspaceService's
+	// WriteTerminal RPC.
+	WorkspaceServiceWriteTerminalProcedure = "/wi.core.v1.WorkspaceService/WriteTerminal"
 )
 
 // WorkspaceServiceClient is a client for the wi.core.v1.WorkspaceService service.
@@ -122,6 +128,16 @@ type WorkspaceServiceClient interface {
 	// RunCommandAsMe runs on the host with the operator's powers. Installation
 	// admin only, never grantable. Clients must show and confirm the command.
 	RunCommandAsMe(context.Context, *connect.Request[v1.RunCommandAsMeRequest]) (*connect.Response[v1.RunCommandAsMeResponse], error)
+	// OpenTerminal runs a login shell in the checkout of an item whose slot
+	// encloses its processes (a sandbox, a container, a VM), in a terminal:
+	// the first message names the terminal, then its output follows, and the
+	// last message is its exit. The shell has no daemon access. A slot on the
+	// host fails with FAILED_PRECONDITION: a host shell is the user's own
+	// terminal. Ending the stream ends the shell. Requires write.
+	OpenTerminal(context.Context, *connect.Request[v1.OpenTerminalRequest]) (*connect.ServerStreamForClient[v1.OpenTerminalResponse], error)
+	// WriteTerminal sends input to, or resizes, a terminal the caller opened.
+	// A terminal that has ended, or another caller's, is NOT_FOUND.
+	WriteTerminal(context.Context, *connect.Request[v1.WriteTerminalRequest]) (*connect.Response[v1.WriteTerminalResponse], error)
 }
 
 // NewWorkspaceServiceClient constructs a client for the wi.core.v1.WorkspaceService service. By
@@ -219,6 +235,18 @@ func NewWorkspaceServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(workspaceServiceMethods.ByName("RunCommandAsMe")),
 			connect.WithClientOptions(opts...),
 		),
+		openTerminal: connect.NewClient[v1.OpenTerminalRequest, v1.OpenTerminalResponse](
+			httpClient,
+			baseURL+WorkspaceServiceOpenTerminalProcedure,
+			connect.WithSchema(workspaceServiceMethods.ByName("OpenTerminal")),
+			connect.WithClientOptions(opts...),
+		),
+		writeTerminal: connect.NewClient[v1.WriteTerminalRequest, v1.WriteTerminalResponse](
+			httpClient,
+			baseURL+WorkspaceServiceWriteTerminalProcedure,
+			connect.WithSchema(workspaceServiceMethods.ByName("WriteTerminal")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -237,6 +265,8 @@ type workspaceServiceClient struct {
 	saveWorkspaceFile     *connect.Client[v1.SaveWorkspaceFileRequest, v1.SaveWorkspaceFileResponse]
 	runCommand            *connect.Client[v1.RunCommandRequest, v1.RunCommandResponse]
 	runCommandAsMe        *connect.Client[v1.RunCommandAsMeRequest, v1.RunCommandAsMeResponse]
+	openTerminal          *connect.Client[v1.OpenTerminalRequest, v1.OpenTerminalResponse]
+	writeTerminal         *connect.Client[v1.WriteTerminalRequest, v1.WriteTerminalResponse]
 }
 
 // GetWorkspace calls wi.core.v1.WorkspaceService.GetWorkspace.
@@ -304,6 +334,16 @@ func (c *workspaceServiceClient) RunCommandAsMe(ctx context.Context, req *connec
 	return c.runCommandAsMe.CallUnary(ctx, req)
 }
 
+// OpenTerminal calls wi.core.v1.WorkspaceService.OpenTerminal.
+func (c *workspaceServiceClient) OpenTerminal(ctx context.Context, req *connect.Request[v1.OpenTerminalRequest]) (*connect.ServerStreamForClient[v1.OpenTerminalResponse], error) {
+	return c.openTerminal.CallServerStream(ctx, req)
+}
+
+// WriteTerminal calls wi.core.v1.WorkspaceService.WriteTerminal.
+func (c *workspaceServiceClient) WriteTerminal(ctx context.Context, req *connect.Request[v1.WriteTerminalRequest]) (*connect.Response[v1.WriteTerminalResponse], error) {
+	return c.writeTerminal.CallUnary(ctx, req)
+}
+
 // WorkspaceServiceHandler is an implementation of the wi.core.v1.WorkspaceService service.
 type WorkspaceServiceHandler interface {
 	// GetWorkspace reads the claim, the checkout's Git state and its setup.
@@ -352,6 +392,16 @@ type WorkspaceServiceHandler interface {
 	// RunCommandAsMe runs on the host with the operator's powers. Installation
 	// admin only, never grantable. Clients must show and confirm the command.
 	RunCommandAsMe(context.Context, *connect.Request[v1.RunCommandAsMeRequest]) (*connect.Response[v1.RunCommandAsMeResponse], error)
+	// OpenTerminal runs a login shell in the checkout of an item whose slot
+	// encloses its processes (a sandbox, a container, a VM), in a terminal:
+	// the first message names the terminal, then its output follows, and the
+	// last message is its exit. The shell has no daemon access. A slot on the
+	// host fails with FAILED_PRECONDITION: a host shell is the user's own
+	// terminal. Ending the stream ends the shell. Requires write.
+	OpenTerminal(context.Context, *connect.Request[v1.OpenTerminalRequest], *connect.ServerStream[v1.OpenTerminalResponse]) error
+	// WriteTerminal sends input to, or resizes, a terminal the caller opened.
+	// A terminal that has ended, or another caller's, is NOT_FOUND.
+	WriteTerminal(context.Context, *connect.Request[v1.WriteTerminalRequest]) (*connect.Response[v1.WriteTerminalResponse], error)
 }
 
 // NewWorkspaceServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -445,6 +495,18 @@ func NewWorkspaceServiceHandler(svc WorkspaceServiceHandler, opts ...connect.Han
 		connect.WithSchema(workspaceServiceMethods.ByName("RunCommandAsMe")),
 		connect.WithHandlerOptions(opts...),
 	)
+	workspaceServiceOpenTerminalHandler := connect.NewServerStreamHandler(
+		WorkspaceServiceOpenTerminalProcedure,
+		svc.OpenTerminal,
+		connect.WithSchema(workspaceServiceMethods.ByName("OpenTerminal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	workspaceServiceWriteTerminalHandler := connect.NewUnaryHandler(
+		WorkspaceServiceWriteTerminalProcedure,
+		svc.WriteTerminal,
+		connect.WithSchema(workspaceServiceMethods.ByName("WriteTerminal")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/wi.core.v1.WorkspaceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case WorkspaceServiceGetWorkspaceProcedure:
@@ -473,6 +535,10 @@ func NewWorkspaceServiceHandler(svc WorkspaceServiceHandler, opts ...connect.Han
 			workspaceServiceRunCommandHandler.ServeHTTP(w, r)
 		case WorkspaceServiceRunCommandAsMeProcedure:
 			workspaceServiceRunCommandAsMeHandler.ServeHTTP(w, r)
+		case WorkspaceServiceOpenTerminalProcedure:
+			workspaceServiceOpenTerminalHandler.ServeHTTP(w, r)
+		case WorkspaceServiceWriteTerminalProcedure:
+			workspaceServiceWriteTerminalHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -532,4 +598,12 @@ func (UnimplementedWorkspaceServiceHandler) RunCommand(context.Context, *connect
 
 func (UnimplementedWorkspaceServiceHandler) RunCommandAsMe(context.Context, *connect.Request[v1.RunCommandAsMeRequest]) (*connect.Response[v1.RunCommandAsMeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.WorkspaceService.RunCommandAsMe is not implemented"))
+}
+
+func (UnimplementedWorkspaceServiceHandler) OpenTerminal(context.Context, *connect.Request[v1.OpenTerminalRequest], *connect.ServerStream[v1.OpenTerminalResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.WorkspaceService.OpenTerminal is not implemented"))
+}
+
+func (UnimplementedWorkspaceServiceHandler) WriteTerminal(context.Context, *connect.Request[v1.WriteTerminalRequest]) (*connect.Response[v1.WriteTerminalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.WorkspaceService.WriteTerminal is not implemented"))
 }

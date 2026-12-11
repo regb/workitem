@@ -11,3 +11,8 @@ func terminalFile(file *os.File) bool {
 	_, err := unix.IoctlGetTermios(int(file.Fd()), unix.TIOCGETA)
 	return err == nil
 }
+
+const (
+	ioctlGetTermios = unix.TIOCGETA
+	ioctlSetTermios = unix.TIOCSETA
+)

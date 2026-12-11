@@ -85,6 +85,8 @@ var itemLevels = map[string]model.AccessLevel{
 	corev1connect.WorkspaceServiceSaveWorkspaceFileProcedure: model.AccessWrite,
 	corev1connect.WorkspaceServiceSetupWorkspaceProcedure:    model.AccessWrite,
 	corev1connect.WorkspaceServiceRunCommandProcedure:        model.AccessWrite,
+	corev1connect.WorkspaceServiceOpenTerminalProcedure:      model.AccessWrite,
+	corev1connect.WorkspaceServiceWriteTerminalProcedure:     model.AccessWrite,
 
 	corev1connect.ReviewServiceCaptureReviewRevisionProcedure: model.AccessMessage,
 	corev1connect.ReviewServicePublishReviewRoundProcedure:    model.AccessMessage,

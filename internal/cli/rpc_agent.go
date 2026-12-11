@@ -13,7 +13,7 @@ import (
 
 func rpcWorkspace(ctx context.Context, args []string, cfg Config, jsonOut bool) error {
 	if len(args) == 0 {
-		return usageErr{errors.New("workspace requires status, ensure, setup or release")}
+		return usageErr{errors.New("workspace requires status, ensure, setup, release or shell")}
 	}
 	fs := newFlagSet("workspace "+args[0], cfg.Stderr)
 	selected := fs.String("item", "", "item")
@@ -62,6 +62,11 @@ func rpcWorkspace(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 			return err
 		}
 		return rpcEmit(cfg, jsonOut, value.Msg)
+	case "shell":
+		if jsonOut {
+			return usageErr{errors.New("workspace shell does not support --json")}
+		}
+		return rpcShell(ctx, cfg, id)
 	case "commit":
 		value, err := cfg.API.Workspaces.CommitWorkspace(ctx, rpcRequest(cfg, &v1.CommitWorkspaceRequest{ItemId: id}))
 		if err != nil {

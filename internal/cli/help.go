@@ -636,9 +636,9 @@ var helpDocs = map[string]helpDoc{
 	},
 	"workspace": {
 		Summary:     "Inspect and manage the repository worktree",
-		Usage:       []string{"wi workspace <status|ensure|setup|release> [options] [item]"},
+		Usage:       []string{"wi workspace <status|ensure|setup|release|shell> [options] [item]"},
 		Description: []string{"This core area owns only repository checkout claims and materialization. Tmux access and agent runtimes are separate resources."},
-		SeeAlso:     []string{"workspace status", "workspace ensure", "workspace setup", "workspace release", "terminal", "agent runtime"},
+		SeeAlso:     []string{"workspace status", "workspace ensure", "workspace setup", "workspace release", "workspace shell", "terminal", "agent runtime"},
 	},
 	"workspace setup": {
 		Summary: "Set the item's checkout up again",
@@ -662,6 +662,13 @@ var helpDocs = map[string]helpDoc{
 		Usage:       []string{"wi workspace ensure [--item <selector>] [item]"},
 		Description: []string{"Ensures only the checkout/worktree. It does not create tmux or a conversation. Lifecycle state is unchanged."},
 		Options:     []helpOption{{"--item <selector>", "Select an item explicitly."}},
+	},
+	"workspace shell": {
+		Summary:     "Open a shell in the item's slot",
+		Usage:       []string{"wi workspace shell [--item <selector>] [item]"},
+		Description: []string{"Opens a login shell in the checkout of an item whose slot encloses its processes (a sandbox, a container or a VM), through the API: the daemon holds the shell's terminal and this command relays its input, output and size. The shell has the slot's limits and no wi credential. A checkout on the host is refused: open a terminal there yourself. Needs write access on the item. Exits non-zero when the shell does."},
+		Options:     []helpOption{{"--item <selector>", "Select an item explicitly."}},
+		SeeAlso:     []string{"workspace", "terminal"},
 	},
 	"workspace release": {
 		Summary:     "Release a clean repository worktree",
