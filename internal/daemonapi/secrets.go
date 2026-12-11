@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/agentdriver"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/secrets"
 )
@@ -119,4 +122,31 @@ func (s *Server) secretDiagnostics(ctx context.Context) []*v1.Diagnostic {
 		detail = fmt.Sprintf("%s; %s", detail, strings.Join(problems, "; "))
 	}
 	return []*v1.Diagnostic{{Check: "secrets", Ok: len(problems) == 0, Detail: detail}}
+}
+
+// loginDiagnostics notes, for a person, the placement profiles that give an
+// agent its login through environment_secrets: they work, and accounts are
+// the intended route (wi account login), which keeps one credential per
+// placement and tells usage which quota the agent uses.
+func (s *Server) loginDiagnostics(ctx context.Context) []*v1.Diagnostic {
+	if caller(ctx).principal.item() {
+		return nil
+	}
+	record, err := s.Local.PlacementProfiles(ctx)
+	if err != nil {
+		return nil
+	}
+	notes := []string{}
+	for _, profile := range record.Profiles {
+		for _, variable := range slices.Sorted(maps.Keys(profile.EnvironmentSecrets)) {
+			if driver, support, ok := agentdriver.LoginVariable(variable); ok {
+				notes = append(notes, fmt.Sprintf("placement profile %s maps %s, the %s driver's login, to secret %s; agent logins are meant for accounts: wi account login %s/NAME --place %s, and an agent profile that names the account", profile.Name, variable, driver, profile.EnvironmentSecrets[variable], support.Provider, profile.Name))
+			}
+		}
+	}
+	if len(notes) == 0 {
+		return nil
+	}
+	// A note, not a failure: the mapping still works.
+	return []*v1.Diagnostic{{Check: "agent logins", Ok: true, Detail: "note: " + strings.Join(notes, "; ")}}
 }

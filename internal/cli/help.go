@@ -34,15 +34,16 @@ var helpDocs = map[string]helpDoc{
 		Description: []string{"Templates have optional YAML frontmatter. Repository templates shadow global templates of the same name. Only people may change templates; agents may list and use them. add/edit opens VISUAL or EDITOR when no input is supplied. edit/remove address the exact scope, never a global fallback."},
 	},
 	"secret": {
-		Summary: "Keep agents' logins for placement profiles",
+		Summary: "Keep tokens for placement profiles, repositories and accounts",
 		Usage:   []string{"wi secret set NAME", "wi secret list", "wi secret delete NAME"},
 		Description: []string{
-			"Secrets are values the daemon gives agents for their logins, such as a Claude setup-token (claude setup-token), which lasts about a year and is never refreshed, so one host's use does not log another out. A placement profile names them with --env-secret VARIABLE=NAME; the agents of items placed with it get the value in VARIABLE, read when their runtime starts.",
+			"Secrets are values the daemon keeps for the processes it starts, such as a GitHub token. A placement profile names them with --env-secret VARIABLE=NAME, and the agents of items placed with it get the value in VARIABLE; a repository variable refers to one with wi repo env set KEY --secret NAME. The value is read when the process starts.",
+			"An agent's login belongs in its account, not in a placement profile: wi account login stores a Claude setup-token (claude setup-token, valid about a year and never refreshed, so one host's use does not log another out) as a secret of the account's own and gives it to the agents whose profile names the account. wi daemon doctor notes a profile that maps a driver's login variable, such as CLAUDE_CODE_OAUTH_TOKEN, with --env-secret.",
 			"set reads the value on standard input, never from the command line: from a terminal, one line without echo; otherwise all of it, one trailing line end dropped. It replaces any value the secret had and records when it was set. list names the secrets and when they were set, never their values, and warns of those set more than about eleven months ago. delete removes one; agents whose placement names it then fail to start, with FAILED_PRECONDITION naming it, until it is set again.",
 			"Names are 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit. Values are kept on the daemon's host, as private files under the data root: not in the database, its events, a profile, a claim, a tmux session or a response. Every secret command is the installation admin's. An agent can read its own placement's secret, which is in its environment: use one token per placement, one per host, so that a compromised one is revoked alone.",
 		},
-		Examples: []string{"claude setup-token  # then paste the token:", "wi secret set claude-host1", "wi placement profile put box --driver docker --set image=wi-slot --env-secret CLAUDE_CODE_OAUTH_TOKEN=claude-host1", "wi secret list"},
-		SeeAlso:  []string{"placement"},
+		Examples: []string{"wi secret set gh-bot  # then paste the token", "wi placement profile put box --driver docker --set image=wi-slot --env-secret GH_TOKEN=gh-bot", "wi repo env set GH_TOKEN --secret gh-bot", "claude setup-token  # an agent's login goes to its account:", "wi account login claude/box --place box", "wi secret list"},
+		SeeAlso:  []string{"placement", "account", "repo env"},
 	},
 	"account": {
 		Summary: "Keep the provider accounts that pay for agents",
@@ -599,7 +600,7 @@ var helpDocs = map[string]helpDoc{
 			{"--pass-environment NAME", "Pass this environment variable; repeatable. Applied by the process sandboxes."},
 			{"--pool-limit N", "Most slots the profile keeps at once, running and stopped, across repositories; a claim beyond it is refused until another item's slot is released. 0, the default, sets no limit. Not for the host driver."},
 			{"--env NAME=VALUE", "Set this variable for the agents and commands of items placed with the profile, over the daemon's environment, the repository's variables and direnv; repeatable. Pinned on each claim when it is made. Visible to whoever may view the profile: name paths, not secrets. Changing it is the installation admin's."},
-			{"--env-secret NAME=SECRET", "Give the agents of items placed with the profile the value of the stored secret SECRET (wi secret set) in variable NAME; repeatable. Only the secret's name is kept in the profile and pinned on each claim; the value is read when an agent's runtime starts, and a secret not set fails the start. Not given to wi run commands. Changing it is the installation admin's."},
+			{"--env-secret NAME=SECRET", "Give the agents of items placed with the profile the value of the stored secret SECRET (wi secret set) in variable NAME; repeatable. For tokens that are not agent logins, such as a GitHub token: an agent's login belongs in its account (wi account login PROVIDER/NAME --place PROFILE). Only the secret's name is kept in the profile and pinned on each claim; the value is read when an agent's runtime starts, and a secret not set fails the start. Not given to wi run commands. Changing it is the installation admin's."},
 			{"--set KEY=VALUE", "Driver config value, parsed as JSON when valid; repeatable."},
 		},
 		SeeAlso: []string{"new", "start", "access", "secret"},
@@ -937,7 +938,7 @@ func printUsage(w io.Writer) {
 	printCommandRows(w, [][2]string{{"review", "Inspect and capture retained code revisions"}, {"workspace", "Inspect or manage the worktree"}, {"terminal", "Inspect or manage tmux access"}, {"agent", "Inspect or control the primary agent"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Administration:")
-	printCommandRows(w, [][2]string{{"config", "Inspect global settings"}, {"schedule", "Start new items on a cron schedule"}, {"secret", "Keep agents' logins for placement profiles"}, {"account", "Keep the provider accounts that pay for agents"}, {"prompt", "Manage prompt templates"}, {"merge", "Request or merge an item's work into its target"}, {"delete", "Delete closed work"}, {"shutdown", "Stop wi processes and terminals"}, {"daemon", "Inspect or control the daemon"}, {"plugin", "List and run optional plugins"}, {"info", "Show resolved paths"}, {"version", "Show version information"}})
+	printCommandRows(w, [][2]string{{"config", "Inspect global settings"}, {"schedule", "Start new items on a cron schedule"}, {"secret", "Keep tokens for placement profiles, repositories and accounts"}, {"account", "Keep the provider accounts that pay for agents"}, {"prompt", "Manage prompt templates"}, {"merge", "Request or merge an item's work into its target"}, {"delete", "Delete closed work"}, {"shutdown", "Stop wi processes and terminals"}, {"daemon", "Inspect or control the daemon"}, {"plugin", "List and run optional plugins"}, {"info", "Show resolved paths"}, {"version", "Show version information"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "States:")
 	fmt.Fprintln(w, "  backlog | active | closed   (waiting active work stays out of the attention queue)")

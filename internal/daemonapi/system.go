@@ -52,6 +52,7 @@ func (s *Server) RunDiagnostics(ctx context.Context, req *connect.Request[v1.Run
 		out.Diagnostics[1].Detail = e.Error()
 	}
 	out.Diagnostics = append(out.Diagnostics, s.secretDiagnostics(ctx)...)
+	out.Diagnostics = append(out.Diagnostics, s.loginDiagnostics(ctx)...)
 	return response(out, nil)
 }
 func (s *Server) GetConfig(ctx context.Context, req *connect.Request[v1.GetConfigRequest]) (*connect.Response[v1.GetConfigResponse], error) {

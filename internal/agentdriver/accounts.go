@@ -34,6 +34,17 @@ func AccountProvider(provider string) (AccountSupport, bool) {
 	return AccountSupport{}, false
 }
 
+// LoginVariable reports whether variable carries the login of some
+// driver's agents, an account's token, and that driver's support.
+func LoginVariable(variable string) (string, AccountSupport, bool) {
+	for driver, support := range accountSupport {
+		if support.TokenVariable == variable {
+			return driver, support, true
+		}
+	}
+	return "", AccountSupport{}, false
+}
+
 // ManagedConfigVariable tells a driver, in its launch environment, that
 // the account's configuration directory is one wi prepares for it: wi
 // owns it, or the user gave it to the account. The driver may then mark

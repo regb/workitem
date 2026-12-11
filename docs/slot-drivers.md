@@ -59,26 +59,38 @@ wi placement profile add reviewer --env GH_CONFIG_DIR=$HOME/.config/reviewer/gh
 A prompt template's `placement: reviewer` frontmatter creates its items
 with that profile, unless the creation names one with `--place`.
 
-## Agent logins from secrets
+## Secrets in a placement's environment
 
-An agent in an enclosed slot (a sandbox, a container, a VM) has no login of
-the host's. A profile's `environment_secrets` (`--env-secret NAME=SECRET`,
-repeatable) gives the agents of items placed with it the value of a secret
-the daemon stores, in variable `NAME`:
+An agent's login belongs in its account (`wi account login`, see the agents
+concepts page), not in a placement profile: the agent profile names the
+account, and the account holds one credential per placement, which wi gives
+the agent (for Claude, a setup-token in `CLAUDE_CODE_OAUTH_TOKEN`). For an
+agent in an enclosed slot (a sandbox, a container, a VM), which has no login
+of the host's:
 
 ```bash
+wi account add claude/box
 claude setup-token              # prints a token valid for about a year
-wi secret set claude-host1      # paste it; read from standard input, not echoed
+wi account login claude/box --place box   # paste it; read from standard input, not echoed
 wi placement profile put box --driver docker --checkout-mode clone --reuse none \
-  --set image=wi-slot --env-secret CLAUDE_CODE_OAUTH_TOKEN=claude-host1
+  --set image=wi-slot
+wi agent profile put claude-box --driver claude --account claude/box
 ```
 
-For Claude, prefer an account (`wi account login claude/NAME --place box`,
-see the agents concepts page): its profile then names the account, and the
-account holds one credential per placement, which wi gives the agent in
-`CLAUDE_CODE_OAUTH_TOKEN` without an `--env-secret`. A placement's
-`environment_secrets` still apply, under the account's token when both set
-the same variable.
+A profile's `environment_secrets` (`--env-secret NAME=SECRET`, repeatable)
+are for the other tokens the agents of items placed with it need, such as a
+GitHub token: each gives them the value of a secret the daemon stores, in
+variable `NAME`:
+
+```bash
+wi secret set gh-bot            # paste it; read from standard input, not echoed
+wi placement profile put box --driver docker --checkout-mode clone --reuse none \
+  --set image=wi-slot --env-secret GH_TOKEN=gh-bot
+```
+
+They apply under the account's token when both set the same variable. A
+profile that maps a driver's own login variable (`CLAUDE_CODE_OAUTH_TOKEN`)
+still works; `wi daemon doctor` notes that accounts are the intended route.
 
 A Claude OAuth login cannot be shared between hosts: its refresh token
 rotates, so the first host that refreshes logs the others out. A
@@ -90,7 +102,8 @@ Secrets (`wi secret set|list|delete`, the API's `SecretService`) are the
 installation admin's, and no response carries a value: `wi secret list`
 shows names and when each was set, and warns of those set more than about
 eleven months ago, as does `wi daemon doctor`, which also names the secrets
-profiles map that are not set. Each is a mode-0600 file in a 0700
+profiles map that are not set, and the profiles that map an agent's login
+variable instead of using an account. Each is a mode-0600 file in a 0700
 `secrets` directory under the data root, written whole by a rename; not in
 the database or its events. Names are 1 to 64 lowercase letters, digits,
 `-` or `_`.

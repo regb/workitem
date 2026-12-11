@@ -128,6 +128,30 @@ func TestSecretsAreTheInstallationAdmins(t *testing.T) {
 	}
 	noValueSaid(t, value, diagnostics)
 
+	// A profile that gives an agent its login through a secret is noted,
+	// not refused: accounts are the intended route.
+	for _, d := range diagnostics.Diagnostics {
+		if d.Check == "agent logins" && strings.Contains(d.Detail, "placement profile keyed") {
+			t.Fatalf("a non-login secret noted: %v", d)
+		}
+	}
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "login", Driver: "host", EnvironmentSecrets: map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "claude-host1", "GH_TOKEN": "claude-host1"}}})
+	diagnostics = call(t, f.Clients.System.RunDiagnostics, &v1.RunDiagnosticsRequest{})
+	noted := false
+	for _, d := range diagnostics.Diagnostics {
+		if d.Check == "agent logins" {
+			noted = d.Ok && strings.Contains(d.Detail, "placement profile login maps CLAUDE_CODE_OAUTH_TOKEN") && strings.Contains(d.Detail, "wi account login claude/NAME --place login") && !strings.Contains(d.Detail, "GH_TOKEN")
+		}
+	}
+	if !noted {
+		t.Fatalf("diagnostics: %v", diagnostics)
+	}
+	if agentDiagnostics := call(t, agent.System.RunDiagnostics, &v1.RunDiagnosticsRequest{}); strings.Contains(agentDiagnostics.String(), "agent logins") {
+		t.Fatalf("an agent's diagnostics: %v", agentDiagnostics)
+	}
+	noValueSaid(t, value, diagnostics)
+	call(t, f.Clients.Placements.DeletePlacementProfile, &v1.DeletePlacementProfileRequest{Name: "login"})
+
 	call(t, f.Clients.Secrets.DeleteSecret, &v1.DeleteSecretRequest{Name: "claude-host1"})
 	if listed := call(t, f.Clients.Secrets.ListSecrets, &v1.ListSecretsRequest{}); len(listed.Secrets) != 0 {
 		t.Fatalf("after delete: %v", listed)
