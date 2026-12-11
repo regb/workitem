@@ -74,6 +74,10 @@ func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile m
 		c.Placement.SlotID = "wi-" + strings.ToLower(c.ID)
 	}
 	c.Placement.Kind = description.Kind
+	c.Placement.Transport = model.TransportDirect
+	if !description.Capabilities.Sockets {
+		c.Placement.Transport = model.TransportRelayed
+	}
 	c.Placement.DriverCommand = backend.Command
 	c.Placement.State = "creating"
 	return nil
@@ -112,7 +116,13 @@ func (s *Service) ensurePlacement(ctx context.Context, m model.Manifest) (model.
 	if err != nil {
 		return m, fmt.Errorf("create slot %s: %w", p.SlotID, err)
 	}
-	if placed.Platform.OS != runtime.GOOS || placed.Platform.Arch != runtime.GOARCH {
+	// A relayed slot runs wi's build of its platform; a direct one runs
+	// this host's executables. The platform names a host file: only wi's
+	// own are accepted, whatever the driver reports.
+	if err := placed.Platform.Validate(); err != nil {
+		return m, fmt.Errorf("create slot %s: %w", p.SlotID, err)
+	}
+	if !p.Relayed() && (placed.Platform.OS != runtime.GOOS || placed.Platform.Arch != runtime.GOARCH) {
 		return m, fmt.Errorf("a direct host slot must run on this host's platform")
 	}
 	p.Handle, p.Root, p.OS, p.Arch, p.State = placed.Handle, placed.Root, placed.Platform.OS, placed.Platform.Arch, "ready"

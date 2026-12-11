@@ -672,6 +672,67 @@ func TestCLIDirectoryCloneEndToEnd(t *testing.T) {
 	}
 }
 
+// TestCLIRelayedEndToEnd places an item on a slot driver that shares no
+// sockets with the host: the agent's driver runs in the slot under a slot
+// agent, edits its clone, and its conversation comes back to the host; a
+// command's wi reaches the daemon as the item through the relayed socket.
+func TestCLIRelayedEndToEnd(t *testing.T) {
+	f := newBinaryFixture(t)
+	directory := apitest.Command(t, "./internal/apitest/directory")
+	f.run("daemon", "stop")
+	configPath := filepath.Join(f.root, "config", "wi", "config.toml")
+	file, err := os.OpenFile(configPath, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = fmt.Fprintf(file, "\n[slot_drivers.relayed]\ncommand = [%q, %q]\n", directory, apitest.DirectoryRelayed)
+	file.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.run("daemon", "start")
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "relayed", "--from", f.source, "--local")
+	// Unix socket addresses are short: the slot's sockets need a short root.
+	short, err := os.MkdirTemp("/tmp", "wr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	metadata := filepath.Join(short, "s")
+	f.run("placement", "profile", "add", "test-relayed", "--driver", "relayed", "--checkout-mode", "clone", "--reuse", "none", "--set", "dir="+metadata)
+
+	var started v1.CreateAndStartItemResponse
+	f.json(&started, "new", "--repo", added.Repository.Id, "--title", "Relayed work", "--place", "test-relayed", "--start", "--agent-mode", "headless", "--prompt", "write file from-agent.txt")
+	item := started.Item.Id
+	f.historyReady(item, 2)
+	f.idle(item)
+	var shown v1.GetItemResponse
+	f.json(&shown, "show", item)
+	claim := shown.Item.Checkout.Claim
+	if claim.GetPlacement().GetTransport() != "relayed" || claim.GetPlacement().GetCheckoutMode() != "clone" {
+		t.Fatal(shown.String())
+	}
+	if data, err := os.ReadFile(filepath.Join(claim.Path, "from-agent.txt")); err != nil || string(data) != "written by the agent\n" {
+		t.Fatalf("agent edit: %q %v", data, err)
+	}
+	running, err := f.clients.Workspaces.RunCommand(t.Context(), connect.NewRequest(&v1.RunCommandRequest{ItemId: item, Command: "wi show --json", TimeoutSeconds: 30}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := apitest.Wait(t, f.clients, running.Msg.Job)
+	if job.GetCommand().GetExitCode() != 0 || !strings.Contains(job.LogTail, item) {
+		t.Fatalf("wi in the slot: %v", job)
+	}
+	log, err := os.ReadFile(filepath.Join(metadata, apitest.DirectoryExecLog))
+	if err != nil || !strings.Contains(string(log), "internal-slot-agent") {
+		t.Fatalf("no slot agent ran: %v\n%s", err, log)
+	}
+	// The agent hears of the command, through its relayed control socket.
+	f.historyReady(item, 4)
+	f.idle(item)
+}
+
 // A profile's --env reaches the commands of items a template places with it.
 func TestCLIPlacementEnvironmentEndToEnd(t *testing.T) {
 	f := newBinaryFixture(t)

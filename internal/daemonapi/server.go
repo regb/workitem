@@ -418,7 +418,7 @@ func checkout(m model.Checkout) *v1.Checkout {
 	if c := m.Claim; c != nil {
 		result.Claim = &v1.WorkspaceClaim{Id: c.ID, Generation: uint32(c.Generation), Path: checkoutPath(m), HostPath: checkoutHostPath(m), Slot: c.Slot}
 		if p := c.Placement; p != nil {
-			result.Claim.Placement = &v1.Placement{Profile: p.Profile, Driver: p.Driver, Kind: p.Kind, Isolation: p.Isolation, CheckoutMode: p.CheckoutMode, SlotId: p.SlotID, State: p.State, Os: p.OS, Arch: p.Arch}
+			result.Claim.Placement = &v1.Placement{Profile: p.Profile, Driver: p.Driver, Kind: p.Kind, Isolation: p.Isolation, CheckoutMode: p.CheckoutMode, SlotId: p.SlotID, State: p.State, Os: p.OS, Arch: p.Arch, Transport: p.Transport}
 		}
 	}
 	return result

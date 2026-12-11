@@ -26,6 +26,16 @@ func WithExecutor(ctx context.Context, execute Executor) context.Context {
 	return context.WithValue(ctx, executorKey{}, execute)
 }
 
+type launchRewriteKey struct{}
+
+// WithLaunchRewrite has Run give the driver rewrite(request) instead of
+// request: a driver in a slot the host cannot reach sees the slot's paths
+// for the runtime's sockets, log and conversation, while Run keeps serving
+// its bootstrap socket on the host. A rewrite that fails stops the driver.
+func WithLaunchRewrite(ctx context.Context, rewrite func(driverprotocol.LaunchRequest) (driverprotocol.LaunchRequest, error)) context.Context {
+	return context.WithValue(ctx, launchRewriteKey{}, rewrite)
+}
+
 // Run starts one trusted driver process and supplies its launch request over a
 // private bootstrap socket. Standard input and output remain attached so TUI
 // drivers can hand them to their backend.
@@ -62,13 +72,21 @@ func Run(ctx context.Context, path string, args []string, request driverprotocol
 		done <- execute(runCtx, path, args, withDriverBootstrapSocket(env, bootstrapPath))
 		cancelReady()
 	}()
-	ready, handshakeErr := server.ServeOnce(readyCtx, request)
-	cancelReady()
 	stop := func(err error) error {
 		cancelRun()
 		<-done
 		return err
 	}
+	served := request
+	if rewrite, _ := ctx.Value(launchRewriteKey{}).(func(driverprotocol.LaunchRequest) (driverprotocol.LaunchRequest, error)); rewrite != nil {
+		var err error
+		if served, err = rewrite(request); err != nil {
+			cancelReady()
+			return stop(err)
+		}
+	}
+	ready, handshakeErr := server.ServeOnce(readyCtx, served)
+	cancelReady()
 	if handshakeErr != nil {
 		// Execution may have failed before opening the bootstrap socket. Its
 		// result is queued before cancelReady wakes ServeOnce; do not replace

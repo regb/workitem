@@ -332,7 +332,18 @@ func ContentSocketPath(control string) string {
 }
 
 func ReadContent(ctx context.Context, path, runtimeID, itemID string) (Content, error) {
-	conn, err := DialRuntimeSocket(ctx, path)
+	return ReadContentConn(ctx, socketDialer(path), runtimeID, itemID)
+}
+
+// socketDialer dials a runtime's socket at path.
+func socketDialer(path string) func(context.Context) (net.Conn, error) {
+	return func(ctx context.Context) (net.Conn, error) { return DialRuntimeSocket(ctx, path) }
+}
+
+// ReadContentConn is ReadContent over a connection dial opens, such as one
+// relayed to a runtime in another machine.
+func ReadContentConn(ctx context.Context, dial func(context.Context) (net.Conn, error), runtimeID, itemID string) (Content, error) {
+	conn, err := dial(ctx)
 	if err != nil {
 		return Content{}, err
 	}
@@ -368,7 +379,12 @@ var ErrContentStreamUnsupported = errors.New("live content stream unsupported by
 // the runtime closes the stream, apply fails, or an event is missing; callers
 // subscribe again to start from a fresh snapshot.
 func SubscribeContent(ctx context.Context, path, runtimeID, itemID string, apply func(ContentEvent) error) error {
-	conn, err := DialRuntimeSocket(ctx, path)
+	return SubscribeContentConn(ctx, socketDialer(path), runtimeID, itemID, apply)
+}
+
+// SubscribeContentConn is SubscribeContent over a connection dial opens.
+func SubscribeContentConn(ctx context.Context, dial func(context.Context) (net.Conn, error), runtimeID, itemID string, apply func(ContentEvent) error) error {
+	conn, err := dial(ctx)
 	if err != nil {
 		return err
 	}
@@ -611,6 +627,25 @@ func (s *ContentServer) publish(event ContentEvent) {
 			s.drop(reader)
 		}
 	}
+}
+
+// Relay publishes an event another content server sent, such as the one of
+// a driver running in another machine, so this server's readers follow it.
+// A snapshot replaces the content and keeps this server's numbering.
+func (s *ContentServer) Relay(event ContentEvent) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	if event.Type == ContentSnapshot && event.Snapshot != nil {
+		snapshot := *event.Snapshot
+		snapshot.Parts = cloneParts(snapshot.Parts)
+		snapshot.ProtocolVersion, snapshot.RuntimeID, snapshot.WorkItemID = s.value.ProtocolVersion, s.value.RuntimeID, s.value.WorkItemID
+		snapshot.Sequence = s.value.Sequence + 1
+		event.Snapshot = &snapshot
+	}
+	s.publish(event)
 }
 
 func (s *ContentServer) Update(eventType, text, tool string) {

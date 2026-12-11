@@ -112,6 +112,11 @@ func build(pkgs ...string) ([]string, error) {
 // where ./internal/apitest/directory records the argv of every exec.
 const DirectoryExecLog = "exec.log"
 
+// DirectoryRelayed, the directory test driver's first argument, makes it
+// describe slots that cannot share the host's sockets or paths, as a
+// container's cannot: wi reaches their agents through a slot agent.
+const DirectoryRelayed = "--relayed"
+
 // DirectoryHostileGit, an executable at a directory slot's root, stands in
 // for git in every git command the daemon runs in that slot (see the
 // directory test driver).

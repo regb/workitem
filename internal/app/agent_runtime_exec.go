@@ -100,6 +100,39 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 			<-relayDone
 			return err
 		}
+		onReady := func(ready driverprotocol.Ready) error {
+			runtime, err := a.Store.LoadAgentRuntime(spec.WorkItemID)
+			if err != nil {
+				return err
+			}
+			if runtime == nil || runtime.ID != spec.RuntimeID {
+				return fmt.Errorf("agent runtime ownership changed during driver startup")
+			}
+			runtime.Capabilities = model.RuntimeCapabilities{LiveContent: ready.Capabilities.LiveContent, IdleGuard: ready.Capabilities.IdleGuard, ImageInput: ready.Capabilities.ImageInput, NativeTUI: ready.Capabilities.NativeTUI, Headless: ready.Capabilities.Headless, Streaming: ready.Capabilities.Streaming, Prompt: ready.Capabilities.Prompt, Steering: ready.Capabilities.Steering, FollowUp: ready.Capabilities.FollowUp, Cancel: ready.Capabilities.Cancel, Monitor: ready.Capabilities.Monitor, Control: ready.Capabilities.Control, Settings: append([]string(nil), ready.Capabilities.Settings...), Answer: ready.Capabilities.Answer}
+			runtime.UpdatedAt = a.now()
+			return a.Store.SaveAgentRuntime(ctx, spec.WorkItemID, *runtime)
+		}
+		if claim := manifest.Checkout.Claim; claim != nil && claim.Placement.Relayed() {
+			// The driver prepares the agent for a slot of its own, as in any
+			// enclosing slot.
+			environment["WI_SLOT_ISOLATION"] = slot.Isolation()
+			request.Environment = environment
+			explicit, err := a.explicitVariableNames(ctx, manifest)
+			if err == nil {
+				err = a.execRelayed(ctx, manifest, slot, spec, explicit, func(driverCtx context.Context, relayReady func(driverprotocol.Ready)) error {
+					return a.RunAgentDriver(driverCtx, driverPath, driverArgs, request, driverProcessEnvironment(os.Environ()), func(ready driverprotocol.Ready) error {
+						if err := onReady(ready); err != nil {
+							return err
+						}
+						relayReady(ready)
+						return nil
+					})
+				})
+			}
+			_ = events.Close()
+			<-relayDone
+			return err
+		}
 		enclosed := manifest.Checkout.Claim != nil && workspacecore.Enclosing(*manifest.Checkout.Claim)
 		var grants []slotprotocol.Grant
 		var explicit []string
@@ -140,18 +173,7 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 			}
 			return ctx.Err()
 		})
-		runErr := a.RunAgentDriver(driverCtx, driverPath, driverArgs, request, driverProcessEnvironment(os.Environ()), func(ready driverprotocol.Ready) error {
-			runtime, err := a.Store.LoadAgentRuntime(spec.WorkItemID)
-			if err != nil {
-				return err
-			}
-			if runtime == nil || runtime.ID != spec.RuntimeID {
-				return fmt.Errorf("agent runtime ownership changed during driver startup")
-			}
-			runtime.Capabilities = model.RuntimeCapabilities{LiveContent: ready.Capabilities.LiveContent, IdleGuard: ready.Capabilities.IdleGuard, ImageInput: ready.Capabilities.ImageInput, NativeTUI: ready.Capabilities.NativeTUI, Headless: ready.Capabilities.Headless, Streaming: ready.Capabilities.Streaming, Prompt: ready.Capabilities.Prompt, Steering: ready.Capabilities.Steering, FollowUp: ready.Capabilities.FollowUp, Cancel: ready.Capabilities.Cancel, Monitor: ready.Capabilities.Monitor, Control: ready.Capabilities.Control, Settings: append([]string(nil), ready.Capabilities.Settings...), Answer: ready.Capabilities.Answer}
-			runtime.UpdatedAt = a.now()
-			return a.Store.SaveAgentRuntime(ctx, spec.WorkItemID, *runtime)
-		})
+		runErr := a.RunAgentDriver(driverCtx, driverPath, driverArgs, request, driverProcessEnvironment(os.Environ()), onReady)
 		_ = events.Close()
 		<-relayDone
 		return runErr
@@ -256,21 +278,7 @@ func (a *App) agentSkills(ctx context.Context, repositoryID string) []driverprot
 func (a *App) execInPrivateTmux(ctx context.Context, slot workspacecore.Slot, spec agentcore.ExecutionSpec, argv, env []string, grants []slotprotocol.Grant, explicit []string) error {
 	digest := sha256.Sum256([]byte(spec.RuntimeID))
 	socket := filepath.Join(filepath.Dir(spec.ControlSocketPath), "tmux-"+hex.EncodeToString(digest[:4])+".sock")
-	tmux := []string{"tmux", "-S", socket, "-f", "/dev/null"}
-	command := append(append([]string(nil), tmux...),
-		"start-server", ";",
-		"set-option", "-g", "status", "off", ";",
-		"set-option", "-g", "prefix", "None", ";",
-		"set-option", "-g", "prefix2", "None", ";",
-		"set-option", "-g", "escape-time", "0", ";",
-		// What the agent prints stays in its pane: no clipboard set from
-		// it (OSC 52), no sequence passed through to the user's terminal,
-		// no title.
-		"set-option", "-g", "set-clipboard", "external", ";",
-		"set-option", "-g", "allow-passthrough", "off", ";",
-		"set-option", "-g", "set-titles", "off", ";",
-		"new-session", "-s", "agent", "--")
-	command = append(command, argv...)
+	tmux, command := privateTmux(socket, argv)
 	defer func() {
 		// The client ending (a cancelled runtime) leaves the server and the
 		// driver running; stop them.
@@ -294,4 +302,25 @@ func (a *App) execInPrivateTmux(ctx context.Context, slot workspacecore.Slot, sp
 		return fmt.Errorf("agent tmux exited with code %d", code)
 	}
 	return ctx.Err()
+}
+
+// privateTmux is the command of a TUI agent's private tmux on socket,
+// whose one session runs argv in a pane the user's terminal shows: the
+// tmux prefix that reaches its server, and the command that starts it.
+func privateTmux(socket string, argv []string) ([]string, []string) {
+	tmux := []string{"tmux", "-S", socket, "-f", "/dev/null"}
+	command := append(append([]string(nil), tmux...),
+		"start-server", ";",
+		"set-option", "-g", "status", "off", ";",
+		"set-option", "-g", "prefix", "None", ";",
+		"set-option", "-g", "prefix2", "None", ";",
+		"set-option", "-g", "escape-time", "0", ";",
+		// What the agent prints stays in its pane: no clipboard set from
+		// it (OSC 52), no sequence passed through to the user's terminal,
+		// no title.
+		"set-option", "-g", "set-clipboard", "external", ";",
+		"set-option", "-g", "allow-passthrough", "off", ";",
+		"set-option", "-g", "set-titles", "off", ";",
+		"new-session", "-s", "agent", "--")
+	return tmux, append(command, argv...)
 }

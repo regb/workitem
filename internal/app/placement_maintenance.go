@@ -198,7 +198,7 @@ func (a *App) checkPlacementProfile(ctx context.Context, profile model.Placement
 		if home == "" || home == "/" {
 			home = a.DataRoot
 		}
-		out, runErr := run([]string{"sh", "-c", `for dir in "$1" "$3"; do if ls "$dir" >/dev/null 2>&1; then echo "$dir"; fi; done; if cat "$2" >/dev/null 2>&1; then echo "$2"; fi; if : 2>/dev/null > "$1/.wi-isolation-check"; then rm -f "$1/.wi-isolation-check"; echo "$1 (write)"; fi`, "sh", a.DataRoot, secret, home})
+		out, runErr := run([]string{"sh", "-c", `for dir in "$1" "$3"; do if ls "$dir" >/dev/null 2>&1; then echo "$dir"; fi; done; if cat "$2" >/dev/null 2>&1; then echo "$2"; fi; if (: > "$1/.wi-isolation-check") 2>/dev/null; then rm -f "$1/.wi-isolation-check"; echo "$1 (write)"; fi`, "sh", a.DataRoot, secret, home})
 		detail := "the data root, the operator credential and the home directory are out of reach"
 		if runErr != nil {
 			detail = runErr.Error()
@@ -207,7 +207,9 @@ func (a *App) checkPlacementProfile(ctx context.Context, profile model.Placement
 		}
 		add(PlacementCheck{Name: "isolation", OK: runErr == nil && out == "", Required: true, Detail: detail})
 	}
-	if isolation != "" && isolation != "none" && filepath.IsAbs(strings.TrimSpace(a.SelfPath)) {
+	// A relayed slot's terminal agents are reached through its slot agent,
+	// not through sockets this check could open.
+	if isolation != "" && isolation != "none" && description.Capabilities.Sockets && filepath.IsAbs(strings.TrimSpace(a.SelfPath)) {
 		phase("checking terminal agents")
 		add(a.checkTerminalAgents(ctx, func(ctx context.Context, request slotprotocol.ExecRequest, stdio slotprotocol.Stdio) (int, error) {
 			request.Dir = slot.Root
@@ -222,7 +224,16 @@ func (a *App) checkPlacementProfile(ctx context.Context, profile model.Placement
 		// An enclosing slot runs the helper only when granted, as a claim's
 		// slot does.
 		var grants []slotprotocol.Grant
-		if len(helper) > 0 && filepath.IsAbs(helper[0]) {
+		if !description.Capabilities.Sockets {
+			// A relayed slot runs its own copy of wi, of its platform.
+			binary, uploadErr := a.ensureSlotBinary(ctx, throwawaySlot{backend: backend, slot: slot}, &model.Placement{SlotID: slot.SlotID, Root: slot.Root, OS: slot.Platform.OS, Arch: slot.Platform.Arch})
+			if uploadErr != nil {
+				helper = nil
+				add(PlacementCheck{Name: "wi in the slot", OK: false, Required: true, Detail: uploadErr.Error()})
+			} else {
+				helper = []string{binary}
+			}
+		} else if len(helper) > 0 && filepath.IsAbs(helper[0]) {
 			grants = append(grants, slotprotocol.Grant{Path: filepath.Clean(helper[0]), Access: slotprotocol.GrantExecute})
 		}
 		files := slotfiles.Client{Helper: helper, Exec: func(ctx context.Context, argv []string, stdin io.Reader, stdout io.Writer) (int, error) {
@@ -245,6 +256,22 @@ func (a *App) checkPlacementProfile(ctx context.Context, profile model.Placement
 		return result, ctx.Err()
 	}
 	return result, nil
+}
+
+// throwawaySlot runs the doctor's commands in its throwaway slot.
+type throwawaySlot struct {
+	backend *placement.Backend
+	slot    slotprotocol.Slot
+}
+
+func (s throwawaySlot) Exec(ctx context.Context, req workspacecore.ExecRequest) (int, error) {
+	env := map[string]string{}
+	for _, entry := range req.Environment {
+		if key, value, ok := strings.Cut(entry, "="); ok {
+			env[key] = value
+		}
+	}
+	return s.backend.Exec(ctx, s.slot.Handle, slotprotocol.ExecRequest{Argv: req.Argv, Env: env, Dir: s.slot.Root, StopProcessGroup: req.StopProcessGroup}, slotprotocol.Stdio{Stdin: req.Stdin, Stdout: req.Stdout, Stderr: req.Stderr})
 }
 
 // CollectPlacementSlots lists resources before the authoritative claim read.

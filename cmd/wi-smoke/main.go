@@ -65,7 +65,8 @@ func runInRoot(root, bin string, args []string) (code int) {
 			return 1
 		}
 	}
-	for _, name := range []string{"wi", "wi-github", "wi-usage"} {
+	// The Linux builds go with wi: container and VM slots run them.
+	for _, name := range []string{"wi", "wi-github", "wi-usage", "wi-linux-arm64", "wi-linux-amd64"} {
 		err := privateprocess.CopyExecutable(filepath.Join(bin, name), filepath.Join(root, "bin", name))
 		if os.IsNotExist(err) && name != "wi" {
 			continue

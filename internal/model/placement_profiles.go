@@ -135,11 +135,24 @@ type Placement struct {
 	// Environment is the profile's, as it was when the claim was made.
 	Environment map[string]string `json:"environment,omitempty"`
 	DriverPath  string            `json:"driver_path,omitempty"`
-	SlotID      string            `json:"slot_id"`
-	State       string            `json:"state"`
-	OS          string            `json:"os,omitempty"`
-	Arch        string            `json:"arch,omitempty"`
+	// Transport is how an agent in the slot reaches its runtime host and
+	// the daemon: TransportDirect through shared sockets, TransportRelayed
+	// through a slot agent over the driver's exec.
+	Transport string `json:"transport,omitempty"`
+	SlotID    string `json:"slot_id"`
+	State     string `json:"state"`
+	OS        string `json:"os,omitempty"`
+	Arch      string `json:"arch,omitempty"`
 }
+
+// Transports of a placement.
+const (
+	TransportDirect  = "direct"
+	TransportRelayed = "relayed"
+)
+
+// Relayed reports a placement whose agent is reached through a slot agent.
+func (p *Placement) Relayed() bool { return p != nil && p.Transport == TransportRelayed }
 
 func (m Manifest) PlacementProfileName() string {
 	if m.Checkout.Claim != nil && m.Checkout.Claim.Placement != nil {

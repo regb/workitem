@@ -39,6 +39,10 @@ var slotPathUses = map[string]int{
 	"internal/coordinator/external_observer.go:checkoutKey":   1, // Identity key for matching checkout observations, not host I/O.
 	"internal/app/run_command.go:RunCommand":                  1, // WI_WORKTREE in the executed command's environment.
 	"internal/app/workspace_setup.go:setupClaim":              1, // Setup log describes the in-slot checkout.
+	"internal/app/agent_runtime_relayed.go:rewrite":           1, // A relayed driver's working directory, in its slot.
+	"internal/app/agent_runtime_relayed.go:environment":       1, // WI_WORKTREE for a relayed agent, in its slot.
+	"internal/app/agent_runtime_relayed.go:execRelayed":       1, // A relayed driver's working directory, in its slot.
+	"internal/app/agent_runtime_relayed.go:runRelayedCommand": 1, // A relayed command's working directory, in its slot.
 	"internal/app/workspace_setup.go:runSetupHooks":           3, // WI_WORKTREE and its slot-name derivatives.
 	"internal/app/agent_checkout.go:checkoutPath":             1, // The agent's working directory and conversation directory.
 	"internal/app/agent_checkout.go:checkoutSnapshot":         1, // The checkout the snapshot describes.

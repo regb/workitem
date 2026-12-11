@@ -288,3 +288,49 @@ func TestLargeBacklogsDisconnectBeforeTheEventLimit(t *testing.T) {
 		t.Fatal("queued events were discarded instead of drained")
 	}
 }
+
+// A relaying server follows another's events under its own owner and
+// numbering, so its readers see the upstream content.
+func TestContentRelayFollowsAnotherServer(t *testing.T) {
+	dir := testutil.ShortTempDir(t)
+	upstream, err := ListenContent(filepath.Join(dir, "up.sock"), "slot-runtime", "slot-item", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upstream.Close()
+	relay, err := ListenContent(filepath.Join(dir, "content.sock"), "runtime", "item", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer relay.Close()
+	relay.Update("message.started", "", "")
+	upstream.Update("message.started", "", "")
+	upstream.Update(EventMessageDelta, "from the slot ", "")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go SubscribeContentConn(ctx, func(ctx context.Context) (net.Conn, error) {
+		return DialRuntimeSocket(ctx, filepath.Join(dir, "up.sock"))
+	}, "slot-runtime", "slot-item", func(event ContentEvent) error {
+		relay.Relay(event)
+		return nil
+	})
+	values, _ := follow(t, ctx, filepath.Join(dir, "content.sock"))
+	waitText := func(text string) Content {
+		deadline := time.After(3 * time.Second)
+		for {
+			select {
+			case value := <-values:
+				if value.Text() == text {
+					return value
+				}
+			case <-deadline:
+				t.Fatalf("the relayed content never read %q: %+v", text, relay.Snapshot())
+			}
+		}
+	}
+	waitText("from the slot ")
+	upstream.Update(EventMessageDelta, "and more", "")
+	if got := waitText("from the slot and more"); got.RuntimeID != "runtime" || got.WorkItemID != "item" {
+		t.Fatalf("relayed content names its upstream: %+v", got)
+	}
+}

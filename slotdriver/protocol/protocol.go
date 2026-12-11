@@ -124,6 +124,18 @@ type Platform struct {
 	Arch string `json:"arch"`
 }
 
+// Validate accepts only the platforms wi builds for: a slot reports its
+// own, and wi names files after it.
+func (p Platform) Validate() error {
+	switch {
+	case p.OS != "linux" && p.OS != "darwin":
+		return fmt.Errorf("unsupported slot operating system %q: wi runs on linux and darwin", p.OS)
+	case p.Arch != "amd64" && p.Arch != "arm64":
+		return fmt.Errorf("unsupported slot architecture %q: wi runs on amd64 and arm64", p.Arch)
+	}
+	return nil
+}
+
 type Slot struct {
 	// Handle is the driver's opaque reference. wi stores it and passes it
 	// back unchanged.

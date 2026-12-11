@@ -12,6 +12,7 @@ import (
 
 	"github.com/regb/workitem/internal/apitest"
 	"github.com/regb/workitem/internal/runtimepath"
+	"github.com/regb/workitem/internal/slotagent"
 	"github.com/regb/workitem/internal/testutil"
 	"github.com/regb/workitem/internal/wimain"
 )
@@ -22,10 +23,10 @@ import (
 // starts runtime hosts and drivers from. Started that way, with
 // apitest.RunAsWi set, it runs wi instead of the tests.
 func Main(m *testing.M) int {
-	// A clone slot's file helper and the placement doctor's runtime check
-	// run through a slot driver, which passes none of this process's
+	// A clone slot's file helper, a relayed slot's agent and the placement
+	// doctor's runtime check run through a slot driver, which passes none of this process's
 	// environment: recognize them by their command.
-	if os.Getenv(apitest.RunAsWi) == "1" || len(os.Args) > 1 && (os.Args[1] == slotfiles.Command || os.Args[1] == runtimepath.CheckCommand) {
+	if os.Getenv(apitest.RunAsWi) == "1" || len(os.Args) > 1 && (os.Args[1] == slotfiles.Command || os.Args[1] == runtimepath.CheckCommand || os.Args[1] == slotagent.Command) {
 		if len(os.Args) > 2 && os.Args[1] == "agent" && os.Args[2] == "exec" {
 			if err := apitest.RecordHost(); err != nil {
 				fmt.Fprintln(os.Stderr, err)

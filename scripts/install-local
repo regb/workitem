@@ -60,6 +60,15 @@ modified=false
 pkg=github.com/regb/workitem/internal/version
 ldflags="-X $pkg.sourceRevision=$revision -X $pkg.sourceModified=$modified -X $pkg.sourceBranch=$branch"
 
+# slot_builds builds wi for the Linux slots (containers and VMs) next to
+# the host's, as wi-linux-ARCH: a relayed slot runs the build of its
+# platform.
+slot_builds() {
+    for arch in arm64 amd64; do
+        CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -ldflags "$ldflags" -o "$1/wi-linux-$arch" ./cmd/wi
+    done
+}
+
 gobin=$(go env GOBIN)
 if [ -z "$gobin" ]; then
     gopath=$(go env GOPATH)
@@ -71,6 +80,7 @@ if [ -n "${WI_ITEM_CREDENTIAL_FILE:-}" ] && [ "$shared" -eq 0 ]; then
     private="${XDG_STATE_HOME:-$HOME/.local/state}/wi/builds/${WI_ID:-item}/bin"
     mkdir -p "$private"
     GOBIN="$private" go install -ldflags "$ldflags" ./cmd/wi ./cmd/wi-github ./cmd/wi-usage ./cmd/wi-smoke
+    slot_builds "$private"
     echo "built: $private/wi ($("$private/wi" version 2>/dev/null | head -1 || true))"
     echo "The shared wi and its daemon are unchanged. Smoke-test in disposable roots:"
     echo "  $private/wi-smoke sh -c 'wi version; wi daemon start'"
@@ -86,6 +96,7 @@ stage="$gobin/.wi-stage.$$"
 trap 'rm -rf "$stage"' EXIT HUP INT TERM
 mkdir -p "$stage"
 GOBIN="$stage" go install -ldflags "$ldflags" ./cmd/wi ./cmd/wi-github ./cmd/wi-usage
+slot_builds "$stage"
 
 # The daemon accepts only agents of its own build: stop it with the build
 # that started it, swap the binaries in at once, and start it with the new
@@ -99,7 +110,7 @@ if [ -x "$gobin/wi" ]; then
         "$gobin/wi" daemon stop >/dev/null
     fi
 fi
-for name in wi wi-github wi-usage; do
+for name in wi wi-github wi-usage wi-linux-arm64 wi-linux-amd64; do
     mv -f "$stage/$name" "$gobin/$name"
 done
 

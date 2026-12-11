@@ -13,6 +13,7 @@ import (
 	"github.com/regb/workitem/internal/cli"
 	"github.com/regb/workitem/internal/nofollow"
 	"github.com/regb/workitem/internal/runtimepath"
+	"github.com/regb/workitem/internal/slotagent"
 	"github.com/regb/workitem/internal/slotfiles"
 )
 
@@ -77,6 +78,10 @@ func Run(ctx context.Context, args []string) int {
 	// The file helper of a slot whose checkout is not on the daemon's host.
 	if len(args) > 0 && args[0] == slotfiles.Command {
 		return slotfiles.Main(ctx, args[1:], os.Stdin, os.Stdout, os.Stderr)
+	}
+	// wi's presence in a slot reached through its driver's exec.
+	if len(args) > 0 && args[0] == slotagent.Command {
+		return slotagent.Main(ctx, args[1:], os.Stdin, os.Stdout, os.Stderr)
 	}
 	return cli.Main(ctx, args)
 }

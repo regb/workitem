@@ -135,16 +135,20 @@ func (x *PlacementProfile) GetEnvironment() map[string]string {
 }
 
 type Placement struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Profile       string                 `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
-	Driver        string                 `protobuf:"bytes,2,opt,name=driver,proto3" json:"driver,omitempty"`
-	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
-	Isolation     string                 `protobuf:"bytes,4,opt,name=isolation,proto3" json:"isolation,omitempty"`
-	CheckoutMode  string                 `protobuf:"bytes,5,opt,name=checkout_mode,json=checkoutMode,proto3" json:"checkout_mode,omitempty"`
-	SlotId        string                 `protobuf:"bytes,6,opt,name=slot_id,json=slotId,proto3" json:"slot_id,omitempty"`
-	State         string                 `protobuf:"bytes,7,opt,name=state,proto3" json:"state,omitempty"`
-	Os            string                 `protobuf:"bytes,8,opt,name=os,proto3" json:"os,omitempty"`
-	Arch          string                 `protobuf:"bytes,9,opt,name=arch,proto3" json:"arch,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Profile      string                 `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
+	Driver       string                 `protobuf:"bytes,2,opt,name=driver,proto3" json:"driver,omitempty"`
+	Kind         string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	Isolation    string                 `protobuf:"bytes,4,opt,name=isolation,proto3" json:"isolation,omitempty"`
+	CheckoutMode string                 `protobuf:"bytes,5,opt,name=checkout_mode,json=checkoutMode,proto3" json:"checkout_mode,omitempty"`
+	SlotId       string                 `protobuf:"bytes,6,opt,name=slot_id,json=slotId,proto3" json:"slot_id,omitempty"`
+	State        string                 `protobuf:"bytes,7,opt,name=state,proto3" json:"state,omitempty"`
+	Os           string                 `protobuf:"bytes,8,opt,name=os,proto3" json:"os,omitempty"`
+	Arch         string                 `protobuf:"bytes,9,opt,name=arch,proto3" json:"arch,omitempty"`
+	// transport is how the agent reaches the daemon: "direct" when the slot
+	// shares the daemon's sockets, "relayed" when a slot agent carries them
+	// over the slot driver's exec stream.
+	Transport     string `protobuf:"bytes,10,opt,name=transport,proto3" json:"transport,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -238,6 +242,13 @@ func (x *Placement) GetOs() string {
 func (x *Placement) GetArch() string {
 	if x != nil {
 		return x.Arch
+	}
+	return ""
+}
+
+func (x *Placement) GetTransport() string {
+	if x != nil {
+		return x.Transport
 	}
 	return ""
 }
@@ -1128,7 +1139,7 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\venvironment\x18\t \x03(\v2-.wi.core.v1.PlacementProfile.EnvironmentEntryR\venvironment\x1a>\n" +
 	"\x10EnvironmentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe7\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x85\x02\n" +
 	"\tPlacement\x12\x18\n" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x12\n" +
@@ -1138,7 +1149,9 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\aslot_id\x18\x06 \x01(\tR\x06slotId\x12\x14\n" +
 	"\x05state\x18\a \x01(\tR\x05state\x12\x0e\n" +
 	"\x02os\x18\b \x01(\tR\x02os\x12\x12\n" +
-	"\x04arch\x18\t \x01(\tR\x04arch\"\xe2\x01\n" +
+	"\x04arch\x18\t \x01(\tR\x04arch\x12\x1c\n" +
+	"\ttransport\x18\n" +
+	" \x01(\tR\ttransport\"\xe2\x01\n" +
 	"\n" +
 	"SlotDriver\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +

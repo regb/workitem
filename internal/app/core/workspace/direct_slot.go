@@ -94,7 +94,10 @@ func (s *directSlot) backend() (*placement.Backend, error) {
 	host := p.Kind == "host" && p.Isolation == "none" && (p.CheckoutMode == "worktree" || p.CheckoutMode == "clone")
 	// A process sandbox runs on this host too, around its own clone.
 	sandboxed := p.Kind == sandboxKind && (p.Isolation == "none" || p.Isolation == "process") && p.CheckoutMode == "clone"
-	if !host && !sandboxed {
+	// A container or VM holds its own clone, reached through the driver's
+	// exec and, for agents, a slot agent.
+	relayed := p.Relayed() && p.CheckoutMode == "clone"
+	if !host && !sandboxed && !relayed {
 		return nil, fmt.Errorf("unsupported direct placement")
 	}
 	return s.registry.Driver(p.Driver, p.Config, p.DriverCommand, p.DriverPath)

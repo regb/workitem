@@ -39,6 +39,13 @@ func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command strin
 	if credentialFile != "" {
 		env[credential.FileVariable] = credentialFile
 	}
+	if claim.Placement.Relayed() {
+		explicit, err := a.explicitVariableNames(ctx, m)
+		if err != nil {
+			return 0, err
+		}
+		return a.runRelayedCommand(ctx, slot, claim.Placement, command, env, explicit, out, credentialFile)
+	}
 	req := workspacecore.ExecRequest{Argv: []string{"/bin/sh", "-c", command}, Environment: exactRuntimeEnvironment(env), Stdout: out, Stderr: out, StopProcessGroup: true}
 	if workspacecore.Enclosing(*claim) {
 		// The command reaches the daemon as the item, through its own

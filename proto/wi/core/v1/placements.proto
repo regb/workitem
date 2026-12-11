@@ -43,6 +43,10 @@ message Placement {
   string state = 7;
   string os = 8;
   string arch = 9;
+  // transport is how the agent reaches the daemon: "direct" when the slot
+  // shares the daemon's sockets, "relayed" when a slot agent carries them
+  // over the slot driver's exec stream.
+  string transport = 10;
 }
 message SlotDriver {
   string name = 1;

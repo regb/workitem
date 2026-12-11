@@ -15,11 +15,20 @@ import (
 // helper (this executable, which a slot on this host can run) and the
 // item's upstream, which the slot sees as origin/upstream.
 func (a *App) cloneOptions() workspacecore.CloneOptions {
-	o := workspacecore.CloneOptions{Upstream: a.ItemUpstreamBase}
+	o := workspacecore.CloneOptions{Upstream: a.ItemUpstreamBase, SlotHelper: a.slotHelper}
 	if self := strings.TrimSpace(a.SelfPath); self != "" {
 		o.Helper = []string{self}
 	}
 	return o
+}
+
+// slotHelper is the file helper of a relayed slot: the slot's copy of wi.
+func (a *App) slotHelper(ctx context.Context, slot workspacecore.Slot, placement *model.Placement) ([]string, error) {
+	binary, err := a.ensureSlotBinary(ctx, slot, placement)
+	if err != nil {
+		return nil, err
+	}
+	return []string{binary}, nil
 }
 
 // storeGit runs the configured Git on an owned store.

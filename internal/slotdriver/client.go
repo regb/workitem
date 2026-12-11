@@ -97,6 +97,9 @@ func (c Client) Create(ctx context.Context, request slotprotocol.CreateRequest) 
 	if response.Slot.Platform.OS == "" || response.Slot.Platform.Arch == "" {
 		return slotprotocol.Slot{}, c.errorf("did not report the slot platform")
 	}
+	if err := response.Slot.Platform.Validate(); err != nil {
+		return slotprotocol.Slot{}, c.errorf("%v", err)
+	}
 	return *response.Slot, nil
 }
 

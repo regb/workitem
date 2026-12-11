@@ -37,6 +37,10 @@ func TestRejectsHostileResponses(t *testing.T) {
 		`{"protocol_version":3,"slot":{"handle":{},"root":"relative","platform":{"os":"linux","arch":"arm64"}}}`,
 		`{"protocol_version":3,"slot":{"handle":{},"root":"/x\u0000bad","platform":{"os":"linux","arch":"arm64"}}}`,
 		`{"protocol_version":3,"slot":{"handle":{},"root":"/x","platform":{}}}`,
+		// The platform names a file of the host's: only wi's own.
+		`{"protocol_version":3,"slot":{"handle":{},"root":"/x","platform":{"os":"x/../../a","arch":"arm64"}}}`,
+		`{"protocol_version":3,"slot":{"handle":{},"root":"/x","platform":{"os":"linux","arch":"b/../../etc/passwd"}}}`,
+		`{"protocol_version":3,"slot":{"handle":{},"root":"/x","platform":{"os":"plan9","arch":"amd64"}}}`,
 	} {
 		if _, err := responseClient(response).Create(t.Context(), slotprotocol.CreateRequest{SlotID: "s", Owner: "o"}); err == nil {
 			t.Errorf("accepted %s", response)

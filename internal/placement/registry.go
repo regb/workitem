@@ -243,10 +243,13 @@ func (r *Registry) Profile(ctx context.Context, p model.PlacementProfile) (*Back
 		return nil, description, fmt.Errorf("profile claims %s isolation, but slot driver %q enforces %s", p.Isolation, p.Driver, description.Capabilities.Isolation)
 	}
 	// What is not implemented yet. Later milestones lift these limits.
-	// A clone needs no mount, but the agent still reaches the daemon and its
-	// runtime sockets directly: there is no relayed transport yet. The
-	// built-in process sandboxes are the only enclosing drivers so far.
-	if r.Enclosing(p.Driver) {
+	// A driver whose slots cannot share the host's sockets is reached
+	// through a slot agent (the relayed transport): its slot holds a clone.
+	if !description.Capabilities.Sockets {
+		if p.CheckoutMode != "clone" {
+			return nil, description, fmt.Errorf("slot driver %q cannot share sockets with the host, so its slots hold a clone; use checkout mode clone", p.Driver)
+		}
+	} else if r.Enclosing(p.Driver) {
 		if description.Kind != sandbox.Kind || !description.Capabilities.Sockets {
 			return nil, description, fmt.Errorf("slot driver %q does not describe a process sandbox", p.Driver)
 		}

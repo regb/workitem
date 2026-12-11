@@ -46,4 +46,38 @@ func (d logged) Exec(ctx context.Context, raw, handle json.RawMessage, request s
 	return d.Driver.Exec(ctx, raw, handle, request, stdio)
 }
 
-func main() { slotprotocol.Main(context.Background(), logged{}, os.Args[1:]) }
+// relayed is the driver as one whose slots cannot share the host's
+// sockets or paths, as a container's or a VM's cannot: wi reaches its agents
+// through a slot agent. It matches apitest.DirectoryRelayed.
+type relayed struct{ logged }
+
+func (relayed) Describe() slotprotocol.Description {
+	d := directory.Driver{}.Describe()
+	d.Capabilities.Sockets, d.Capabilities.Mount = false, false
+	return d
+}
+
+// Exec gives processes a home of the slot's, as a container's image does.
+func (d relayed) Exec(ctx context.Context, raw, handle json.RawMessage, request slotprotocol.ExecRequest, stdio slotprotocol.Stdio) (int, error) {
+	var config directory.Config
+	if json.Unmarshal(raw, &config) == nil && filepath.IsAbs(config.Dir) {
+		if _, set := request.Env["HOME"]; !set {
+			home := filepath.Join(config.Dir, "home")
+			_ = os.MkdirAll(home, 0o700)
+			if request.Env == nil {
+				request.Env = map[string]string{}
+			}
+			request.Env["HOME"] = home
+		}
+	}
+	return d.logged.Exec(ctx, raw, handle, request, stdio)
+}
+
+func main() {
+	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "--relayed" {
+		slotprotocol.Main(context.Background(), relayed{}, args[1:])
+		return
+	}
+	slotprotocol.Main(context.Background(), logged{}, args)
+}

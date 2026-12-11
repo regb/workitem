@@ -44,6 +44,9 @@ var _ Slot = (*cloneSlot)(nil)
 type CloneOptions struct {
 	// Helper is the argv prefix that runs `wi internal-slot-files` in a slot.
 	Helper []string
+	// SlotHelper returns that prefix for a relayed slot, which does not see
+	// the host's files: wi's build for the slot's platform, put in it.
+	SlotHelper func(ctx context.Context, slot Slot, placement *model.Placement) ([]string, error)
 	// Upstream resolves the item's upstream to a full ref, or to a commit
 	// when the upstream is an item whose branch does not exist yet.
 	Upstream func(context.Context, model.Manifest) (string, error)
@@ -141,16 +144,31 @@ func slotGitEnvironment(extra ...string) []string {
 	return append(gitpkg.RepositoryEnvironment(), extra...)
 }
 
-func (s *cloneSlot) files() slotfiles.Client {
-	return slotfiles.Client{Helper: s.clone.Helper, Exec: func(ctx context.Context, argv []string, stdin io.Reader, stdout io.Writer) (int, error) {
+// callFiles runs one operation of the slot file helper.
+func (s *cloneSlot) callFiles(ctx context.Context, op string, req slotfiles.Request) (slotfiles.Response, error) {
+	helper := s.clone.Helper
+	relayed := s.claim().Placement.Relayed()
+	if relayed {
+		// A slot that does not share the host's files runs its own copy
+		// of wi, the build of its platform.
+		if s.clone.SlotHelper == nil {
+			return slotfiles.Response{}, fmt.Errorf("slot file helper is not configured for relayed slots")
+		}
+		var err error
+		if helper, err = s.clone.SlotHelper(ctx, s, s.claim().Placement); err != nil {
+			return slotfiles.Response{}, fmt.Errorf("put wi in the slot: %w", err)
+		}
+	}
+	client := slotfiles.Client{Helper: helper, Exec: func(ctx context.Context, argv []string, stdin io.Reader, stdout io.Writer) (int, error) {
 		var stderr limitedWriter
 		stderr.limit = 16 << 10
 		req := ExecRequest{Argv: argv, Stdin: stdin, Stdout: stdout, Stderr: &stderr}
-		if len(s.clone.Helper) > 0 && filepath.IsAbs(s.clone.Helper[0]) {
-			req.Grants = []slotprotocol.Grant{{Path: filepath.Clean(s.clone.Helper[0]), Access: slotprotocol.GrantExecute}}
+		if !relayed && len(helper) > 0 && filepath.IsAbs(helper[0]) {
+			req.Grants = []slotprotocol.Grant{{Path: filepath.Clean(helper[0]), Access: slotprotocol.GrantExecute}}
 		}
 		return s.Exec(ctx, req)
 	}}
+	return client.Call(ctx, op, req)
 }
 
 // Files, through the slot file helper.
@@ -171,7 +189,7 @@ func (s *cloneSlot) Read(ctx context.Context, p string) (workspacefiles.File, er
 	if err := workspacefiles.ValidPath(p); err != nil {
 		return workspacefiles.File{}, err
 	}
-	resp, err := s.files().Call(ctx, slotfiles.OpRead, slotfiles.Request{Path: p})
+	resp, err := s.callFiles(ctx, slotfiles.OpRead, slotfiles.Request{Path: p})
 	if err != nil {
 		return workspacefiles.File{}, err
 	}
@@ -184,7 +202,7 @@ func (s *cloneSlot) ReadDocument(ctx context.Context, p string) ([]byte, string,
 	if err := workspacefiles.ValidPath(p); err != nil {
 		return nil, "", err
 	}
-	resp, err := s.files().Call(ctx, slotfiles.OpDocument, slotfiles.Request{Path: p})
+	resp, err := s.callFiles(ctx, slotfiles.OpDocument, slotfiles.Request{Path: p})
 	if err != nil {
 		return nil, "", err
 	}
@@ -200,7 +218,7 @@ func (s *cloneSlot) Save(ctx context.Context, p, content, digest string) (worksp
 	if _, err := s.direct.host.current(ctx); err != nil {
 		return workspacefiles.File{}, err
 	}
-	resp, err := s.files().Call(ctx, slotfiles.OpSave, slotfiles.Request{Path: p, Text: content, Digest: digest})
+	resp, err := s.callFiles(ctx, slotfiles.OpSave, slotfiles.Request{Path: p, Text: content, Digest: digest})
 	if err != nil {
 		return workspacefiles.File{}, err
 	}
@@ -216,14 +234,14 @@ func (s *cloneSlot) Put(ctx context.Context, p string, content []byte, mode fs.F
 	if len(content) > MaxUploadBytes {
 		return fmt.Errorf("upload exceeds %d bytes", MaxUploadBytes)
 	}
-	_, err := s.files().Call(ctx, slotfiles.OpPut, slotfiles.Request{Path: p, Content: content, Mode: uint32(mode)})
+	_, err := s.callFiles(ctx, slotfiles.OpPut, slotfiles.Request{Path: p, Content: content, Mode: uint32(mode)})
 	return err
 }
 func (s *cloneSlot) AttachedCopyMatches(ctx context.Context, p string, size int64, digest string) (bool, error) {
 	if err := workspacefiles.ValidPath(p); err != nil {
 		return false, err
 	}
-	resp, err := s.files().Call(ctx, slotfiles.OpAttachedMatch, slotfiles.Request{Path: p, Size: size, Digest: digest})
+	resp, err := s.callFiles(ctx, slotfiles.OpAttachedMatch, slotfiles.Request{Path: p, Size: size, Digest: digest})
 	return resp.Match, err
 }
 func (s *cloneSlot) RemoveAttachedCopy(ctx context.Context, p string) error {
@@ -233,7 +251,7 @@ func (s *cloneSlot) RemoveAttachedCopy(ctx context.Context, p string) error {
 	if _, err := s.direct.host.current(ctx); err != nil {
 		return err
 	}
-	_, err := s.files().Call(ctx, slotfiles.OpRemove, slotfiles.Request{Path: p})
+	_, err := s.callFiles(ctx, slotfiles.OpRemove, slotfiles.Request{Path: p})
 	return err
 }
 
@@ -295,14 +313,14 @@ func (s *cloneSlot) CopyRepositoryFiles(ctx context.Context, source string, skip
 
 // Setup marker: in the clone's Git directory, through the helper.
 func (s *cloneSlot) SetupClaim(ctx context.Context) (string, error) {
-	resp, err := s.files().Call(ctx, slotfiles.OpSetupRead, slotfiles.Request{})
+	resp, err := s.callFiles(ctx, slotfiles.OpSetupRead, slotfiles.Request{})
 	return resp.Claim, err
 }
 func (s *cloneSlot) MarkSetup(ctx context.Context) error {
 	if _, err := s.direct.host.current(ctx); err != nil {
 		return err
 	}
-	_, err := s.files().Call(ctx, slotfiles.OpSetupWrite, slotfiles.Request{Claim: s.claim().ID})
+	_, err := s.callFiles(ctx, slotfiles.OpSetupWrite, slotfiles.Request{Claim: s.claim().ID})
 	return err
 }
 
@@ -403,7 +421,14 @@ func (s *cloneSlot) slotHave(ctx context.Context) []string {
 
 const importScript = `set -e
 g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
-if [ "$1" = bundle ]; then g bundle unbundle - >/dev/null; fi
+if [ "$1" = bundle ]; then
+	# Through a file: Git before 2.43 cannot unbundle its standard input.
+	f="$(g rev-parse --absolute-git-dir)/wi-import-$$.bundle"
+	trap 'rm -f "$f"' EXIT
+	cat > "$f"
+	g bundle unbundle "$f" >/dev/null
+	rm -f "$f"
+fi
 shift
 while [ $# -ge 2 ]; do g update-ref "$1" "$2"; shift 2; done`
 
