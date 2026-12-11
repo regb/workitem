@@ -19,7 +19,7 @@ Each item has at most one primary conversation, and its agent is that conversati
 
 ## Accounts
 
-An account is a subscription of a model provider that pays for agents, named `PROVIDER/NAME`, such as `claude/main` or `claude/second`. A profile names the account its agents use with `--account`; a profile without one uses whatever login its agent finds, as before. Two accounts and two models make four profiles, whatever the number of placements, because the account's credential, not the profile, depends on where the item runs. Claude and Codex support accounts.
+An account is a subscription of a model provider that pays for agents, named `PROVIDER/NAME`, such as `claude/main` or `claude/second`. A profile names the account its agents use with `--account`; a profile without one uses whatever login its agent finds, as before. Two accounts and two models make four profiles, whatever the number of placements, because the account's credential, not the profile, depends on where the item runs. Claude uses `claude` accounts and Codex `codex` accounts; Pi uses API-key accounts (`openai`, `anthropic-api`, `gemini`, `openrouter`, `xai`, `groq`, `mistral`, `deepseek`) and ChatGPT subscriptions (`chatgpt`); Antigravity uses `antigravity` accounts. A profile names only an account of its driver's providers.
 
 ```bash
 wi account add claude/second
@@ -35,7 +35,8 @@ A credential is how an account is proven on one placement profile:
 
 - a **token** (a Claude setup-token), stored as a secret of the account's own (`acct-claude-second-box`) and given to the agent in `CLAUDE_CODE_OAUTH_TOKEN`, on every placement. On a placement without isolation, such as `local`, the agent also gets a Claude configuration directory of the account's own under wi's state directory (`accounts/claude/NAME`), so it never reads or writes `~/.claude`: its settings, sessions and Keychain entry are its own. `--secret NAME` binds a secret stored with `wi secret set` instead;
 - a **configuration directory** (`--config-dir DIR`), one you logged in with (`CLAUDE_CONFIG_DIR=DIR claude`, then `/login`), for placements without isolation;
-- **native** (`--native`): the login the agent finds where it runs; on the host, your own.
+- **native** (`--native`): the login the agent finds where it runs; on the host, your own;
+- a **login** (`--login`): a writable directory wi keeps on the daemon's host for the account on one placement (`logins/PLACEMENT/PROVIDER/NAME` under wi's state directory), holding the agent's own login file, which every agent of the placement shares. `--login` runs the agent's sign-in once on your machine, in a private temporary directory it removes, and sends the login to the daemon; `--login-file FILE` sends a login file the agent already wrote.
 
 For a `codex` account, the token is an OpenAI API key, given to the agent in `CODEX_API_KEY`, which the driver uses to log Codex in, and a configuration directory is a Codex home (`CODEX_HOME=DIR codex login`). A ChatGPT login is a host login: use `--config-dir` or `--native` on host placements, and an API key in enclosed ones.
 
@@ -44,6 +45,27 @@ wi prepares an account's configuration directory as it prepares an enclosed slot
 Starting an agent whose account has no credential on the item's placement, or whose token is not set, fails with `FAILED_PRECONDITION` and names the command to run (`wi account login claude/second --place box`). A token reaches only the agent's environment, read by its runtime as it starts: not the account, the profile, the claim, a runtime record, an event, a log, a tmux session or a command line. In an enclosed slot it crosses like a placement's secrets (see [slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md)). Accounts are a person's; changing them is the installation admin's, and `wi web` does not show them.
 
 A usage limit blocks only the item whose agent hit it, and the blocker waits on that item's account: its quota, not the host's own login, says when the item goes on. `wi account usage` shows each account's remaining quota (see [Remaining subscription quota](../../reference/provider-usage/#accounts)).
+
+### Pi accounts
+
+Pi's API-key accounts are tokens: the key is stored as the account's secret and given in the provider's variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, ...). Pi on an Anthropic account takes an API key (`anthropic-api`), never a Claude subscription's login, which Anthropic's terms keep to Claude's own apps.
+
+A ChatGPT subscription (`chatgpt`, Pi's `openai-codex`) is a login. Its OAuth refresh rotates the refresh token, so copies of a login on several hosts log each other out; one shared file does not. Pi locks its `auth.json` (a lock directory next to the resolved file) and re-reads it under the lock before refreshing, so the agents of a placement that share the file refresh once between them.
+
+```bash
+wi account add chatgpt/work
+wi account login chatgpt/work --place box --login    # runs pi auth login openai-codex --no-browser: a device code
+wi account login chatgpt/work --place local --login  # one sign-in per placement
+wi agent profile put pi-work --driver pi --account chatgpt/work
+wi account add openai/api
+wi account login openai/api --place box              # paste the API key
+```
+
+The driver links Pi's `auth.json` to the login file: in an enclosed slot, the slot's own `~/.pi/agent/auth.json` (a file already there is kept aside, renamed); on a placement without isolation, Pi gets an agent directory of the account's own (`PI_CODING_AGENT_DIR=accounts/PROVIDER/NAME` under wi's state directory), as for an API key there, so it never reads or writes `~/.pi/agent`, and does not see your settings, extensions or `models.json` there either. A process sandbox is granted the login directory; a container or VM slot mounts its item's account's login directory, and no other account's, when it is made (a slot made before, or for another account, cannot reach it: release the item's workspace and start it again) (see [slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md)). The agent gets the login file's path, never its content.
+
+### Antigravity accounts
+
+agy keeps its Google sign-in in `~/.gemini/antigravity-cli/antigravity-oauth-token`, without a lock, and on macOS in the keyring under one name; it has no variable to move it. An `antigravity` account is native, or a login on a placement that encloses its agents: each slot gets a copy of the login file as agy starts, kept while it holds the same refresh token (Google renews the access token without replacing the refresh token). Give the login with `--login-file`, from an agy signed in in a Linux container or VM; signing in on macOS would replace your own keyring entry. Not yet verified live: the slot image has no Linux agy, and checking that copies never log each other out needs a Google login of its own.
 
 ## TUI and headless modes
 

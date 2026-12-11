@@ -385,6 +385,19 @@ should be the daemon's. A profile's `image` setting names the image, so one
 name serves profiles of either driver: rebuild it on each engine after
 changing `scripts/slot-image/`, and new slots use it.
 
+Both drivers mount host paths (`mount` capability, a bind mount at the same
+path; Apple's over virtiofs). When its item's account has a login credential
+on the placement, a slot mounts that account's login directory
+(`logins/PLACEMENT/PROVIDER/NAME` under wi's state directory) read-write when
+it is created, and no other account's: the account's login file (Pi's
+`auth.json`) is then one shared file in every slot of the placement on that
+account, and Pi's lock directory beside it orders their refreshes. A slot
+made before the login, or for another account, cannot reach it: release the
+item's workspace and start it again. With Docker on colima, wi's state
+directory must be under a path colima shares into its VM (the home
+directory, by default). Verified with Pi's own `auth.json` lock: concurrent
+rotations from two docker containers, two Apple VMs and the host lost no update and read no stale login.
+
 ### Relayed transport
 
 A container shares no sockets or files with the host, so its claims are

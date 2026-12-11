@@ -148,6 +148,22 @@ func (s *Service) ensurePlacement(ctx context.Context, m model.Manifest) (model.
 	if p.CheckoutMode == "clone" {
 		mounts = nil
 	}
+	// A relayed slot shares no files with the host but the ones mounted at
+	// its creation: the ones its item's agent shares with others, such as
+	// its account's login, when its driver mounts host paths.
+	if p.Relayed() && s.slotMounts != nil {
+		description, err := backend.Describe(ctx)
+		if err != nil {
+			return m, fmt.Errorf("create slot %s: %w", p.SlotID, err)
+		}
+		if description.Capabilities.Mount {
+			extra, err := s.slotMounts(ctx, m)
+			if err != nil {
+				return m, fmt.Errorf("create slot %s: %w", p.SlotID, err)
+			}
+			mounts = append(mounts, extra...)
+		}
+	}
 	placed, err := backend.Create(ctx, slotprotocol.CreateRequest{SlotID: p.SlotID, Owner: s.registry.Owner, Mounts: mounts, Labels: map[string]string{slotprotocol.LabelRepository: repositoryKey(m.Repository)}})
 	if err != nil {
 		return m, fmt.Errorf("create slot %s: %w", p.SlotID, err)

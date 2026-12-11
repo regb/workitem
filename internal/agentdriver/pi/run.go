@@ -15,6 +15,7 @@ import (
 	driverprotocol "github.com/regb/workitem/agentdriver/protocol"
 	"github.com/regb/workitem/internal/agent"
 	"github.com/regb/workitem/internal/agentdriver/discovery"
+	"github.com/regb/workitem/internal/agentdriver/loginfile"
 	"github.com/regb/workitem/internal/version"
 )
 
@@ -140,6 +141,12 @@ func launch(ctx context.Context, request driverprotocol.LaunchRequest, reply fun
 		_ = reply(driverprotocol.Ready{ProtocolVersion: driverprotocol.Version, Error: err.Error()})
 		return err
 	}
+	// An account's login on the placement: Pi's auth.json becomes the
+	// shared file, whose lock orders the refreshes of every agent using it.
+	if err := linkAccountLogin(request.Environment); err != nil {
+		_ = reply(driverprotocol.Ready{ProtocolVersion: driverprotocol.Version, Error: err.Error()})
+		return err
+	}
 	skillPaths, cleanup, err := exportSkills(ctx, request.Skills)
 	if err != nil {
 		_ = reply(driverprotocol.Ready{ProtocolVersion: driverprotocol.Version, Error: err.Error()})
@@ -163,4 +170,30 @@ func launch(ctx context.Context, request driverprotocol.LaunchRequest, reply fun
 // it, and Pi clamps them to each model.
 func validReasoningLevel(value string) bool {
 	return slices.Contains(driverprotocol.ReasoningLevels, value)
+}
+
+// linkAccountLogin links auth.json in Pi's agent directory to the login
+// file the launch environment names, if it names one: the account's own
+// agent directory on the host, the slot's own in an enclosed slot.
+func linkAccountLogin(environment map[string]string) error {
+	login := environment[loginfile.Variable]
+	if login == "" {
+		return nil
+	}
+	delete(environment, loginfile.Variable)
+	dir := environment["PI_CODING_AGENT_DIR"]
+	if dir == "" {
+		dir = os.Getenv("PI_CODING_AGENT_DIR")
+	}
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return fmt.Errorf("find Pi's agent directory: %w", err)
+		}
+		dir = filepath.Join(home, ".pi", "agent")
+	}
+	if err := loginfile.Link(login, filepath.Join(dir, "auth.json")); err != nil {
+		return fmt.Errorf("Pi account login: %w", err)
+	}
+	return nil
 }

@@ -239,7 +239,7 @@ func (a *App) itemService() *itemcore.Service {
 func (a *App) workspaceService() *workspacecore.Service {
 	return workspacecore.New(a.Store, a.Git, a.Tmux, a.Preparation.PrepareCheckout, a.ResolveItem, func(runtime *model.AgentRuntime) bool {
 		return a.primaryAgentService().ObserveOwnership(runtime).ProcessAlive
-	}, a.now).WithPlacementProfiles(a.LoadPlacementProfiles).WithPlacementRegistry(a.PlacementRegistry).WithClone(a.cloneOptions())
+	}, a.now).WithPlacementProfiles(a.LoadPlacementProfiles).WithPlacementRegistry(a.PlacementRegistry).WithClone(a.cloneOptions()).WithSlotMounts(a.SlotLoginMounts)
 }
 func (a *App) primaryAgentService() *agentcore.Service {
 	service := agentcore.New(a.Store, a.Process, a.Git, a.Tmux, a.ResolveItem, func() (string, error) { return a.NewID() }, a.now, func(ctx context.Context, itemID string) (bool, error) {

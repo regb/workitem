@@ -54,6 +54,10 @@ func executable(env map[string]string, name string) string {
 	return ""
 }
 
+// AntigravityLoginVariable names a directory holding an agy sign-in file
+// to check instead of agy's own: an account's login directory.
+const AntigravityLoginVariable = "WI_USAGE_ANTIGRAVITY_LOGIN"
+
 // Discover includes installed sources by default. An explicit provider retains
 // missing clients as unavailable results. Unselected clients' configuration is
 // never validated or loaded.
@@ -103,6 +107,14 @@ func adapter(env map[string]string, name string, command []string) (usage.Provid
 	case "antigravity":
 		// agy keeps its data, including its file-store sign-in, here. It has
 		// no setting to move it for a plain agy user.
+		// The daemon checks an account's login directory instead, which
+		// only its agents' agy renews: wi never runs agy on it.
+		if dir := env[AntigravityLoginVariable]; dir != "" {
+			if !filepath.IsAbs(dir) {
+				return nil, fmt.Errorf("%s must be an absolute path", AntigravityLoginVariable)
+			}
+			return &antigravity.Adapter{Root: filepath.Clean(dir), Environment: env}, nil
+		}
 		path, err := root(env, "", ".gemini")
 		if err != nil {
 			return nil, err

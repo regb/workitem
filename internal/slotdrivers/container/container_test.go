@@ -61,7 +61,7 @@ func TestDescriptions(t *testing.T) {
 	if d := docker.Describe(); d.Name != Docker || d.Kind != "container" || d.Capabilities.Isolation != "container" || d.Capabilities.Sockets || !d.Capabilities.TTY {
 		t.Fatalf("docker: %+v", d)
 	}
-	if d := apple.Describe(); d.Name != Apple || d.Kind != "vm" || d.Capabilities.Isolation != "vm" || d.Capabilities.Sockets || d.Capabilities.Mount {
+	if d := apple.Describe(); d.Name != Apple || d.Kind != "vm" || d.Capabilities.Isolation != "vm" || d.Capabilities.Sockets || !d.Capabilities.Mount {
 		t.Fatalf("apple: %+v", d)
 	}
 	if _, ok := New("podman"); ok {

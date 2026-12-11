@@ -8,6 +8,7 @@ import (
 	"github.com/regb/workitem/internal/agentdriver"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/plugin"
+	"github.com/regb/workitem/internal/usage/providers"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -19,14 +20,23 @@ const noticesOnlyNote = "none of this account's credentials can read its plan's 
 // usageCredential is the credential the daemon reads an account's usage
 // with on its own host, for the whole account, since all its credentials
 // share its quota: a native or configuration directory one on a host
-// placement without isolation. A token cannot read usage.
-func usageCredential(account model.Account, placements model.PlacementProfiles) (model.AccountCredential, bool) {
+// placement without isolation, else a login whose file the usage plugin
+// reads (agy's). A token cannot read usage.
+func usageCredential(account model.Account, support agentdriver.AccountSupport, placements model.PlacementProfiles) (model.AccountCredential, bool) {
 	for _, c := range account.Credentials {
 		if c.Kind != model.CredentialNative && c.Kind != model.CredentialConfigDir {
 			continue
 		}
 		if p, ok := placements.Find(c.Placement); ok && p.Driver == "host" && (p.Isolation == "" || p.Isolation == "none") {
 			return c, true
+		}
+	}
+	// A login's file is on the daemon's host, whatever its placement.
+	if support.QuotaProvider == "antigravity" {
+		for _, c := range account.Credentials {
+			if c.Kind == model.CredentialLogin {
+				return c, true
+			}
 		}
 	}
 	return model.AccountCredential{}, false
@@ -55,17 +65,26 @@ func (s *Server) checkAccountUsage(ctx context.Context, spec plugin.Spec, refres
 		unknown := func(message string) {
 			out = append(out, &v1.UsageQuota{Provider: account.Provider, AccountName: account.ID(), Windows: []*v1.UsageWindow{}, ErrorCode: "unavailable", ErrorMessage: message})
 		}
-		credential, ok := usageCredential(account, placements)
+		if support.QuotaProvider == "" {
+			unknown("an API key has no subscription quota to check; wi learns the account's limits from its agents' limit notices")
+			continue
+		}
+		credential, ok := usageCredential(account, support, placements)
 		if !ok {
 			unknown(noticesOnlyNote)
 			continue
 		}
-		set := map[string]string{support.TokenVariable: "", support.ConfigDirVariable: ""}
+		set := map[string]string{}
+		for _, variable := range []string{support.TokenVariable, support.ConfigDirVariable} {
+			if variable != "" {
+				set[variable] = ""
+			}
+		}
 		switch credential.Kind {
 		case model.CredentialNative:
-			at := slices.IndexFunc(defaults, func(q *v1.UsageQuota) bool { return q.Provider == account.Provider && q.AccountName == "" })
+			at := slices.IndexFunc(defaults, func(q *v1.UsageQuota) bool { return q.Provider == support.QuotaProvider && q.AccountName == "" })
 			if at < 0 {
-				unknown("the usage plugin reports no " + account.Provider + " login on the daemon's host")
+				unknown("the usage plugin reports no " + support.QuotaProvider + " login on the daemon's host")
 				continue
 			}
 			quota := proto.Clone(defaults[at]).(*v1.UsageQuota)
@@ -74,8 +93,18 @@ func (s *Server) checkAccountUsage(ctx context.Context, spec plugin.Spec, refres
 			continue
 		case model.CredentialConfigDir:
 			set[support.ConfigDirVariable] = credential.ConfigDir
+		case model.CredentialLogin:
+			if s.App == nil {
+				unknown("the daemon keeps no login directories")
+				continue
+			}
+			// agy's sign-in file in the login directory, read as the usage
+			// plugin reads agy's own; only the account's agents renew it.
+			set[providers.AntigravityLoginVariable] = s.App.AccountLoginDir(credential.Placement, account.Provider, account.Name)
+		default:
+			continue
 		}
-		args := []string{"--json", "show", "--provider", account.Provider}
+		args := []string{"--json", "show", "--provider", support.QuotaProvider}
 		if refresh {
 			args = append(args, "--refresh")
 		}
@@ -86,7 +115,7 @@ func (s *Server) checkAccountUsage(ctx context.Context, spec plugin.Spec, refres
 		}
 		found := false
 		for _, result := range snapshot.Results {
-			if result.Provider != account.Provider {
+			if result.Provider != support.QuotaProvider {
 				continue
 			}
 			quota := usageQuota(result)

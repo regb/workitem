@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -11,7 +14,7 @@ import (
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 )
 
-const accountUsageText = "usage: wi account list | wi account add ACCOUNT [--label LABEL] | wi account remove ACCOUNT | wi account login ACCOUNT --place PLACEMENT [--secret NAME | --config-dir DIR | --native] | wi account logout ACCOUNT --place PLACEMENT | wi account usage [ACCOUNT] [--refresh]"
+const accountUsageText = "usage: wi account list | wi account add ACCOUNT [--label LABEL] | wi account remove ACCOUNT | wi account login ACCOUNT --place PLACEMENT [--secret NAME | --config-dir DIR | --native | --login | --login-file FILE] | wi account logout ACCOUNT --place PLACEMENT | wi account usage [ACCOUNT] [--refresh]"
 
 // rpcAccount manages provider accounts. A token is read from standard
 // input, never from the command line, where other processes could read it.
@@ -71,6 +74,8 @@ func rpcAccount(ctx context.Context, args []string, cfg Config, jsonOut bool) er
 		secret := fs.String("secret", "", "bind a stored secret")
 		configDir := fs.String("config-dir", "", "host configuration directory")
 		native := fs.Bool("native", false, "use the login the agent finds where it runs")
+		signIn := fs.Bool("login", false, "sign in once for the placement, with the agent's own login")
+		loginFile := fs.String("login-file", "", "keep a login file the agent wrote")
 		if err := rpcParse(fs, args); err != nil {
 			return err
 		}
@@ -78,17 +83,24 @@ func rpcAccount(ctx context.Context, args []string, cfg Config, jsonOut bool) er
 			return usage
 		}
 		chosen := 0
-		for _, set := range []bool{*secret != "", *configDir != "", *native} {
+		for _, set := range []bool{*secret != "", *configDir != "", *native, *signIn || *loginFile != ""} {
 			if set {
 				chosen++
 			}
 		}
 		if chosen > 1 {
-			return usageErr{errors.New("give one of --secret, --config-dir and --native, or a token on standard input")}
+			return usageErr{errors.New("give one of --secret, --config-dir, --native and --login, or a token on standard input")}
 		}
 		request := &v1.SetAccountCredentialRequest{Account: fs.Arg(0), Placement: *place}
 		var token []byte
 		switch {
+		case *signIn || *loginFile != "":
+			content, err := accountLoginContent(ctx, cfg, fs.Arg(0), *loginFile)
+			if err != nil {
+				return err
+			}
+			token = content
+			request.Credential = &v1.SetAccountCredentialRequest_Login{Login: &v1.LoginCredential{Content: content}}
 		case *secret != "":
 			request.Credential = &v1.SetAccountCredentialRequest_Secret{Secret: *secret}
 		case *configDir != "":
@@ -180,6 +192,7 @@ var credentialKindNames = map[v1.AccountCredentialKind]string{
 	v1.AccountCredentialKind_ACCOUNT_CREDENTIAL_KIND_NATIVE:     "native",
 	v1.AccountCredentialKind_ACCOUNT_CREDENTIAL_KIND_TOKEN:      "token",
 	v1.AccountCredentialKind_ACCOUNT_CREDENTIAL_KIND_CONFIG_DIR: "config-dir",
+	v1.AccountCredentialKind_ACCOUNT_CREDENTIAL_KIND_LOGIN:      "login",
 }
 
 // renderAccounts lists accounts with their credentials by placement and the
@@ -209,6 +222,8 @@ func renderAccounts(cfg Config, accounts []*v1.Account) error {
 				detail += " (secret " + c.Secret + ")"
 			case c.ConfigDir != "":
 				detail += " " + c.ConfigDir
+			case c.LoginDir != "":
+				detail += " " + c.LoginDir
 			}
 			fmt.Fprintf(cfg.Stdout, "  %s\t%s\n", c.Placement, detail)
 		}
@@ -218,6 +233,8 @@ func renderAccounts(cfg Config, accounts []*v1.Account) error {
 			switch {
 			case c.Secret != "" && !c.SecretSet:
 				fmt.Fprintf(cfg.Stderr, "warning: account %s's token on placement %s (secret %s) is not set: run wi account login %s --place %s\n", account.Name, c.Placement, c.Secret, account.Name, c.Placement)
+			case c.Kind == v1.AccountCredentialKind_ACCOUNT_CREDENTIAL_KIND_LOGIN && !c.LoginSet:
+				fmt.Fprintf(cfg.Stderr, "warning: account %s has no login on placement %s yet: run wi account login %s --place %s --login\n", account.Name, c.Placement, account.Name, c.Placement)
 			case c.Old:
 				fmt.Fprintf(cfg.Stderr, "warning: account %s's token on placement %s was set more than eleven months ago; a setup-token lasts a year: replace it with wi account login %s --place %s\n", account.Name, c.Placement, account.Name, c.Placement)
 			}
@@ -256,4 +273,72 @@ func quotaText(quota *v1.UsageQuota, now time.Time) string {
 		text += " (included usage exhausted)"
 	}
 	return text
+}
+
+// accountSignIn is how a provider's agent signs in, run on the client: the
+// command, the variable that names the directory it saves its login in,
+// and the login file it writes there.
+type accountSignIn struct {
+	command  []string
+	variable string
+	file     string
+}
+
+var accountSignIns = map[string]accountSignIn{
+	// Pi's device-code sign-in to ChatGPT, saved in auth.json.
+	"chatgpt": {command: []string{"pi", "auth", "login", "openai-codex", "--no-browser"}, variable: "PI_CODING_AGENT_DIR", file: "auth.json"},
+}
+
+// maxLoginFile bounds a login file the client sends.
+const maxLoginFile = 64 << 10
+
+// accountLoginContent is the login file to send for an account: the file
+// given, or the one its agent's sign-in writes in a private temporary
+// directory, which is removed after. The daemon keeps it; the client
+// keeps no copy.
+func accountLoginContent(ctx context.Context, cfg Config, account, file string) ([]byte, error) {
+	if file != "" {
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(cfg.CWD, file)
+		}
+		return readLoginFile(file)
+	}
+	provider, _, _ := strings.Cut(account, "/")
+	signIn, ok := accountSignIns[provider]
+	if !ok {
+		return nil, usageErr{fmt.Errorf("wi cannot run a sign-in for %s accounts: give the login file the agent wrote with --login-file FILE", provider)}
+	}
+	dir, err := os.MkdirTemp("", "wi-account-login-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return nil, err
+	}
+	fmt.Fprintf(cfg.Stderr, "Signing in for %s with %s; wi keeps the login for the placement.\n", account, strings.Join(signIn.command, " "))
+	command := exec.CommandContext(ctx, signIn.command[0], signIn.command[1:]...)
+	command.Env = append(os.Environ(), signIn.variable+"="+dir)
+	command.Dir = dir
+	command.Stdin, command.Stdout, command.Stderr = cfg.Stdin, cfg.Stderr, cfg.Stderr
+	if err := command.Run(); err != nil {
+		return nil, fmt.Errorf("sign in with %s: %w", signIn.command[0], err)
+	}
+	return readLoginFile(filepath.Join(dir, signIn.file))
+}
+
+func readLoginFile(path string) ([]byte, error) {
+	in, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("read the login file: %w", err)
+	}
+	defer in.Close()
+	content, err := io.ReadAll(io.LimitReader(in, maxLoginFile+1))
+	if err != nil {
+		return nil, fmt.Errorf("read the login file: %w", err)
+	}
+	if len(content) > maxLoginFile {
+		return nil, usageErr{fmt.Errorf("the login file is more than %d KiB", maxLoginFile>>10)}
+	}
+	return content, nil
 }

@@ -63,12 +63,12 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 		// The values of the secrets the placement and the profile's account
 		// name go into the driver's environment, which the agent inherits,
 		// and nowhere else; so does the account's configuration directory.
-		secretEnv, accountEnv, managedConfig, err := a.resolveAgentEnvironment(ctx, manifest)
+		logins, err := a.resolveAgentEnvironment(ctx, manifest)
 		if err != nil {
 			return err
 		}
-		secretNames := slices.Sorted(maps.Keys(secretEnv))
-		driverEnv := withVariables(withVariables(driverProcessEnvironment(os.Environ()), accountEnv), secretEnv)
+		secretNames := slices.Sorted(maps.Keys(logins.Secrets))
+		driverEnv := withVariables(withVariables(driverProcessEnvironment(os.Environ()), logins.Variables), logins.Secrets)
 		projectTrusted, err := a.agentProjectTrusted(ctx, spec.WorkItemID, spec.CWD)
 		if err != nil {
 			return fmt.Errorf("verify agent project trust: %w", err)
@@ -100,9 +100,12 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 		if spec.CredentialPath != "" {
 			environment[credential.FileVariable] = spec.CredentialPath
 		}
-		if managedConfig {
+		if logins.Managed {
 			environment[agentdriver.ManagedConfigVariable] = "1"
 		}
+		// A login file's path, never its content: the driver links or
+		// copies the agent's own login file to it.
+		maps.Copy(environment, logins.Launch)
 		format := ""
 		if manifest.PrimaryConversation != nil {
 			format = manifest.PrimaryConversation.Format
@@ -156,6 +159,16 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 			environment[credential.APISocketVariable] = a.APISocketPath
 			request.Environment = environment
 			grants = agentGrants(spec, a.APISocketPath)
+			// The account's login directory, which every agent of the
+			// placement shares: the driver's lock file sits beside it.
+			if logins.LoginDir != "" {
+				if err := os.MkdirAll(logins.LoginDir, 0o700); err != nil {
+					_ = events.Close()
+					<-relayDone
+					return fmt.Errorf("prepare account login directory: %w", err)
+				}
+				grants = append(grants, slotprotocol.Grant{Path: logins.LoginDir, Access: slotprotocol.GrantWrite})
+			}
 			// A configured driver may be another executable than wi.
 			if filepath.IsAbs(driverPath) {
 				grants = append(grants, slotprotocol.Grant{Path: filepath.Clean(driverPath), Access: slotprotocol.GrantExecute})

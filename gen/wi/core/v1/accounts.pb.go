@@ -36,6 +36,12 @@ const (
 	// agent in its driver's configuration directory variable. It is for
 	// placements that run on the host without isolation.
 	AccountCredentialKind_ACCOUNT_CREDENTIAL_KIND_CONFIG_DIR AccountCredentialKind = 3
+	// LOGIN is a writable directory wi keeps on the daemon's host for the
+	// account on one placement, holding the driver's own login file, such
+	// as Pi's auth.json with a ChatGPT sign-in. Every agent of the placement
+	// shares it, and the driver's own lock orders their refreshes. It
+	// reaches enclosed slots as a grant or a mount, never as a value.
+	AccountCredentialKind_ACCOUNT_CREDENTIAL_KIND_LOGIN AccountCredentialKind = 4
 )
 
 // Enum value maps for AccountCredentialKind.
@@ -45,12 +51,14 @@ var (
 		1: "ACCOUNT_CREDENTIAL_KIND_NATIVE",
 		2: "ACCOUNT_CREDENTIAL_KIND_TOKEN",
 		3: "ACCOUNT_CREDENTIAL_KIND_CONFIG_DIR",
+		4: "ACCOUNT_CREDENTIAL_KIND_LOGIN",
 	}
 	AccountCredentialKind_value = map[string]int32{
 		"ACCOUNT_CREDENTIAL_KIND_UNSPECIFIED": 0,
 		"ACCOUNT_CREDENTIAL_KIND_NATIVE":      1,
 		"ACCOUNT_CREDENTIAL_KIND_TOKEN":       2,
 		"ACCOUNT_CREDENTIAL_KIND_CONFIG_DIR":  3,
+		"ACCOUNT_CREDENTIAL_KIND_LOGIN":       4,
 	}
 )
 
@@ -184,9 +192,14 @@ type AccountCredential struct {
 	SecretSet bool `protobuf:"varint,5,opt,name=secret_set,json=secretSet,proto3" json:"secret_set,omitempty"`
 	// old says the secret was set more than about eleven months ago: a
 	// setup-token lasts a year.
-	Old           bool                   `protobuf:"varint,6,opt,name=old,proto3" json:"old,omitempty"`
-	ConfigDir     string                 `protobuf:"bytes,7,opt,name=config_dir,json=configDir,proto3" json:"config_dir,omitempty"`
-	SetAt         *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=set_at,json=setAt,proto3" json:"set_at,omitempty"`
+	Old       bool                   `protobuf:"varint,6,opt,name=old,proto3" json:"old,omitempty"`
+	ConfigDir string                 `protobuf:"bytes,7,opt,name=config_dir,json=configDir,proto3" json:"config_dir,omitempty"`
+	SetAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=set_at,json=setAt,proto3" json:"set_at,omitempty"`
+	// login_dir is a login credential's directory on the daemon's host.
+	LoginDir string `protobuf:"bytes,9,opt,name=login_dir,json=loginDir,proto3" json:"login_dir,omitempty"`
+	// login_set says a login credential's directory holds its login file; a
+	// start fails until it does.
+	LoginSet      bool `protobuf:"varint,10,opt,name=login_set,json=loginSet,proto3" json:"login_set,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -275,6 +288,20 @@ func (x *AccountCredential) GetSetAt() *timestamppb.Timestamp {
 		return x.SetAt
 	}
 	return nil
+}
+
+func (x *AccountCredential) GetLoginDir() string {
+	if x != nil {
+		return x.LoginDir
+	}
+	return ""
+}
+
+func (x *AccountCredential) GetLoginSet() bool {
+	if x != nil {
+		return x.LoginSet
+	}
+	return false
 }
 
 type ListAccountsRequest struct {
@@ -554,6 +581,7 @@ type SetAccountCredentialRequest struct {
 	//	*SetAccountCredentialRequest_Secret
 	//	*SetAccountCredentialRequest_ConfigDir
 	//	*SetAccountCredentialRequest_Native
+	//	*SetAccountCredentialRequest_Login
 	Credential    isSetAccountCredentialRequest_Credential `protobuf_oneof:"credential"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -646,6 +674,15 @@ func (x *SetAccountCredentialRequest) GetNative() bool {
 	return false
 }
 
+func (x *SetAccountCredentialRequest) GetLogin() *LoginCredential {
+	if x != nil {
+		if x, ok := x.Credential.(*SetAccountCredentialRequest_Login); ok {
+			return x.Login
+		}
+	}
+	return nil
+}
+
 type isSetAccountCredentialRequest_Credential interface {
 	isSetAccountCredentialRequest_Credential()
 }
@@ -671,6 +708,11 @@ type SetAccountCredentialRequest_Native struct {
 	Native bool `protobuf:"varint,6,opt,name=native,proto3,oneof"`
 }
 
+type SetAccountCredentialRequest_Login struct {
+	// login keeps a login directory for the account on the placement.
+	Login *LoginCredential `protobuf:"bytes,7,opt,name=login,proto3,oneof"`
+}
+
 func (*SetAccountCredentialRequest_Token) isSetAccountCredentialRequest_Credential() {}
 
 func (*SetAccountCredentialRequest_Secret) isSetAccountCredentialRequest_Credential() {}
@@ -678,6 +720,56 @@ func (*SetAccountCredentialRequest_Secret) isSetAccountCredentialRequest_Credent
 func (*SetAccountCredentialRequest_ConfigDir) isSetAccountCredentialRequest_Credential() {}
 
 func (*SetAccountCredentialRequest_Native) isSetAccountCredentialRequest_Credential() {}
+
+func (*SetAccountCredentialRequest_Login) isSetAccountCredentialRequest_Credential() {}
+
+// LoginCredential sets a login credential.
+type LoginCredential struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// content replaces the login file in the directory, such as the auth.json
+	// a sign-in wrote: at most 64 KiB, checked to hold the provider's login.
+	// Empty keeps the file the directory holds.
+	Content       []byte `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoginCredential) Reset() {
+	*x = LoginCredential{}
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoginCredential) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoginCredential) ProtoMessage() {}
+
+func (x *LoginCredential) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoginCredential.ProtoReflect.Descriptor instead.
+func (*LoginCredential) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *LoginCredential) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
 
 type SetAccountCredentialResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -688,7 +780,7 @@ type SetAccountCredentialResponse struct {
 
 func (x *SetAccountCredentialResponse) Reset() {
 	*x = SetAccountCredentialResponse{}
-	mi := &file_wi_core_v1_accounts_proto_msgTypes[9]
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -700,7 +792,7 @@ func (x *SetAccountCredentialResponse) String() string {
 func (*SetAccountCredentialResponse) ProtoMessage() {}
 
 func (x *SetAccountCredentialResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_accounts_proto_msgTypes[9]
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -713,7 +805,7 @@ func (x *SetAccountCredentialResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAccountCredentialResponse.ProtoReflect.Descriptor instead.
 func (*SetAccountCredentialResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{9}
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SetAccountCredentialResponse) GetAccount() *Account {
@@ -733,7 +825,7 @@ type DeleteAccountCredentialRequest struct {
 
 func (x *DeleteAccountCredentialRequest) Reset() {
 	*x = DeleteAccountCredentialRequest{}
-	mi := &file_wi_core_v1_accounts_proto_msgTypes[10]
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -745,7 +837,7 @@ func (x *DeleteAccountCredentialRequest) String() string {
 func (*DeleteAccountCredentialRequest) ProtoMessage() {}
 
 func (x *DeleteAccountCredentialRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_accounts_proto_msgTypes[10]
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -758,7 +850,7 @@ func (x *DeleteAccountCredentialRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAccountCredentialRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAccountCredentialRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{10}
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DeleteAccountCredentialRequest) GetAccount() string {
@@ -784,7 +876,7 @@ type DeleteAccountCredentialResponse struct {
 
 func (x *DeleteAccountCredentialResponse) Reset() {
 	*x = DeleteAccountCredentialResponse{}
-	mi := &file_wi_core_v1_accounts_proto_msgTypes[11]
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -796,7 +888,7 @@ func (x *DeleteAccountCredentialResponse) String() string {
 func (*DeleteAccountCredentialResponse) ProtoMessage() {}
 
 func (x *DeleteAccountCredentialResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_accounts_proto_msgTypes[11]
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -809,7 +901,7 @@ func (x *DeleteAccountCredentialResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAccountCredentialResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAccountCredentialResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{11}
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *DeleteAccountCredentialResponse) GetAccount() *Account {
@@ -832,7 +924,7 @@ const file_wi_core_v1_accounts_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12?\n" +
 	"\vcredentials\x18\x05 \x03(\v2\x1d.wi.core.v1.AccountCredentialR\vcredentials\x12\x1a\n" +
-	"\bprofiles\x18\x06 \x03(\tR\bprofiles\"\xa6\x02\n" +
+	"\bprofiles\x18\x06 \x03(\tR\bprofiles\"\xe0\x02\n" +
 	"\x11AccountCredential\x12\x1c\n" +
 	"\tplacement\x18\x01 \x01(\tR\tplacement\x125\n" +
 	"\x04kind\x18\x02 \x01(\x0e2!.wi.core.v1.AccountCredentialKindR\x04kind\x12\x16\n" +
@@ -843,7 +935,10 @@ const file_wi_core_v1_accounts_proto_rawDesc = "" +
 	"\x03old\x18\x06 \x01(\bR\x03old\x12\x1d\n" +
 	"\n" +
 	"config_dir\x18\a \x01(\tR\tconfigDir\x121\n" +
-	"\x06set_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x05setAt\"\x15\n" +
+	"\x06set_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x05setAt\x12\x1b\n" +
+	"\tlogin_dir\x18\t \x01(\tR\bloginDir\x12\x1b\n" +
+	"\tlogin_set\x18\n" +
+	" \x01(\bR\bloginSet\"\x15\n" +
 	"\x13ListAccountsRequest\"c\n" +
 	"\x14ListAccountsResponse\x12/\n" +
 	"\baccounts\x18\x01 \x03(\v2\x13.wi.core.v1.AccountR\baccounts\x12\x1a\n" +
@@ -855,7 +950,7 @@ const file_wi_core_v1_accounts_proto_rawDesc = "" +
 	"\aaccount\x18\x01 \x01(\v2\x13.wi.core.v1.AccountR\aaccount\"0\n" +
 	"\x14DeleteAccountRequest\x12\x18\n" +
 	"\aaccount\x18\x01 \x01(\tR\aaccount\"\x17\n" +
-	"\x15DeleteAccountResponse\"\xd0\x01\n" +
+	"\x15DeleteAccountResponse\"\x85\x02\n" +
 	"\x1bSetAccountCredentialRequest\x12\x18\n" +
 	"\aaccount\x18\x01 \x01(\tR\aaccount\x12\x1c\n" +
 	"\tplacement\x18\x02 \x01(\tR\tplacement\x12\x16\n" +
@@ -863,21 +958,25 @@ const file_wi_core_v1_accounts_proto_rawDesc = "" +
 	"\x06secret\x18\x04 \x01(\tH\x00R\x06secret\x12\x1f\n" +
 	"\n" +
 	"config_dir\x18\x05 \x01(\tH\x00R\tconfigDir\x12\x18\n" +
-	"\x06native\x18\x06 \x01(\bH\x00R\x06nativeB\f\n" +
+	"\x06native\x18\x06 \x01(\bH\x00R\x06native\x123\n" +
+	"\x05login\x18\a \x01(\v2\x1b.wi.core.v1.LoginCredentialH\x00R\x05loginB\f\n" +
 	"\n" +
-	"credential\"M\n" +
+	"credential\"+\n" +
+	"\x0fLoginCredential\x12\x18\n" +
+	"\acontent\x18\x01 \x01(\fR\acontent\"M\n" +
 	"\x1cSetAccountCredentialResponse\x12-\n" +
 	"\aaccount\x18\x01 \x01(\v2\x13.wi.core.v1.AccountR\aaccount\"X\n" +
 	"\x1eDeleteAccountCredentialRequest\x12\x18\n" +
 	"\aaccount\x18\x01 \x01(\tR\aaccount\x12\x1c\n" +
 	"\tplacement\x18\x02 \x01(\tR\tplacement\"P\n" +
 	"\x1fDeleteAccountCredentialResponse\x12-\n" +
-	"\aaccount\x18\x01 \x01(\v2\x13.wi.core.v1.AccountR\aaccount*\xaf\x01\n" +
+	"\aaccount\x18\x01 \x01(\v2\x13.wi.core.v1.AccountR\aaccount*\xd2\x01\n" +
 	"\x15AccountCredentialKind\x12'\n" +
 	"#ACCOUNT_CREDENTIAL_KIND_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eACCOUNT_CREDENTIAL_KIND_NATIVE\x10\x01\x12!\n" +
 	"\x1dACCOUNT_CREDENTIAL_KIND_TOKEN\x10\x02\x12&\n" +
-	"\"ACCOUNT_CREDENTIAL_KIND_CONFIG_DIR\x10\x032\xea\x03\n" +
+	"\"ACCOUNT_CREDENTIAL_KIND_CONFIG_DIR\x10\x03\x12!\n" +
+	"\x1dACCOUNT_CREDENTIAL_KIND_LOGIN\x10\x042\xea\x03\n" +
 	"\x0eAccountService\x12V\n" +
 	"\fListAccounts\x12\x1f.wi.core.v1.ListAccountsRequest\x1a .wi.core.v1.ListAccountsResponse\"\x03\x90\x02\x01\x12K\n" +
 	"\n" +
@@ -899,7 +998,7 @@ func file_wi_core_v1_accounts_proto_rawDescGZIP() []byte {
 }
 
 var file_wi_core_v1_accounts_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_wi_core_v1_accounts_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_wi_core_v1_accounts_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_wi_core_v1_accounts_proto_goTypes = []any{
 	(AccountCredentialKind)(0),              // 0: wi.core.v1.AccountCredentialKind
 	(*Account)(nil),                         // 1: wi.core.v1.Account
@@ -911,35 +1010,37 @@ var file_wi_core_v1_accounts_proto_goTypes = []any{
 	(*DeleteAccountRequest)(nil),            // 7: wi.core.v1.DeleteAccountRequest
 	(*DeleteAccountResponse)(nil),           // 8: wi.core.v1.DeleteAccountResponse
 	(*SetAccountCredentialRequest)(nil),     // 9: wi.core.v1.SetAccountCredentialRequest
-	(*SetAccountCredentialResponse)(nil),    // 10: wi.core.v1.SetAccountCredentialResponse
-	(*DeleteAccountCredentialRequest)(nil),  // 11: wi.core.v1.DeleteAccountCredentialRequest
-	(*DeleteAccountCredentialResponse)(nil), // 12: wi.core.v1.DeleteAccountCredentialResponse
-	(*timestamppb.Timestamp)(nil),           // 13: google.protobuf.Timestamp
+	(*LoginCredential)(nil),                 // 10: wi.core.v1.LoginCredential
+	(*SetAccountCredentialResponse)(nil),    // 11: wi.core.v1.SetAccountCredentialResponse
+	(*DeleteAccountCredentialRequest)(nil),  // 12: wi.core.v1.DeleteAccountCredentialRequest
+	(*DeleteAccountCredentialResponse)(nil), // 13: wi.core.v1.DeleteAccountCredentialResponse
+	(*timestamppb.Timestamp)(nil),           // 14: google.protobuf.Timestamp
 }
 var file_wi_core_v1_accounts_proto_depIdxs = []int32{
-	13, // 0: wi.core.v1.Account.created_at:type_name -> google.protobuf.Timestamp
+	14, // 0: wi.core.v1.Account.created_at:type_name -> google.protobuf.Timestamp
 	2,  // 1: wi.core.v1.Account.credentials:type_name -> wi.core.v1.AccountCredential
 	0,  // 2: wi.core.v1.AccountCredential.kind:type_name -> wi.core.v1.AccountCredentialKind
-	13, // 3: wi.core.v1.AccountCredential.set_at:type_name -> google.protobuf.Timestamp
+	14, // 3: wi.core.v1.AccountCredential.set_at:type_name -> google.protobuf.Timestamp
 	1,  // 4: wi.core.v1.ListAccountsResponse.accounts:type_name -> wi.core.v1.Account
 	1,  // 5: wi.core.v1.PutAccountResponse.account:type_name -> wi.core.v1.Account
-	1,  // 6: wi.core.v1.SetAccountCredentialResponse.account:type_name -> wi.core.v1.Account
-	1,  // 7: wi.core.v1.DeleteAccountCredentialResponse.account:type_name -> wi.core.v1.Account
-	3,  // 8: wi.core.v1.AccountService.ListAccounts:input_type -> wi.core.v1.ListAccountsRequest
-	5,  // 9: wi.core.v1.AccountService.PutAccount:input_type -> wi.core.v1.PutAccountRequest
-	7,  // 10: wi.core.v1.AccountService.DeleteAccount:input_type -> wi.core.v1.DeleteAccountRequest
-	9,  // 11: wi.core.v1.AccountService.SetAccountCredential:input_type -> wi.core.v1.SetAccountCredentialRequest
-	11, // 12: wi.core.v1.AccountService.DeleteAccountCredential:input_type -> wi.core.v1.DeleteAccountCredentialRequest
-	4,  // 13: wi.core.v1.AccountService.ListAccounts:output_type -> wi.core.v1.ListAccountsResponse
-	6,  // 14: wi.core.v1.AccountService.PutAccount:output_type -> wi.core.v1.PutAccountResponse
-	8,  // 15: wi.core.v1.AccountService.DeleteAccount:output_type -> wi.core.v1.DeleteAccountResponse
-	10, // 16: wi.core.v1.AccountService.SetAccountCredential:output_type -> wi.core.v1.SetAccountCredentialResponse
-	12, // 17: wi.core.v1.AccountService.DeleteAccountCredential:output_type -> wi.core.v1.DeleteAccountCredentialResponse
-	13, // [13:18] is the sub-list for method output_type
-	8,  // [8:13] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	10, // 6: wi.core.v1.SetAccountCredentialRequest.login:type_name -> wi.core.v1.LoginCredential
+	1,  // 7: wi.core.v1.SetAccountCredentialResponse.account:type_name -> wi.core.v1.Account
+	1,  // 8: wi.core.v1.DeleteAccountCredentialResponse.account:type_name -> wi.core.v1.Account
+	3,  // 9: wi.core.v1.AccountService.ListAccounts:input_type -> wi.core.v1.ListAccountsRequest
+	5,  // 10: wi.core.v1.AccountService.PutAccount:input_type -> wi.core.v1.PutAccountRequest
+	7,  // 11: wi.core.v1.AccountService.DeleteAccount:input_type -> wi.core.v1.DeleteAccountRequest
+	9,  // 12: wi.core.v1.AccountService.SetAccountCredential:input_type -> wi.core.v1.SetAccountCredentialRequest
+	12, // 13: wi.core.v1.AccountService.DeleteAccountCredential:input_type -> wi.core.v1.DeleteAccountCredentialRequest
+	4,  // 14: wi.core.v1.AccountService.ListAccounts:output_type -> wi.core.v1.ListAccountsResponse
+	6,  // 15: wi.core.v1.AccountService.PutAccount:output_type -> wi.core.v1.PutAccountResponse
+	8,  // 16: wi.core.v1.AccountService.DeleteAccount:output_type -> wi.core.v1.DeleteAccountResponse
+	11, // 17: wi.core.v1.AccountService.SetAccountCredential:output_type -> wi.core.v1.SetAccountCredentialResponse
+	13, // 18: wi.core.v1.AccountService.DeleteAccountCredential:output_type -> wi.core.v1.DeleteAccountCredentialResponse
+	14, // [14:19] is the sub-list for method output_type
+	9,  // [9:14] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_accounts_proto_init() }
@@ -952,6 +1053,7 @@ func file_wi_core_v1_accounts_proto_init() {
 		(*SetAccountCredentialRequest_Secret)(nil),
 		(*SetAccountCredentialRequest_ConfigDir)(nil),
 		(*SetAccountCredentialRequest_Native)(nil),
+		(*SetAccountCredentialRequest_Login)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -959,7 +1061,7 @@ func file_wi_core_v1_accounts_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_accounts_proto_rawDesc), len(file_wi_core_v1_accounts_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

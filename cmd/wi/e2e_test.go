@@ -1116,3 +1116,137 @@ func testCLIAccounts(t *testing.T, mode string) {
 		t.Fatalf("secrets after logout:\n%s", out)
 	}
 }
+
+// Pi on an API-key account and on a ChatGPT login, TUI or headless: the key
+// reaches only its agent's environment in its provider's variable; the
+// login is made once by running Pi's own sign-in (here a stand-in pi on
+// PATH) in a private temporary directory the CLI removes, then kept by the
+// daemon, and the agent is told its path, never its content. Pi's agent
+// directory is the account's own.
+func TestCLIPiAccountsEndToEnd(t *testing.T) {
+	for _, mode := range []string{"headless", "tui"} {
+		t.Run(mode, func(t *testing.T) { testCLIPiAccounts(t, mode) })
+	}
+}
+
+func testCLIPiAccounts(t *testing.T, mode string) {
+	if mode == "tui" {
+		if _, err := exec.LookPath("tmux"); err != nil {
+			t.Skip("tmux unavailable")
+		}
+	}
+	f := newBinaryFixtureWith(t, true)
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "pi-accounts", "--from", f.source, "--local")
+	key := fmt.Sprintf("sk-proj-e2e-%s-%d", mode, time.Now().UnixNano())
+	refresh := fmt.Sprintf("rt-e2e-%s-%d", mode, time.Now().UnixNano())
+
+	// A stand-in for Pi's device-code sign-in: it saves a ChatGPT login in
+	// the agent directory it is given, and says where it saved it.
+	bin := t.TempDir()
+	trace := filepath.Join(t.TempDir(), "pi-login")
+	script := "#!/bin/sh\n[ \"$*\" = \"auth login openai-codex --no-browser\" ] || exit 9\necho \"$PI_CODING_AGENT_DIR\" > " + trace + "\nprintf '%s' '{\"openai-codex\":{\"type\":\"oauth\",\"refresh\":\"" + refresh + "\",\"access\":\"at\",\"expires\":1}}' > \"$PI_CODING_AGENT_DIR/auth.json\"\necho 'Enter code ABCD-EFGH at the verification page'\n"
+	if err := os.WriteFile(filepath.Join(bin, "pi"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := append([]string(nil), f.env...)
+	for i, entry := range env {
+		if strings.HasPrefix(entry, "PATH=") {
+			env[i] = "PATH=" + bin + string(os.PathListSeparator) + strings.TrimPrefix(entry, "PATH=")
+		}
+	}
+
+	f.run("account", "add", "openai/api")
+	f.run("account", "add", "chatgpt/work")
+	f.run("agent", "profile", "put", "pi-api", "--driver", "pi", "--account", "openai/api")
+	f.run("agent", "profile", "put", "pi-work", "--driver", "pi", "--account", "chatgpt/work")
+	if out, err := f.command("agent", "profile", "put", "pi-claude", "--driver", "pi", "--account", "claude/x"); err == nil {
+		t.Fatalf("a Pi profile named a Claude account: %s", out)
+	}
+	login := exec.Command(f.wi, "account", "login", "openai/api", "--place", "local")
+	login.Env, login.Dir, login.Stdin = env, f.root, strings.NewReader(key+"\n")
+	if out, err := login.CombinedOutput(); err != nil || strings.Contains(string(out), key) {
+		t.Fatalf("API key login: %v\n%s", err, out)
+	}
+	if out, err := f.command("new", "--repo", added.Repository.Id, "--title", "early", "--agent", "pi-work", "--start", "--agent-mode", mode); err == nil || !strings.Contains(string(out), "wi account login chatgpt/work --place local") {
+		t.Fatalf("start before signing in: %v\n%s", err, out)
+	}
+	login = exec.Command(f.wi, "account", "login", "chatgpt/work", "--place", "local", "--login")
+	login.Env, login.Dir = env, f.root
+	out, err := login.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "ABCD-EFGH") || strings.Contains(string(out), refresh) {
+		t.Fatalf("ChatGPT login: %v\n%s", err, out)
+	}
+	used, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(strings.TrimSpace(string(used))); !os.IsNotExist(err) {
+		t.Fatalf("the sign-in's temporary directory %s outlived it: %v", used, err)
+	}
+	var accounts v1.ListAccountsResponse
+	f.json(&accounts, "account", "list")
+	loginDir := ""
+	for _, account := range accounts.Accounts {
+		if account.Name == "chatgpt/work" && len(account.Credentials) == 1 && account.Credentials[0].LoginSet {
+			loginDir = account.Credentials[0].LoginDir
+		}
+	}
+	suffix := filepath.Join("logins", "local", "chatgpt", "work")
+	if !strings.HasPrefix(loginDir, filepath.Join(f.root, "state", "wi")+string(filepath.Separator)) || !strings.HasSuffix(loginDir, string(filepath.Separator)+suffix) {
+		t.Fatal(accounts.String())
+	}
+	stateRoot := strings.TrimSuffix(loginDir, string(filepath.Separator)+suffix)
+	if out := string(f.run("account", "list")); !strings.Contains(out, "login "+loginDir) {
+		t.Fatalf("list:\n%s", out)
+	}
+
+	items := map[string]string{}
+	for _, profile := range []string{"pi-api", "pi-work"} {
+		var started v1.CreateAndStartItemResponse
+		f.json(&started, "new", "--repo", added.Repository.Id, "--title", "on "+profile, "--agent", profile, "--start", "--agent-mode", mode, "--prompt", "run command env")
+		items[profile] = started.Item.Id
+	}
+	for profile, item := range items {
+		f.historyReady(item, 2)
+		f.idle(item)
+		history, err := f.clients.Agents.GetHistory(t.Context(), connect.NewRequest(&v1.GetHistoryRequest{ItemId: item}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := history.Msg.String()
+		switch profile {
+		case "pi-api":
+			if !strings.Contains(text, "OPENAI_API_KEY="+key) || !strings.Contains(text, "PI_CODING_AGENT_DIR="+filepath.Join(stateRoot, "accounts", "openai", "api")) || strings.Contains(text, "WI_ACCOUNT_LOGIN=") {
+				t.Fatalf("API-key agent environment:\n%s", text)
+			}
+		case "pi-work":
+			if strings.Contains(text, key) || !strings.Contains(text, "WI_ACCOUNT_LOGIN="+filepath.Join(loginDir, "auth.json")) || !strings.Contains(text, "PI_CODING_AGENT_DIR="+filepath.Join(stateRoot, "accounts", "chatgpt", "work")) {
+				t.Fatalf("ChatGPT agent environment:\n%s", text)
+			}
+		}
+		for _, args := range [][]string{{"show", item, "--json"}, {"events", item, "--json"}, {"agent", "status", "--item", item, "--json"}, {"account", "list", "--json"}} {
+			out := string(f.run(args...))
+			if strings.Contains(out, key) || strings.Contains(out, refresh) {
+				t.Fatalf("wi %v shows a credential:\n%s", args, out)
+			}
+		}
+	}
+	// Only the secret store and the login directory hold a credential.
+	_ = filepath.WalkDir(f.root, func(p string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !entry.Type().IsRegular() || strings.Contains(p, string(filepath.Separator)+"sessions"+string(filepath.Separator)) || strings.Contains(p, string(filepath.Separator)+"secrets"+string(filepath.Separator)) || strings.HasPrefix(p, loginDir+string(filepath.Separator)) {
+			return nil
+		}
+		if data, err := os.ReadFile(p); err == nil && (strings.Contains(string(data), key) || strings.Contains(string(data), refresh)) {
+			t.Errorf("%s holds a credential", p)
+		}
+		return nil
+	})
+	for _, item := range items {
+		f.run("agent", "runtime", "stop", "--item", item)
+	}
+	f.run("account", "logout", "chatgpt/work", "--place", "local")
+	if _, err := os.Stat(loginDir); !os.IsNotExist(err) {
+		t.Fatalf("the login outlived logout: %v", err)
+	}
+}

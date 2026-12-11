@@ -36,6 +36,11 @@ const (
 	// to the agent in its driver's configuration directory variable. It is
 	// for placements that run on the host without isolation.
 	CredentialConfigDir = "config_dir"
+	// CredentialLogin is a writable directory wi keeps on the daemon's host
+	// for the account on one placement, holding the driver's login file:
+	// every agent of the placement shares it, and the driver's own lock
+	// orders their refreshes (Pi's auth.json).
+	CredentialLogin = "login"
 )
 
 // AccountCredential is how an account is proven on one placement profile.
@@ -143,6 +148,10 @@ func (c AccountCredential) Validate() error {
 		if c.ConfigDir != "" {
 			return fmt.Errorf("a token credential names no directory")
 		}
+	case CredentialLogin:
+		if c.Secret != "" || c.ConfigDir != "" || c.Owned {
+			return fmt.Errorf("a login credential names no secret or directory: wi keeps its directory")
+		}
 	case CredentialConfigDir:
 		if !filepath.IsAbs(c.ConfigDir) || filepath.Clean(c.ConfigDir) != c.ConfigDir || c.ConfigDir == "/" || len(c.ConfigDir) > 1024 || strings.ContainsAny(c.ConfigDir, "\r\n\x00") {
 			return fmt.Errorf("a configuration directory must be a clean absolute path other than /")
@@ -151,7 +160,7 @@ func (c AccountCredential) Validate() error {
 			return fmt.Errorf("a configuration directory credential names no secret")
 		}
 	default:
-		return fmt.Errorf("credential kind %q must be native, token or config_dir", c.Kind)
+		return fmt.Errorf("credential kind %q must be native, token, config_dir or login", c.Kind)
 	}
 	return nil
 }

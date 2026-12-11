@@ -18,6 +18,7 @@ import (
 
 	protocol "github.com/regb/workitem/agentdriver/protocol"
 	"github.com/regb/workitem/internal/agentdriver/acp"
+	"github.com/regb/workitem/internal/agentdriver/loginfile"
 )
 
 const (
@@ -70,6 +71,11 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 		return fail(err)
 	}
 	defer rt.content.Close()
+	// An account's sign-in on the placement, copied: agy keeps no lock, and
+	// Google keeps a refresh token as it renews the access token.
+	if err := copyAccountLogin(r.Environment); err != nil {
+		return fail(err)
+	}
 	// Each launch unpacks a large runtime into its temporary directory; a
 	// private one is removed when the runtime ends.
 	tmp, err := os.MkdirTemp("", "wi-agy-")
@@ -1369,4 +1375,39 @@ func (rt *runtime) answerForm(q *question, answers map[string]string) error {
 		rt.turn.lastEvent, rt.turn.replyOpen = time.Now(), true
 	}
 	return nil
+}
+
+// copyAccountLogin copies the account's sign-in the launch environment
+// names, if it names one, to agy's own file in the slot, keeping the
+// slot's copy while it holds the same refresh token: its access token may
+// be the fresher.
+func copyAccountLogin(environment map[string]string) error {
+	login := environment[loginfile.Variable]
+	if login == "" {
+		return nil
+	}
+	delete(environment, loginfile.Variable)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return fmt.Errorf("find agy's data directory: %w", err)
+	}
+	path := filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token")
+	if err := loginfile.Copy(login, path, sameRefreshToken); err != nil {
+		return fmt.Errorf("Antigravity account login: %w", err)
+	}
+	return nil
+}
+
+// sameRefreshToken reports whether two agy sign-in files hold the same
+// refresh token.
+func sameRefreshToken(current, shared []byte) bool {
+	var a, b struct {
+		Token struct {
+			Refresh string `json:"refresh_token"`
+		} `json:"token"`
+	}
+	if json.Unmarshal(current, &a) != nil || json.Unmarshal(shared, &b) != nil {
+		return false
+	}
+	return a.Token.Refresh != "" && a.Token.Refresh == b.Token.Refresh
 }

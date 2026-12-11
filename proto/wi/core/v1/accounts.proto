@@ -58,6 +58,12 @@ enum AccountCredentialKind {
   // agent in its driver's configuration directory variable. It is for
   // placements that run on the host without isolation.
   ACCOUNT_CREDENTIAL_KIND_CONFIG_DIR = 3;
+  // LOGIN is a writable directory wi keeps on the daemon's host for the
+  // account on one placement, holding the driver's own login file, such
+  // as Pi's auth.json with a ChatGPT sign-in. Every agent of the placement
+  // shares it, and the driver's own lock orders their refreshes. It
+  // reaches enclosed slots as a grant or a mount, never as a value.
+  ACCOUNT_CREDENTIAL_KIND_LOGIN = 4;
 }
 
 // AccountCredential is how an account is proven on one placement profile.
@@ -76,6 +82,11 @@ message AccountCredential {
   bool old = 6;
   string config_dir = 7;
   google.protobuf.Timestamp set_at = 8;
+  // login_dir is a login credential's directory on the daemon's host.
+  string login_dir = 9;
+  // login_set says a login credential's directory holds its login file; a
+  // start fails until it does.
+  bool login_set = 10;
 }
 
 message ListAccountsRequest {}
@@ -116,7 +127,17 @@ message SetAccountCredentialRequest {
     string config_dir = 5;
     // native uses the login the agent finds where it runs.
     bool native = 6;
+    // login keeps a login directory for the account on the placement.
+    LoginCredential login = 7;
   }
+}
+
+// LoginCredential sets a login credential.
+message LoginCredential {
+  // content replaces the login file in the directory, such as the auth.json
+  // a sign-in wrote: at most 64 KiB, checked to hold the provider's login.
+  // Empty keeps the file the directory holds.
+  bytes content = 1;
 }
 
 message SetAccountCredentialResponse {

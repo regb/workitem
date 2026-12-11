@@ -143,6 +143,8 @@ wi account usage claude/second --refresh
 wi account usage --json
 ```
 
+An API-key account (Pi's `openai`, `anthropic-api`, ...) has no subscription quota: it reports unknown, and wi learns its limits from its agents' limit notices. A Pi ChatGPT login (`chatgpt`) reports unknown too, for now. An `antigravity` login is read as `wi usage` reads agy's own sign-in, from the login file wi keeps, but wi never runs `agy` to renew it: once its access token expires, the account reports unknown until a new login. A usage blocker waits on the item's account when its agent names the account's provider: Pi names `codex` for a ChatGPT login and `claude` for an Anthropic API key.
+
 The results come from the daemon's `GetUsage`, where each account's quota carries its `account_name`. A Claude setup-token is limited to inference (`user:inference`): it runs agents but cannot read the plan's usage, which needs the profile scope. An account whose credentials can none read usage, setup-tokens only for example, reports its quota as unknown and says plainly that its limits are known only from its agents' limit notices, whose reset the item's usage blocker waits for. wi does not run the usage command with a token. Give such an account a native or configuration directory credential on a host placement to read its usage.
 
 ## Caching and identity

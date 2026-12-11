@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 	"strings"
 	"time"
 
@@ -49,7 +50,15 @@ type Service struct {
 	ownership             OwnershipObserver
 	now                   func() time.Time
 	clone                 CloneOptions
+	slotMounts            SlotMounts
 }
+
+// SlotMounts are the host directories an item's relayed slot mounts besides
+// its checkout, such as its account's login directory.
+type SlotMounts func(ctx context.Context, m model.Manifest) ([]slotprotocol.Mount, error)
+
+// WithSlotMounts supplies the directories relayed slots mount.
+func (s *Service) WithSlotMounts(mounts SlotMounts) *Service { s.slotMounts = mounts; return s }
 
 // WithClone supplies what clone slots need.
 func (s *Service) WithClone(o CloneOptions) *Service { s.clone = o; return s }

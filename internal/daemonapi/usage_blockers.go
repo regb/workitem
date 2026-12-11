@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/agentdriver"
 	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/model"
 )
@@ -122,8 +123,12 @@ func (s *Server) blockOnUsage(ctx context.Context, m model.Manifest, observation
 	account := ""
 	if provider != "" && s.App != nil {
 		if id := s.App.ItemAccount(m); id != "" {
-			if accountProvider, _, err := model.ParseAccountID(id); err == nil && accountProvider == provider {
-				account = id
+			// An agent names the provider whose limit it hit as the usage
+			// plugin does, which an account's provider declares.
+			if accountProvider, _, err := model.ParseAccountID(id); err == nil {
+				if support, ok := agentdriver.AccountProvider(accountProvider); ok && support.UsageProvider == provider {
+					account = id
+				}
 			}
 		}
 	}

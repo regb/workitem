@@ -83,10 +83,12 @@ var appleEngine = &engine{
 	kind:      "vm",
 	isolation: "vm",
 	cli:       "container",
-	run:       append([]string{"run", "--detach", "--init", "--progress", "none"}, slotCapabilities...),
-	remove:    []string{"delete", "--force"},
-	stop:      []string{"stop", "--time", "10"},
-	list:      appleList,
+	// Apple's CLI shares host directories into the VM over virtiofs.
+	mount:  true,
+	run:    append([]string{"run", "--detach", "--init", "--progress", "none"}, slotCapabilities...),
+	remove: []string{"delete", "--force"},
+	stop:   []string{"stop", "--time", "10"},
+	list:   appleList,
 	state: func(ctx context.Context, d Driver, config Config, id string) (string, error) {
 		found, err := appleContainers(ctx, d, config)
 		if err != nil {

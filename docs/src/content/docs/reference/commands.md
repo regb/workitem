@@ -44,10 +44,10 @@ These commands are read-only. They show the daemon's effective configuration, as
 | `wi account [list]` | List provider accounts, their credentials by placement, and the profiles that use them |
 | `wi account add PROVIDER/NAME [--label LABEL]` | Add an account, such as `claude/second` |
 | `wi account remove PROVIDER/NAME` | Remove an account no profile names, with the secrets stored through it |
-| `wi account login PROVIDER/NAME --place PLACEMENT [--secret NAME \| --config-dir DIR \| --native]` | Set how the account is proven on a placement profile; without an option, read a token (a Claude setup-token) on standard input |
+| `wi account login PROVIDER/NAME --place PLACEMENT [--secret NAME \| --config-dir DIR \| --native \| --login \| --login-file FILE]` | Set how the account is proven on a placement profile; without an option, read a token (a Claude setup-token, an API key) on standard input; `--login` runs the agent's sign-in once for the placement (Pi's ChatGPT device code) and keeps the login for its agents |
 | `wi account logout PROVIDER/NAME --place PLACEMENT` | Remove the account's credential on a placement profile |
 
-An agent profile names its account with `wi agent profile put NAME --driver claude --account claude/second`. See [Accounts](../../concepts/agents/#accounts).
+An agent profile names its account with `wi agent profile put NAME --driver claude --account claude/second`, or `--driver pi --account chatgpt/work`. See [Accounts](../../concepts/agents/#accounts).
 
 ## Repositories
 
