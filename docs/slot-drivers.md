@@ -59,6 +59,49 @@ wi placement profile add reviewer --env GH_CONFIG_DIR=$HOME/.config/reviewer/gh
 A prompt template's `placement: reviewer` frontmatter creates its items
 with that profile, unless the creation names one with `--place`.
 
+## Agent logins from secrets
+
+An agent in an enclosed slot (a sandbox, a container, a VM) has no login of
+the host's. A profile's `environment_secrets` (`--env-secret NAME=SECRET`,
+repeatable) gives the agents of items placed with it the value of a secret
+the daemon stores, in variable `NAME`:
+
+```bash
+claude setup-token              # prints a token valid for about a year
+wi secret set claude-host1      # paste it; read from standard input, not echoed
+wi placement profile put box --driver docker --checkout-mode clone --reuse none \
+  --set image=wi-slot --env-secret CLAUDE_CODE_OAUTH_TOKEN=claude-host1
+```
+
+A Claude OAuth login cannot be shared between hosts: its refresh token
+rotates, so the first host that refreshes logs the others out. A
+setup-token never refreshes. Use one per placement profile, in practice one
+per host, so that a compromised host's token is revoked without affecting
+the others.
+
+Secrets (`wi secret set|list|delete`, the API's `SecretService`) are the
+installation admin's, and no response carries a value: `wi secret list`
+shows names and when each was set, and warns of those set more than about
+eleven months ago, as does `wi daemon doctor`, which also names the secrets
+profiles map that are not set. Each is a mode-0600 file in a 0700
+`secrets` directory under the data root, written whole by a rename; not in
+the database or its events. Names are 1 to 64 lowercase letters, digits,
+`-` or `_`.
+
+A profile holds only the secret's name, pinned on each claim like its
+`environment`; changing the mapping is the installation admin's. The value
+is read by the agent's runtime host as it starts the agent, and goes only
+into the agent driver's environment, which the agent inherits: not the
+claim, the runtime's record, its log, a tmux session or a command line.
+It is not given to `wi run` commands. In an enclosed slot the variable
+crosses like the profile's `environment`; over the relayed transport the
+value travels on the slot channel into the agent's process, and is written
+nowhere in the slot. Starting an agent whose placement names a secret not
+set fails with `FAILED_PRECONDITION`, naming the variable and the secret.
+
+The slot is trusted with its own token: the agent, and anything it runs, can
+read it from its environment. It reaches no other placement's slot.
+
 ## Clone mode
 
 A `clone` profile's slot holds its own repository at `ROOT/checkout`, with no
@@ -358,8 +401,9 @@ removed when it ends.
   docker) and the local network. wi itself needs no network in the slot.
   Use `network = none` when the work needs none; an agent that calls its
   provider's API needs a network until wi offers a filtered one.
-- No agent login reaches the slot: only `pass_environment` variables cross.
-  An agent needs a login in the image, or a token passed by name.
+- No agent login of the host's reaches the slot: only `pass_environment`
+  variables cross. An agent needs a login in the image, or a token from a
+  secret its profile names (see [Agent logins from secrets](#agent-logins-from-secrets)).
 - Anything the agent runs can read what the agent can, its login included.
 - Repository files, often secrets such as `.env`, are copied into every slot
   of the repository.

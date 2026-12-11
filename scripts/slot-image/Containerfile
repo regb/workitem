@@ -2,7 +2,8 @@
 # drivers): Linux with git, tmux, Nix and the agents wi's bundled drivers run,
 # Claude Code and pi, for a non-root user. wi copies its own build in at
 # each launch; agents' credentials come in through a placement profile's
-# pass_environment, never in the image.
+# environment_secrets (a Claude setup-token, say) or pass_environment, never
+# in the image.
 #
 # Build it with scripts/build-slot-image.
 FROM node:22-bookworm-slim

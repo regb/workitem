@@ -772,3 +772,108 @@ func TestCLIPlacementEnvironmentEndToEnd(t *testing.T) {
 		t.Fatal(job.String())
 	}
 }
+
+// Secrets are set from standard input and listed without values; a
+// profile's --env-secret gives their values to the agents it places, TUI or
+// headless, and nothing the CLI shows, nor the tmux session, holds one.
+func TestCLISecretsEndToEnd(t *testing.T) {
+	for _, mode := range []string{"headless", "tui"} {
+		t.Run(mode, func(t *testing.T) { testCLISecrets(t, mode) })
+	}
+}
+
+func testCLISecrets(t *testing.T, mode string) {
+	if mode == "tui" {
+		if _, err := exec.LookPath("tmux"); err != nil {
+			t.Skip("tmux unavailable")
+		}
+	}
+	f := newBinaryFixture(t)
+	value := fmt.Sprintf("sk-ant-oat01-e2e-%s-%d", mode, time.Now().UnixNano())
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "secrets", "--from", f.source, "--local")
+	f.run("placement", "profile", "add", "keyed", "--env-secret", "LOGIN_TOKEN=login")
+	var listed v1.ListPlacementProfilesResponse
+	f.json(&listed, "placement", "profile", "list")
+	if !strings.Contains(listed.String(), "LOGIN_TOKEN") || !strings.Contains(string(f.run("placement", "profile", "list")), "login") {
+		t.Fatal(listed.String())
+	}
+	// A value never comes from the command line.
+	if out, err := f.command("secret", "set", "login", value); err == nil {
+		t.Fatalf("set from argv: %s", out)
+	}
+	// Without its secret, the item's agent does not start, and says which.
+	if out, err := f.command("new", "--repo", added.Repository.Id, "--title", "early", "--place", "keyed", "--start", "--agent-mode", mode); err == nil || !strings.Contains(string(out), "login") {
+		t.Fatalf("start without the secret: %v\n%s", err, out)
+	}
+
+	set := exec.Command(f.wi, "secret", "set", "login")
+	set.Env, set.Dir, set.Stdin = f.env, f.root, strings.NewReader(value+"\n")
+	if out, err := set.CombinedOutput(); err != nil || strings.Contains(string(out), value) {
+		t.Fatalf("set: %v\n%s", err, out)
+	}
+	if out := string(f.run("secret", "list")); !strings.Contains(out, "login") || strings.Contains(out, value) {
+		t.Fatalf("list:\n%s", out)
+	}
+	var secrets v1.ListSecretsResponse
+	f.json(&secrets, "secret", "list")
+	if len(secrets.Secrets) != 1 || secrets.Secrets[0].Name != "login" || secrets.Secrets[0].SetAt == nil {
+		t.Fatal(secrets.String())
+	}
+
+	var started v1.CreateAndStartItemResponse
+	f.json(&started, "new", "--repo", added.Repository.Id, "--title", "keyed", "--place", "keyed", "--start", "--agent-mode", mode, "--prompt", "run command env")
+	item := started.Item.Id
+	f.historyReady(item, 2)
+	f.idle(item)
+	history, err := f.clients.Agents.GetHistory(t.Context(), connect.NewRequest(&v1.GetHistoryRequest{ItemId: item}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(history.Msg.String(), "LOGIN_TOKEN="+value) {
+		t.Fatalf("the agent's environment lacks the secret:\n%s", history.Msg.String())
+	}
+	for _, args := range [][]string{{"show", item, "--json"}, {"events", item, "--json"}, {"agent", "status", "--item", item, "--json"}, {"placement", "profile", "list", "--json"}} {
+		if out := string(f.run(args...)); strings.Contains(out, value) {
+			t.Fatalf("wi %v shows the value:\n%s", args, out)
+		}
+	}
+	if mode == "tui" {
+		socket := filepath.Join(f.root, "tmux", fmt.Sprintf("tmux-%d", os.Getuid()), "default")
+		for _, args := range [][]string{{"show-environment", "-g"}, {"list-sessions", "-F", "#{session_name}"}} {
+			cmd := exec.Command("tmux", append([]string{"-S", socket}, args...)...)
+			cmd.Env = f.env
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("tmux %v: %v %s", args, err, out)
+			}
+			if strings.Contains(string(out), value) {
+				t.Fatalf("tmux %v holds the value", args)
+			}
+			if args[0] == "list-sessions" {
+				for _, session := range strings.Fields(string(out)) {
+					show := exec.Command("tmux", "-S", socket, "show-environment", "-t", session)
+					show.Env = f.env
+					env, _ := show.CombinedOutput()
+					if strings.Contains(string(env), value) {
+						t.Fatalf("tmux session %s holds the value", session)
+					}
+				}
+			}
+		}
+	}
+	// Runtime logs and the daemon's records hold no value either.
+	_ = filepath.WalkDir(f.root, func(p string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !entry.Type().IsRegular() || strings.Contains(p, string(filepath.Separator)+"sessions"+string(filepath.Separator)) || strings.Contains(p, string(filepath.Separator)+"secrets"+string(filepath.Separator)) {
+			return nil
+		}
+		if data, err := os.ReadFile(p); err == nil && strings.Contains(string(data), value) {
+			t.Errorf("%s holds the value", p)
+		}
+		return nil
+	})
+	f.run("secret", "delete", "login")
+	if out := string(f.run("secret", "list")); !strings.Contains(out, "no secrets") {
+		t.Fatalf("after delete:\n%s", out)
+	}
+}

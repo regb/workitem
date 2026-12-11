@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"github.com/regb/workitem/internal/credential"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,6 +60,14 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 		return fmt.Errorf("agent driver runner is not configured")
 	}
 	return a.primaryAgentService().Execute(ctx, itemID, conversationID, runtimeID, mode, func(ctx context.Context, spec agentcore.ExecutionSpec) error {
+		// The values of the secrets the placement names go into the
+		// driver's environment, which the agent inherits, and nowhere else.
+		secretEnv, err := a.resolvePlacementSecrets(manifest)
+		if err != nil {
+			return err
+		}
+		secretNames := slices.Sorted(maps.Keys(secretEnv))
+		driverEnv := withVariables(driverProcessEnvironment(os.Environ()), secretEnv)
 		projectTrusted, err := a.agentProjectTrusted(ctx, spec.WorkItemID, spec.CWD)
 		if err != nil {
 			return fmt.Errorf("verify agent project trust: %w", err)
@@ -118,9 +128,10 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 			environment["WI_SLOT_ISOLATION"] = slot.Isolation()
 			request.Environment = environment
 			explicit, err := a.explicitVariableNames(ctx, manifest)
+			explicit = append(explicit, secretNames...)
 			if err == nil {
 				err = a.execRelayed(ctx, manifest, slot, spec, explicit, func(driverCtx context.Context, relayReady func(driverprotocol.Ready)) error {
-					return a.RunAgentDriver(driverCtx, driverPath, driverArgs, request, driverProcessEnvironment(os.Environ()), func(ready driverprotocol.Ready) error {
+					return a.RunAgentDriver(driverCtx, driverPath, driverArgs, request, driverEnv, func(ready driverprotocol.Ready) error {
 						if err := onReady(ready); err != nil {
 							return err
 						}
@@ -154,6 +165,7 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 				<-relayDone
 				return err
 			}
+			explicit = append(explicit, secretNames...)
 		}
 		driverCtx := agentdriver.WithExecutor(ctx, func(ctx context.Context, path string, args, env []string) error {
 			argv := append([]string{path}, args...)
@@ -173,7 +185,7 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 			}
 			return ctx.Err()
 		})
-		runErr := a.RunAgentDriver(driverCtx, driverPath, driverArgs, request, driverProcessEnvironment(os.Environ()), onReady)
+		runErr := a.RunAgentDriver(driverCtx, driverPath, driverArgs, request, driverEnv, onReady)
 		_ = events.Close()
 		<-relayDone
 		return runErr

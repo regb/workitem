@@ -16,7 +16,7 @@ import (
 
 func placementProfileAPI(p model.PlacementProfile) *v1.PlacementProfile {
 	config, _ := structpb.NewStruct(p.Config)
-	return &v1.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, Config: config, PassEnvironment: p.PassEnvironment, Environment: p.Environment, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PoolLimit: uint32(p.PoolLimit)}
+	return &v1.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, Config: config, PassEnvironment: p.PassEnvironment, Environment: p.Environment, EnvironmentSecrets: p.EnvironmentSecrets, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PoolLimit: uint32(p.PoolLimit)}
 }
 func (s *Server) visiblePlacementProfiles(ctx context.Context, record model.PlacementProfiles) []*v1.PlacementProfile {
 	out := []*v1.PlacementProfile{}
@@ -40,7 +40,7 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 	if p.PoolLimit > model.MaxPoolLimit {
 		return nil, invalid(fmt.Sprintf("pool limit must be between 0 (no limit) and %d", model.MaxPoolLimit))
 	}
-	value := model.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, PassEnvironment: p.PassEnvironment, Environment: p.Environment, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PoolLimit: int(p.PoolLimit)}
+	value := model.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, PassEnvironment: p.PassEnvironment, Environment: p.Environment, EnvironmentSecrets: p.EnvironmentSecrets, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PoolLimit: int(p.PoolLimit)}
 	if value.CheckoutMode == "" {
 		value.CheckoutMode = "worktree"
 	}
@@ -79,6 +79,10 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 	// gh at another login, say. Changing it is the installation admin's.
 	if ok && !maps.Equal(existing.Environment, value.Environment) && !s.installationAdmin(caller(ctx).principal) {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("changing a placement profile's environment requires installation admin"))
+	}
+	// Its secrets are logins given to every agent placed with it.
+	if ok && !maps.Equal(existing.EnvironmentSecrets, value.EnvironmentSecrets) && !s.installationAdmin(caller(ctx).principal) {
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("changing a placement profile's environment secrets requires installation admin"))
 	}
 	if err := s.requireTargetLevel(ctx, corev1connect.PlacementProfileServicePutPlacementProfileProcedure, model.AccessTarget{Kind: model.AccessTargetPlacementProfile, ID: value.Name}, model.AccessManage); err != nil {
 		return nil, err

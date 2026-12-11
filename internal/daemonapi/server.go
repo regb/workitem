@@ -264,6 +264,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(corev1connect.NewEventServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewSystemServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewViewServiceHandler(s, opts...))
+	mux.Handle(corev1connect.NewSecretServiceHandler(s, opts...))
 	return mux
 }
 func invalid(message string) error {
@@ -316,6 +317,8 @@ func rpcError(err error) error {
 		code = connect.CodeAlreadyExists
 	case errors.Is(err, apperr.Invalid):
 		code = connect.CodeInvalidArgument
+	case errors.Is(err, apperr.Precondition):
+		code = connect.CodeFailedPrecondition
 	case strings.Contains(message, "exhausted"):
 		code = connect.CodeResourceExhausted
 	case strings.Contains(message, "revision conflict"), strings.Contains(message, "changed since"):

@@ -269,6 +269,8 @@ func Run(ctx context.Context, args []string, cfg Config) int {
 		err = rpcAttention(ctx, args[1:], cfg, jsonOut)
 	case "prompt":
 		err = rpcPrompt(ctx, args[1:], cfg, jsonOut)
+	case "secret", "secrets":
+		err = rpcSecret(ctx, args[1:], cfg, jsonOut)
 	case "schedule", "schedules":
 		err = rpcSchedule(ctx, args[1:], cfg, jsonOut)
 	case "repo":

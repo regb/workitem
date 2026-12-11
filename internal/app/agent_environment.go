@@ -12,6 +12,7 @@ import (
 	"github.com/regb/workitem/internal/agent"
 	agentcore "github.com/regb/workitem/internal/app/core/primaryagent"
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
+	"github.com/regb/workitem/internal/apperr"
 	"github.com/regb/workitem/internal/credential"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/plugin"
@@ -146,6 +147,78 @@ func placementEnvironment(m model.Manifest) map[string]string {
 		return c.Placement.Environment
 	}
 	return nil
+}
+
+// placementSecrets is the claim's mapping of environment variables to the
+// names of stored secrets, pinned from its placement profile.
+func placementSecrets(m model.Manifest) map[string]string {
+	if c := m.Checkout.Claim; c != nil && c.Placement != nil {
+		return c.Placement.EnvironmentSecrets
+	}
+	return nil
+}
+
+// checkPlacementSecrets confirms that every secret the item's placement
+// names is set, failing with a precondition that names the first one that
+// is not.
+func (a *App) checkPlacementSecrets(m model.Manifest) error {
+	mapping := placementSecrets(m)
+	if len(mapping) == 0 {
+		return nil
+	}
+	if a.Secrets == nil {
+		return apperr.Preconditionf("placement profile %s names secrets, and this daemon has no secret store", m.PlacementProfileName())
+	}
+	if err := a.Secrets.Check(mapping); err != nil {
+		return fmt.Errorf("placement profile %s: %w", m.PlacementProfileName(), err)
+	}
+	return nil
+}
+
+// CheckPlacementSecrets confirms, before an agent is started, that every
+// secret the item's placement names is set.
+func (a *App) CheckPlacementSecrets(ctx context.Context, opts ResolveOptions) error {
+	m, err := a.ResolveItem(ctx, opts)
+	if err != nil {
+		return err
+	}
+	return a.checkPlacementSecrets(m)
+}
+
+// resolvePlacementSecrets reads the values of the secrets the item's
+// placement names, for its agent's environment only: never a claim, a
+// runtime record, a log, a tmux session or a command line.
+func (a *App) resolvePlacementSecrets(m model.Manifest) (map[string]string, error) {
+	mapping := placementSecrets(m)
+	if len(mapping) == 0 {
+		return nil, nil
+	}
+	if a.Secrets == nil {
+		return nil, apperr.Preconditionf("placement profile %s names secrets, and this runtime has no secret store", m.PlacementProfileName())
+	}
+	values, err := a.Secrets.Resolve(mapping)
+	if err != nil {
+		return nil, fmt.Errorf("placement profile %s: %w", m.PlacementProfileName(), err)
+	}
+	return values, nil
+}
+
+// withVariables is env, a process environment, with values set over it.
+func withVariables(env []string, values map[string]string) []string {
+	if len(values) == 0 {
+		return env
+	}
+	out := make([]string, 0, len(env)+len(values))
+	for _, entry := range env {
+		key, _, _ := strings.Cut(entry, "=")
+		if _, replaced := values[key]; !replaced {
+			out = append(out, entry)
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		out = append(out, key+"="+values[key])
+	}
+	return out
 }
 
 // explicitVariableNames names the variables set on purpose for an item's

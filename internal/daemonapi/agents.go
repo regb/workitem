@@ -133,6 +133,9 @@ func (s *Server) StartAgent(ctx context.Context, req *connect.Request[v1.StartAg
 	if err := s.App.ValidateItemAgentConfig(ctx, resolve(m.ID)); err != nil {
 		return nil, rpcError(err)
 	}
+	if err := s.App.CheckPlacementSecrets(ctx, resolve(m.ID)); err != nil {
+		return nil, rpcError(err)
+	}
 	current, _, _, err := s.agent(ctx, m.ID)
 	if err != nil {
 		return nil, rpcError(err)
@@ -196,6 +199,10 @@ func (s *Server) RestartAgent(ctx context.Context, req *connect.Request[v1.Resta
 	}
 	if s.App.AgentBusy(ctx, req.Msg.ItemId) {
 		return nil, precondition("agent is busy")
+	}
+	// A restart that could not start again would only stop the agent.
+	if err := s.App.CheckPlacementSecrets(ctx, resolve(req.Msg.ItemId)); err != nil {
+		return nil, rpcError(err)
 	}
 	job := s.startJobKey(ctx, "restart_agent", "restart_agent:"+fmt.Sprint(current.Generation), req.Msg.ItemId, "", func(ctx context.Context, j *jobRun) error {
 		unlock := s.lock(req.Msg.ItemId)

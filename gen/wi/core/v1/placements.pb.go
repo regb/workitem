@@ -40,9 +40,16 @@ type PlacementProfile struct {
 	// pool_limit is the most slots the profile keeps at once, running and
 	// stopped, across repositories; 0 sets no limit. A claim beyond it fails
 	// with FAILED_PRECONDITION until another item's slot is released.
-	PoolLimit     uint32 `protobuf:"varint,10,opt,name=pool_limit,json=poolLimit,proto3" json:"pool_limit,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PoolLimit uint32 `protobuf:"varint,10,opt,name=pool_limit,json=poolLimit,proto3" json:"pool_limit,omitempty"`
+	// environment_secrets maps environment variables to the names of secrets
+	// the daemon stores (SecretService): the agents of items placed with this
+	// profile get each secret's value in their environment, read when their
+	// runtime starts. Only names are kept here, and pinned on each claim; a
+	// value is never in a profile, a claim or a response. Starting an agent
+	// whose mapping names a secret not set fails with FAILED_PRECONDITION.
+	EnvironmentSecrets map[string]string `protobuf:"bytes,11,rep,name=environment_secrets,json=environmentSecrets,proto3" json:"environment_secrets,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *PlacementProfile) Reset() {
@@ -143,6 +150,13 @@ func (x *PlacementProfile) GetPoolLimit() uint32 {
 		return x.PoolLimit
 	}
 	return 0
+}
+
+func (x *PlacementProfile) GetEnvironmentSecrets() map[string]string {
+	if x != nil {
+		return x.EnvironmentSecrets
+	}
+	return nil
 }
 
 type Placement struct {
@@ -1137,7 +1151,7 @@ var File_wi_core_v1_placements_proto protoreflect.FileDescriptor
 const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\n" +
 	"\x1bwi/core/v1/placements.proto\x12\n" +
-	"wi.core.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x15wi/core/v1/jobs.proto\"\xb9\x03\n" +
+	"wi.core.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x15wi/core/v1/jobs.proto\"\xe7\x04\n" +
 	"\x10PlacementProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x14\n" +
@@ -1150,8 +1164,12 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\venvironment\x18\t \x03(\v2-.wi.core.v1.PlacementProfile.EnvironmentEntryR\venvironment\x12\x1d\n" +
 	"\n" +
 	"pool_limit\x18\n" +
-	" \x01(\rR\tpoolLimit\x1a>\n" +
+	" \x01(\rR\tpoolLimit\x12e\n" +
+	"\x13environment_secrets\x18\v \x03(\v24.wi.core.v1.PlacementProfile.EnvironmentSecretsEntryR\x12environmentSecrets\x1a>\n" +
 	"\x10EnvironmentEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aE\n" +
+	"\x17EnvironmentSecretsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x85\x02\n" +
 	"\tPlacement\x12\x18\n" +
@@ -1243,7 +1261,7 @@ func file_wi_core_v1_placements_proto_rawDescGZIP() []byte {
 	return file_wi_core_v1_placements_proto_rawDescData
 }
 
-var file_wi_core_v1_placements_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_wi_core_v1_placements_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_wi_core_v1_placements_proto_goTypes = []any{
 	(*PlacementProfile)(nil),               // 0: wi.core.v1.PlacementProfile
 	(*Placement)(nil),                      // 1: wi.core.v1.Placement
@@ -1265,40 +1283,42 @@ var file_wi_core_v1_placements_proto_goTypes = []any{
 	(*CollectSlotsRequest)(nil),            // 17: wi.core.v1.CollectSlotsRequest
 	(*CollectSlotsResponse)(nil),           // 18: wi.core.v1.CollectSlotsResponse
 	nil,                                    // 19: wi.core.v1.PlacementProfile.EnvironmentEntry
-	(*structpb.Struct)(nil),                // 20: google.protobuf.Struct
-	(*Job)(nil),                            // 21: wi.core.v1.Job
+	nil,                                    // 20: wi.core.v1.PlacementProfile.EnvironmentSecretsEntry
+	(*structpb.Struct)(nil),                // 21: google.protobuf.Struct
+	(*Job)(nil),                            // 22: wi.core.v1.Job
 }
 var file_wi_core_v1_placements_proto_depIdxs = []int32{
-	20, // 0: wi.core.v1.PlacementProfile.config:type_name -> google.protobuf.Struct
+	21, // 0: wi.core.v1.PlacementProfile.config:type_name -> google.protobuf.Struct
 	19, // 1: wi.core.v1.PlacementProfile.environment:type_name -> wi.core.v1.PlacementProfile.EnvironmentEntry
-	0,  // 2: wi.core.v1.ListPlacementProfilesResponse.profiles:type_name -> wi.core.v1.PlacementProfile
-	0,  // 3: wi.core.v1.PutPlacementProfileRequest.profile:type_name -> wi.core.v1.PlacementProfile
-	0,  // 4: wi.core.v1.PutPlacementProfileResponse.profiles:type_name -> wi.core.v1.PlacementProfile
-	0,  // 5: wi.core.v1.DeletePlacementProfileResponse.profiles:type_name -> wi.core.v1.PlacementProfile
-	2,  // 6: wi.core.v1.ListSlotDriversResponse.drivers:type_name -> wi.core.v1.SlotDriver
-	21, // 7: wi.core.v1.CheckPlacementProfileResponse.job:type_name -> wi.core.v1.Job
-	21, // 8: wi.core.v1.CollectSlotsResponse.job:type_name -> wi.core.v1.Job
-	3,  // 9: wi.core.v1.PlacementProfileService.ListPlacementProfiles:input_type -> wi.core.v1.ListPlacementProfilesRequest
-	5,  // 10: wi.core.v1.PlacementProfileService.PutPlacementProfile:input_type -> wi.core.v1.PutPlacementProfileRequest
-	7,  // 11: wi.core.v1.PlacementProfileService.DeletePlacementProfile:input_type -> wi.core.v1.DeletePlacementProfileRequest
-	9,  // 12: wi.core.v1.PlacementProfileService.ListSlotDrivers:input_type -> wi.core.v1.ListSlotDriversRequest
-	11, // 13: wi.core.v1.PlacementProfileService.GetRepositoryPlacement:input_type -> wi.core.v1.GetRepositoryPlacementRequest
-	13, // 14: wi.core.v1.PlacementProfileService.SetRepositoryPlacement:input_type -> wi.core.v1.SetRepositoryPlacementRequest
-	15, // 15: wi.core.v1.PlacementProfileService.CheckPlacementProfile:input_type -> wi.core.v1.CheckPlacementProfileRequest
-	17, // 16: wi.core.v1.PlacementProfileService.CollectSlots:input_type -> wi.core.v1.CollectSlotsRequest
-	4,  // 17: wi.core.v1.PlacementProfileService.ListPlacementProfiles:output_type -> wi.core.v1.ListPlacementProfilesResponse
-	6,  // 18: wi.core.v1.PlacementProfileService.PutPlacementProfile:output_type -> wi.core.v1.PutPlacementProfileResponse
-	8,  // 19: wi.core.v1.PlacementProfileService.DeletePlacementProfile:output_type -> wi.core.v1.DeletePlacementProfileResponse
-	10, // 20: wi.core.v1.PlacementProfileService.ListSlotDrivers:output_type -> wi.core.v1.ListSlotDriversResponse
-	12, // 21: wi.core.v1.PlacementProfileService.GetRepositoryPlacement:output_type -> wi.core.v1.GetRepositoryPlacementResponse
-	14, // 22: wi.core.v1.PlacementProfileService.SetRepositoryPlacement:output_type -> wi.core.v1.SetRepositoryPlacementResponse
-	16, // 23: wi.core.v1.PlacementProfileService.CheckPlacementProfile:output_type -> wi.core.v1.CheckPlacementProfileResponse
-	18, // 24: wi.core.v1.PlacementProfileService.CollectSlots:output_type -> wi.core.v1.CollectSlotsResponse
-	17, // [17:25] is the sub-list for method output_type
-	9,  // [9:17] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	20, // 2: wi.core.v1.PlacementProfile.environment_secrets:type_name -> wi.core.v1.PlacementProfile.EnvironmentSecretsEntry
+	0,  // 3: wi.core.v1.ListPlacementProfilesResponse.profiles:type_name -> wi.core.v1.PlacementProfile
+	0,  // 4: wi.core.v1.PutPlacementProfileRequest.profile:type_name -> wi.core.v1.PlacementProfile
+	0,  // 5: wi.core.v1.PutPlacementProfileResponse.profiles:type_name -> wi.core.v1.PlacementProfile
+	0,  // 6: wi.core.v1.DeletePlacementProfileResponse.profiles:type_name -> wi.core.v1.PlacementProfile
+	2,  // 7: wi.core.v1.ListSlotDriversResponse.drivers:type_name -> wi.core.v1.SlotDriver
+	22, // 8: wi.core.v1.CheckPlacementProfileResponse.job:type_name -> wi.core.v1.Job
+	22, // 9: wi.core.v1.CollectSlotsResponse.job:type_name -> wi.core.v1.Job
+	3,  // 10: wi.core.v1.PlacementProfileService.ListPlacementProfiles:input_type -> wi.core.v1.ListPlacementProfilesRequest
+	5,  // 11: wi.core.v1.PlacementProfileService.PutPlacementProfile:input_type -> wi.core.v1.PutPlacementProfileRequest
+	7,  // 12: wi.core.v1.PlacementProfileService.DeletePlacementProfile:input_type -> wi.core.v1.DeletePlacementProfileRequest
+	9,  // 13: wi.core.v1.PlacementProfileService.ListSlotDrivers:input_type -> wi.core.v1.ListSlotDriversRequest
+	11, // 14: wi.core.v1.PlacementProfileService.GetRepositoryPlacement:input_type -> wi.core.v1.GetRepositoryPlacementRequest
+	13, // 15: wi.core.v1.PlacementProfileService.SetRepositoryPlacement:input_type -> wi.core.v1.SetRepositoryPlacementRequest
+	15, // 16: wi.core.v1.PlacementProfileService.CheckPlacementProfile:input_type -> wi.core.v1.CheckPlacementProfileRequest
+	17, // 17: wi.core.v1.PlacementProfileService.CollectSlots:input_type -> wi.core.v1.CollectSlotsRequest
+	4,  // 18: wi.core.v1.PlacementProfileService.ListPlacementProfiles:output_type -> wi.core.v1.ListPlacementProfilesResponse
+	6,  // 19: wi.core.v1.PlacementProfileService.PutPlacementProfile:output_type -> wi.core.v1.PutPlacementProfileResponse
+	8,  // 20: wi.core.v1.PlacementProfileService.DeletePlacementProfile:output_type -> wi.core.v1.DeletePlacementProfileResponse
+	10, // 21: wi.core.v1.PlacementProfileService.ListSlotDrivers:output_type -> wi.core.v1.ListSlotDriversResponse
+	12, // 22: wi.core.v1.PlacementProfileService.GetRepositoryPlacement:output_type -> wi.core.v1.GetRepositoryPlacementResponse
+	14, // 23: wi.core.v1.PlacementProfileService.SetRepositoryPlacement:output_type -> wi.core.v1.SetRepositoryPlacementResponse
+	16, // 24: wi.core.v1.PlacementProfileService.CheckPlacementProfile:output_type -> wi.core.v1.CheckPlacementProfileResponse
+	18, // 25: wi.core.v1.PlacementProfileService.CollectSlots:output_type -> wi.core.v1.CollectSlotsResponse
+	18, // [18:26] is the sub-list for method output_type
+	10, // [10:18] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_placements_proto_init() }
@@ -1316,7 +1336,7 @@ func file_wi_core_v1_placements_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_placements_proto_rawDesc), len(file_wi_core_v1_placements_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   20,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

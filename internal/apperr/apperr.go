@@ -25,9 +25,12 @@ var (
 	Exists = errors.New("already exists")
 	// Exhausted is a bounded resource used up, such as a revision counter.
 	Exhausted = errors.New("resource exhausted")
+	// Precondition is a request the current state does not allow, such
+	// as starting an agent whose placement names a secret not set.
+	Precondition = errors.New("failed precondition")
 )
 
-var kinds = map[string]error{"stale": Stale, "not_found": NotFound, "invalid": Invalid, "exists": Exists, "exhausted": Exhausted}
+var kinds = map[string]error{"stale": Stale, "not_found": NotFound, "invalid": Invalid, "exists": Exists, "exhausted": Exhausted, "precondition": Precondition}
 
 // Error is an error of a kind. Its message is the whole text; the kind is
 // only matched.
@@ -56,6 +59,9 @@ func Invalidf(format string, args ...any) error { return newf(Invalid, format, a
 
 // Exhaustedf is a bounded resource used up.
 func Exhaustedf(format string, args ...any) error { return newf(Exhausted, format, args...) }
+
+// Preconditionf is a request the current state does not allow.
+func Preconditionf(format string, args ...any) error { return newf(Precondition, format, args...) }
 
 // KindOf names err's kind for the coordinator protocol, or "" for none.
 func KindOf(err error) string {

@@ -15,6 +15,7 @@ import (
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/placement"
 	"github.com/regb/workitem/internal/plugin"
+	"github.com/regb/workitem/internal/secrets"
 	"github.com/regb/workitem/internal/slotdrivers/sandbox"
 	"github.com/regb/workitem/internal/store"
 	"github.com/regb/workitem/internal/tmux"
@@ -39,6 +40,7 @@ func withClient(ctx context.Context, local *coordinator.Client, paths xdg.Paths,
 	a.Plugins, a.Tmux, a.SelfPath, a.Environment = host, tmux.New("tmux"), self, env
 	a.AgentRuntimeStateRoot, a.AgentRuntimeSocketRoot = paths.DataStateRoot, paths.DataRuntimeRoot
 	a.DataRoot = paths.DataRoot
+	a.Secrets = secrets.New(paths.DataRoot)
 	// The daemon names its socket; a runtime host is told it, or finds it
 	// where the daemon puts it by default.
 	if socket := strings.TrimSpace(env[credential.APISocketVariable]); filepath.IsAbs(socket) {

@@ -36,6 +36,13 @@ message PlacementProfile {
   // stopped, across repositories; 0 sets no limit. A claim beyond it fails
   // with FAILED_PRECONDITION until another item's slot is released.
   uint32 pool_limit = 10;
+  // environment_secrets maps environment variables to the names of secrets
+  // the daemon stores (SecretService): the agents of items placed with this
+  // profile get each secret's value in their environment, read when their
+  // runtime starts. Only names are kept here, and pinned on each claim; a
+  // value is never in a profile, a claim or a response. Starting an agent
+  // whose mapping names a secret not set fails with FAILED_PRECONDITION.
+  map<string, string> environment_secrets = 11;
 }
 message Placement {
   string profile = 1;

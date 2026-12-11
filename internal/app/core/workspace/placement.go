@@ -19,7 +19,7 @@ import (
 func (s *Service) placementProfile(ctx context.Context, m model.Manifest) (model.PlacementProfile, error) {
 	if c := m.Checkout.Claim; c != nil && c.Placement != nil {
 		p := c.Placement
-		profile := model.PlacementProfile{Name: p.Profile, Driver: p.Driver, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PassEnvironment: p.PassEnvironment, Environment: maps.Clone(p.Environment)}
+		profile := model.PlacementProfile{Name: p.Profile, Driver: p.Driver, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PassEnvironment: p.PassEnvironment, Environment: maps.Clone(p.Environment), EnvironmentSecrets: maps.Clone(p.EnvironmentSecrets)}
 		if len(p.Config) > 0 {
 			if err := json.Unmarshal(p.Config, &profile.Config); err != nil {
 				return profile, err
@@ -59,7 +59,7 @@ func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile m
 		path = s.registry.Environment["PATH"]
 	}
 	c.HostPath = c.Path
-	c.Placement = &model.Placement{Profile: profile.Name, Driver: profile.Driver, Kind: "host", Isolation: profile.Isolation, CheckoutMode: profile.CheckoutMode, Reuse: profile.Reuse, Config: config, PassEnvironment: append([]string(nil), profile.PassEnvironment...), Environment: maps.Clone(profile.Environment), DriverPath: path, SlotID: c.Slot, State: "ready", OS: runtime.GOOS, Arch: runtime.GOARCH}
+	c.Placement = &model.Placement{Profile: profile.Name, Driver: profile.Driver, Kind: "host", Isolation: profile.Isolation, CheckoutMode: profile.CheckoutMode, Reuse: profile.Reuse, Config: config, PassEnvironment: append([]string(nil), profile.PassEnvironment...), Environment: maps.Clone(profile.Environment), EnvironmentSecrets: maps.Clone(profile.EnvironmentSecrets), DriverPath: path, SlotID: c.Slot, State: "ready", OS: runtime.GOOS, Arch: runtime.GOARCH}
 	if profile.Driver == "host" {
 		return nil
 	}

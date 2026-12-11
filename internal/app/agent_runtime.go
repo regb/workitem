@@ -95,6 +95,11 @@ func (a *App) EnsureAgentRuntime(ctx context.Context, opts ResolveOptions, mode 
 		}
 		return result, nil
 	}
+	// The secrets its placement names must be set before anything starts;
+	// their values are read only by the runtime, as it starts the agent.
+	if err := a.checkPlacementSecrets(m); err != nil {
+		return EnsureAgentRuntimeResult{}, err
+	}
 	// An agent starts only once its claim is set up; this only runs setup
 	// when the claim changed since the step above.
 	lateWarnings, err := a.ensureWorkspaceSetup(ctx, m)

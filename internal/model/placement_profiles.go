@@ -18,10 +18,15 @@ type PlacementProfile struct {
 	PassEnvironment []string       `json:"pass_environment,omitempty"`
 	// Environment sets variables for the agents and commands of items placed
 	// with the profile, over every other source.
-	Environment  map[string]string `json:"environment,omitempty"`
-	CheckoutMode string            `json:"checkout_mode"`
-	Isolation    string            `json:"isolation"`
-	Reuse        string            `json:"reuse"`
+	Environment map[string]string `json:"environment,omitempty"`
+	// EnvironmentSecrets maps environment variables to the names of
+	// secrets the daemon stores: the agents of items placed with the
+	// profile get each secret's value in their environment. The profile
+	// holds only names.
+	EnvironmentSecrets map[string]string `json:"environment_secrets,omitempty"`
+	CheckoutMode       string            `json:"checkout_mode"`
+	Isolation          string            `json:"isolation"`
+	Reuse              string            `json:"reuse"`
 	// PoolLimit is the most slots the profile keeps at once, running and
 	// stopped, across repositories; zero sets no limit. A claim beyond it
 	// is refused until another item's slot is released.
@@ -39,6 +44,12 @@ const MaxPoolLimit = 1000
 
 var placementProfileName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
 var placementEnvironmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+var secretName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+// ValidSecretName checks a stored secret's name: lowercase letters, digits,
+// '-' and '_', starting with a letter or digit, at most 64 characters. It
+// is never a path.
+func ValidSecretName(name string) bool { return secretName.MatchString(name) }
 
 func ValidPlacementProfileName(name string) bool { return placementProfileName.MatchString(name) }
 func LocalPlacementProfile() PlacementProfile {
@@ -104,7 +115,31 @@ func (p PlacementProfile) Validate() error {
 			return fmt.Errorf("invalid passed environment variable %q", name)
 		}
 	}
-	return ValidatePlacementEnvironment(p.Environment)
+	if err := ValidatePlacementEnvironment(p.Environment); err != nil {
+		return err
+	}
+	return ValidatePlacementEnvironmentSecrets(p.EnvironmentSecrets, p.Environment)
+}
+
+// ValidatePlacementEnvironmentSecrets checks a profile's mapping of
+// environment variables to secret names: at most 64, variables named as
+// for its environment and not also set there, secrets by valid names.
+func ValidatePlacementEnvironmentSecrets(secrets, env map[string]string) error {
+	if len(secrets) > 64 {
+		return fmt.Errorf("too many placement environment secrets")
+	}
+	for variable, secret := range secrets {
+		if !placementEnvironmentName.MatchString(variable) || strings.HasPrefix(variable, "WI_") {
+			return fmt.Errorf("invalid placement environment variable %q", variable)
+		}
+		if _, ok := env[variable]; ok {
+			return fmt.Errorf("placement environment variable %q is set both as a value and from a secret", variable)
+		}
+		if !ValidSecretName(secret) {
+			return fmt.Errorf("invalid secret name %q for placement environment variable %q", secret, variable)
+		}
+	}
+	return nil
 }
 
 // ValidatePlacementEnvironment checks a profile's environment: at most 64
@@ -147,7 +182,11 @@ type Placement struct {
 	PassEnvironment []string        `json:"pass_environment,omitempty"`
 	// Environment is the profile's, as it was when the claim was made.
 	Environment map[string]string `json:"environment,omitempty"`
-	DriverPath  string            `json:"driver_path,omitempty"`
+	// EnvironmentSecrets is the profile's mapping of variables to secret
+	// names, as it was when the claim was made: names only, resolved when
+	// an agent runtime starts.
+	EnvironmentSecrets map[string]string `json:"environment_secrets,omitempty"`
+	DriverPath         string            `json:"driver_path,omitempty"`
 	// Transport is how an agent in the slot reaches its runtime host and
 	// the daemon: TransportDirect through shared sockets, TransportRelayed
 	// through a slot agent over the driver's exec.

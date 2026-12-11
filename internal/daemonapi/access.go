@@ -129,6 +129,9 @@ var usersOnly = map[string]string{
 	corev1connect.PromptTemplateServiceDeletePromptTemplateProcedure: "changing prompt templates",
 	corev1connect.ScheduleServiceDeleteScheduleProcedure:             "changing schedules",
 	corev1connect.ScheduleServiceRunScheduleProcedure:                "running a schedule",
+	corev1connect.SecretServiceSetSecretProcedure:                    "changing secrets",
+	corev1connect.SecretServiceListSecretsProcedure:                  "reading secrets",
+	corev1connect.SecretServiceDeleteSecretProcedure:                 "changing secrets",
 }
 
 // anyItem calls have no fixed item level. Handlers enforce their resource

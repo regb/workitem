@@ -26,6 +26,7 @@ import (
 	"github.com/regb/workitem/internal/placement"
 	"github.com/regb/workitem/internal/plugin"
 	processpkg "github.com/regb/workitem/internal/process"
+	"github.com/regb/workitem/internal/secrets"
 	"github.com/regb/workitem/internal/store"
 	tmuxpkg "github.com/regb/workitem/internal/tmux"
 )
@@ -140,7 +141,9 @@ type App struct {
 	// the daemon an enclosing slot may reach.
 	APISocketPath string
 	// DataRoot is wi's data directory, which no isolating slot may reach.
-	DataRoot              string
+	DataRoot string
+	// Secrets are the values placement profiles name for agents' logins.
+	Secrets               *secrets.Store
 	AgentRuntimeStateRoot string
 	// ItemCredentials keeps the hashes of agent runtimes' credentials; the
 	// daemon binds it to its database.
