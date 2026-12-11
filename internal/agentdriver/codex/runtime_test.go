@@ -305,16 +305,21 @@ func TestHeadlessRuntime(t *testing.T) {
 		c.ToolCallID, c.Answers = asked.Question.ID, map[string]string{"Which color?": "green", "What name?": "Bob"}
 	}
 	h.must(protocol.CommandAnswer, "", answer)
-	h.wait(settled)
-	if got := summary(h.history()[len(h.history())-3]); got != "assistant: Chose: Green Bob" {
-		t.Fatalf("answer: %s", got)
-	}
+	// The answer ends the question's turn, and the queued follow-up runs
+	// after it. Wait on the history, not a count of settled events: a turn
+	// that was steered may report settling more than once.
+	const followed = "assistant: thought:Thinking about it. | tool:exec_command(cat file)=file contents/completed | Echo: next"
+	waitHistory(t, h, func(messages []protocol.HistoryMessage) bool {
+		return len(messages) >= 3 && summary(messages[len(messages)-3]) == "assistant: Chose: Green Bob" && summary(messages[len(messages)-1]) == followed
+	})
+	h.drain()
 	// Answering again is harmless.
 	h.must(protocol.CommandAnswer, "", answer)
-	h.wait(settled)
-	if got := h.last(); got != "assistant: thought:Thinking about it. | tool:exec_command(cat file)=file contents/completed | Echo: next" {
+	time.Sleep(100 * time.Millisecond)
+	if got := h.last(); got != followed {
 		t.Fatalf("follow-up: %s", got)
 	}
+	h.drain()
 
 	// Stop ends the turn as aborted; a pending question goes with it.
 	h.must(protocol.CommandPrompt, "hold again", nil)
@@ -384,6 +389,24 @@ func TestHeadlessRuntime(t *testing.T) {
 }
 
 // waitText waits for the live reply to show text.
+// waitHistory waits until the conversation's history satisfies done.
+func waitHistory(t *testing.T, h *harness, done func([]protocol.HistoryMessage) bool) {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); !done(h.history()); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("history never reached the expected state; last: %s", h.last())
+		}
+	}
+}
+
+// drain skips the events seen so far, so that a later wait sees only new
+// ones.
+func (h *harness) drain() {
+	h.mu.Lock()
+	h.next = len(h.events)
+	h.mu.Unlock()
+}
+
 func waitText(t *testing.T, h *harness, text string) {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(h.content().Text(), text); time.Sleep(20 * time.Millisecond) {
