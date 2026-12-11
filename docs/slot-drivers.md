@@ -24,7 +24,8 @@ wi new --place development --title 'Test the environment' --start --agent-mode h
 ```
 
 Accepted so far: `host` kinds with isolation `none`, mounted host paths and
-shared Unix sockets, and the built-in process sandboxes (below). Checkout
+shared Unix sockets, the built-in process sandboxes, and the built-in
+container drivers (both below). Checkout
 mode `worktree` mounts the shared worktree; checkout mode `clone` (see below)
 needs no mount and is refused on the built-in `host` driver. Only the host
 worktree is reused: the built-in host profile requires `slot`, and other
@@ -32,11 +33,10 @@ drivers require `none`, their default, since their slot is destroyed at
 every release until slot reuse is implemented. A profile cannot claim more
 isolation than its driver describes, and a shared worktree claims none
 whatever the driver. `pass_environment` is validated and pinned; it is
-applied to enclosing slots (the sandboxes), and otherwise a process in a
-driver slot receives only the variables wi sets for it. Terminals are
-refused on non-enclosing driver slots, so their agents run headless.
-Relayed transports and prepared images belong to later milestones. The
-directory driver does not allocate a terminal.
+applied to enclosing slots (sandboxes, containers, VMs), and otherwise a
+process in a driver slot receives only the variables wi sets for it.
+Terminals are refused on non-enclosing driver slots, so their agents run
+headless. The directory driver does not allocate a terminal.
 
 ## Profile environment
 
@@ -281,6 +281,100 @@ command as the operator refused) unless it says otherwise: only a slot of
 kind `host` that declares no isolation is not. A container, VM or remote
 kind is enclosed without further change to wi.
 
+## Containers and VMs
+
+`docker` and `apple` (Apple's `container`, macOS only, one lightweight VM per
+slot) are built into the daemon, like the sandboxes: a `[slot_drivers]` entry
+of the same name replaces the built-in. `docker` is offered everywhere and
+`apple` on macOS; their CLI is looked up on the daemon's PATH when used, and
+a missing one fails the operation (`wi placement doctor` reports it). They
+describe kind `container` with isolation
+`container`, and kind `vm` with isolation `vm`. They share one core and take
+checkout mode `clone` and reuse `none`.
+
+```
+scripts/build-slot-image docker
+wi placement profile add box --driver docker --checkout-mode clone --isolation container --set image=wi-slot:latest
+wi new --place box --title 'Work in a container' --start --agent-mode tui
+```
+
+Settings: `image` (required), `network` (an engine network; `none` for no
+network; `host` is refused), `user`, `cpus`, `memory`, `pull` (docker only:
+`missing`, `always`, `never`) and `cli` (the engine's executable). The docker
+driver reaches the engine through the daemon's `DOCKER_HOST` or docker
+context. A slot is a container named `wi-SLOT` that only idles; everything
+runs in it with the engine's `exec`. Its root is `/wi`, owned by the slot's
+user. The container has no Linux capabilities but root's `CAP_CHOWN`, which
+wi uses once to give that user `/wi`; a docker slot also runs with
+`no-new-privileges` and at most 4096 processes. wi's own commands in the
+container run `/bin/sh` with a system `PATH`, never one the slot's user can
+write, and stop processes as that user.
+
+The image provides `sh`, Git, the agents' CLIs and tmux for TUI agents.
+`scripts/slot-image/` is a prepared image (Debian with Node, Git, tmux,
+ripgrep, Claude Code and Pi, user `wi`), built with `scripts/build-slot-image
+docker|apple [TAG]`.
+
+### Relayed transport
+
+A container shares no sockets or files with the host, so its claims are
+relayed (`transport` on the claim's placement; drivers without the `sockets`
+capability, which requires checkout mode `clone`). wi uploads its own Linux
+build into the slot (`/wi/bin/DIGEST/wi`, the `wi-linux-ARCH` built next to
+the daemon by `scripts/install-local`), once per content, and runs
+`wi internal-slot-agent` over one long-lived exec. That exec carries a
+multiplexed channel (`internal/slotchannel`): processes, writes into the
+slot, connections to sockets in the slot, and connections from the slot to
+the host sockets wi chooses. The slot's platform names that build: only
+`linux` or `darwin` on `amd64` or `arm64` is accepted.
+
+A relayed agent's driver runs in the slot with the slot's paths for its
+runtime sockets, log and conversation; its runtime host stays on the host.
+Connections to its control socket on the host reach the driver's in the
+slot; its event socket, its bootstrap socket and the daemon's API socket are
+reached from the slot through the channel, so the agent's `wi` calls the API
+as its item, with its credential written in the slot for the runtime's
+life. Live content is served on the host from one subscription to the
+driver's, however many readers follow it. A TUI agent runs in a private tmux
+in the slot, which the item's terminal attaches to through a terminal exec.
+`wi run` commands get a slot agent of their own.
+
+The conversation's copy in the slot starts from the host's, which is
+canonical: files the slot already holds (same size and end) are not sent
+again, and each is streamed, at most 1 GiB. What the agent writes comes back
+as it grows: the slot agent sends each file from where the host's copy ends,
+or whole when the slot rewrote it, and the host writes only plain relative
+paths under the conversation directory, bounded to 1 GiB a file, 4096 files
+and 4 GiB together for a runtime's mirrors, what the host already held
+included. The slot's copy replaces the host's canonical conversation, which
+is what people read afterwards; as on the host, it is the agent's own record.
+A runtime's files in the slot (credential, sockets, log, tmux socket) are
+removed when it ends.
+
+### Limits
+
+- The default network of either engine reaches the internet, the host's own
+  services (through the engine's gateway, and `host.docker.internal` for
+  docker) and the local network. wi itself needs no network in the slot.
+  Use `network = none` when the work needs none; an agent that calls its
+  provider's API needs a network until wi offers a filtered one.
+- No agent login reaches the slot: only `pass_environment` variables cross.
+  An agent needs a login in the image, or a token passed by name.
+- Anything the agent runs can read what the agent can, its login included.
+- Repository files, often secrets such as `.env`, are copied into every slot
+  of the repository.
+
+## Slot terminals
+
+A terminal in a slot is a terminal exec through its driver, so it works the
+same for a sandbox, a container and a VM. `wi workspace shell [ITEM]` opens
+the slot's login shell in the checkout from any terminal on the daemon's
+host; the API's `OpenTerminal` and `WriteTerminal` carry its bytes and size
+changes for other clients, such as the Terminal tab of `wi web`'s code panel.
+A terminal needs write on the item, opens only in a slot that encloses its
+processes (a host checkout is the user's own terminal's), has no wi
+credential, and only the client that opened it may type into it.
+
 ## Protocol
 
 The public contract is `slotdriver/protocol`, package `slotprotocol`, version
@@ -346,6 +440,11 @@ keeps invoking it, after the driver is removed from `slot_drivers` or
 pointed at another executable: removing a driver from the configuration does
 not stop existing claims from using it. Release or close those claims first
 to stop using a driver.
+
+A profile's `pool_limit` (`--pool-limit N`) bounds the slots it keeps at
+once, running and stopped, across repositories. A claim beyond it is refused
+until another item's slot is released; 0, the default, sets no limit. The
+built-in host profile takes none.
 
 A profile that unclaimed open items name cannot be removed; the refusal names
 them. Claimed items keep their pinned settings, and closed items do not hold
