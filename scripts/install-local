@@ -79,6 +79,7 @@ fi
 if [ -n "${WI_ITEM_CREDENTIAL_FILE:-}" ] && [ "$shared" -eq 0 ]; then
     private="${XDG_STATE_HOME:-$HOME/.local/state}/wi/builds/${WI_ID:-item}/bin"
     mkdir -p "$private"
+    scripts/build-web
     GOBIN="$private" go install -ldflags "$ldflags" ./cmd/wi ./cmd/wi-github ./cmd/wi-usage ./cmd/wi-smoke
     slot_builds "$private"
     echo "built: $private/wi ($("$private/wi" version 2>/dev/null | head -1 || true))"
@@ -88,6 +89,9 @@ if [ -n "${WI_ITEM_CREDENTIAL_FILE:-}" ] && [ "$shared" -eq 0 ]; then
     echo "Do not launch background smoke tests directly from the build directory."
     exit 0
 fi
+
+# The wi binary embeds the browser client built from web/.
+scripts/build-web
 
 # Build into a staging directory first: compiling takes a while, and a
 # client (an agent's wi call) would auto-start the old daemon if it were
