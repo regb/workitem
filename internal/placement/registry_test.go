@@ -124,7 +124,7 @@ func TestSandboxProfileConstraints(t *testing.T) {
 	if runtime.GOOS == "linux" {
 		name, other = sandbox.Bwrap, sandbox.Seatbelt
 	}
-	if !model.BuiltInSandboxDriver(sandbox.Seatbelt) || !model.BuiltInSandboxDriver(sandbox.Bwrap) {
+	if !model.BuiltInSlotDriver(sandbox.Seatbelt) || !model.BuiltInSlotDriver(sandbox.Bwrap) {
 		t.Fatal("the model does not know the built-in sandboxes")
 	}
 	r := &Registry{HostDir: t.TempDir(), SandboxDir: t.TempDir(), Owner: "owner"}

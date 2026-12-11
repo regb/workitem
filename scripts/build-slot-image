@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    cat <<'USAGE'
+usage: scripts/build-slot-image docker|apple [TAG] [-- BUILD-ARGS...]
+
+Build the prepared image for container and VM slots from
+scripts/slot-image/Containerfile, with Docker or Apple's container CLI.
+TAG defaults to wi-slot:latest. A placement profile names it:
+
+  wi placement profile add box --driver docker --checkout-mode clone \
+     --isolation container --reuse none --set image=wi-slot:latest
+
+Arguments after -- go to the build, such as
+--build-arg CLAUDE_CODE_VERSION=2.1.336.
+USAGE
+}
+
+[ "$#" -ge 1 ] || { usage >&2; exit 2; }
+engine=$1
+shift
+tag=wi-slot:latest
+if [ "$#" -gt 0 ] && [ "$1" != "--" ]; then
+    tag=$1
+    shift
+fi
+[ "$#" -gt 0 ] && [ "$1" = "--" ] && shift
+
+root=$(git rev-parse --show-toplevel)
+context="$root/scripts/slot-image"
+case "$engine" in
+    docker) exec docker build --tag "$tag" --file "$context/Containerfile" "$@" "$context" ;;
+    apple) exec container build --tag "$tag" --file "$context/Containerfile" "$@" "$context" ;;
+    -h|--help) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

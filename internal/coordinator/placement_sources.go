@@ -41,9 +41,9 @@ func recordPlacementSourceTx(tx *bolt.Tx, m model.Manifest) error {
 }
 
 // validPlacementSource needs a command, except for the drivers built into
-// the daemon (the process sandboxes).
+// the daemon.
 func validPlacementSource(source model.PlacementSource) bool {
-	return model.ValidPlacementProfileName(source.Driver) && source.Driver != "host" && (len(source.Command) > 0 || model.BuiltInSandboxDriver(source.Driver))
+	return model.ValidPlacementProfileName(source.Driver) && source.Driver != "host" && (len(source.Command) > 0 || model.BuiltInSlotDriver(source.Driver))
 }
 
 func rememberPlacementSourceTx(tx *bolt.Tx, source model.PlacementSource) error {

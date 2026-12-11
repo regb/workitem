@@ -35,13 +35,14 @@ func TestPlacementProfilesAndClaims(t *testing.T) {
 		t.Fatal(initial)
 	}
 	drivers := call(t, f.Clients.Placements.ListSlotDrivers, &v1.ListSlotDriversRequest{})
-	// The host driver, and the process sandbox built in for this platform
-	// when its tool is present.
+	// The host driver, then the process sandbox built in for this platform
+	// and the container drivers, when their tools are present.
 	if len(drivers.Drivers) == 0 || drivers.Drivers[0].Name != "host" {
 		t.Fatal(drivers)
 	}
+	builtIn := map[string][2]string{"seatbelt": {"sandbox", "process"}, "bwrap": {"sandbox", "process"}, "docker": {"container", "container"}, "apple": {"vm", "vm"}}
 	for _, d := range drivers.Drivers[1:] {
-		if (d.Name != "seatbelt" && d.Name != "bwrap") || d.Kind != "sandbox" || d.Isolation != "process" {
+		if want, ok := builtIn[d.Name]; !ok || d.Kind != want[0] || d.Isolation != want[1] {
 			t.Fatal(drivers)
 		}
 	}

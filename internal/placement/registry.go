@@ -14,6 +14,7 @@ import (
 
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/slotdriver"
+	"github.com/regb/workitem/internal/slotdrivers/container"
 	"github.com/regb/workitem/internal/slotdrivers/host"
 	"github.com/regb/workitem/internal/slotdrivers/sandbox"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
@@ -58,6 +59,25 @@ func (r *Registry) sandboxDriver(name string) (sandbox.Driver, bool) {
 	}
 	d.Protected = r.Protected
 	return d, d.OS == runtime.GOOS
+}
+
+// containerDriver returns the built-in container driver of that name,
+// docker or apple, unless the configuration names a command for it.
+func (r *Registry) containerDriver(name string) (container.Driver, bool) {
+	if _, configured := r.Commands[name]; configured {
+		return container.Driver{}, false
+	}
+	d, ok := container.New(name)
+	if !ok {
+		return d, false
+	}
+	for _, entry := range r.environment("") {
+		if path, found := strings.CutPrefix(entry, "PATH="); found {
+			d.SearchPath = path
+		}
+	}
+	// Apple's container runs only on macOS.
+	return d, name != container.Apple || runtime.GOOS == "darwin"
 }
 
 // Unverified reports a driver whose isolation has not been verified on a
@@ -148,12 +168,17 @@ func (r *Registry) Names() []string {
 			names = append(names, name)
 		}
 	}
+	for _, name := range []string{container.Docker, container.Apple} {
+		if _, ok := r.containerDriver(name); ok {
+			names = append(names, name)
+		}
+	}
 	for name := range r.Commands {
 		if name != "host" {
 			names = append(names, name)
 		}
 	}
-	sort.Strings(names)
+	sort.Strings(names[1:])
 	return names
 }
 func (r *Registry) environment(path string) []string {
@@ -188,6 +213,9 @@ func (r *Registry) Driver(name string, config json.RawMessage, pinnedCommand []s
 		return &Backend{Native: host.Driver{}, Config: config}, nil
 	}
 	if d, ok := r.sandboxDriver(name); ok && len(pinnedCommand) == 0 {
+		return &Backend{Native: d, Config: config}, nil
+	}
+	if d, ok := r.containerDriver(name); ok && len(pinnedCommand) == 0 {
 		return &Backend{Native: d, Config: config}, nil
 	}
 	command := append([]string(nil), pinnedCommand...)

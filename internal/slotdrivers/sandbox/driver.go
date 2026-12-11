@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/regb/workitem/internal/slotdrivers/directory"
+	"github.com/regb/workitem/internal/slotdrivers/ttysession"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 	"golang.org/x/sys/unix"
 )
@@ -483,6 +484,10 @@ func run(ctx context.Context, argv, env []string, dir string, request slotprotoc
 	group := !request.TTY
 	if group {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	} else {
+		// A terminal that is no process's yet, such as one an API client
+		// drives, becomes the process's own, so its size changes reach it.
+		cmd.SysProcAttr = ttysession.Attr(stdio.Stdin)
 	}
 	cmd.WaitDelay = 2 * time.Second
 	if request.StopProcessGroup {

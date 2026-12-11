@@ -167,9 +167,15 @@ func (m Manifest) PlacementProfileName() string {
 // SandboxKind is the slot kind of the process sandbox drivers.
 const SandboxKind = "sandbox"
 
-// BuiltInSandboxDriver reports the slot drivers built into the daemon,
-// which run without a command.
-func BuiltInSandboxDriver(name string) bool { return name == "seatbelt" || name == "bwrap" }
+// BuiltInSlotDriver reports the slot drivers built into the daemon, which
+// run without a command: the process sandboxes and the container drivers.
+func BuiltInSlotDriver(name string) bool {
+	switch name {
+	case "seatbelt", "bwrap", "docker", "apple":
+		return true
+	}
+	return false
+}
 
 // Enclosed reports a claim whose slot encloses its processes: what they
 // reach of the host is what their driver's policy and each exec's grants

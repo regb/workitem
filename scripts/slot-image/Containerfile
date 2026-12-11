@@ -1,0 +1,34 @@
+# The prepared image for container and VM slots (the docker and apple slot
+# drivers): Linux with git, tmux, Nix and the agents wi's bundled drivers run,
+# Claude Code and pi, for a non-root user. wi copies its own build in at
+# each launch; agents' credentials come in through a placement profile's
+# pass_environment, never in the image.
+#
+# Build it with scripts/build-slot-image.
+FROM node:22-bookworm-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      bash ca-certificates curl git less openssh-client procps ripgrep tmux xz-utils \
+ && rm -rf /var/lib/apt/lists/*
+
+# Agents run as wi (uid 1000), not root: the image's node user, renamed.
+RUN usermod --login wi --home /home/wi --move-home node \
+ && groupmod --new-name wi node \
+ && mkdir -m 0755 /nix && chown wi:wi /nix
+
+USER wi
+ENV USER=wi HOME=/home/wi \
+    PATH=/home/wi/.local/bin:/home/wi/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin
+WORKDIR /home/wi
+
+# Nix, single-user, so that a repository's flake can provide its toolchain.
+RUN curl -fsSL https://nixos.org/nix/install | sh -s -- --no-daemon \
+ && mkdir -p .config/nix \
+ && echo "experimental-features = nix-command flakes" > .config/nix/nix.conf
+
+ARG CLAUDE_CODE_VERSION=latest
+ARG PI_VERSION=latest
+RUN npm config set prefix /home/wi/.local \
+ && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@earendil-works/pi-coding-agent@${PI_VERSION}" \
+ && npm cache clean --force
