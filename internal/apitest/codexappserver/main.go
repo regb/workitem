@@ -24,12 +24,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/regb/workitem/internal/agentdriver/codex/websocket"
 )
 
 func version() string {
@@ -51,12 +54,47 @@ func main() {
 		fmt.Println("Invoked: " + strings.TrimSpace(string(prompt)))
 		return
 	}
+	if len(args) > 0 && args[0] == "resume" {
+		os.Exit(tui(args[1:]))
+	}
 	if len(args) == 0 || args[0] != "app-server" {
 		fmt.Fprintln(os.Stderr, "fake codex: unsupported command", args)
 		os.Exit(2)
 	}
-	s := &server{threads: map[string]*thread{}, out: bufio.NewWriter(os.Stdout), waiting: map[string]chan json.RawMessage{}}
-	s.serve(os.Stdin)
+	s := &server{clients: map[*client]bool{}, threads: map[string]*thread{}, waiting: map[string]chan json.RawMessage{}}
+	for i, arg := range args {
+		if arg == "--listen" && i+1 < len(args) {
+			logCall("listen", map[string]any{"args": args[1:]})
+			s.listen(strings.TrimPrefix(args[i+1], "unix://"))
+			return
+		}
+	}
+	s.serve(&client{out: bufio.NewWriter(os.Stdout)}, os.Stdin)
+}
+
+// listen serves WebSocket clients on a unix socket until terminated.
+func (s *server) listen(path string) {
+	_ = os.Remove(path)
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake codex:", err)
+		os.Exit(1)
+	}
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			ws, err := websocket.Accept(conn)
+			if err != nil {
+				conn.Close()
+				return
+			}
+			defer ws.Close()
+			s.serve(&client{out: ws}, ws)
+		}()
+	}
 }
 
 func logCall(method string, params any) {
@@ -83,8 +121,7 @@ type message struct {
 
 type server struct {
 	mu      sync.Mutex
-	outMu   sync.Mutex
-	out     *bufio.Writer
+	clients map[*client]bool
 	threads map[string]*thread
 	skills  []string
 	next    int
@@ -104,24 +141,47 @@ type activeTurn struct {
 	once    sync.Once
 }
 
-func (s *server) write(m any) {
+// client is one connection: standard input and output, or a WebSocket
+// on the socket the server listens on.
+type client struct {
+	mu  sync.Mutex
+	out io.Writer
+}
+
+func (c *client) write(m any) {
 	data, _ := json.Marshal(m)
-	s.outMu.Lock()
-	defer s.outMu.Unlock()
-	s.out.Write(append(data, '\n'))
-	s.out.Flush()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.out.Write(append(data, '\n'))
+	if f, ok := c.out.(interface{ Flush() error }); ok {
+		f.Flush()
+	}
+}
+
+func (c *client) respond(id json.RawMessage, result any) {
+	c.write(map[string]any{"id": id, "result": result})
+}
+
+func (c *client) fail(id json.RawMessage, code int, text string) {
+	c.write(map[string]any{"id": id, "error": map[string]any{"code": code, "message": text}})
+}
+
+// write sends to every client, as Codex sends a thread's notifications
+// and requests to every client subscribed to it.
+func (s *server) write(m any) {
+	s.mu.Lock()
+	clients := make([]*client, 0, len(s.clients))
+	for c := range s.clients {
+		clients = append(clients, c)
+	}
+	s.mu.Unlock()
+	for _, c := range clients {
+		c.write(m)
+	}
 }
 
 func (s *server) notify(method string, params any) {
 	s.write(map[string]any{"method": method, "params": params})
-}
-
-func (s *server) respond(id json.RawMessage, result any) {
-	s.write(map[string]any{"id": id, "result": result})
-}
-
-func (s *server) fail(id json.RawMessage, code int, text string) {
-	s.write(map[string]any{"id": id, "error": map[string]any{"code": code, "message": text}})
 }
 
 // request asks the client; its answer arrives on the channel.
@@ -136,7 +196,15 @@ func (s *server) request(method string, params any) (string, chan json.RawMessag
 	return id, ch
 }
 
-func (s *server) serve(in io.Reader) {
+func (s *server) serve(c *client, in io.Reader) {
+	s.mu.Lock()
+	s.clients[c] = true
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.clients, c)
+		s.mu.Unlock()
+	}()
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 1<<20), 64<<20)
 	for scanner.Scan() {
@@ -162,7 +230,7 @@ func (s *server) serve(in io.Reader) {
 		if len(m.ID) == 0 {
 			continue
 		}
-		s.handle(m)
+		s.handle(c, m)
 	}
 }
 
@@ -195,17 +263,17 @@ func (t *thread) summary() map[string]any {
 	return map[string]any{"id": t.id, "path": t.path, "cwd": t.cwd, "status": map[string]string{"type": "idle"}, "historyMode": "paginated", "turns": []any{}}
 }
 
-func (s *server) handle(m message) {
+func (s *server) handle(c *client, m message) {
 	var p map[string]any
 	_ = json.Unmarshal(m.Params, &p)
 	str := func(key string) string { v, _ := p[key].(string); return v }
 	switch m.Method {
 	case "initialize":
-		s.respond(m.ID, map[string]any{"userAgent": "wi/" + version() + " (fake)", "codexHome": home(), "platformFamily": "unix", "platformOs": "macos"})
+		c.respond(m.ID, map[string]any{"userAgent": "wi/" + version() + " (fake)", "codexHome": home(), "platformFamily": "unix", "platformOs": "macos"})
 	case "account/login/start":
-		s.respond(m.ID, map[string]any{"type": str("type")})
+		c.respond(m.ID, map[string]any{"type": str("type")})
 	case "account/read":
-		s.respond(m.ID, map[string]any{"account": nil, "requiresOpenaiAuth": true})
+		c.respond(m.ID, map[string]any{"account": nil, "requiresOpenaiAuth": true})
 	case "skills/extraRoots/set":
 		roots, _ := p["extraRoots"].([]any)
 		s.mu.Lock()
@@ -214,7 +282,7 @@ func (s *server) handle(m message) {
 			s.skills = append(s.skills, fmt.Sprint(r))
 		}
 		s.mu.Unlock()
-		s.respond(m.ID, map[string]any{})
+		c.respond(m.ID, map[string]any{})
 	case "model/list":
 		efforts := func(levels ...string) []map[string]string {
 			out := []map[string]string{}
@@ -223,7 +291,7 @@ func (s *server) handle(m message) {
 			}
 			return out
 		}
-		s.respond(m.ID, map[string]any{"data": []any{
+		c.respond(m.ID, map[string]any{"data": []any{
 			map[string]any{"id": "gpt-fast", "model": "gpt-fast", "displayName": "GPT Fast", "description": "Fast", "hidden": false, "isDefault": true, "defaultReasoningEffort": "medium", "supportedReasoningEfforts": efforts("low", "medium", "high"), "inputModalities": []string{"text", "image"}},
 			map[string]any{"id": "gpt-deep", "model": "gpt-deep", "displayName": "GPT Deep", "description": "Deep", "hidden": false, "isDefault": false, "defaultReasoningEffort": "high", "supportedReasoningEfforts": efforts("low", "medium", "high", "xhigh", "max", "ultra"), "inputModalities": []string{"text"}},
 		}, "nextCursor": nil})
@@ -232,7 +300,7 @@ func (s *server) handle(m message) {
 		at := time.Now()
 		dir := filepath.Join(home(), "sessions", at.Format("2006"), at.Format("01"), at.Format("02"))
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			s.fail(m.ID, -32603, err.Error())
+			c.fail(m.ID, -32603, err.Error())
 			return
 		}
 		t := &thread{id: id, path: filepath.Join(dir, "rollout-"+at.Format("2006-01-02T15-04-05")+"-"+id+".jsonl"), cwd: str("cwd"), model: str("model"), instructions: str("developerInstructions")}
@@ -245,21 +313,26 @@ func (s *server) handle(m message) {
 		s.mu.Lock()
 		s.threads[id] = t
 		s.mu.Unlock()
-		s.respond(m.ID, map[string]any{"thread": t.summary(), "model": t.model, "reasoningEffort": nullable(t.effort)})
+		c.respond(m.ID, map[string]any{"thread": t.summary(), "model": t.model, "reasoningEffort": nullable(t.effort)})
 		s.notify("thread/started", map[string]any{"thread": t.summary()})
 	case "thread/inject_items":
 		t := s.thread(str("threadId"))
 		if t == nil {
-			s.fail(m.ID, -32600, "thread not found")
+			c.fail(m.ID, -32600, "thread not found")
 			return
 		}
 		if _, err := os.Stat(t.path); err != nil {
 			t.record("session_meta", map[string]any{"id": t.id, "session_id": t.id, "timestamp": now(), "cwd": t.cwd, "originator": "wi", "cli_version": version()})
 		}
 		t.record("response_item", map[string]any{"type": "message", "role": "developer", "content": []any{}})
-		s.respond(m.ID, map[string]any{})
+		c.respond(m.ID, map[string]any{})
 	case "thread/resume":
 		id := str("threadId")
+		// Another client joining a loaded thread shares it.
+		if t := s.thread(id); t != nil {
+			c.respond(m.ID, map[string]any{"thread": t.summary(), "model": t.model, "reasoningEffort": nullable(t.effort)})
+			return
+		}
 		var path string
 		_ = filepath.Walk(filepath.Join(home(), "sessions"), func(p string, info os.FileInfo, err error) error {
 			if err == nil && strings.HasSuffix(p, "-"+id+".jsonl") {
@@ -268,7 +341,7 @@ func (s *server) handle(m message) {
 			return nil
 		})
 		if path == "" {
-			s.fail(m.ID, -32600, "no rollout found for thread id "+id)
+			c.fail(m.ID, -32600, "no rollout found for thread id "+id)
 			return
 		}
 		t := &thread{id: id, path: path, cwd: str("cwd"), model: str("model"), instructions: str("developerInstructions")}
@@ -281,11 +354,11 @@ func (s *server) handle(m message) {
 		s.mu.Lock()
 		s.threads[id] = t
 		s.mu.Unlock()
-		s.respond(m.ID, map[string]any{"thread": t.summary(), "model": t.model, "reasoningEffort": nullable(t.effort)})
+		c.respond(m.ID, map[string]any{"thread": t.summary(), "model": t.model, "reasoningEffort": nullable(t.effort)})
 	case "turn/start":
 		t := s.thread(str("threadId"))
 		if t == nil {
-			s.fail(m.ID, -32600, "thread not found")
+			c.fail(m.ID, -32600, "thread not found")
 			return
 		}
 		changed := false
@@ -299,7 +372,7 @@ func (s *server) handle(m message) {
 		s.mu.Lock()
 		t.turn = turn
 		s.mu.Unlock()
-		s.respond(m.ID, map[string]any{"turn": map[string]any{"id": turn.id, "status": "inProgress", "items": []any{}}})
+		c.respond(m.ID, map[string]any{"turn": map[string]any{"id": turn.id, "status": "inProgress", "items": []any{}}})
 		if changed {
 			s.notify("thread/settings/updated", map[string]any{"threadId": t.id, "threadSettings": map[string]any{"model": t.model, "reasoningEffort": nullable(t.effort)}})
 		}
@@ -307,21 +380,21 @@ func (s *server) handle(m message) {
 	case "turn/steer":
 		t := s.thread(str("threadId"))
 		if t == nil || t.turn == nil || t.turn.id != str("expectedTurnId") {
-			s.fail(m.ID, -32600, "no active turn to steer")
+			c.fail(m.ID, -32600, "no active turn to steer")
 			return
 		}
 		t.turn.steer <- inputText(p["input"]) + "\x00" + str("clientUserMessageId")
-		s.respond(m.ID, map[string]any{"turnId": t.turn.id})
+		c.respond(m.ID, map[string]any{"turnId": t.turn.id})
 	case "turn/interrupt":
 		t := s.thread(str("threadId"))
 		if t == nil || t.turn == nil || t.turn.id != str("turnId") {
-			s.fail(m.ID, -32600, "no active turn")
+			c.fail(m.ID, -32600, "no active turn")
 			return
 		}
 		t.turn.once.Do(func() { close(t.turn.stopped) })
-		s.respond(m.ID, map[string]any{})
+		c.respond(m.ID, map[string]any{})
 	default:
-		s.fail(m.ID, -32601, "method not found: "+m.Method)
+		c.fail(m.ID, -32601, "method not found: "+m.Method)
 	}
 }
 

@@ -40,6 +40,7 @@ type harness struct {
 	request protocol.LaunchRequest
 	ready   protocol.Ready
 	done    chan error
+	ended   chan struct{}
 	mu      sync.Mutex
 	events  []protocol.RuntimeEvent
 	next    int
@@ -58,7 +59,7 @@ func socketDir(t *testing.T) string {
 func startRuntime(t *testing.T, config Config, locator string, env map[string]string, configure func(*protocol.LaunchRequest)) *harness {
 	t.Helper()
 	dir := socketDir(t)
-	h := &harness{t: t, done: make(chan error, 1)}
+	h := &harness{t: t, done: make(chan error, 1), ended: make(chan struct{})}
 	events, err := protocol.ListenEvents(filepath.Join(dir, "events.sock"))
 	if err != nil {
 		t.Fatal(err)
@@ -85,6 +86,7 @@ func startRuntime(t *testing.T, config Config, locator string, env map[string]st
 	ready := make(chan protocol.Ready, 1)
 	go func() {
 		h.done <- launch(ctx, h.request, config, func(r protocol.Ready) error { ready <- r; return nil })
+		close(h.ended)
 	}()
 	select {
 	case h.ready = <-ready:
@@ -96,7 +98,7 @@ func startRuntime(t *testing.T, config Config, locator string, env map[string]st
 	t.Cleanup(func() {
 		cancel()
 		select {
-		case <-h.done:
+		case <-h.ended:
 		case <-time.After(10 * time.Second):
 		}
 	})

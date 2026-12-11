@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,8 @@ import (
 
 	protocol "github.com/regb/workitem/agentdriver/protocol"
 	"github.com/regb/workitem/internal/agentdriver/acp"
+	"github.com/regb/workitem/internal/agentdriver/codex/websocket"
+	"github.com/regb/workitem/internal/nofollow"
 )
 
 const (
@@ -22,6 +25,8 @@ const (
 	callTimeout = 30 * time.Second
 	// stopGrace is how long Codex gets to exit after its input closes.
 	stopGrace = 3 * time.Second
+	// listenTimeout bounds how long Codex takes to listen on its socket.
+	listenTimeout = 30 * time.Second
 	// materializeNote is the developer message that makes a new thread's
 	// rollout exist before its first turn, so a later runtime can resume it.
 	materializeNote = "wi session started."
@@ -37,8 +42,9 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 		}
 		return err
 	}
-	if r.Runtime.Mode != protocol.ModeHeadless {
-		return fail(fmt.Errorf("Codex runs only headless"))
+	tui := r.Runtime.Mode == protocol.ModeTUI
+	if r.Runtime.Mode != protocol.ModeHeadless && !tui {
+		return fail(fmt.Errorf("unsupported Codex runtime mode %q", r.Runtime.Mode))
 	}
 	if !filepath.IsAbs(r.Runtime.CWD) || !filepath.IsAbs(r.Conversation.Locator) {
 		return fail(fmt.Errorf("Codex requires absolute workspace and conversation paths"))
@@ -55,8 +61,18 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 	if err != nil {
 		return fail(err)
 	}
-	rt := &runtime{request: r, config: c, seen: map[string]error{}, reported: map[string]string{}}
-	rt.home, err = makeOverlay(homeOptions{Environment: env, CWD: r.Runtime.CWD, Trusted: r.ProjectTrusted, Skills: r.Skills})
+	rt := &runtime{request: r, config: c, seen: map[string]error{}, reported: map[string]string{}, log: os.Stderr}
+	if tui {
+		// The pane is the TUI's: Codex's output and wi's notes go to the
+		// runtime's log.
+		log, err := openRuntimeLog(r)
+		if err != nil {
+			return fail(err)
+		}
+		defer log.Close()
+		rt.log = log
+	}
+	rt.home, err = makeOverlay(homeOptions{Environment: env, CWD: r.Runtime.CWD, Trusted: r.ProjectTrusted, Skills: r.Skills, TUI: tui})
 	if err != nil {
 		return fail(fmt.Errorf("prepare the Codex home: %w", err))
 	}
@@ -64,7 +80,7 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 	// The locator gets every line Codex wrote, whatever ends the runtime.
 	defer func() {
 		if err := rt.mirror.close(); err != nil {
-			fmt.Fprintf(os.Stderr, "wi: save the Codex conversation: %v\n", err)
+			fmt.Fprintf(rt.log, "wi: save the Codex conversation: %v\n", err)
 		}
 	}()
 	codexEnv := codexEnvironment(env, rt.home.Home)
@@ -76,7 +92,7 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 		return fail(err)
 	}
 	if compareVersions(version, testedVersion) > 0 {
-		fmt.Fprintf(os.Stderr, "wi: Codex %s is newer than %s, the latest version wi was tested with\n", version, testedVersion)
+		fmt.Fprintf(rt.log, "wi: Codex %s is newer than %s, the latest version wi was tested with\n", version, testedVersion)
 	}
 	if rt.control, err = protocol.ListenControl(r.Runtime.ControlSocketPath); err != nil {
 		return fail(err)
@@ -96,6 +112,13 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 	for _, override := range c.Overrides {
 		args = append(args, "-c", override)
 	}
+	// In a terminal, the app server listens on a socket that both wi and
+	// Codex's TUI join; Codex keeps the socket short behind a link.
+	socket := filepath.Join(filepath.Dir(r.Runtime.ControlSocketPath), "codex.sock")
+	if tui {
+		_ = os.Remove(socket)
+		args = append(args, "--listen", "unix://"+socket)
+	}
 	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.Dir = r.Runtime.CWD
 	cmd.Env = codexEnv
@@ -108,8 +131,14 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 	if err != nil {
 		return fail(err)
 	}
-	rt.stderr = &tail{out: func(p []byte) { _, _ = os.Stderr.Write(p) }}
+	rt.stderr = &tail{out: func(p []byte) { _, _ = rt.log.Write(p) }}
 	cmd.Stderr = rt.stderr
+	if tui {
+		// Only a socket client speaks the protocol; standard output is
+		// diagnostics, kept with them.
+		stdout.Close()
+		cmd.Stdout = rt.stderr
+	}
 	if err := cmd.Start(); err != nil {
 		return fail(err)
 	}
@@ -119,6 +148,9 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 	go func() { waitErr = cmd.Wait(); close(exited) }()
 	stop := func() {
 		_ = stdin.Close()
+		if tui {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		}
 		select {
 		case <-exited:
 		case <-time.After(stopGrace):
@@ -130,7 +162,19 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 		stop()
 		_ = rt.mirror.sync()
 	}()
-	rt.conn = acp.NewConn(stdout, stdin, 4096, nil)
+	if tui {
+		ws, err := dialAppServer(ctx, socket, exited)
+		if err != nil {
+			if summary := rt.stderr.summary(); summary != "" {
+				err = fmt.Errorf("%w\n%s", err, summary)
+			}
+			return fail(err)
+		}
+		defer ws.Close()
+		rt.conn = acp.NewConn(ws, ws, 4096, nil)
+	} else {
+		rt.conn = acp.NewConn(stdout, stdin, 4096, nil)
+	}
 	ready, err := rt.start(ctx, version)
 	if err != nil {
 		if summary := rt.stderr.summary(); summary != "" {
@@ -139,11 +183,108 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 		return fail(err)
 	}
 	ready.BackendPath = executable
+	ready.Capabilities.Headless, ready.Capabilities.NativeTUI = !tui, tui
 	replied = true
 	if err := reply(ready); err != nil {
 		return err
 	}
-	return rt.loop(ctx, exited, func() error { return waitErr })
+	var tuiExited <-chan struct{}
+	var tuiErr func() error
+	if tui {
+		view, err := startTUI(executable, rt.thread, socket, r.Runtime.CWD, codexEnv)
+		if err != nil {
+			rt.emit(protocol.RuntimeEvent{Type: protocol.EventRuntimeFailed, Failed: true, ReasonCode: "runtime_stopped"})
+			return fmt.Errorf("start the Codex TUI: %w", err)
+		}
+		defer view.stop()
+		tuiExited, tuiErr = view.exited, view.err
+	}
+	return rt.loop(ctx, exited, func() error { return waitErr }, tuiExited, tuiErr)
+}
+
+// openRuntimeLog opens the runtime's private log.
+func openRuntimeLog(r protocol.LaunchRequest) (*os.File, error) {
+	path := r.Runtime.LogPath
+	if path == "" {
+		path = filepath.Join(filepath.Dir(r.Runtime.ControlSocketPath), "runtime.log")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("create the Codex runtime log directory: %w", err)
+	}
+	log, err := nofollow.OpenLog(path)
+	if err != nil {
+		return nil, fmt.Errorf("open the Codex runtime log: %w", err)
+	}
+	return log, nil
+}
+
+// dialAppServer joins the app server once it listens, through the link
+// Codex puts at the socket's path, which keeps the real path short.
+func dialAppServer(ctx context.Context, socket string, exited <-chan struct{}) (*websocket.Conn, error) {
+	deadline := time.Now().Add(listenTimeout)
+	for {
+		if target, err := filepath.EvalSymlinks(socket); err == nil {
+			dialCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			ws, err := websocket.Dial(dialCtx, target)
+			cancel()
+			if err == nil {
+				return ws, nil
+			}
+		}
+		select {
+		case <-exited:
+			return nil, fmt.Errorf("Codex exited before it listened on %s", socket)
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("Codex did not listen on %s", socket)
+		}
+	}
+}
+
+// tuiStdio is the terminal Codex's TUI runs in: the driver's own, which is
+// the pane. Tests replace it.
+var tuiStdio = func() (io.Reader, io.Writer, io.Writer) { return os.Stdin, os.Stdout, os.Stderr }
+
+// terminalView is Codex's TUI, attached to the runtime's app server.
+type terminalView struct {
+	cmd    *exec.Cmd
+	exited chan struct{}
+	result error
+}
+
+func (v *terminalView) err() error { return v.result }
+
+// startTUI runs `codex resume THREAD --remote` in the driver's terminal.
+func startTUI(executable, thread, socket, cwd string, env []string) (*terminalView, error) {
+	cmd := exec.Command(executable, "resume", thread, "--remote", "unix://"+socket, "-C", cwd)
+	cmd.Dir = cwd
+	cmd.Env = env
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = tuiStdio()
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	v := &terminalView{cmd: cmd, exited: make(chan struct{})}
+	go func() { v.result = cmd.Wait(); close(v.exited) }()
+	return v, nil
+}
+
+// stop ends the TUI when the runtime ends first.
+func (v *terminalView) stop() {
+	select {
+	case <-v.exited:
+		return
+	default:
+	}
+	_ = v.cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-v.exited:
+	case <-time.After(stopGrace):
+		_ = v.cmd.Process.Kill()
+		<-v.exited
+	}
 }
 
 func eventEmitter(ctx context.Context, r protocol.LaunchRequest) func(protocol.RuntimeEvent) {
@@ -176,6 +317,9 @@ type runtime struct {
 	home    *overlay
 	mirror  *mirror
 	stderr  *tail
+	// log is where Codex's output and wi's notes go: the driver's standard
+	// error, or in a terminal the runtime's log.
+	log     io.Writer
 	control *protocol.ControlServer
 	content *protocol.ContentServer
 	emitFn  func(protocol.RuntimeEvent)
@@ -396,7 +540,7 @@ func authHint(err error) error {
 }
 
 // loop serves controls and the agent until the runtime stops.
-func (rt *runtime) loop(ctx context.Context, exited <-chan struct{}, exitErr func() error) error {
+func (rt *runtime) loop(ctx context.Context, exited <-chan struct{}, exitErr func() error, tuiExited <-chan struct{}, tuiErr func() error) error {
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -410,6 +554,20 @@ func (rt *runtime) loop(ctx context.Context, exited <-chan struct{}, exitErr fun
 				return nil
 			}
 			return rt.exitFailure(exitErr())
+		case <-tuiExited:
+			// Leaving Codex's TUI ends the runtime, as leaving any agent's
+			// does; a turn still running is interrupted first.
+			if rt.stopping {
+				return nil
+			}
+			rt.stopping = true
+			rt.publishStatus()
+			rt.shutdown(ctx)
+			if err := tuiErr(); err != nil {
+				rt.emit(protocol.RuntimeEvent{Type: protocol.EventRuntimeFailed, Failed: true, ReasonCode: "runtime_stopped"})
+				return fmt.Errorf("the Codex TUI exited: %v", err)
+			}
+			return nil
 		case <-rt.conn.Done():
 			if rt.stopping {
 				return nil
@@ -456,7 +614,7 @@ func (rt *runtime) exitFailure(err error) error {
 // syncMirror copies what Codex wrote to the locator.
 func (rt *runtime) syncMirror() {
 	if err := rt.mirror.sync(); err != nil {
-		fmt.Fprintf(os.Stderr, "wi: save the Codex conversation: %v\n", err)
+		fmt.Fprintf(rt.log, "wi: save the Codex conversation: %v\n", err)
 	}
 }
 
@@ -753,7 +911,7 @@ func (rt *runtime) settle(ctx context.Context, status string, turnError *wireErr
 	rt.turn = nil
 	// History holds the turn before wi hears it ended.
 	if err := rt.mirror.flush(); err != nil {
-		fmt.Fprintf(os.Stderr, "wi: save the Codex conversation: %v\n", err)
+		fmt.Fprintf(rt.log, "wi: save the Codex conversation: %v\n", err)
 	}
 	failure := turnError
 	if failure == nil {

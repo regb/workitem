@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -483,6 +486,48 @@ func TestVersions(t *testing.T) {
 	}{{"codex-cli 0.177.1", true}, {"0.177.0", true}, {"codex-cli 0.178.2", true}, {"1.0.0", true}, {"codex-cli 0.176.9", false}, {"codex-cli 0.160.0", false}, {"dev", false}} {
 		if err := checkVersion(c.version); (err == nil) != c.ok {
 			t.Errorf("%s: %v", c.version, err)
+		}
+	}
+}
+
+// Overlays of drivers that are gone are removed, with their links but not
+// what the links point to; a live driver's overlay stays.
+func TestStaleOverlaysAreSwept(t *testing.T) {
+	dir := t.TempDir()
+	login := filepath.Join(t.TempDir(), "auth.json")
+	if err := os.WriteFile(login, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	overlayAt := func(name string, pid int) string {
+		root := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Join(root, "home"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(login, filepath.Join(root, "home", "auth.json")); err != nil {
+			t.Fatal(err)
+		}
+		if pid != 0 {
+			if err := os.WriteFile(filepath.Join(root, ownerFile), []byte(fmt.Sprint(pid)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return root
+	}
+	gone := exec.Command("true")
+	if err := gone.Run(); err != nil {
+		t.Fatal(err)
+	}
+	stale := overlayAt(overlayPrefix+"stale", gone.Process.Pid)
+	live := overlayAt(overlayPrefix+"live", os.Getppid())
+	unowned := overlayAt(overlayPrefix+"unowned", 0)
+	other := overlayAt("other-stale", gone.Process.Pid)
+	sweepOverlays(dir)
+	if _, err := os.Lstat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale overlay kept: %v", err)
+	}
+	for _, kept := range []string{live, unowned, other, login} {
+		if _, err := os.Lstat(kept); err != nil {
+			t.Fatalf("%s removed: %v", kept, err)
 		}
 	}
 }

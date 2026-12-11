@@ -109,9 +109,12 @@ func contains(values []string, value string) bool {
 // through the app-server. Model and reasoning change live, from the next
 // turn.
 func RuntimeModes() protocol.RuntimeModes {
-	modes := []protocol.Mode{protocol.ModeHeadless}
+	// Both modes are structured: in a terminal, Codex's TUI and wi are two
+	// clients of one app server.
+	modes := []protocol.Mode{protocol.ModeTUI, protocol.ModeHeadless}
 	return protocol.RuntimeModes{
 		Modes: map[protocol.Mode]protocol.ModeCapabilities{
+			protocol.ModeTUI:      {Control: protocol.ControlStructured, Terminal: true, ImageInput: true},
 			protocol.ModeHeadless: {Control: protocol.ControlStructured, ImageInput: true},
 		},
 		Settings: map[string]protocol.SettingChange{

@@ -6,7 +6,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 
 	toml "github.com/pelletier/go-toml/v2"
 	protocol "github.com/regb/workitem/agentdriver/protocol"
@@ -59,6 +61,39 @@ func (o *overlay) remove() {
 	}
 }
 
+const (
+	overlayPrefix = "wi-codex-"
+	// ownerFile holds the process ID of the driver an overlay belongs to.
+	ownerFile = "owner"
+)
+
+// sweepOverlays removes the overlays of drivers that ended without removing
+// their own, killed with their runtime. Removing an overlay removes its
+// links to the account's login, never what they point to.
+func sweepOverlays(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), overlayPrefix) {
+			continue
+		}
+		root := filepath.Join(dir, entry.Name())
+		data, err := os.ReadFile(filepath.Join(root, ownerFile))
+		if err != nil {
+			continue
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err != nil || pid <= 0 || pid == os.Getpid() {
+			continue
+		}
+		if err := syscall.Kill(pid, 0); errors.Is(err, syscall.ESRCH) {
+			_ = os.RemoveAll(root)
+		}
+	}
+}
+
 // homeOptions is what an overlay is made of.
 type homeOptions struct {
 	// Environment is the launch environment: the host's with wi's over it.
@@ -73,7 +108,8 @@ type homeOptions struct {
 // makeOverlay creates a runtime's Codex home in a private temporary
 // directory, which an enclosing slot also reaches.
 func makeOverlay(o homeOptions) (*overlay, error) {
-	root, err := os.MkdirTemp("", "wi-codex-")
+	sweepOverlays(os.TempDir())
+	root, err := os.MkdirTemp("", overlayPrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +120,9 @@ func makeOverlay(o homeOptions) (*overlay, error) {
 	fail := func(err error) (*overlay, error) {
 		out.remove()
 		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(root, ownerFile), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+		return fail(err)
 	}
 	if err := os.Mkdir(out.Home, 0o700); err != nil {
 		return fail(err)
