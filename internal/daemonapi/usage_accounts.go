@@ -2,8 +2,6 @@ package daemonapi
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"slices"
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
@@ -13,32 +11,32 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// tokenUsageNote says why a setup-token's account has no usage: Claude
-// gives such a token inference only, not the profile scope its usage
-// report needs.
-const tokenUsageNote = "this account's credential is a setup-token, which lets Claude run agents but not read the plan's usage; wi learns the account's limits from its agents' limit notices"
+// noticesOnlyNote says why an account has no usage: none of its
+// credentials can read it on the daemon's host. All of an account's
+// credentials share its quota, so its agents' limit notices tell it.
+const noticesOnlyNote = "none of this account's credentials can read its plan's usage on the daemon's host (a setup-token lets Claude run agents, not read usage); its limits are known only from its agents' limit notices. A native or configuration directory login on a host placement would read them for the whole account"
 
-// usageCredential is the credential the daemon checks an account's usage
-// with on its own host: the one on a host placement, else any token.
+// usageCredential is the credential the daemon reads an account's usage
+// with on its own host, for the whole account, since all its credentials
+// share its quota: a native or configuration directory one on a host
+// placement without isolation. A token cannot read usage.
 func usageCredential(account model.Account, placements model.PlacementProfiles) (model.AccountCredential, bool) {
-	var token *model.AccountCredential
-	for i, c := range account.Credentials {
+	for _, c := range account.Credentials {
+		if c.Kind != model.CredentialNative && c.Kind != model.CredentialConfigDir {
+			continue
+		}
 		if p, ok := placements.Find(c.Placement); ok && p.Driver == "host" && (p.Isolation == "" || p.Isolation == "none") {
 			return c, true
 		}
-		if c.Kind == model.CredentialToken && token == nil {
-			token = &account.Credentials[i]
-		}
-	}
-	if token != nil {
-		return *token, true
 	}
 	return model.AccountCredential{}, false
 }
 
-// checkAccountUsage checks each account's usage with the credential it
-// has on the daemon's host. A native one is the provider's own login,
-// whose quota defaults already holds. Every result names its account.
+// checkAccountUsage checks each account's usage with a credential it has
+// on the daemon's host that can read it. A native one is the provider's
+// own login, whose quota defaults already holds. Every result names its
+// account; one with no such credential says its limits come only from its
+// agents' limit notices.
 func (s *Server) checkAccountUsage(ctx context.Context, spec plugin.Spec, refresh bool, defaults []*v1.UsageQuota) []*v1.UsageQuota {
 	accounts, err := s.Local.Accounts(ctx)
 	if err != nil || len(accounts.Accounts) == 0 {
@@ -59,7 +57,7 @@ func (s *Server) checkAccountUsage(ctx context.Context, spec plugin.Spec, refres
 		}
 		credential, ok := usageCredential(account, placements)
 		if !ok {
-			unknown("the account has no credential the daemon can check usage with on its host: give it one on a host placement, or a token")
+			unknown(noticesOnlyNote)
 			continue
 		}
 		set := map[string]string{support.TokenVariable: "", support.ConfigDirVariable: ""}
@@ -76,24 +74,6 @@ func (s *Server) checkAccountUsage(ctx context.Context, spec plugin.Spec, refres
 			continue
 		case model.CredentialConfigDir:
 			set[support.ConfigDirVariable] = credential.ConfigDir
-		case model.CredentialToken:
-			if s.App == nil || s.App.Secrets == nil {
-				unknown("the daemon has no secret store")
-				continue
-			}
-			values, err := s.App.Secrets.Resolve(map[string]string{support.TokenVariable: credential.Secret})
-			if err != nil {
-				unknown(fmt.Sprintf("the account's token on placement %s is not readable: %v", credential.Placement, err))
-				continue
-			}
-			dir := s.App.AccountConfigDir(account.Provider, account.Name)
-			if dir == "" || os.MkdirAll(dir, 0o700) != nil {
-				unknown("the daemon cannot prepare the account's configuration directory")
-				continue
-			}
-			set[support.TokenVariable], set[support.ConfigDirVariable] = values[support.TokenVariable], dir
-		default:
-			continue
 		}
 		args := []string{"--json", "show", "--provider", account.Provider}
 		if refresh {
@@ -111,9 +91,6 @@ func (s *Server) checkAccountUsage(ctx context.Context, spec plugin.Spec, refres
 			}
 			quota := usageQuota(result)
 			quota.AccountName = account.ID()
-			if credential.Kind == model.CredentialToken && quota.ErrorCode != "" {
-				quota.ErrorMessage = tokenUsageNote + " (Claude said: " + quota.ErrorMessage + ")"
-			}
 			out = append(out, quota)
 			found = true
 		}

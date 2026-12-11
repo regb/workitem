@@ -282,19 +282,25 @@ func TestUsageBlockerWaitsOnItsAccount(t *testing.T) {
 	}
 }
 
-// The daemon checks each account's usage with the credential it has on its
-// own host: a native one is the provider's own login, a configuration
-// directory is that directory, and a token runs in the account's own
-// directory, saying plainly when Claude gives a setup-token no usage. An
-// account with nothing the daemon can use says so.
+// The daemon checks each account's usage with a credential it has on its
+// own host that can read it, for the whole account: a native one is the
+// provider's own login, a configuration directory is that directory. A
+// token cannot read usage: an account with tokens only, or nothing, says
+// plainly that its limits come only from its agents' limit notices.
 func TestAccountUsageIsCheckedWithEachAccountsCredential(t *testing.T) {
 	f := apitest.New(t)
 	ctx := context.Background()
 	value := testSecret(t, "usage")
 	dir := t.TempDir()
-	for _, account := range []string{"claude/main", "claude/dir", "claude/token", "claude/none"} {
+	for _, account := range []string{"claude/main", "claude/dir", "claude/token", "claude/none", "claude/mixed"} {
 		call(t, f.Clients.Accounts.PutAccount, &v1.PutAccountRequest{Account: account})
 	}
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "second", Driver: "host"}})
+	mixedDir := t.TempDir()
+	// A token listed first, on a host placement, does not hide the
+	// configuration directory that can read the account's usage.
+	call(t, f.Clients.Accounts.SetAccountCredential, &v1.SetAccountCredentialRequest{Account: "claude/mixed", Placement: "local", Credential: &v1.SetAccountCredentialRequest_Token{Token: []byte(value)}})
+	call(t, f.Clients.Accounts.SetAccountCredential, &v1.SetAccountCredentialRequest{Account: "claude/mixed", Placement: "second", Credential: &v1.SetAccountCredentialRequest_ConfigDir{ConfigDir: mixedDir}})
 	call(t, f.Clients.Accounts.SetAccountCredential, &v1.SetAccountCredentialRequest{Account: "claude/main", Placement: "local", Credential: &v1.SetAccountCredentialRequest_Native{Native: true}})
 	call(t, f.Clients.Accounts.SetAccountCredential, &v1.SetAccountCredentialRequest{Account: "claude/dir", Placement: "local", Credential: &v1.SetAccountCredentialRequest_ConfigDir{ConfigDir: dir}})
 	call(t, f.Clients.Accounts.SetAccountCredential, &v1.SetAccountCredentialRequest{Account: "claude/token", Placement: "local", Credential: &v1.SetAccountCredentialRequest_Token{Token: []byte(value)}})
@@ -321,12 +327,19 @@ func TestAccountUsageIsCheckedWithEachAccountsCredential(t *testing.T) {
 	if q := quotas["claude/dir"]; q == nil || q.GetWindows()[0].GetRemainingPercent() != 42 || runs[dir] == nil || runs[dir]["CLAUDE_CODE_OAUTH_TOKEN"] != "" {
 		t.Fatalf("configuration directory account: %v, runs %v", q, runs)
 	}
-	managed := f.App().AccountConfigDir("claude", "token")
-	if q := quotas["claude/token"]; q == nil || q.ErrorCode == "" || !strings.Contains(q.ErrorMessage, "setup-token") || runs[managed]["CLAUDE_CODE_OAUTH_TOKEN"] != value {
-		t.Fatalf("token account: %v, runs %v", q, runs)
+	if q := quotas["claude/mixed"]; q == nil || q.ErrorCode != "" || q.GetWindows()[0].GetRemainingPercent() != 42 || runs[mixedDir] == nil || runs[mixedDir]["CLAUDE_CODE_OAUTH_TOKEN"] != "" {
+		t.Fatalf("account with a token and a configuration directory: %v, runs %v", q, runs)
 	}
-	if q := quotas["claude/none"]; q == nil || q.ErrorCode == "" || !strings.Contains(q.ErrorMessage, "no credential") {
+	if q := quotas["claude/token"]; q == nil || q.ErrorCode == "" || !strings.Contains(q.ErrorMessage, "known only from its agents' limit notices") {
+		t.Fatalf("token account: %v", q)
+	}
+	for _, set := range runs {
+		if set["CLAUDE_CODE_OAUTH_TOKEN"] != "" {
+			t.Fatalf("usage was read with a token: %v", runs)
+		}
+	}
+	if q := quotas["claude/none"]; q == nil || q.ErrorCode == "" || !strings.Contains(q.ErrorMessage, "limit notices") {
 		t.Fatalf("account without credentials: %v", q)
 	}
-	noValueSaid(t, value, &v1.GetUsageResponse{Quotas: []*v1.UsageQuota{quotas["claude/main"], quotas["claude/dir"], quotas["claude/token"], quotas["claude/none"]}})
+	noValueSaid(t, value, &v1.GetUsageResponse{Quotas: []*v1.UsageQuota{quotas["claude/main"], quotas["claude/dir"], quotas["claude/token"], quotas["claude/none"], quotas["claude/mixed"]}})
 }

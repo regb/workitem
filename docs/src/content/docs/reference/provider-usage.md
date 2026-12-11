@@ -135,7 +135,7 @@ All native queries run outside the operator's checkout, with bounded subprocess 
 
 ## Accounts
 
-`wi usage` reads the logins of the user who runs it. The daemon also checks the quota of each [account](../../concepts/agents/#accounts), with the credential the account has on the daemon's host: the one on a placement without isolation, otherwise any token. A native credential is the provider's own login, already in `wi usage`. A configuration directory is read as `CLAUDE_CONFIG_DIR`. A token runs Claude's usage command in the account's own configuration directory, with the token in `CLAUDE_CODE_OAUTH_TOKEN`; the cache key is that directory, so accounts never share a cached result.
+`wi usage` reads the logins of the user who runs it. The daemon also checks the quota of each [account](../../concepts/agents/#accounts), with a credential the account has on the daemon's host that can read it: a native or configuration directory credential on a host placement without isolation, such as `local`. All of an account's credentials share its quota, so that one reading serves the whole account, its agents on other placements and their usage blockers included. A native credential is the provider's own login, already in `wi usage`. A configuration directory is read as `CLAUDE_CONFIG_DIR`; the cache key is that directory, so accounts never share a cached result.
 
 ```bash
 wi account usage
@@ -143,7 +143,7 @@ wi account usage claude/second --refresh
 wi account usage --json
 ```
 
-The results come from the daemon's `GetUsage`, where each account's quota carries its `account_name`. A Claude setup-token is limited to inference (`user:inference`): it runs agents but cannot read the plan's usage, which needs the profile scope. Such an account reports its quota as unknown and says why; wi then learns its limits from its agents' limit notices, whose reset the item's usage blocker waits for. An account with no credential the daemon can use on its host says so.
+The results come from the daemon's `GetUsage`, where each account's quota carries its `account_name`. A Claude setup-token is limited to inference (`user:inference`): it runs agents but cannot read the plan's usage, which needs the profile scope. An account whose credentials can none read usage, setup-tokens only for example, reports its quota as unknown and says plainly that its limits are known only from its agents' limit notices, whose reset the item's usage blocker waits for. wi does not run the usage command with a token. Give such an account a native or configuration directory credential on a host placement to read its usage.
 
 ## Caching and identity
 
