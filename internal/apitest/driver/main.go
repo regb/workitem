@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -363,6 +364,17 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 					// An edit in the agent's working directory, wherever it runs.
 					if name := strings.Fields(rest); len(name) > 0 && filepath.IsLocal(name[0]) {
 						_ = os.WriteFile(filepath.Join(r.Runtime.CWD, name[0]), []byte("written by the agent\n"), 0644)
+					}
+				}
+				if _, rest, ok := strings.Cut(c.Message, "long turn "); ok {
+					// A turn of many steps before its answer, as a long
+					// agent turn fills pages of history with its own work.
+					if n, err := strconv.Atoi(strings.Fields(rest + " 0")[0]); err == nil {
+						mu.Lock()
+						for i := range min(n, 2000) {
+							appendMessage("assistant", fmt.Sprintf("step %d", i+1))
+						}
+						mu.Unlock()
 					}
 				}
 				answer := "Echo: " + c.Message

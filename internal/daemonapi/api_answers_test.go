@@ -120,6 +120,30 @@ func TestNoticesTravelUpTheOwnershipTree(t *testing.T) {
 	})
 }
 
+// A delegation's long turn, whose own steps fill whole pages of its history,
+// still ends with a notice to the item that asked for it: the prompt that
+// started the turn is found pages back.
+func TestLongTurnsStillNoticeTheAsker(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t, apitest.WithAgents())
+	repo := f.Repository(t, "test")
+	owner, _ := activeItem(t, f, repo, "Owner")
+	startAgent(t, f, owner.Id)
+	created, err := accessRuntimeClients(t, f, owner.Id).Lifecycle.CreateAndStartItem(t.Context(), accessAsCLI(&v1.CreateAndStartItemRequest{Item: &v1.CreateItemRequest{RepositoryId: repo, Title: "Long"}, Start: &v1.StartOptions{Prompt: "long turn 1200", Mode: v1.AgentMode_AGENT_MODE_HEADLESS}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	delegation := created.Msg.Item.Id
+	eventually(t, "the owner's notice of the delegation's long turn", func() bool {
+		for _, m := range call(t, f.Clients.Agents.GetHistory, &v1.GetHistoryRequest{ItemId: owner.Id}).Messages {
+			if text := messageText(m); m.Role == v1.MessageRole_MESSAGE_ROLE_USER && strings.HasPrefix(text, "wi notice:") && strings.Contains(text, delegation) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 // A notice held because its receiver looked busy reaches it once it is
 // idle, without waiting for the sweep: the receiver may settle between being
 // seen busy and the notice being held, when its own settle finds nothing to

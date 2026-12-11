@@ -198,34 +198,48 @@ func (s *Server) turnAsker(ctx context.Context, itemID string) string {
 }
 
 // lastAsker is the item that sent the last prompt that was not a notice, and
-// whether notices came after it.
+// whether notices came after it. A long turn fills whole pages of history
+// with the agent's own steps, so it reads back page by page, up to
+// maxAskerPages, until it finds a prompt.
 func (s *Server) lastAsker(ctx context.Context, itemID string) (string, bool) {
-	history, err := s.GetHistory(ctx, connect.NewRequest(&v1.GetHistoryRequest{ItemId: itemID}))
-	if err != nil {
-		return "", false
-	}
 	throughNotice := false
-	messages := history.Msg.Messages
-	for i := len(messages) - 1; i >= 0; i-- {
-		m := messages[i]
-		if m.Role != v1.MessageRole_MESSAGE_ROLE_USER {
-			continue
+	request := &v1.GetHistoryRequest{ItemId: itemID}
+	for page := 0; page < maxAskerPages; page++ {
+		history, err := s.GetHistory(ctx, connect.NewRequest(request))
+		if err != nil {
+			return "", false
 		}
-		var text strings.Builder
-		for _, part := range m.Parts {
-			text.WriteString(part.GetText())
+		messages := history.Msg.Messages
+		for i := len(messages) - 1; i >= 0; i-- {
+			m := messages[i]
+			if m.Role != v1.MessageRole_MESSAGE_ROLE_USER {
+				continue
+			}
+			var text strings.Builder
+			for _, part := range m.Parts {
+				text.WriteString(part.GetText())
+			}
+			if strings.HasPrefix(strings.TrimSpace(text.String()), "<task-notification>") {
+				continue
+			}
+			if strings.HasPrefix(m.ClientMessageId, noticePrefix) {
+				throughNotice = true
+				continue
+			}
+			return model.PrincipalItem(m.Sender), throughNotice
 		}
-		if strings.HasPrefix(strings.TrimSpace(text.String()), "<task-notification>") {
-			continue
+		if history.Msg.NextBefore == "" {
+			break
 		}
-		if strings.HasPrefix(m.ClientMessageId, noticePrefix) {
-			throughNotice = true
-			continue
-		}
-		return model.PrincipalItem(m.Sender), throughNotice
+		// Stay on the branch the first page read.
+		request = &v1.GetHistoryRequest{ItemId: itemID, LeafId: history.Msg.LeafId, Before: history.Msg.NextBefore}
 	}
 	return "", throughNotice
 }
+
+// maxAskerPages bounds how far back lastAsker reads a conversation for the
+// prompt that started its turn.
+const maxAskerPages = 50
 
 // noticeText says what the delegation did, quoting its reply or question.
 func (s *Server) noticeText(ctx context.Context, delegation model.Manifest, askerID, kind string) string {
