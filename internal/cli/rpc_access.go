@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/internal/model"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // rpcAccess lists, grants and revokes access to items, branches and profiles.
@@ -34,7 +37,7 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 			fmt.Fprintln(cfg.Stdout, "No explicit access entries.")
 		}
 		for _, e := range value.Msg.Entries {
-			fmt.Fprintf(cfg.Stdout, "%s\t%s on %s\t%s\n", e.Id, subjectText(e.Subject), onText(e.Target), levelName(e.Level))
+			fmt.Fprintf(cfg.Stdout, "%s\t%s on %s\t%s\t%s\n", e.Id, subjectText(e.Subject), onText(e.Target), levelName(e.Level), untilText(e.ExpiresAt))
 		}
 		return nil
 	case "grant":
@@ -48,6 +51,8 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		placement := fs.String("on-placement-profile", "", "the placement profile granted on")
 		onRepo := fs.String("on-repo", "", "the repository granted on")
 		level := fs.String("level", "", "view, message, write, control or manage")
+		forDuration := fs.String("for", "", "end the grant after this long, such as 30m, 1h or 2d; without --for or --until it lasts until revoked")
+		until := fs.String("until", "", "end the grant at this time: RFC 3339, or YYYY-MM-DD HH:MM local time")
 		if err := rpcParse(fs, args); err != nil {
 			return err
 		}
@@ -58,13 +63,23 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 			}
 		}
 		if (*item == "") == !*every || targets != 1 || *branch != "" && *repo == "" || *repo != "" && *branch == "" && !*everything || *level == "" || fs.NArg() != 0 {
-			return usageErr{errors.New("usage: wi access grant (--item ITEM | --every-item) (--on ITEM | --on-repo REPO | --on-branch BRANCH --repo REPO | --on-profile NAME | --on-placement-profile NAME | --everything [--repo REPO]) --level view|message|write|control|manage")}
+			return usageErr{errors.New("usage: wi access grant (--item ITEM | --every-item) (--on ITEM | --on-repo REPO | --on-branch BRANCH --repo REPO | --on-profile NAME | --on-placement-profile NAME | --everything [--repo REPO]) --level view|message|write|control|manage [--for DURATION | --until TIME]")}
+		}
+		if *forDuration != "" && *until != "" {
+			return usageErr{errors.New("give --for or --until, not both")}
+		}
+		expiresAt, err := grantExpiry(*forDuration, *until, time.Now())
+		if err != nil {
+			return usageErr{err}
 		}
 		parsed, err := model.ParseAccessLevel(*level)
 		if err != nil {
 			return usageErr{err}
 		}
 		request := &v1.GrantAccessRequest{Subject: model.EveryItemPrincipal, Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM}, Level: v1.AccessLevel(parsed)}
+		if expiresAt != nil {
+			request.ExpiresAt = timestamppb.New(*expiresAt)
+		}
 		if *item != "" {
 			id, err := rpcSelect(ctx, cfg, *item)
 			if err != nil {
@@ -113,7 +128,7 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		if jsonOut {
 			return rpcEmit(cfg, true, value.Msg)
 		}
-		fmt.Fprintf(cfg.Stdout, "%s may %s %s\n", subjectText(value.Msg.Entry.Subject), levelName(value.Msg.Entry.Level), onText(value.Msg.Entry.Target))
+		fmt.Fprintf(cfg.Stdout, "%s may %s %s, %s\n", subjectText(value.Msg.Entry.Subject), levelName(value.Msg.Entry.Level), onText(value.Msg.Entry.Target), untilText(value.Msg.Entry.ExpiresAt))
 		return nil
 	case "revoke":
 		if err := rpcParse(fs, args); err != nil {
@@ -169,4 +184,53 @@ func onText(target *v1.AccessTarget) string {
 
 func levelName(level v1.AccessLevel) string {
 	return model.AccessLevel(level).String()
+}
+
+// grantExpiry reads --for or --until: nil when neither is given, a grant
+// that lasts until revoked.
+func grantExpiry(forDuration, until string, now time.Time) (*time.Time, error) {
+	switch {
+	case forDuration != "":
+		d, err := parseGrantDuration(forDuration)
+		if err != nil {
+			return nil, err
+		}
+		at := now.Add(d)
+		return &at, nil
+	case until != "":
+		at, err := time.Parse(time.RFC3339, until)
+		if err != nil {
+			at, err = time.ParseInLocation("2006-01-02 15:04", until, time.Local)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("--until %q: use RFC 3339 (2026-12-11T21:00:00+01:00) or YYYY-MM-DD HH:MM local time", until)
+		}
+		if !at.After(now) {
+			return nil, fmt.Errorf("--until %s has passed", until)
+		}
+		return &at, nil
+	}
+	return nil, nil
+}
+
+// parseGrantDuration reads a Go duration, or a whole number of days ("2d").
+func parseGrantDuration(text string) (time.Duration, error) {
+	d, err := time.ParseDuration(text)
+	if days, found := strings.CutSuffix(text, "d"); err != nil && found {
+		if n, convErr := strconv.Atoi(days); convErr == nil && n > 0 {
+			d, err = time.Duration(n)*24*time.Hour, nil
+		}
+	}
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("--for %q: use a positive duration such as 30m, 1h or 2d", text)
+	}
+	return d, nil
+}
+
+// untilText says when an entry ends.
+func untilText(expiresAt *timestamppb.Timestamp) string {
+	if expiresAt == nil {
+		return "until revoked"
+	}
+	return "until " + expiresAt.AsTime().Local().Format("2006-01-02 15:04:05 MST")
 }

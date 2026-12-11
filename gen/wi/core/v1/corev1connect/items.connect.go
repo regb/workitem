@@ -147,8 +147,8 @@ type ItemServiceClient interface {
 	// user may read access.
 	CheckAccess(context.Context, *connect.Request[v1.CheckAccessRequest]) (*connect.Response[v1.CheckAccessResponse], error)
 	// GrantAccess lets an item's agent, or every item's, act on an item or on
-	// every item, up to a level. Granting again replaces the level. Only a
-	// user may change access.
+	// every item, up to a level, until revoked or until its expiry. Granting
+	// again replaces the level and the expiry. Only a user may change access.
 	GrantAccess(context.Context, *connect.Request[v1.GrantAccessRequest]) (*connect.Response[v1.GrantAccessResponse], error)
 	// RevokeAccess removes an entry, including the default one.
 	RevokeAccess(context.Context, *connect.Request[v1.RevokeAccessRequest]) (*connect.Response[v1.RevokeAccessResponse], error)
@@ -517,8 +517,8 @@ type ItemServiceHandler interface {
 	// user may read access.
 	CheckAccess(context.Context, *connect.Request[v1.CheckAccessRequest]) (*connect.Response[v1.CheckAccessResponse], error)
 	// GrantAccess lets an item's agent, or every item's, act on an item or on
-	// every item, up to a level. Granting again replaces the level. Only a
-	// user may change access.
+	// every item, up to a level, until revoked or until its expiry. Granting
+	// again replaces the level and the expiry. Only a user may change access.
 	GrantAccess(context.Context, *connect.Request[v1.GrantAccessRequest]) (*connect.Response[v1.GrantAccessResponse], error)
 	// RevokeAccess removes an entry, including the default one.
 	RevokeAccess(context.Context, *connect.Request[v1.RevokeAccessRequest]) (*connect.Response[v1.RevokeAccessResponse], error)

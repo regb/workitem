@@ -3,6 +3,7 @@ package cli
 import (
 	"strings"
 	"testing"
+	"time"
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 )
@@ -101,5 +102,38 @@ func TestAccessGrantUsage(t *testing.T) {
 	f.errs.Reset()
 	if code := Run(t.Context(), []string{"access", "grant", "--item", "builder", "--on", "target", "--level", "integrate"}, f.cfg); code != ExitUsage || !strings.Contains(f.errs.String(), "control") || !strings.Contains(f.errs.String(), "write") {
 		t.Fatalf("integrate refusal: %d %s", code, f.errs)
+	}
+}
+
+// --for and --until set when a grant ends; neither leaves it until revoked.
+func TestGrantExpiry(t *testing.T) {
+	now := time.Date(2026, 12, 11, 20, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		forDuration, until string
+		want               time.Time
+	}{
+		{"1h", "", now.Add(time.Hour)},
+		{"30m", "", now.Add(30 * time.Minute)},
+		{"2d", "", now.Add(48 * time.Hour)},
+		{"", "2026-12-11T21:30:00+01:00", time.Date(2026, 12, 11, 20, 30, 0, 0, time.UTC)},
+		{"", time.Date(2026, 12, 12, 9, 0, 0, 0, time.Local).Format("2006-01-02 15:04"), time.Date(2026, 12, 12, 9, 0, 0, 0, time.Local)},
+	} {
+		got, err := grantExpiry(tt.forDuration, tt.until, now)
+		if err != nil || got == nil || !got.Equal(tt.want) {
+			t.Fatalf("--for %q --until %q: %v %v", tt.forDuration, tt.until, got, err)
+		}
+	}
+	if got, err := grantExpiry("", "", now); got != nil || err != nil {
+		t.Fatalf("neither: %v %v", got, err)
+	}
+	for _, bad := range []string{"0", "-1h", "0d", "-2d", "d", "soon", "1.5d"} {
+		if _, err := grantExpiry(bad, "", now); err == nil {
+			t.Fatalf("--for %q accepted", bad)
+		}
+	}
+	for _, bad := range []string{"tomorrow", "2026-12-11T20:00:00Z", "2026-12-11T19:59:59Z"} {
+		if _, err := grantExpiry("", bad, now); err == nil {
+			t.Fatalf("--until %q accepted", bad)
+		}
 	}
 }

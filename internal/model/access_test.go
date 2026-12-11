@@ -2,6 +2,7 @@ package model_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/regb/workitem/internal/model"
 )
@@ -131,6 +132,41 @@ func TestItemAccess(t *testing.T) {
 	} {
 		if got := model.ItemAccess(tc.subject, items[tc.target], tc.entries, tc.lookup); got != tc.want {
 			t.Errorf("%s: ItemAccess = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// An entry ends at the instant its expiry names; one without an expiry
+// never does, and an expiry must come after the grant.
+func TestAccessEntryExpiry(t *testing.T) {
+	granted := time.Date(2026, 12, 11, 20, 0, 0, 0, time.UTC)
+	ends := granted.Add(time.Hour)
+	entry := model.AccessEntry{Subject: "item:01M9K8N51J2RVVWKF0PXF8DSMB", Target: model.AccessTarget{Kind: model.AccessTargetItem, ID: "01M4XFD36PDV1WPW7J72N9EWWM"}, Level: model.AccessMessage, GrantedAt: granted, ExpiresAt: &ends}
+	if err := entry.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		at   time.Time
+		want bool
+	}{{granted, false}, {ends.Add(-time.Nanosecond), false}, {ends, true}, {ends.Add(time.Nanosecond), true}, {granted.Add(-time.Hour), false}} {
+		if got := entry.Expired(tt.at); got != tt.want {
+			t.Fatalf("expired at %s: %v", tt.at, got)
+		}
+	}
+	// Expiry compares instants, not zones.
+	if !entry.Expired(ends.In(time.FixedZone("X", 5*3600))) {
+		t.Fatal("expiry depends on the zone")
+	}
+	forever := entry
+	forever.ExpiresAt = nil
+	if forever.Expired(granted.AddDate(100, 0, 0)) {
+		t.Fatal("an entry without expiry expired")
+	}
+	for _, bad := range []time.Time{granted, granted.Add(-time.Second), {}} {
+		malformed := entry
+		malformed.ExpiresAt = &bad
+		if malformed.Validate() == nil {
+			t.Fatalf("expiry %s accepted for a grant at %s", bad, granted)
 		}
 	}
 }

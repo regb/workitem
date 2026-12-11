@@ -91,8 +91,8 @@ service ItemService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
   // GrantAccess lets an item's agent, or every item's, act on an item or on
-  // every item, up to a level. Granting again replaces the level. Only a
-  // user may change access.
+  // every item, up to a level, until revoked or until its expiry. Granting
+  // again replaces the level and the expiry. Only a user may change access.
   rpc GrantAccess(GrantAccessRequest) returns (GrantAccessResponse);
   // RevokeAccess removes an entry, including the default one.
   rpc RevokeAccess(RevokeAccessRequest) returns (RevokeAccessResponse);
@@ -785,6 +785,9 @@ message AccessEntry {
   string granted_by = 5;
   google.protobuf.Timestamp granted_at = 6;
   AccessTarget target = 7;
+  // expires_at, when set, ends the entry: from that instant it grants
+  // nothing, is no longer listed, and is deleted. Unset lasts until revoked.
+  google.protobuf.Timestamp expires_at = 8;
 }
 
 message ListAccessRequest {}
@@ -853,6 +856,10 @@ message GrantAccessRequest {
   reserved "on_item_id";
   AccessLevel level = 3;
   AccessTarget target = 4;
+  // expires_at, when set, ends the grant at that instant; it must be in the
+  // future. Unset, the grant lasts until revoked. Granting again on the same
+  // subject and target replaces the entry, expiry included.
+  google.protobuf.Timestamp expires_at = 5;
 }
 
 message GrantAccessResponse {

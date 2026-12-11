@@ -227,6 +227,9 @@ func (d *Database) initialize() error {
 		if err := removeLegacyDefaultAccess(tx); err != nil {
 			return err
 		}
+		if err := pruneExpiredAccess(tx, time.Now()); err != nil {
+			return err
+		}
 		if err := migrateSchedules(tx); err != nil {
 			return fmt.Errorf("migrate schedules: %w", err)
 		}

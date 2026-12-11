@@ -10,6 +10,7 @@ import (
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/internal/apitest"
 	"github.com/regb/workitem/internal/model"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // What someone else does for an item's agent reaches it as a wi notice, not
@@ -49,7 +50,11 @@ func TestFactNoticesTellTheAgentWhatWasDoneForIt(t *testing.T) {
 	}
 
 	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(item.Id), Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM, Id: other.Id}, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
-	noticed("Your user granted you view on item \"Other\"")
+	noticed("Your user granted you view on item \"Other\"", ", until revoked.")
+	// A grant with an expiry says when it ends.
+	ends := time.Now().Add(time.Hour)
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(item.Id), Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM, Id: other.Id}, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE, ExpiresAt: timestamppb.New(ends)})
+	noticed("Your user granted you message on item \"Other\"", ", until "+ends.Local().Format("2006-01-02 15:04:05 MST")+".")
 
 	ran := call(t, f.Clients.Workspaces.RunCommandAsMe, &v1.RunCommandAsMeRequest{ItemId: item.Id, Command: "echo from-the-run; exit 3"})
 	apitest.Wait(t, f.Clients, ran.Job)

@@ -121,6 +121,15 @@ type AccessEntry struct {
 	Level     AccessLevel  `json:"level"`
 	GrantedBy string       `json:"granted_by"`
 	GrantedAt time.Time    `json:"granted_at"`
+	// ExpiresAt, when set, ends the entry: from that instant on it grants
+	// nothing. Without it the entry lasts until revoked.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+}
+
+// Expired reports whether the entry has ended at now. An entry ends at the
+// instant its expiry names.
+func (e AccessEntry) Expired(now time.Time) bool {
+	return e.ExpiresAt != nil && !now.Before(*e.ExpiresAt)
 }
 
 func (e AccessEntry) Validate() error {
@@ -132,6 +141,9 @@ func (e AccessEntry) Validate() error {
 	}
 	if _, ok := accessNames[e.Level]; !ok || e.Level == AccessNone {
 		return fmt.Errorf("invalid access level %d", e.Level)
+	}
+	if e.ExpiresAt != nil && !e.ExpiresAt.After(e.GrantedAt) {
+		return fmt.Errorf("access expiry %s is not after its grant at %s", e.ExpiresAt.Format(time.RFC3339), e.GrantedAt.Format(time.RFC3339))
 	}
 	return nil
 }

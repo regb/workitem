@@ -246,6 +246,11 @@ func (s *Server) authorize(ctx context.Context, procedure, itemID string) error 
 	return s.requireLevel(ctx, procedure, itemID, needed)
 }
 
+// suggestedGrantFor is the expiry refusals suggest with the grant command
+// they name: an agent copies that command into its reply, and a person who
+// runs it to let one action through should not leave it in force for good.
+const suggestedGrantFor = "1h"
+
 // requireLevel checks every principal and records agent refusals for the owner.
 func (s *Server) requireLevel(ctx context.Context, procedure, itemID string, needed model.AccessLevel) error {
 	who := caller(ctx).principal
@@ -279,7 +284,7 @@ func (s *Server) requireLevel(ctx context.Context, procedure, itemID string, nee
 	if m, err := s.Local.CanonicalManifest(ctx, who.itemID); err == nil && m.Manifest.Delegated() {
 		grantedBy = fmt.Sprintf("your owner, item %s, was told and decides, as your user would; or a user can grant it with", model.PrincipalItem(m.Manifest.Owner))
 	}
-	refusal := connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s has %s access to item %s and needs %s; %s: wi access grant --item %s --on %s --level %s", who, has, itemID, needed, grantedBy, who.itemID, itemID, needed))
+	refusal := connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s has %s access to item %s and needs %s; %s: wi access grant --item %s --on %s --level %s --for %s", who, has, itemID, needed, grantedBy, who.itemID, itemID, needed, suggestedGrantFor))
 	if detail, detailErr := connect.NewErrorDetail(&v1.AccessDenied{Subject: who.String(), ItemId: itemID, Needed: v1.AccessLevel(needed), Has: v1.AccessLevel(has)}); detailErr == nil {
 		refusal.AddDetail(detail)
 	}
@@ -461,13 +466,13 @@ func (s *Server) requireTargetLevel(ctx context.Context, procedure string, targe
 		if who.item() {
 			switch target.Kind {
 			case model.AccessTargetBranch:
-				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-branch %q --repo %s --level %s", who.itemID, target.ID, target.RepositoryID, needed)
+				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-branch %q --repo %s --level %s --for %s", who.itemID, target.ID, target.RepositoryID, needed, suggestedGrantFor)
 			case model.AccessTargetPlacementProfile:
-				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-placement-profile %q --level %s", who.itemID, target.ID, needed)
+				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-placement-profile %q --level %s --for %s", who.itemID, target.ID, needed, suggestedGrantFor)
 			case model.AccessTargetProfile:
-				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-profile %q --level %s", who.itemID, target.ID, needed)
+				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-profile %q --level %s --for %s", who.itemID, target.ID, needed, suggestedGrantFor)
 			case model.AccessTargetRepository:
-				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-repo %s --level %s", who.itemID, target.ID, needed)
+				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-repo %s --level %s --for %s", who.itemID, target.ID, needed, suggestedGrantFor)
 			}
 			if s.accessRequests.recordTargetNotice(who.String(), target, needed) && s.startCallback() {
 				go func() {
@@ -608,6 +613,17 @@ func (s *Server) GrantAccess(ctx context.Context, req *connect.Request[v1.GrantA
 			return nil, err
 		}
 	}
+	var expiresAt *time.Time
+	if r.ExpiresAt != nil {
+		if err := r.ExpiresAt.CheckValid(); err != nil {
+			return nil, invalid("expires_at: " + err.Error())
+		}
+		at := r.ExpiresAt.AsTime().UTC()
+		if !at.After(time.Now()) {
+			return nil, invalid("expires_at must be in the future")
+		}
+		expiresAt = &at
+	}
 	if target.Kind == model.AccessTargetRepository && level == model.AccessMessage {
 		return nil, invalid("a repository takes view, write or manage: there is nothing to message")
 	}
@@ -619,13 +635,13 @@ func (s *Server) GrantAccess(ctx context.Context, req *connect.Request[v1.GrantA
 			return nil, err
 		}
 	}
-	entry, err := s.Core.Database().GrantAccess(model.AccessEntry{Subject: subject, Target: target, Level: level, GrantedBy: model.ActorFrom(ctx), GrantedAt: time.Now().UTC()})
+	entry, err := s.Core.Database().GrantAccess(model.AccessEntry{Subject: subject, Target: target, Level: level, GrantedBy: model.ActorFrom(ctx), GrantedAt: time.Now().UTC(), ExpiresAt: expiresAt})
 	if err != nil {
 		return nil, rpcError(err)
 	}
 	if grantee := model.PrincipalItem(subject); grantee != "" {
 		origin := model.ActingOrigin(ctx)
-		s.noticeFact(origin, grantee, noticeGranted, fmt.Sprintf("wi notice: %s granted you %s on %s.", s.someone(ctx, grantee, origin.Actor), level, s.targetText(ctx, target)))
+		s.noticeFact(origin, grantee, noticeGranted, fmt.Sprintf("wi notice: %s granted you %s on %s, %s.", s.someone(ctx, grantee, origin.Actor), level, s.targetText(ctx, target), grantEnds(entry.ExpiresAt)))
 	}
 	return response(&v1.GrantAccessResponse{Entry: accessEntry(entry)}, nil)
 }
@@ -659,7 +675,19 @@ func (s *Server) RevokeAccess(ctx context.Context, req *connect.Request[v1.Revok
 }
 
 func accessEntry(entry model.AccessEntry) *v1.AccessEntry {
-	return &v1.AccessEntry{Id: entry.ID, Subject: entry.Subject, Target: targetToAPI(entry.Target), Level: v1.AccessLevel(entry.Level), GrantedBy: entry.GrantedBy, GrantedAt: stamp(entry.GrantedAt)}
+	out := &v1.AccessEntry{Id: entry.ID, Subject: entry.Subject, Target: targetToAPI(entry.Target), Level: v1.AccessLevel(entry.Level), GrantedBy: entry.GrantedBy, GrantedAt: stamp(entry.GrantedAt)}
+	if entry.ExpiresAt != nil {
+		out.ExpiresAt = stamp(*entry.ExpiresAt)
+	}
+	return out
+}
+
+// grantEnds says, for a grantee's notice, when a grant ends.
+func grantEnds(expiresAt *time.Time) string {
+	if expiresAt == nil {
+		return "until revoked"
+	}
+	return "until " + expiresAt.Local().Format("2006-01-02 15:04:05 MST")
 }
 
 // viewable keeps the items the caller may view, in order.

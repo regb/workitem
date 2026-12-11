@@ -365,7 +365,7 @@ func (s *Server) noticeRefusal(ctx context.Context, subject, itemID string, need
 	}
 	text := fmt.Sprintf("wi notice: your delegation %q (%s) was refused %s access to item %s.\n", delegation.Manifest.Title, delegation.Manifest.ID, needed, target)
 	if s.agentMayGrantLevel(ctx, ownerID, subject, itemID, needed) {
-		text += fmt.Sprintf("You decide for the items you delegated, as your user does for theirs: if it should have it, grant it with wi access grant --item %s --on %s --level %s, then tell it; otherwise tell it how to do without.", delegation.Manifest.ID, itemID, needed)
+		text += fmt.Sprintf("You decide for the items you delegated, as your user does for theirs: if it should have it, grant it with wi access grant --item %s --on %s --level %s --for %s (without --for it lasts until revoked or either item closes), then tell it; otherwise tell it how to do without.", delegation.Manifest.ID, itemID, needed, suggestedGrantFor)
 	} else {
 		text += "Only your user can grant that for you: granting write or above requires manage on the target; view and message may be passed to your delegations only when you hold that level. Tell your user if it is needed, or tell your delegation how to do without."
 	}
