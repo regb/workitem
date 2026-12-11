@@ -232,6 +232,9 @@ func (d Driver) Create(ctx context.Context, raw json.RawMessage, request slotpro
 	if err := d.prepareRoot(ctx, config, h); err != nil {
 		return slotprotocol.Slot{}, err
 	}
+	if err := d.gitIdentity(ctx, config, h); err != nil {
+		return slotprotocol.Slot{}, err
+	}
 	encoded, _ := json.Marshal(h)
 	return slotprotocol.Slot{Handle: encoded, SlotID: request.SlotID, Platform: platform, Root: Root, Labels: found.Labels}, nil
 }
@@ -351,6 +354,40 @@ func parsePlatform(out string) (slotprotocol.Platform, error) {
 		return slotprotocol.Platform{}, err
 	}
 	return platform, nil
+}
+
+// gitIdentity gives the slot's user the Git identity of the daemon's user:
+// user.name and user.email from the host's global configuration, as commits
+// in a host worktree carry. Without it, Git in the container guesses one
+// from the user and container names and refuses to commit, which fails the
+// commit that retains a slot's changes when its item is closed, and the
+// agent's own commits. An identity the image or the user already set in the
+// slot is kept; an image without Git is left alone.
+func (d Driver) gitIdentity(ctx context.Context, config Config, h handle) error {
+	name, email := hostGitConfig(ctx, "user.name"), hostGitConfig(ctx, "user.email")
+	if name == "" && email == "" {
+		return nil
+	}
+	const script = `command -v git >/dev/null 2>&1 || exit 0
+if [ -n "$1" ] && ! git config --global --get user.name >/dev/null; then git config --global user.name "$1" || exit 1; fi
+if [ -n "$2" ] && ! git config --global --get user.email >/dev/null; then git config --global user.email "$2" || exit 1; fi`
+	if _, err := d.ownExec(ctx, config, h, false, script, name, email); err != nil {
+		return fmt.Errorf("give the slot a Git identity: %w", err)
+	}
+	return nil
+}
+
+// hostGitConfig reads key from the host's global Git configuration, or ""
+// when it is unset, unreadable or not a single line.
+func hostGitConfig(ctx context.Context, key string) string {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "config", "--global", "--get", key).Output()
+	value := strings.TrimSpace(string(out))
+	if err != nil || strings.ContainsAny(value, "\n\x00") {
+		return ""
+	}
+	return value
 }
 
 // prepareRoot gives the exec user a private directory, created as root

@@ -2,9 +2,11 @@ package container
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -158,3 +160,47 @@ func environment(name string) []string {
 	}
 	return env
 }
+
+// A slot's user gets the host's Git identity, so commits in the slot (wi's
+// own, retaining its changes at close, and the agent's) have an author. The
+// image must have Git: set SLOTDRIVER_LIVE_IMAGE to wi's slot image.
+func gitIdentity(t *testing.T, name string) {
+	live(t, name)
+	if liveImage == "" {
+		t.Skipf("set %s to an image with Git", imageVariable)
+	}
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(global, []byte("[user]\n\tname = Slot Test\n\temail = slot-test@example.invalid\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	if dockerHost != "" {
+		t.Setenv("DOCKER_HOST", dockerHost)
+	}
+	d, ok := New(name)
+	if !ok {
+		t.Fatalf("no engine %s", name)
+	}
+	config, _ := json.Marshal(Config{Image: liveImage})
+	ctx := context.Background()
+	slot, err := d.Create(ctx, config, slotprotocol.CreateRequest{SlotID: "gitid-" + strings.ToLower(rand.Text()[:10]), Owner: "slot-git-identity-test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Destroy(context.Background(), config, slot.Handle) })
+	var h handle
+	if err := json.Unmarshal(slot.Handle, &h); err != nil {
+		t.Fatal(err)
+	}
+	parsed, _ := d.parseConfig(config)
+	out, err := d.ownExec(ctx, parsed, h, false, `git config --global --get user.name; git config --global --get user.email`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Fields(strings.TrimSpace(out)); strings.Join(got, " ") != "Slot Test slot-test@example.invalid" {
+		t.Fatalf("slot identity = %q", out)
+	}
+}
+
+func TestDockerGitIdentity(t *testing.T) { gitIdentity(t, Docker) }
+func TestAppleGitIdentity(t *testing.T)  { gitIdentity(t, Apple) }
