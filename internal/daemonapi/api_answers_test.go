@@ -142,6 +142,10 @@ func TestLongTurnsStillNoticeTheAsker(t *testing.T) {
 		}
 		return false
 	})
+	// Let both turns finish, so stopping the agents at cleanup does not race
+	// a long turn under load.
+	apitest.WaitIdle(t, f.Clients, delegation)
+	apitest.WaitIdle(t, f.Clients, owner.Id)
 }
 
 // A notice held because its receiver looked busy reaches it once it is
