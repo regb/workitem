@@ -356,8 +356,8 @@ describe kind `container` with isolation
 checkout mode `clone` and reuse `none`.
 
 ```
-scripts/build-slot-image docker
-wi placement profile add box --driver docker --checkout-mode clone --isolation container --set image=wi-slot:latest
+scripts/build-slot-image --engine docker
+wi placement profile add box --driver docker --checkout-mode clone --isolation container --set image=wi-slot
 wi new --place box --title 'Work in a container' --start --agent-mode tui
 ```
 
@@ -376,7 +376,13 @@ write, and stop processes as that user.
 The image provides `sh`, Git, the agents' CLIs and tmux for TUI agents.
 `scripts/slot-image/` is a prepared image (Debian with Node, Git, tmux,
 ripgrep, Claude Code and Pi, user `wi`), built with `scripts/build-slot-image
-docker|apple [TAG]`.
+[--engine docker|apple|both] [TAG]`. It tags the same name on each engine it
+builds for, `wi-slot` (`wi-slot:latest`) unless TAG says otherwise, and
+builds for both engines by default; the docker engine is the one the docker
+CLI reaches where the script runs (`DOCKER_HOST` or its context), which
+should be the daemon's. A profile's `image` setting names the image, so one
+name serves profiles of either driver: rebuild it on each engine after
+changing `scripts/slot-image/`, and new slots use it.
 
 ### Relayed transport
 

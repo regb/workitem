@@ -3,35 +3,66 @@ set -eu
 
 usage() {
     cat <<'USAGE'
-usage: scripts/build-slot-image docker|apple [TAG] [-- BUILD-ARGS...]
+usage: scripts/build-slot-image [--engine docker|apple|both] [TAG] [-- BUILD-ARGS...]
+       scripts/build-slot-image docker|apple|both [TAG] [-- BUILD-ARGS...]
 
 Build the prepared image for container and VM slots from
-scripts/slot-image/Containerfile, with Docker or Apple's container CLI.
-TAG defaults to wi-slot:latest. A placement profile names it:
+scripts/slot-image/Containerfile, with Docker, Apple's container CLI, or
+both, under the same TAG on each engine. TAG defaults to wi-slot:latest;
+the engine defaults to both. A placement profile's image setting names it,
+whatever the engine:
 
   wi placement profile add box --driver docker --checkout-mode clone \
-     --isolation container --reuse none --set image=wi-slot:latest
+     --isolation container --reuse none --set image=wi-slot
+  wi placement profile add vm --driver apple --checkout-mode clone \
+     --isolation vm --reuse none --set image=wi-slot
 
-Arguments after -- go to the build, such as
---build-arg CLAUDE_CODE_VERSION=2.1.336.
+The docker engine is the one the docker CLI reaches here (DOCKER_HOST or
+its context), which should be the daemon's. Arguments after -- go to each
+build, such as --build-arg CLAUDE_CODE_VERSION=2.1.336.
 USAGE
 }
 
-[ "$#" -ge 1 ] || { usage >&2; exit 2; }
-engine=$1
-shift
+engine=both
+case "${1:-}" in
+    -h|--help) usage; exit 0 ;;
+    --engine) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; engine=$2; shift 2 ;;
+    --engine=*) engine=${1#--engine=}; shift ;;
+    docker|apple|both) engine=$1; shift ;;
+esac
+case "$engine" in
+    docker|apple|both) ;;
+    *) usage >&2; exit 2 ;;
+esac
 tag=wi-slot:latest
 if [ "$#" -gt 0 ] && [ "$1" != "--" ]; then
     tag=$1
     shift
 fi
-[ "$#" -gt 0 ] && [ "$1" = "--" ] && shift
+if [ "$#" -gt 0 ]; then
+    [ "$1" = "--" ] || { usage >&2; exit 2; }
+    shift
+fi
 
 root=$(git rev-parse --show-toplevel)
 context="$root/scripts/slot-image"
+
+build() {
+    target=$1
+    shift
+    echo "build-slot-image: building $tag for $target" >&2
+    case "$target" in
+        docker) docker build --tag "$tag" --file "$context/Containerfile" "$@" "$context" ;;
+        apple) container build --tag "$tag" --file "$context/Containerfile" "$@" "$context" ;;
+    esac
+}
+
 case "$engine" in
-    docker) exec docker build --tag "$tag" --file "$context/Containerfile" "$@" "$context" ;;
-    apple) exec container build --tag "$tag" --file "$context/Containerfile" "$@" "$context" ;;
-    -h|--help) usage ;;
-    *) usage >&2; exit 2 ;;
+    both)
+        command -v docker >/dev/null 2>&1 || { echo "build-slot-image: docker not found; use --engine apple" >&2; exit 1; }
+        command -v container >/dev/null 2>&1 || { echo "build-slot-image: Apple's container not found; use --engine docker" >&2; exit 1; }
+        build docker "$@"
+        build apple "$@"
+        ;;
+    *) build "$engine" "$@" ;;
 esac
