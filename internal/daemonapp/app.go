@@ -48,7 +48,7 @@ func withClient(ctx context.Context, local *coordinator.Client, paths xdg.Paths,
 	} else if socket, err := coordinator.SocketPath(paths.RuntimeDir, paths.DataRoot); err == nil {
 		a.APISocketPath = socket
 	}
-	for _, driver := range []string{"pi", "claude", "antigravity"} {
+	for _, driver := range []string{"pi", "claude", "antigravity", "codex"} {
 		a.BundledDriverCommands[driver] = app.BundledDriverCommand{Path: self, Args: []string{"internal-driver", driver}}
 	}
 	clients := configuredDriverClients(cfg, self, env)

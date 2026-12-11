@@ -9,6 +9,7 @@ import (
 
 	antigravitydriver "github.com/regb/workitem/internal/agentdriver/antigravity"
 	claudedriver "github.com/regb/workitem/internal/agentdriver/claude"
+	codexdriver "github.com/regb/workitem/internal/agentdriver/codex"
 	pidriver "github.com/regb/workitem/internal/agentdriver/pi"
 	"github.com/regb/workitem/internal/cli"
 	"github.com/regb/workitem/internal/nofollow"
@@ -54,10 +55,12 @@ func Run(ctx context.Context, args []string) int {
 				run = claudedriver.Run
 			case "antigravity":
 				run = antigravitydriver.Run
+			case "codex":
+				run = codexdriver.Run
 			}
 		}
 		if run == nil {
-			os.Stderr.WriteString("usage: wi internal-driver <pi|claude|antigravity>\n")
+			os.Stderr.WriteString("usage: wi internal-driver <pi|claude|antigravity|codex>\n")
 			return 2
 		}
 		if err := run(ctx); err != nil {

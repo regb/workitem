@@ -13,8 +13,12 @@ type AccountSupport struct {
 // accountSupport is the drivers that support accounts. Claude reads a
 // setup-token from CLAUDE_CODE_OAUTH_TOKEN and keeps its login, settings
 // and sessions in CLAUDE_CONFIG_DIR, whose Keychain entry is its own.
+// Codex's driver logs Codex in with an API key from CODEX_API_KEY, and
+// takes the login (auth.json) and config.toml of a Codex home from
+// CODEX_HOME, running Codex in an overlay home of the runtime's own.
 var accountSupport = map[string]AccountSupport{
 	"claude": {Provider: "claude", TokenVariable: "CLAUDE_CODE_OAUTH_TOKEN", ConfigDirVariable: "CLAUDE_CONFIG_DIR"},
+	"codex":  {Provider: "codex", TokenVariable: "CODEX_API_KEY", ConfigDirVariable: "CODEX_HOME"},
 }
 
 // Accounts reports the account support a driver declares.
