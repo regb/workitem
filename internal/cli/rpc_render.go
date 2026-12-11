@@ -85,9 +85,7 @@ func renderRPC(w io.Writer, message proto.Message) error {
 		}
 		return table.Flush()
 	case *v1.GetEnvironmentResponse:
-		for _, variable := range value.Variables {
-			fmt.Fprintf(w, "%s=%s\n", variable.Key, variable.Value)
-		}
+		renderEnvironment(w, value.Variables)
 		fmt.Fprintf(w, "Revision: %d\n", value.Revision)
 		return nil
 	case *v1.GetAgentResponse:
@@ -272,4 +270,16 @@ func renderItem(w io.Writer, item *v1.Item, description string) error {
 	}
 	fmt.Fprintf(w, "Created: %s\nUpdated: %s\n", humanTime(item.CreatedAt), humanTime(item.UpdatedAt))
 	return nil
+}
+
+// renderEnvironment prints a repository's variables, a variable that refers
+// to a stored secret by that secret's name.
+func renderEnvironment(w io.Writer, variables []*v1.EnvironmentVariable) {
+	for _, variable := range variables {
+		if variable.Secret != "" {
+			fmt.Fprintf(w, "%s -> secret %s\n", variable.Key, variable.Secret)
+			continue
+		}
+		fmt.Fprintf(w, "%s=%s\n", variable.Key, variable.Value)
+	}
 }

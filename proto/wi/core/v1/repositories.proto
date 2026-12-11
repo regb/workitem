@@ -382,7 +382,13 @@ message DeleteRepositoryFileResponse {
 // EnvironmentVariable is one variable. Values may be secrets.
 message EnvironmentVariable {
   string key = 1;
+  // value is the variable's value; empty when secret is set.
   string value = 2;
+  // secret, when set, names a daemon-stored secret (wi secret set) whose
+  // value the variable takes as an agent runtime, a setup command or a
+  // command run in a checkout starts. The value is never in this message,
+  // the item's terminal session or a command line.
+  string secret = 3;
 }
 
 // StaleAgent is an agent running in the repository's checkouts that started
@@ -409,7 +415,8 @@ message UpdateEnvironmentRequest {
   string repository_id = 1;
   uint32 expected_revision = 2;
   // replace makes set the whole list; otherwise set adds or updates and
-  // unset removes.
+  // unset removes. With replace, an entry with neither value nor secret
+  // whose key refers to a stored secret keeps its reference.
   bool replace = 3;
   repeated EnvironmentVariable set = 4;
   repeated string unset = 5;

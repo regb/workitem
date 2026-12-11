@@ -20,10 +20,29 @@ type RepositoryEnvironment struct {
 	ChangedAt *time.Time `json:"changed_at,omitempty"`
 }
 
-// EnvVar is one environment variable.
+// EnvVar is one environment variable. It holds either a value or, with
+// Secret, the name of a daemon-stored secret whose value it takes when a
+// process starts; the record never holds that value.
 type EnvVar struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
+	Key    string `json:"key"`
+	Value  string `json:"value"`
+	Secret string `json:"secret,omitempty"`
+}
+
+// SecretRefs maps the variables of vars that refer to stored secrets to
+// those secrets' names.
+func SecretRefs(vars []EnvVar) map[string]string {
+	var refs map[string]string
+	for _, v := range vars {
+		if v.Secret == "" {
+			continue
+		}
+		if refs == nil {
+			refs = map[string]string{}
+		}
+		refs[v.Key] = v.Secret
+	}
+	return refs
 }
 
 var envKey = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -50,6 +69,15 @@ func ValidEnv(vars []EnvVar) error {
 			return fmt.Errorf("%s is set twice", v.Key)
 		}
 		seen[v.Key] = true
+		if v.Secret != "" {
+			if v.Value != "" {
+				return fmt.Errorf("%s refers to secret %s and cannot also have a value", v.Key, v.Secret)
+			}
+			if !ValidSecretName(v.Secret) {
+				return fmt.Errorf("%s refers to %q, which is not a valid secret name", v.Key, v.Secret)
+			}
+			continue
+		}
 		if strings.ContainsRune(v.Value, 0) || len(v.Value) > 64<<10 {
 			return fmt.Errorf("the value of %s must be text of at most 64 KiB", v.Key)
 		}
@@ -63,7 +91,7 @@ func MergeEnv(vars, set []EnvVar, unset []string) []EnvVar {
 	result := slices.Clone(vars)
 	for _, v := range set {
 		if at := slices.IndexFunc(result, func(e EnvVar) bool { return e.Key == v.Key }); at >= 0 {
-			result[at].Value = v.Value
+			result[at] = v
 		} else {
 			result = append(result, v)
 		}
@@ -74,13 +102,13 @@ func MergeEnv(vars, set []EnvVar, unset []string) []EnvVar {
 // EnvChanges names the keys added, changed or removed from before to after,
 // in order; a reordering alone changes nothing.
 func EnvChanges(before, after []EnvVar) []string {
-	old := map[string]string{}
+	old := map[string]EnvVar{}
 	for _, v := range before {
-		old[v.Key] = v.Value
+		old[v.Key] = v
 	}
 	changed := []string{}
 	for _, v := range after {
-		if value, ok := old[v.Key]; !ok || value != v.Value {
+		if previous, ok := old[v.Key]; !ok || previous != v {
 			changed = append(changed, v.Key)
 		}
 		delete(old, v.Key)

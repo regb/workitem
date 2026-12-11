@@ -38,7 +38,26 @@ func TestRepositoryEnvironmentKeepsValuesOutOfHistory(t *testing.T) {
 	if err != nil || same.Environment.Revision != 3 {
 		t.Fatal("an unchanged set bumped the revision", same, err)
 	}
-	for _, bad := range [][]model.EnvVar{{{Key: "1A"}}, {{Key: "WI_ID"}}, {{Key: "TMUX"}}, {{Key: "A"}, {Key: "A"}}} {
+	// A variable may refer to a stored secret by name.
+	ref, err := db.SetRepositoryEnvironment(SetRepositoryEnvironmentCommand{Selector: "project", Set: []model.EnvVar{{Key: "GH_TOKEN", Secret: "github"}}})
+	if err != nil || ref.Environment.Revision != 4 || !reflect.DeepEqual(ref.Environment.Vars, []model.EnvVar{{Key: "A", Value: "1"}, {Key: "GH_TOKEN", Secret: "github"}}) {
+		t.Fatal(ref, err)
+	}
+	read, err := db.RepositoryEnvironment("project")
+	if err != nil || !reflect.DeepEqual(read.Environment.Vars, ref.Environment.Vars) {
+		t.Fatal(read, err)
+	}
+	// A replacement that lists it by key alone, as a client that edits only
+	// values does, keeps the reference; one that gives a value replaces it.
+	revision := uint64(4)
+	kept, err := db.SetRepositoryEnvironment(SetRepositoryEnvironmentCommand{Selector: "project", ExpectedRevision: &revision, Replace: true, Set: []model.EnvVar{{Key: "A", Value: "2"}, {Key: "GH_TOKEN"}}})
+	if err != nil || !reflect.DeepEqual(kept.Environment.Vars, []model.EnvVar{{Key: "A", Value: "2"}, {Key: "GH_TOKEN", Secret: "github"}}) {
+		t.Fatal(kept, err)
+	}
+	if _, err := db.SetRepositoryEnvironment(SetRepositoryEnvironmentCommand{Selector: "project", Set: []model.EnvVar{{Key: "A", Value: "1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]model.EnvVar{{{Key: "B", Value: "v", Secret: "github"}}, {{Key: "B", Secret: "../escape"}}, {{Key: "1A"}}, {{Key: "WI_ID"}}, {{Key: "TMUX"}}, {{Key: "A"}, {Key: "A"}}} {
 		if _, err := db.SetRepositoryEnvironment(SetRepositoryEnvironmentCommand{Selector: "project", Set: bad}); err == nil {
 			t.Fatalf("%v accepted", bad)
 		}
@@ -57,7 +76,7 @@ func TestRepositoryEnvironmentKeepsValuesOutOfHistory(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if events != 3 {
+	if events != 6 {
 		t.Fatalf("events = %d", events)
 	}
 }

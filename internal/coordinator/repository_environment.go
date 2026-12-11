@@ -87,6 +87,25 @@ func (d *Database) RepositoryEnvironment(selector string) (RepositoryEnvironment
 	return result, err
 }
 
+// keepSecretRefs is the replacement list set, where an entry that names a
+// variable referring to a stored secret with neither a value nor a secret
+// keeps the reference: a client that edits only values (an older wi web)
+// sends such a variable back as it read it, without its reference.
+func keepSecretRefs(current, set []model.EnvVar) []model.EnvVar {
+	refs := model.SecretRefs(current)
+	if len(refs) == 0 {
+		return set
+	}
+	next := make([]model.EnvVar, len(set))
+	for i, v := range set {
+		if secret := refs[v.Key]; secret != "" && v.Value == "" && v.Secret == "" {
+			v.Secret = secret
+		}
+		next[i] = v
+	}
+	return next
+}
+
 // SetRepositoryEnvironment applies a change and records that the variables
 // changed, naming keys but never values, which may be secrets.
 func (d *Database) SetRepositoryEnvironment(command SetRepositoryEnvironmentCommand) (RepositoryEnvironmentResult, error) {
@@ -114,7 +133,7 @@ func (d *Database) SetRepositoryEnvironment(command SetRepositoryEnvironmentComm
 		}
 		next := environment.Vars
 		if command.Replace {
-			next = command.Set
+			next = keepSecretRefs(environment.Vars, command.Set)
 		} else {
 			next = model.MergeEnv(next, command.Set, command.Unset)
 		}

@@ -324,8 +324,12 @@ func rpcRepoEnv(ctx context.Context, args []string, cfg Config, jsonOut bool) er
 	selected := fs.String("repo", "", "repository")
 	showValues := fs.Bool("show-values", false, "show environment values")
 	fs.BoolVar(showValues, "show-sensitive", false, "show environment values")
+	secret := fs.String("secret", "", "with set, the stored secret KEY refers to")
 	if err := rpcParse(fs, args); err != nil {
 		return err
+	}
+	if *secret != "" && (action != "set" || fs.NArg() != 1 || strings.Contains(fs.Arg(0), "=")) {
+		return usageErr{errors.New("--secret goes with set and one KEY: wi repo env set KEY --secret NAME")}
 	}
 	repo, err := rpcRepository(ctx, cfg, *selected)
 	if err != nil {
@@ -338,7 +342,9 @@ func rpcRepoEnv(ctx context.Context, args []string, cfg Config, jsonOut bool) er
 	if action == "show" || action == "list" {
 		if !*showValues {
 			for _, variable := range current.Msg.Variables {
-				variable.Value = "[redacted]"
+				if variable.Secret == "" {
+					variable.Value = "[redacted]"
+				}
 			}
 		}
 		return rpcEmit(cfg, jsonOut, current.Msg)
@@ -346,6 +352,8 @@ func rpcRepoEnv(ctx context.Context, args []string, cfg Config, jsonOut bool) er
 	r := &v1.UpdateEnvironmentRequest{RepositoryId: repo, ExpectedRevision: current.Msg.Revision}
 	if action == "unset" {
 		r.Unset = fs.Args()
+	} else if *secret != "" {
+		r.Set = append(r.Set, &v1.EnvironmentVariable{Key: fs.Arg(0), Secret: *secret})
 	} else {
 		for _, arg := range fs.Args() {
 			key, value, ok := strings.Cut(arg, "=")

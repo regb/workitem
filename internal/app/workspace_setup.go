@@ -185,6 +185,11 @@ func (a *App) runSetupHooks(ctx context.Context, m model.Manifest, claim model.W
 	if err := a.applyRepositoryEnvironment(ctx, m.Repository.ID, env); err != nil {
 		return warnings, err
 	}
+	// Setup commands get the values of the secrets the repository's
+	// variables refer to; nothing else of this environment is kept.
+	if err := a.applyRepositorySecrets(ctx, m, env); err != nil {
+		return warnings, err
+	}
 	reused := false
 	if previous, err := slot.SetupClaim(ctx); err == nil && previous != claim.ID {
 		reused = true

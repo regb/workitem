@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/regb/workitem/internal/credential"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/plugin"
+	"github.com/regb/workitem/internal/secrets"
 )
 
 func exactRuntimeEnvironment(environment map[string]string) []string {
@@ -237,7 +239,70 @@ func (a *App) applyRepositoryEnvironment(ctx context.Context, repositoryID strin
 		return fmt.Errorf("read the repository's environment variables: %w", err)
 	}
 	for _, v := range vars {
+		// A variable that refers to a stored secret gets its value only in
+		// the processes that start, never in this environment, which is
+		// also the item's terminal session's.
+		if v.Secret != "" {
+			continue
+		}
 		env[v.Key] = v.Value
 	}
+	return nil
+}
+
+// repositorySecrets maps the repository's variables that refer to stored
+// secrets to those secrets' names.
+func (a *App) repositorySecrets(ctx context.Context, repositoryID string) (map[string]string, error) {
+	if a.RepositoryEnvironment == nil || repositoryID == "" {
+		return nil, nil
+	}
+	vars, err := a.RepositoryEnvironment(ctx, repositoryID)
+	if err != nil {
+		return nil, fmt.Errorf("read the repository's environment variables: %w", err)
+	}
+	return model.SecretRefs(vars), nil
+}
+
+// repositorySecretError says which of the repository's variables refers to
+// a secret that is not set, as a failed precondition.
+func repositorySecretError(m model.Manifest, err error) error {
+	var missing *secrets.MissingError
+	if errors.As(err, &missing) {
+		return apperr.Preconditionf("repository %s's variable %s refers to secret %q, which is not set: set it with wi secret set %s", m.Repository.Name, missing.Variable, missing.Secret, missing.Secret)
+	}
+	return fmt.Errorf("repository %s's variables: %w", m.Repository.Name, err)
+}
+
+// checkRepositorySecrets confirms that every secret the repository's
+// variables refer to is set.
+func (a *App) checkRepositorySecrets(ctx context.Context, m model.Manifest) error {
+	mapping, err := a.repositorySecrets(ctx, m.Repository.ID)
+	if err != nil || len(mapping) == 0 {
+		return err
+	}
+	if a.Secrets == nil {
+		return apperr.Preconditionf("repository %s's variables refer to secrets, and this daemon has no secret store", m.Repository.Name)
+	}
+	if err := a.Secrets.Check(mapping); err != nil {
+		return repositorySecretError(m, err)
+	}
+	return nil
+}
+
+// applyRepositorySecrets sets in env, a starting process's environment, the
+// values of the secrets the repository's variables refer to.
+func (a *App) applyRepositorySecrets(ctx context.Context, m model.Manifest, env map[string]string) error {
+	mapping, err := a.repositorySecrets(ctx, m.Repository.ID)
+	if err != nil || len(mapping) == 0 {
+		return err
+	}
+	if a.Secrets == nil {
+		return apperr.Preconditionf("repository %s's variables refer to secrets, and this daemon has no secret store", m.Repository.Name)
+	}
+	values, err := a.Secrets.Resolve(mapping)
+	if err != nil {
+		return repositorySecretError(m, err)
+	}
+	maps.Copy(env, values)
 	return nil
 }

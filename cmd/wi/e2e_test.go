@@ -892,6 +892,97 @@ func testCLISecrets(t *testing.T, mode string) {
 	}
 }
 
+// A repository variable can refer to a stored secret: list shows the
+// reference, an agent's start fails with its name until it is set, and then
+// the agent gets the value, which nothing the CLI shows, nor the tmux
+// session, holds.
+func TestCLIRepositorySecretEndToEnd(t *testing.T) {
+	for _, mode := range []string{"headless", "tui"} {
+		t.Run(mode, func(t *testing.T) { testCLIRepositorySecret(t, mode) })
+	}
+}
+
+func testCLIRepositorySecret(t *testing.T, mode string) {
+	if mode == "tui" {
+		if _, err := exec.LookPath("tmux"); err != nil {
+			t.Skip("tmux unavailable")
+		}
+	}
+	f := newBinaryFixture(t)
+	value := fmt.Sprintf("ghp-e2e-repository-%s-%d", mode, time.Now().UnixNano())
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "envsecret", "--from", f.source, "--local")
+	repo := added.Repository.Id
+	f.run("repo", "env", "set", "--repo", repo, "PLAIN=visible")
+	f.run("repo", "env", "set", "--repo", repo, "GH_TOKEN", "--secret", "github")
+	if out, err := f.command("repo", "env", "set", "--repo", repo, "A=1", "--secret", "github"); err == nil {
+		t.Fatalf("--secret with KEY=VALUE accepted:\n%s", out)
+	}
+	if out := string(f.run("repo", "env", "list", "--repo", repo)); !strings.Contains(out, "GH_TOKEN -> secret github") || !strings.Contains(out, "PLAIN=[redacted]") {
+		t.Fatalf("list:\n%s", out)
+	}
+	var environment v1.GetEnvironmentResponse
+	f.json(&environment, "repo", "env", "list", "--repo", repo, "--show-values")
+	if len(environment.Variables) != 2 || environment.Variables[1].Secret != "github" || environment.Variables[1].Value != "" {
+		t.Fatal(environment.String())
+	}
+	if out, err := f.command("new", "--repo", repo, "--title", "early", "--start", "--agent-mode", mode); err == nil || !strings.Contains(string(out), "GH_TOKEN") || !strings.Contains(string(out), "github") {
+		t.Fatalf("start without the secret: %v\n%s", err, out)
+	}
+	set := exec.Command(f.wi, "secret", "set", "github")
+	set.Env, set.Dir, set.Stdin = f.env, f.root, strings.NewReader(value+"\n")
+	if out, err := set.CombinedOutput(); err != nil {
+		t.Fatalf("set: %v\n%s", err, out)
+	}
+	var started v1.CreateAndStartItemResponse
+	f.json(&started, "new", "--repo", repo, "--title", "keyed", "--start", "--agent-mode", mode, "--prompt", "run command env")
+	item := started.Item.Id
+	f.historyReady(item, 2)
+	f.idle(item)
+	history, err := f.clients.Agents.GetHistory(t.Context(), connect.NewRequest(&v1.GetHistoryRequest{ItemId: item}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := history.Msg.String(); !strings.Contains(text, "GH_TOKEN="+value) || !strings.Contains(text, "PLAIN=visible") {
+		t.Fatalf("the agent's environment lacks the variables:\n%s", text)
+	}
+	for _, args := range [][]string{{"show", item, "--json"}, {"events", item, "--json"}, {"repo", "env", "list", "--repo", repo, "--show-values", "--json"}} {
+		if out := string(f.run(args...)); strings.Contains(out, value) {
+			t.Fatalf("wi %v shows the value:\n%s", args, out)
+		}
+	}
+	if mode == "tui" {
+		socket := filepath.Join(f.root, "tmux", fmt.Sprintf("tmux-%d", os.Getuid()), "default")
+		list := exec.Command("tmux", "-S", socket, "list-sessions", "-F", "#{session_name}")
+		list.Env = f.env
+		out, err := list.CombinedOutput()
+		if err != nil {
+			t.Fatalf("tmux list-sessions: %v %s", err, out)
+		}
+		for _, session := range append(strings.Fields(string(out)), "-g") {
+			args := []string{"-S", socket, "show-environment", "-t", session}
+			if session == "-g" {
+				args = []string{"-S", socket, "show-environment", "-g"}
+			}
+			show := exec.Command("tmux", args...)
+			show.Env = f.env
+			env, _ := show.CombinedOutput()
+			if strings.Contains(string(env), value) || strings.Contains(string(env), "GH_TOKEN=") {
+				t.Fatalf("tmux %s holds the secret:\n%s", session, env)
+			}
+		}
+	}
+	_ = filepath.WalkDir(f.root, func(p string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !entry.Type().IsRegular() || strings.Contains(p, string(filepath.Separator)+"sessions"+string(filepath.Separator)) || strings.Contains(p, string(filepath.Separator)+"secrets"+string(filepath.Separator)) {
+			return nil
+		}
+		if data, err := os.ReadFile(p); err == nil && strings.Contains(string(data), value) {
+			t.Errorf("%s holds the value", p)
+		}
+		return nil
+	})
+}
+
 // Two Claude accounts each run an agent on the host, TUI or headless: a
 // token given on standard input reaches only its account's agent, with a
 // configuration directory of the account's own, and nothing the CLI shows,

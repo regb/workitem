@@ -2716,9 +2716,15 @@ func (x *DeleteRepositoryFileResponse) GetWarnings() []string {
 
 // EnvironmentVariable is one variable. Values may be secrets.
 type EnvironmentVariable struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Key   string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// value is the variable's value; empty when secret is set.
+	Value string `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	// secret, when set, names a daemon-stored secret (wi secret set) whose
+	// value the variable takes as an agent runtime, a setup command or a
+	// command run in a checkout starts. The value is never in this message,
+	// the item's terminal session or a command line.
+	Secret        string `protobuf:"bytes,3,opt,name=secret,proto3" json:"secret,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2763,6 +2769,13 @@ func (x *EnvironmentVariable) GetKey() string {
 func (x *EnvironmentVariable) GetValue() string {
 	if x != nil {
 		return x.Value
+	}
+	return ""
+}
+
+func (x *EnvironmentVariable) GetSecret() string {
+	if x != nil {
+		return x.Secret
 	}
 	return ""
 }
@@ -2954,7 +2967,8 @@ type UpdateEnvironmentRequest struct {
 	RepositoryId     string                 `protobuf:"bytes,1,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
 	ExpectedRevision uint32                 `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
 	// replace makes set the whole list; otherwise set adds or updates and
-	// unset removes.
+	// unset removes. With replace, an entry with neither value nor secret
+	// whose key refers to a stored secret keeps its reference.
 	Replace       bool                   `protobuf:"varint,3,opt,name=replace,proto3" json:"replace,omitempty"`
 	Set           []*EnvironmentVariable `protobuf:"bytes,4,rep,name=set,proto3" json:"set,omitempty"`
 	Unset         []string               `protobuf:"bytes,5,rep,name=unset,proto3" json:"unset,omitempty"`
@@ -3373,10 +3387,11 @@ const file_wi_core_v1_repositories_proto_rawDesc = "" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\":\n" +
 	"\x1cDeleteRepositoryFileResponse\x12\x1a\n" +
-	"\bwarnings\x18\x01 \x03(\tR\bwarnings\"=\n" +
+	"\bwarnings\x18\x01 \x03(\tR\bwarnings\"U\n" +
 	"\x13EnvironmentVariable\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\x8a\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\x12\x16\n" +
+	"\x06secret\x18\x03 \x01(\tR\x06secret\"\x8a\x01\n" +
 	"\n" +
 	"StaleAgent\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x14\n" +

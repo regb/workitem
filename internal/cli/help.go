@@ -85,14 +85,15 @@ var helpDocs = map[string]helpDoc{
 	},
 	"repo env": {
 		Summary: "Manage a repository's environment variables",
-		Usage:   []string{"wi repo env list [NAME] [--show-values]", "wi repo env set [NAME] KEY=VALUE...", "wi repo env unset [NAME] KEY"},
+		Usage:   []string{"wi repo env list [NAME] [--show-values]", "wi repo env set [NAME] KEY=VALUE...", "wi repo env set [NAME] KEY --secret SECRET", "wi repo env unset [NAME] KEY"},
 		Description: []string{
 			"Environment variables belong to a registered repository and are kept by the daemon, not in a file. Wi sets them for every agent runtime (TUI and headless, including the item's tmux session) and setup command it starts in the repository's checkouts, wherever the checkout runs. A repository's .envrc, when direnv loads it, applies after them. Changes apply to agents and setup started afterwards; a running agent keeps the environment it started with. Wi never writes a .env file: a project that needs one can write it in its setup command.",
 			"Values may be secrets: list hides them unless --show-values is given, and history records which keys changed, never values. WI_* names, TMUX and TMUX_PANE are reserved. Settings → Environment variables in wi web edits the same list. These commands are operator-only.",
+			"With --secret, a variable refers to a secret the daemon stores (wi secret set SECRET) instead of holding a value: the repository keeps only the secret's name, and list shows KEY -> secret SECRET. The value is read as an agent runtime, a setup command or a command run in the checkout starts, and goes only into that process's environment, never into the item's tmux session, a command line, a response or wi web, which shows the variable read-only. A start whose secret is not set fails, naming it. A placement profile's environment secrets and the agent's account apply over these.",
 		},
-		Options:  []helpOption{{"--show-values", "Print values with list."}},
-		Examples: []string{"wi repo env set DATABASE_URL=postgres://localhost/app PORT=8080", "wi repo env list biskoui", "wi repo env unset PORT"},
-		SeeAlso:  []string{"repo files", "workspace setup"},
+		Options:  []helpOption{{"--show-values", "Print values with list."}, {"--secret SECRET", "With set and one KEY, refer to a stored secret instead of a value."}},
+		Examples: []string{"wi repo env set DATABASE_URL=postgres://localhost/app PORT=8080", "wi repo env set GH_TOKEN --secret github", "wi repo env list biskoui", "wi repo env unset PORT"},
+		SeeAlso:  []string{"repo files", "workspace setup", "secret"},
 	},
 	"repo files": {
 		Summary: "Manage files wi copies into each checkout",

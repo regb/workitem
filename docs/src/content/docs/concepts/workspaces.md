@@ -79,9 +79,12 @@ A repository can have environment variables, kept by the daemon rather than in a
 wi repo env set DATABASE_URL=postgres://localhost/app PORT=8080
 wi repo env list            # values hidden; --show-values prints them
 wi repo env unset PORT
+wi repo env set GH_TOKEN --secret github   # refers to a stored secret
 ```
 
 Wi sets them for every agent (TUI and headless) and setup command it starts in the repository's checkouts. A repository's `.envrc`, when direnv loads it, applies after them. They are passed to the process as it starts, never written to a file, so they work the same wherever the checkout runs; a project that needs a `.env` on disk can write one in its setup command. Common `.env` loaders leave variables that are already set alone, so these take precedence over a committed `.env`. Changes apply to agents and setup started afterwards; `wi agent runtime restart` restarts an idle agent with them. Values may be secrets: history records which keys changed, never values. `WI_*` names, `TMUX` and `TMUX_PANE` are reserved.
+
+A variable can refer to a secret the daemon stores (`wi secret set NAME`, from standard input) instead of holding a value: `wi repo env set KEY --secret NAME`. The repository's record keeps only the secret's name, and `list` shows `KEY -> secret NAME`. The value is read as an agent runtime, a setup command or a command run in the checkout starts, and goes only into that process's environment: never into the item's tmux session, a command line, an API response or wi web, which shows such a variable read-only. A start whose secret is not set fails with a failed precondition naming the variable and the secret. Under an agent, a placement profile's `environment_secrets` and the agent's account apply over these. Setting a plain value on the key replaces the reference; like other repository variables, references are changed only by the operator.
 
 ### Where the rest of the environment comes from
 

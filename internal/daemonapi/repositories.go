@@ -516,7 +516,7 @@ func (s *Server) DeleteRepositoryFile(ctx context.Context, req *connect.Request[
 func environmentVars(vars []model.EnvVar) []*v1.EnvironmentVariable {
 	out := []*v1.EnvironmentVariable{}
 	for _, v := range vars {
-		out = append(out, &v1.EnvironmentVariable{Key: v.Key, Value: v.Value})
+		out = append(out, &v1.EnvironmentVariable{Key: v.Key, Value: v.Value, Secret: v.Secret})
 	}
 	return out
 }
@@ -548,7 +548,7 @@ func (s *Server) UpdateEnvironment(ctx context.Context, req *connect.Request[v1.
 	revision := uint64(req.Msg.ExpectedRevision)
 	vars := []model.EnvVar{}
 	for _, v := range req.Msg.Set {
-		vars = append(vars, model.EnvVar{Key: v.Key, Value: v.Value})
+		vars = append(vars, model.EnvVar{Key: v.Key, Value: v.Value, Secret: v.Secret})
 	}
 	value, err := s.Local.SetRepositoryEnvironment(ctx, coordinator.SetRepositoryEnvironmentCommand{Selector: req.Msg.RepositoryId, ExpectedRevision: &revision, Replace: req.Msg.Replace, Set: vars, Unset: req.Msg.Unset})
 	if err != nil {

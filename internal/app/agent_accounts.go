@@ -146,6 +146,9 @@ func (a *App) checkAgentLogins(ctx context.Context, m model.Manifest) error {
 	if err != nil {
 		return err
 	}
+	if err := a.checkRepositorySecrets(ctx, m); err != nil {
+		return err
+	}
 	if err := a.checkPlacementSecrets(m); err != nil {
 		return err
 	}
@@ -176,8 +179,8 @@ func (a *App) CheckAgentLogins(ctx context.Context, opts ResolveOptions) error {
 }
 
 // resolveAgentEnvironment is what the item's agent gets for its logins, for
-// its driver's environment only: the values of the secrets its placement
-// and account name, and its account's plain variables. It prepares the
+// its driver's environment only: the values of the secrets its repository's
+// variables, its placement and its account name, and its account's plain variables. It prepares the
 // configuration directory wi keeps for the account.
 func (a *App) resolveAgentEnvironment(ctx context.Context, m model.Manifest) (secretValues, variables map[string]string, managed bool, err error) {
 	login, err := a.agentLogin(ctx, m)
@@ -197,6 +200,16 @@ func (a *App) resolveAgentEnvironment(ctx context.Context, m model.Manifest) (se
 			}
 			return nil, nil, false, fmt.Errorf("placement profile %s: %w", m.PlacementProfileName(), err)
 		}
+	}
+	// The repository's variables that refer to secrets apply under the
+	// placement's and the account's, as its plain variables do.
+	repositoryValues := map[string]string{}
+	if err := a.applyRepositorySecrets(ctx, m, repositoryValues); err != nil {
+		return nil, nil, false, err
+	}
+	if len(repositoryValues) > 0 {
+		maps.Copy(repositoryValues, secretValues)
+		secretValues = repositoryValues
 	}
 	if login == nil {
 		return secretValues, nil, false, nil
