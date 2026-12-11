@@ -16,7 +16,7 @@ import (
 
 func placementProfileAPI(p model.PlacementProfile) *v1.PlacementProfile {
 	config, _ := structpb.NewStruct(p.Config)
-	return &v1.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, Config: config, PassEnvironment: p.PassEnvironment, Environment: p.Environment, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse}
+	return &v1.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, Config: config, PassEnvironment: p.PassEnvironment, Environment: p.Environment, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PoolLimit: uint32(p.PoolLimit)}
 }
 func (s *Server) visiblePlacementProfiles(ctx context.Context, record model.PlacementProfiles) []*v1.PlacementProfile {
 	out := []*v1.PlacementProfile{}
@@ -37,7 +37,10 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 	if p == nil {
 		return nil, invalid("profile is required")
 	}
-	value := model.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, PassEnvironment: p.PassEnvironment, Environment: p.Environment, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse}
+	if p.PoolLimit > model.MaxPoolLimit {
+		return nil, invalid(fmt.Sprintf("pool limit must be between 0 (no limit) and %d", model.MaxPoolLimit))
+	}
+	value := model.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, PassEnvironment: p.PassEnvironment, Environment: p.Environment, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PoolLimit: int(p.PoolLimit)}
 	if value.CheckoutMode == "" {
 		value.CheckoutMode = "worktree"
 	}

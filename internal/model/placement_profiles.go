@@ -22,6 +22,10 @@ type PlacementProfile struct {
 	CheckoutMode string            `json:"checkout_mode"`
 	Isolation    string            `json:"isolation"`
 	Reuse        string            `json:"reuse"`
+	// PoolLimit is the most slots the profile keeps at once, running and
+	// stopped, across repositories; zero sets no limit. A claim beyond it
+	// is refused until another item's slot is released.
+	PoolLimit int `json:"pool_limit,omitempty"`
 }
 type PlacementProfiles struct {
 	Owner              string             `json:"owner,omitempty"`
@@ -29,6 +33,9 @@ type PlacementProfiles struct {
 	Revision           uint64             `json:"revision"`
 	Profiles           []PlacementProfile `json:"profiles"`
 }
+
+// MaxPoolLimit bounds a profile's pool limit.
+const MaxPoolLimit = 1000
 
 var placementProfileName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
 var placementEnvironmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
@@ -82,6 +89,12 @@ func (p PlacementProfile) Validate() error {
 	// A worktree shares the host's files with every process in the slot.
 	if p.Isolation != "none" && p.CheckoutMode == "worktree" {
 		return fmt.Errorf("a shared worktree cannot claim isolation")
+	}
+	if p.PoolLimit < 0 || p.PoolLimit > MaxPoolLimit {
+		return fmt.Errorf("pool limit must be between 0 (no limit) and %d", MaxPoolLimit)
+	}
+	if p.PoolLimit > 0 && p.Driver == "host" {
+		return fmt.Errorf("the host driver's worktrees have no pool limit")
 	}
 	if len(p.PassEnvironment) > 64 {
 		return fmt.Errorf("too many passed environment variables")

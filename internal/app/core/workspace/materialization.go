@@ -74,6 +74,15 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 	// create runs after the reservation is saved, outside that lock, so a
 	// slow create does not hold back every claim in the repository.
 	unlock := lockRepositorySlots(repositoryKey(m.Repository))
+	// A profile's pool limit spans repositories: its own lock holds back
+	// its other claims until this one is saved or refused.
+	if release, err := s.holdPoolLimit(m, profile); err != nil {
+		unlock()
+		return CheckoutCreateResult{}, err
+	} else {
+		previous := unlock
+		unlock = func() { release(); previous() }
+	}
 	var assigned slotAssignment
 	if profile.CheckoutMode == "clone" && profile.Driver != "host" {
 		assigned, err = s.assignClone(ctx, m)

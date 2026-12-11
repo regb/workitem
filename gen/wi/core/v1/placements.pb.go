@@ -36,7 +36,11 @@ type PlacementProfile struct {
 	// with this profile, over every other source, direnv included. Pinned on
 	// each claim when it is made. Values are visible to whoever may view the
 	// profile: name paths, not secrets.
-	Environment   map[string]string `protobuf:"bytes,9,rep,name=environment,proto3" json:"environment,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Environment map[string]string `protobuf:"bytes,9,rep,name=environment,proto3" json:"environment,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// pool_limit is the most slots the profile keeps at once, running and
+	// stopped, across repositories; 0 sets no limit. A claim beyond it fails
+	// with FAILED_PRECONDITION until another item's slot is released.
+	PoolLimit     uint32 `protobuf:"varint,10,opt,name=pool_limit,json=poolLimit,proto3" json:"pool_limit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -132,6 +136,13 @@ func (x *PlacementProfile) GetEnvironment() map[string]string {
 		return x.Environment
 	}
 	return nil
+}
+
+func (x *PlacementProfile) GetPoolLimit() uint32 {
+	if x != nil {
+		return x.PoolLimit
+	}
+	return 0
 }
 
 type Placement struct {
@@ -1126,7 +1137,7 @@ var File_wi_core_v1_placements_proto protoreflect.FileDescriptor
 const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\n" +
 	"\x1bwi/core/v1/placements.proto\x12\n" +
-	"wi.core.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x15wi/core/v1/jobs.proto\"\x9a\x03\n" +
+	"wi.core.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x15wi/core/v1/jobs.proto\"\xb9\x03\n" +
 	"\x10PlacementProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x14\n" +
@@ -1136,7 +1147,10 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\rcheckout_mode\x18\x06 \x01(\tR\fcheckoutMode\x12\x1c\n" +
 	"\tisolation\x18\a \x01(\tR\tisolation\x12\x14\n" +
 	"\x05reuse\x18\b \x01(\tR\x05reuse\x12O\n" +
-	"\venvironment\x18\t \x03(\v2-.wi.core.v1.PlacementProfile.EnvironmentEntryR\venvironment\x1a>\n" +
+	"\venvironment\x18\t \x03(\v2-.wi.core.v1.PlacementProfile.EnvironmentEntryR\venvironment\x12\x1d\n" +
+	"\n" +
+	"pool_limit\x18\n" +
+	" \x01(\rR\tpoolLimit\x1a>\n" +
 	"\x10EnvironmentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x85\x02\n" +

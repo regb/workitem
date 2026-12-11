@@ -56,7 +56,9 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 	fs := newFlagSet("placement profile "+action, cfg.Stderr)
 	var driver, label, checkout, isolation, reuse string
 	var settings, passEnvironment, environment repeatFlag
+	var poolLimit uint
 	if action != "remove" {
+		fs.UintVar(&poolLimit, "pool-limit", 0, "most slots the profile keeps at once; 0 for no limit")
 		fs.StringVar(&driver, "driver", "host", "slot driver")
 		fs.StringVar(&label, "label", "", "label")
 		fs.StringVar(&checkout, "checkout-mode", "", "checkout mode")
@@ -116,7 +118,7 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 	if err != nil {
 		return err
 	}
-	profile := &v1.PlacementProfile{Name: name, Driver: driver, Label: label, Config: config, PassEnvironment: passEnvironment, Environment: env, CheckoutMode: checkout, Isolation: isolation, Reuse: reuse}
+	profile := &v1.PlacementProfile{Name: name, Driver: driver, Label: label, Config: config, PassEnvironment: passEnvironment, Environment: env, CheckoutMode: checkout, Isolation: isolation, Reuse: reuse, PoolLimit: uint32(min(poolLimit, 1<<31))}
 	value, err := cfg.API.Placements.PutPlacementProfile(ctx, rpcRequest(cfg, &v1.PutPlacementProfileRequest{Profile: profile, ExpectedRevision: &current.Msg.Revision}))
 	if err != nil {
 		return err

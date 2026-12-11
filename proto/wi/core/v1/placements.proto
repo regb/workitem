@@ -32,6 +32,10 @@ message PlacementProfile {
   // each claim when it is made. Values are visible to whoever may view the
   // profile: name paths, not secrets.
   map<string, string> environment = 9;
+  // pool_limit is the most slots the profile keeps at once, running and
+  // stopped, across repositories; 0 sets no limit. A claim beyond it fails
+  // with FAILED_PRECONDITION until another item's slot is released.
+  uint32 pool_limit = 10;
 }
 message Placement {
   string profile = 1;

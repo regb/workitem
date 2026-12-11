@@ -564,6 +564,7 @@ var helpDocs = map[string]helpDoc{
 			{"--isolation POLICY", "Isolation policy: none, process, container or vm, no more than the driver enforces."},
 			{"--reuse POLICY", "Slot reuse: slot keeps the slot for the next claim, none destroys it. Defaults to slot for host and none for other drivers, which cannot reuse yet."},
 			{"--pass-environment NAME", "Pass this environment variable; repeatable. Applied by the process sandboxes."},
+			{"--pool-limit N", "Most slots the profile keeps at once, running and stopped, across repositories; a claim beyond it is refused until another item's slot is released. 0, the default, sets no limit. Not for the host driver."},
 			{"--env NAME=VALUE", "Set this variable for the agents and commands of items placed with the profile, over the daemon's environment, the repository's variables and direnv; repeatable. Pinned on each claim when it is made. Visible to whoever may view the profile: name paths, not secrets. Changing it is the installation admin's."},
 			{"--set KEY=VALUE", "Driver config value, parsed as JSON when valid; repeatable."},
 		},

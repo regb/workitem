@@ -1,6 +1,7 @@
 package daemonapi_test
 
 import (
+	"connectrpc.com/connect"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -174,5 +175,34 @@ func TestRelayedCommandRunsInTheSlotAsTheItem(t *testing.T) {
 	stopped := run(&v1.RunCommandRequest{Command: "echo started; sleep 30", TimeoutSeconds: 1})
 	if stopped.GetCommand().ExitCode != -1 || !strings.Contains(stopped.LogTail, "started") {
 		t.Fatalf("timed out: %v", stopped)
+	}
+}
+
+// TestPoolLimitHoldsBackClaimsBeyondIt fills a profile's pool: a claim
+// beyond its limit is refused, in any repository, until a slot is released.
+func TestPoolLimitHoldsBackClaimsBeyondIt(t *testing.T) {
+	f := newRelayedFixture(t, "pooled")
+	profiles := call(t, f.Clients.Placements.ListPlacementProfiles, &v1.ListPlacementProfilesRequest{})
+	var profile *v1.PlacementProfile
+	for _, p := range profiles.Profiles {
+		if p.Name == "relayed" {
+			profile = p
+		}
+	}
+	profile.PoolLimit = 1
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: profile, ExpectedRevision: &profiles.Revision})
+	first := f.start(t, "First")
+	other := f.Repository(t, "other")
+	second := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: other, Title: "Second", PlacementProfile: "relayed"}).Item
+	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: second.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
+	request := &v1.EnsureWorkspaceRequest{ItemId: second.Id, SkipSetup: true}
+	if err := refused(t, connect.CodeFailedPrecondition, f.Clients.Workspaces.EnsureWorkspace, request); !strings.Contains(err.Error(), "pool limit of 1") {
+		t.Fatalf("a claim beyond the pool limit: %v", err)
+	}
+	if closed := call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: first.Id, Resolution: v1.Resolution_RESOLUTION_ABANDONED, Force: true}); closed.Job != nil {
+		apitest.Wait(t, f.Clients, closed.Job)
+	}
+	if ensured := call(t, f.Clients.Workspaces.EnsureWorkspace, request); ensured.Job != nil {
+		apitest.Wait(t, f.Clients, ensured.Job)
 	}
 }

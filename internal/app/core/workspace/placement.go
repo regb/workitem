@@ -10,6 +10,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 
 	"github.com/regb/workitem/internal/model"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
@@ -81,6 +82,41 @@ func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile m
 	c.Placement.DriverCommand = backend.Command
 	c.Placement.State = "creating"
 	return nil
+}
+
+// poolLocks serializes the claims of each pool-limited profile, by name.
+var poolLocks sync.Map
+
+// holdPoolLimit takes a pool-limited profile's lock and refuses a claim
+// beyond its limit: the slots its claims hold, in every repository, other
+// than the item's own. The caller releases the lock once the claim is saved
+// or refused.
+func (s *Service) holdPoolLimit(m model.Manifest, profile model.PlacementProfile) (func(), error) {
+	if profile.PoolLimit <= 0 || profile.Driver == "host" {
+		return func() {}, nil
+	}
+	value, _ := poolLocks.LoadOrStore(profile.Name, &sync.Mutex{})
+	lock := value.(*sync.Mutex)
+	lock.Lock()
+	items, errs := s.store.ListManifests()
+	if len(errs) > 0 {
+		lock.Unlock()
+		return nil, errs[0]
+	}
+	held := 0
+	for _, item := range items {
+		if item.ID == m.ID {
+			continue
+		}
+		if c := item.Checkout.Claim; c != nil && c.Placement != nil && c.Placement.Profile == profile.Name && c.Placement.Driver != "host" {
+			held++
+		}
+	}
+	if held >= profile.PoolLimit {
+		lock.Unlock()
+		return nil, fmt.Errorf("placement profile %q already holds its pool limit of %d slots; close or shelve an item placed with it, or raise the limit", profile.Name, profile.PoolLimit)
+	}
+	return lock.Unlock, nil
 }
 
 // ensurePlacement persists its reservation before create. A failed create is
