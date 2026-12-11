@@ -391,3 +391,20 @@ func mustHex(t *testing.T, value string) []byte {
 	}
 	return out
 }
+
+// A ref that cannot be resolved for a reason other than its absence fails
+// with what Git said, so a one-off failure explains itself.
+func TestStoreRefReportsGitsReason(t *testing.T) {
+	store := t.TempDir()
+	if err := exec.Command("git", "init", "-q", "--bare", store).Run(); err != nil {
+		t.Fatal(err)
+	}
+	c := New("git")
+	if sha, err := c.StoreRef(context.Background(), store, "refs/wi/slot/x/1/base"); err != nil || sha != "" {
+		t.Fatalf("an absent ref: %q, %v", sha, err)
+	}
+	_, err := c.StoreRef(context.Background(), filepath.Join(store, "missing"), "refs/wi/slot/x/1/base")
+	if err == nil || !strings.Contains(err.Error(), "exit status 128") || !strings.Contains(err.Error(), "not a git repository") {
+		t.Fatalf("an unreadable store: %v", err)
+	}
+}

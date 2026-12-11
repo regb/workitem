@@ -58,7 +58,7 @@ func refused[Req, Res any](t testing.TB, code connect.Code, procedure rpc[Req, R
 // not within a few seconds.
 func eventually(t testing.TB, what string, done func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(apitest.AgentWait)
 	for !done() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)

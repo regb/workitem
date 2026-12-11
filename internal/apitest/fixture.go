@@ -299,10 +299,19 @@ func WaitDone(t testing.TB, clients *apitransport.Clients, job *v1.Job) *v1.Job 
 	return latest
 }
 
+// AgentWait bounds a wait on an agent's step: a message reaching it, its
+// turn ending, its history settling. Agents are processes (a runtime host and
+// a driver) reached over sockets; when the whole suite runs, many packages
+// start such processes at once, and one step can take several seconds where
+// it takes a fraction alone. The bound stays under the held-notice sweep (30
+// seconds), so a notice only the sweep would deliver still fails the wait
+// when the sweep has just run.
+const AgentWait = 20 * time.Second
+
 // WaitIdle polls until item's agent is online and idle, and returns it.
 func WaitIdle(t testing.TB, clients *apitransport.Clients, item string) *v1.Agent {
 	t.Helper()
-	deadline := time.Now().Add(8 * time.Second)
+	deadline := time.Now().Add(AgentWait)
 	for {
 		value, err := clients.Agents.GetAgent(context.Background(), connect.NewRequest(&v1.GetAgentRequest{ItemId: item}))
 		if err == nil && value.Msg.Agent.Online && value.Msg.Agent.Status == v1.AgentStatus_AGENT_STATUS_IDLE {
@@ -319,7 +328,7 @@ func WaitIdle(t testing.TB, clients *apitransport.Clients, item string) *v1.Agen
 // returns it.
 func WaitHistory(t testing.TB, clients *apitransport.Clients, item string, count int) []*v1.ConversationMessage {
 	t.Helper()
-	deadline := time.Now().Add(8 * time.Second)
+	deadline := time.Now().Add(AgentWait)
 	for {
 		value, err := clients.Agents.GetHistory(context.Background(), connect.NewRequest(&v1.GetHistoryRequest{ItemId: item}))
 		if err == nil && len(value.Msg.Messages) >= count {

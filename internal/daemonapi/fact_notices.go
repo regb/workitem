@@ -62,6 +62,7 @@ func (s *Server) deliverFact(ctx context.Context, notice heldNotice) {
 	}
 	if running.Online && s.App.AgentBusy(ctx, notice.Receiver) {
 		s.holdFact(notice)
+		s.recheckHeld(ctx, notice.Receiver)
 		return
 	}
 	if err := s.sendNotice(ctx, notice); err != nil {

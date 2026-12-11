@@ -163,3 +163,21 @@ func AsItemAgent(ctx context.Context, itemID string) context.Context {
 func (s *Server) LinkPrompts(itemID string, messages []*v1.ConversationMessage) {
 	s.linkPrompts(itemID, messages)
 }
+
+// Notices.
+
+// HoldTurnNotice holds a notice of sender's turn for receiver, as a notice
+// for an agent seen busy is, and rechecks it as its holder does.
+func (s *Server) HoldTurnNotice(ctx context.Context, receiver, sender string) error {
+	if err := s.holdNotice(receiver, sender, "settled", "test-"+id()); err != nil {
+		return err
+	}
+	s.recheckHeld(ctx, receiver)
+	return nil
+}
+
+// HeldNotices counts the notices held for receiver.
+func (s *Server) HeldNotices(receiver string) int {
+	held, _ := s.heldFor(receiver)
+	return len(held)
+}

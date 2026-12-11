@@ -120,6 +120,41 @@ func TestNoticesTravelUpTheOwnershipTree(t *testing.T) {
 	})
 }
 
+// A notice held because its receiver looked busy reaches it once it is
+// idle, without waiting for the sweep: the receiver may settle between being
+// seen busy and the notice being held, when its own settle finds nothing to
+// deliver.
+func TestNoticesHeldAsTheReceiverSettlesAreDelivered(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t, apitest.WithAgents())
+	repo := f.Repository(t, "test")
+	top, _ := activeItem(t, f, repo, "Top")
+	startAgent(t, f, top.Id)
+	child, _ := activeItem(t, f, repo, "Child")
+	apitest.WaitIdle(t, f.Clients, top.Id)
+	if err := f.API().HoldTurnNotice(t.Context(), top.Id, child.Id); err != nil {
+		t.Fatal(err)
+	}
+	// Well within the sweep (30 seconds), which would otherwise deliver it:
+	// the recheck sends it at once.
+	delivered := func() bool {
+		for _, m := range call(t, f.Clients.Agents.GetHistory, &v1.GetHistoryRequest{ItemId: top.Id}).Messages {
+			if m.Role == v1.MessageRole_MESSAGE_ROLE_USER && strings.HasPrefix(messageText(m), "wi notice:") && strings.Contains(messageText(m), child.Id) {
+				return true
+			}
+		}
+		return false
+	}
+	for deadline := time.Now().Add(10 * time.Second); !delivered(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the held notice waited for the sweep")
+		}
+	}
+	if held := f.API().HeldNotices(top.Id); held != 0 {
+		t.Fatalf("%d notices still held after delivery", held)
+	}
+}
+
 // A notice for a busy agent waits until it settles, and is then written
 // from what is true: one per answering item, the newest, saying how many
 // turns it covers, none for an item that closed meanwhile, and never an

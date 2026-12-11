@@ -156,7 +156,11 @@ func (s *Server) deliverTurnNotice(ctx context.Context, receiverID string, answe
 	}
 	if s.App.AgentBusy(ctx, receiverID) {
 		if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(receiverID)); running.Online {
-			return s.holdNotice(receiverID, answering.ID, kind, eventID)
+			if err := s.holdNotice(receiverID, answering.ID, kind, eventID); err != nil {
+				return err
+			}
+			s.recheckHeld(ctx, receiverID)
+			return nil
 		}
 	}
 	if err := s.sendNotice(ctx, heldNotice{Receiver: receiverID, Sender: answering.ID, Kind: kind, EventID: eventID, Turns: 1}); err != nil {

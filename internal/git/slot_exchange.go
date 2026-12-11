@@ -94,11 +94,16 @@ func (c Client) StoreRef(ctx context.Context, store, ref string) (string, error)
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, c.Executable(), storeArgs(store, "rev-parse", "--verify", "-q", ref+"^{commit}")...)
 	cmd.Env = repositoryEnvironment()
-	cmd.Stdout = &out
+	var stderr limitedReviewBuffer
+	stderr.limit = 64 << 10
+	cmd.Stdout, cmd.Stderr = &out, &stderr
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() == 1 {
 			return "", nil
+		}
+		if detail := strings.TrimSpace(stderr.String()); detail != "" {
+			return "", fmt.Errorf("resolve %s: %w: %s", ref, err, detail)
 		}
 		return "", fmt.Errorf("resolve %s: %w", ref, err)
 	}

@@ -123,9 +123,16 @@ func (s *Server) deliverHeld(ctx context.Context, receiver string) {
 		if notice.Kind == "merge_request" && s.App.AgentBusy(ctx, notice.Sender) {
 			continue
 		}
-		if err := s.deleteHeld(notice); err != nil {
+		// Taken, not only deleted: two deliveries at once (a settle and the
+		// recheck of a notice held just then) send each notice once.
+		current, taken, err := s.takeHeld(notice.key())
+		if err != nil {
 			return
 		}
+		if !taken {
+			continue
+		}
+		notice = current
 		// The first notice starts a turn; the others follow it, even
 		// before the agent is observed busy.
 		notice.followUp = sent
@@ -138,6 +145,31 @@ func (s *Server) deliverHeld(ctx context.Context, receiver string) {
 		}
 		sent = true
 	}
+}
+
+// takeHeld removes the notice held under key and returns it, if one is.
+func (s *Server) takeHeld(key string) (heldNotice, bool, error) {
+	s.notices.mu.Lock()
+	defer s.notices.mu.Unlock()
+	database := s.Core.Database()
+	var held heldNotice
+	found, err := database.ReadProjection(heldNoticesProjection, key, &held)
+	if err != nil || !found {
+		return heldNotice{}, false, err
+	}
+	if err := database.UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: key, Delete: true}}); err != nil {
+		return heldNotice{}, false, err
+	}
+	return held, true, nil
+}
+
+// recheckHeld delivers what was just held for receiver if its agent settled
+// meanwhile. A notice is held when its receiver is seen busy; if the
+// receiver's turn ends before the notice is written, the settle that
+// delivers held notices finds nothing, and without this check the notice
+// would wait for the receiver's next turn or the sweep.
+func (s *Server) recheckHeld(ctx context.Context, receiver string) {
+	s.deliverHeld(ctx, receiver)
 }
 
 // deleteHeld removes a held notice.
@@ -207,9 +239,9 @@ func (s *Server) retryHeldSoon(receiver string, attempts int) {
 // allowing its observed status a moment to catch up; the sweep covers the
 // rest.
 func (s *Server) deliverHeldSoon(ctx context.Context, receiver string) {
-	if held, err := s.heldFor(receiver); err != nil || len(held) == 0 {
-		return
-	}
+	// The agent is seen settled before what is held is read: a notice held
+	// while it still looked busy is then either read here or delivered by
+	// its holder's recheck (recheckHeld), which follows the write.
 	for range 20 {
 		if !s.App.AgentBusy(ctx, receiver) {
 			break
@@ -360,8 +392,8 @@ func (s *Server) deliverAccessNotice(ctx context.Context, subject, ownerID, send
 	if s.App.AgentBusy(ctx, ownerID) {
 		if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(ownerID)); running.Online {
 			value, err := json.Marshal(notice)
-			if err == nil {
-				_ = s.Core.Database().UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Value: value}})
+			if err == nil && s.Core.Database().UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Value: value}}) == nil {
+				s.recheckHeld(ctx, ownerID)
 			}
 			return
 		}

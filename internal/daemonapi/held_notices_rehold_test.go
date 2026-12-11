@@ -51,3 +51,20 @@ func TestFailedNoticeDeliveriesAreHeldAgain(t *testing.T) {
 		t.Fatalf("a notice failing %d times was kept: %+v", maxNoticeAttempts, current)
 	}
 }
+
+// A held notice is taken once: two deliveries at once, such as a settle and
+// the recheck of a notice held just then, do not both send it.
+func TestHeldNoticesAreTakenOnce(t *testing.T) {
+	s, owner, child, _ := authorizationFixture(t)
+	if err := s.holdNotice(owner, child, "settled", "e1"); err != nil {
+		t.Fatal(err)
+	}
+	key := heldKey(owner, child)
+	first, taken, err := s.takeHeld(key)
+	if err != nil || !taken || first.EventID != "e1" || first.Turns != 1 {
+		t.Fatalf("first take: %+v, %v, %v", first, taken, err)
+	}
+	if _, taken, err := s.takeHeld(key); err != nil || taken {
+		t.Fatalf("a notice was taken twice: %v, %v", taken, err)
+	}
+}
