@@ -31,6 +31,13 @@ type binaryFixture struct {
 
 func newBinaryFixture(t *testing.T) *binaryFixture {
 	t.Helper()
+	return newBinaryFixtureWith(t, false)
+}
+
+// newBinaryFixtureWith also configures the test driver as driver claude,
+// through a link named claude-driver, when claude is set.
+func newBinaryFixtureWith(t *testing.T, claude bool) *binaryFixture {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("real-binary API smoke test")
 	}
@@ -65,6 +72,13 @@ func newBinaryFixture(t *testing.T) *binaryFixture {
 		}
 	}
 	config := "[drivers.pi]\ncommand = " + fmt.Sprintf("%q", f.driver) + "\n"
+	if claude {
+		link := filepath.Join(root, "claude-driver")
+		if err := os.Symlink(f.driver, link); err != nil {
+			t.Fatal(err)
+		}
+		config += "[drivers.claude]\ncommand = " + fmt.Sprintf("%q", link) + "\n"
+	}
 	if err := os.WriteFile(filepath.Join(root, "config", "wi", "config.toml"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -875,5 +889,139 @@ func testCLISecrets(t *testing.T, mode string) {
 	f.run("secret", "delete", "login")
 	if out := string(f.run("secret", "list")); !strings.Contains(out, "no secrets") {
 		t.Fatalf("after delete:\n%s", out)
+	}
+}
+
+// Two Claude accounts each run an agent on the host, TUI or headless: a
+// token given on standard input reaches only its account's agent, with a
+// configuration directory of the account's own, and nothing the CLI shows,
+// nor the tmux server, holds one. An agent whose account has no credential
+// on its placement does not start, and the error names the command to run.
+func TestCLIAccountsEndToEnd(t *testing.T) {
+	for _, mode := range []string{"headless", "tui"} {
+		t.Run(mode, func(t *testing.T) { testCLIAccounts(t, mode) })
+	}
+}
+
+func testCLIAccounts(t *testing.T, mode string) {
+	if mode == "tui" {
+		if _, err := exec.LookPath("tmux"); err != nil {
+			t.Skip("tmux unavailable")
+		}
+	}
+	f := newBinaryFixtureWith(t, true)
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "accounts", "--from", f.source, "--local")
+	values := map[string]string{}
+	for _, name := range []string{"second", "third"} {
+		values[name] = fmt.Sprintf("sk-ant-oat01-e2e-%s-%s-%d", mode, name, time.Now().UnixNano())
+		f.run("account", "add", "claude/"+name)
+		f.run("agent", "profile", "put", "claude-"+name, "--driver", "claude", "--account", "claude/"+name)
+	}
+	// A token never comes from the command line.
+	if out, err := f.command("account", "login", "claude/second", "--place", "local", values["second"]); err == nil {
+		t.Fatalf("login from argv: %s", out)
+	}
+	if out, err := f.command("new", "--repo", added.Repository.Id, "--title", "early", "--agent", "claude-second", "--start", "--agent-mode", mode); err == nil || !strings.Contains(string(out), "wi account login claude/second --place local") {
+		t.Fatalf("start without a credential: %v\n%s", err, out)
+	}
+	for _, name := range []string{"second", "third"} {
+		login := exec.Command(f.wi, "account", "login", "claude/"+name, "--place", "local")
+		login.Env, login.Dir, login.Stdin = f.env, f.root, strings.NewReader(values[name]+"\n")
+		if out, err := login.CombinedOutput(); err != nil || strings.Contains(string(out), values[name]) {
+			t.Fatalf("login: %v\n%s", err, out)
+		}
+	}
+	if out := string(f.run("account", "list")); !strings.Contains(out, "claude/second") || !strings.Contains(out, "acct-claude-third-local") || !strings.Contains(out, "profiles claude-second") {
+		t.Fatalf("list:\n%s", out)
+	}
+	var accounts v1.ListAccountsResponse
+	f.json(&accounts, "account", "list")
+	if len(accounts.Accounts) != 2 || !accounts.Accounts[0].Credentials[0].SecretSet {
+		t.Fatal(accounts.String())
+	}
+	// An account a profile names is not removed.
+	if out, err := f.command("account", "remove", "claude/second"); err == nil || !strings.Contains(string(out), "claude-second") {
+		t.Fatalf("remove an account in use: %v\n%s", err, out)
+	}
+
+	items := map[string]string{}
+	for _, name := range []string{"second", "third"} {
+		var started v1.CreateAndStartItemResponse
+		f.json(&started, "new", "--repo", added.Repository.Id, "--title", "on "+name, "--agent", "claude-"+name, "--start", "--agent-mode", mode, "--prompt", "run command env")
+		items[name] = started.Item.Id
+	}
+	for name, item := range items {
+		f.historyReady(item, 2)
+		f.idle(item)
+		history, err := f.clients.Agents.GetHistory(t.Context(), connect.NewRequest(&v1.GetHistoryRequest{ItemId: item}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := history.Msg.String()
+		dir := filepath.Join(f.root, "state", "wi")
+		if !strings.Contains(text, "CLAUDE_CODE_OAUTH_TOKEN="+values[name]) || !strings.Contains(text, "CLAUDE_CONFIG_DIR="+dir) || !strings.Contains(text, filepath.Join("accounts", "claude", name)) {
+			t.Fatalf("account %s's agent environment:\n%s", name, text)
+		}
+		for other, value := range values {
+			if other != name && strings.Contains(text, value) {
+				t.Fatalf("account %s's agent has %s's token", name, other)
+			}
+		}
+		for _, args := range [][]string{{"show", item, "--json"}, {"events", item, "--json"}, {"agent", "status", "--item", item, "--json"}, {"account", "list", "--json"}, {"agent", "profile", "list", "--json"}} {
+			out := string(f.run(args...))
+			for _, value := range values {
+				if strings.Contains(out, value) {
+					t.Fatalf("wi %v shows a token:\n%s", args, out)
+				}
+			}
+		}
+	}
+	if mode == "tui" {
+		socket := filepath.Join(f.root, "tmux", fmt.Sprintf("tmux-%d", os.Getuid()), "default")
+		dump := []string{}
+		for _, args := range [][]string{{"show-environment", "-g"}, {"list-sessions", "-F", "#{session_name}"}, {"list-panes", "-a", "-F", "#{pane_start_command}"}} {
+			cmd := exec.Command("tmux", append([]string{"-S", socket}, args...)...)
+			cmd.Env = f.env
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("tmux %v: %v %s", args, err, out)
+			}
+			dump = append(dump, string(out))
+			if args[0] == "list-sessions" {
+				for _, session := range strings.Fields(string(out)) {
+					show := exec.Command("tmux", "-S", socket, "show-environment", "-t", session)
+					show.Env = f.env
+					env, _ := show.CombinedOutput()
+					dump = append(dump, string(env))
+				}
+			}
+		}
+		for _, value := range values {
+			if strings.Contains(strings.Join(dump, "\n"), value) {
+				t.Fatal("tmux holds a token")
+			}
+		}
+	}
+	// Runtime logs and the daemon's records hold no token either.
+	_ = filepath.WalkDir(f.root, func(p string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !entry.Type().IsRegular() || strings.Contains(p, string(filepath.Separator)+"sessions"+string(filepath.Separator)) || strings.Contains(p, string(filepath.Separator)+"secrets"+string(filepath.Separator)) {
+			return nil
+		}
+		if data, err := os.ReadFile(p); err == nil {
+			for _, value := range values {
+				if strings.Contains(string(data), value) {
+					t.Errorf("%s holds a token", p)
+				}
+			}
+		}
+		return nil
+	})
+	for _, item := range items {
+		f.run("agent", "runtime", "stop", "--item", item)
+	}
+	f.run("account", "logout", "claude/third", "--place", "local")
+	if out := string(f.run("secret", "list")); strings.Contains(out, "acct-claude-third-local") || !strings.Contains(out, "acct-claude-second-local") {
+		t.Fatalf("secrets after logout:\n%s", out)
 	}
 }

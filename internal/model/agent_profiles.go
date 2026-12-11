@@ -11,12 +11,15 @@ import (
 
 // AgentProfile names a coding agent setup: a driver and the settings it
 // launches with, such as the executable, model and reasoning level. Items
-// record the profile they use by name. Authentication stays with the agent.
+// record the profile they use by name. Account names the provider account
+// that pays for its agents, such as claude/second; without one the agent
+// uses whatever login its driver finds.
 type AgentProfile struct {
-	Name   string         `json:"name"`
-	Driver string         `json:"driver"`
-	Label  string         `json:"label,omitempty"`
-	Config map[string]any `json:"config,omitempty"`
+	Name    string         `json:"name"`
+	Driver  string         `json:"driver"`
+	Label   string         `json:"label,omitempty"`
+	Config  map[string]any `json:"config,omitempty"`
+	Account string         `json:"account,omitempty"`
 }
 
 // AgentProfiles is every agent profile and the default one, kept by the
@@ -75,6 +78,11 @@ func (p AgentProfile) Validate() error {
 	}
 	if len([]rune(p.Label)) > 80 {
 		return fmt.Errorf("agent profile %s label is too long", p.Name)
+	}
+	if p.Account != "" {
+		if _, _, err := ParseAccountID(p.Account); err != nil {
+			return fmt.Errorf("agent profile %s: %w", p.Name, err)
+		}
 	}
 	if value, ok := p.Config["executable"]; ok {
 		path, ok := value.(string)

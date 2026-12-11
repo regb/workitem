@@ -1208,7 +1208,11 @@ type Blocker struct {
 	// follow_up is a message for the agent: once the blocker is cleared and the
 	// item no longer waits, the daemon sends it, unless the item was prompted
 	// since the blocker was set.
-	FollowUp      string `protobuf:"bytes,10,opt,name=follow_up,json=followUp,proto3" json:"follow_up,omitempty"`
+	FollowUp string `protobuf:"bytes,10,opt,name=follow_up,json=followUp,proto3" json:"follow_up,omitempty"`
+	// account is the provider account a usage blocker waits on, such as
+	// claude/second, when the item's agent profile names one: its quota, not
+	// the provider's default login, says when the item may go on.
+	Account       string `protobuf:"bytes,11,opt,name=account,proto3" json:"account,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1309,6 +1313,13 @@ func (x *Blocker) GetProvider() string {
 func (x *Blocker) GetFollowUp() string {
 	if x != nil {
 		return x.FollowUp
+	}
+	return ""
+}
+
+func (x *Blocker) GetAccount() string {
+	if x != nil {
+		return x.Account
 	}
 	return ""
 }
@@ -5583,7 +5594,7 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\tplacement\x18\x06 \x01(\v2\x15.wi.core.v1.PlacementR\tplacement\"9\n" +
 	"\x0fConversationRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
-	"\x06driver\x18\x02 \x01(\tR\x06driver\"\x9d\x03\n" +
+	"\x06driver\x18\x02 \x01(\tR\x06driver\"\xb7\x03\n" +
 	"\aBlocker\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x17.wi.core.v1.BlockerKindR\x04kind\x120\n" +
@@ -5596,7 +5607,8 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1a\n" +
 	"\bprovider\x18\t \x01(\tR\bprovider\x12\x1b\n" +
 	"\tfollow_up\x18\n" +
-	" \x01(\tR\bfollowUp\x1a7\n" +
+	" \x01(\tR\bfollowUp\x12\x18\n" +
+	"\aaccount\x18\v \x01(\tR\aaccount\x1a7\n" +
 	"\tMetaEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xaa\x01\n" +

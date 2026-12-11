@@ -8,6 +8,8 @@ import (
 	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/credential"
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/plugin"
+	"github.com/regb/workitem/internal/usage"
 )
 
 // White-box hooks for the tests of package daemonapi_test, which run against
@@ -146,6 +148,21 @@ func (s *Server) UsageSnapshot() *v1.GetUsageResponse { return s.usageSnapshot()
 
 // UsageRetryAt is when a usage blocker set at now is first retried.
 var UsageRetryAt = usageRetryAt
+
+// SetUsagePlugin replaces how the server runs the usage plugin.
+func (s *Server) SetUsagePlugin(run func(ctx context.Context, spec plugin.Spec, args []string, set map[string]string) (usage.Snapshot, error)) {
+	s.usage.plugin = run
+}
+
+// CheckAccountUsage checks each account's usage, given the provider's own
+// results.
+func (s *Server) CheckAccountUsage(ctx context.Context, defaults []*v1.UsageQuota) []*v1.UsageQuota {
+	return s.checkAccountUsage(ctx, plugin.Spec{Name: "usage"}, false, defaults)
+}
+
+func (s *Server) BlockOnUsage(ctx context.Context, m model.Manifest, observation coordinator.AgentObservation, now time.Time) {
+	s.blockOnUsage(ctx, m, observation, now)
+}
 
 func (s *Server) ClearUsageBlocker(ctx context.Context, m model.Manifest, blocker model.Blocker, now time.Time) {
 	s.clearUsageBlocker(ctx, m, blocker, now)

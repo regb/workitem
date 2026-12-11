@@ -203,6 +203,9 @@ message UsageQuota {
   // error_code and error_message say why the quota is unknown.
   string error_code = 8;
   string error_message = 9;
+  // account_name is the wi account the quota is checked for, such as
+  // claude/second; unset for the provider's own login on the daemon's host.
+  string account_name = 10;
 }
 
 // UsageWindow is a rate-limit window, such as five hours or a week.

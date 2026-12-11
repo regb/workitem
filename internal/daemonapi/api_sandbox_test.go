@@ -38,7 +38,7 @@ func requireSandbox(t *testing.T) {
 	}
 }
 
-func newSandboxFixture(t *testing.T, name string, network string) sandboxFixture {
+func newSandboxFixture(t *testing.T, name string, network string, opts ...apitest.Option) sandboxFixture {
 	t.Helper()
 	requireSandbox(t)
 	probe := apitest.Command(t, "./internal/apitest/probe")
@@ -47,7 +47,7 @@ func newSandboxFixture(t *testing.T, name string, network string) sandboxFixture
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := apitest.New(t, apitest.WithAgents())
+	f := apitest.New(t, append([]apitest.Option{apitest.WithAgents()}, opts...)...)
 	repo := f.Repository(t, name)
 	slots := filepath.Join(temp, "slots")
 	settings, err := structpb.NewStruct(map[string]any{"dir": slots, "executables": []any{probe}, "network": network})

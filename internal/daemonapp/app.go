@@ -57,6 +57,7 @@ func withClient(ctx context.Context, local *coordinator.Client, paths xdg.Paths,
 	}
 	Bind(a, native, local)
 	a.LoadAgentProfiles = local.AgentProfiles
+	a.LoadAccounts = local.Accounts
 	a.LoadPlacementProfiles = local.PlacementProfiles
 	a.LoadPlacementSources = local.PlacementSources
 	a.RememberPlacementSource = local.RememberPlacementSource

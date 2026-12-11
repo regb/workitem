@@ -8,8 +8,8 @@ import "wi/core/v1/agents.proto";
 option go_package = "github.com/regb/workitem/gen/wi/core/v1;corev1";
 
 // AgentProfileService manages agent profiles: a driver and the settings it
-// launches with. Items name the profile they use. Authentication stays with
-// each agent.
+// launches with, and the provider account it uses. Items name the profile
+// they use.
 service AgentProfileService {
   rpc ListAgentProfiles(ListAgentProfilesRequest) returns (ListAgentProfilesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -48,6 +48,10 @@ message AgentProfile {
   google.protobuf.Struct config = 4;
   // users counts the open items using the profile.
   uint32 users = 5;
+  // account names the provider account that pays for the profile's agents,
+  // such as claude/second (see AccountService). Unset, the agent uses
+  // whatever login its driver finds where it runs.
+  string account = 6;
 }
 
 // Driver is an agent driver wi can run.

@@ -560,6 +560,7 @@ func rpcProfiles(ctx context.Context, args []string, cfg Config, jsonOut bool) e
 	executable := fs.String("executable", "", "agent executable")
 	modelName := fs.String("model", "", "model")
 	reasoning := fs.String("reasoning", "", "reasoning")
+	account := fs.String("account", "", "provider account, such as claude/second")
 	var settings repeatFlag
 	fs.Var(&settings, "set", "KEY=VALUE")
 	if err := rpcParse(fs, args); err != nil {
@@ -609,7 +610,7 @@ func rpcProfiles(ctx context.Context, args []string, cfg Config, jsonOut bool) e
 		if err != nil {
 			return err
 		}
-		value, err := cfg.API.Profiles.PutAgentProfile(ctx, rpcRequest(cfg, &v1.PutAgentProfileRequest{ExpectedRevision: current.Msg.Revision, Profile: &v1.AgentProfile{Name: name, Driver: *driver, Label: *label, Config: config}}))
+		value, err := cfg.API.Profiles.PutAgentProfile(ctx, rpcRequest(cfg, &v1.PutAgentProfileRequest{ExpectedRevision: current.Msg.Revision, Profile: &v1.AgentProfile{Name: name, Driver: *driver, Label: *label, Config: config, Account: *account}}))
 		if err != nil {
 			return err
 		}

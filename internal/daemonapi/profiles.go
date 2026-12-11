@@ -17,7 +17,7 @@ import (
 
 func profile(p model.AgentProfile) *v1.AgentProfile {
 	config, _ := structpb.NewStruct(p.Config)
-	return &v1.AgentProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, Config: config}
+	return &v1.AgentProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, Config: config, Account: p.Account}
 }
 func (s *Server) ListAgentProfiles(ctx context.Context, req *connect.Request[v1.ListAgentProfilesRequest]) (*connect.Response[v1.ListAgentProfilesResponse], error) {
 	value, err := s.Local.AgentProfiles(ctx)
@@ -62,12 +62,15 @@ func (s *Server) PutAgentProfile(ctx context.Context, req *connect.Request[v1.Pu
 		return nil, rpcError(err)
 	}
 	p := req.Msg.Profile
-	value := model.AgentProfile{Name: p.Name, Driver: p.Driver, Label: p.Label}
+	value := model.AgentProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, Account: p.Account}
 	if p.Config != nil {
 		value.Config = p.Config.AsMap()
 	}
 	if err := s.App.ValidateAgentProfile(ctx, value); err != nil {
 		return nil, rpcError(err)
+	}
+	if err := s.checkProfileAccount(ctx, value); err != nil {
+		return nil, err
 	}
 	if existing, found := current.Find(value.Name); found {
 		a, _ := json.Marshal(existing)

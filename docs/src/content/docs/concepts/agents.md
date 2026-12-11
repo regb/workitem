@@ -17,6 +17,32 @@ A running agent reports the model and reasoning level it uses, and `wi agent set
 
 Each item has at most one primary conversation, and its agent is that conversation, running or not. Starting the agent resumes the conversation; stopping it keeps the conversation for the next start. Each start gives the agent a new **generation**, which clients can pass back so their input never reaches an agent started since they looked. The daemon runs the agent: which process, and how it is hosted, is its business. Clients see whether the agent is online, its mode, its status, what it can do, and its generation. The conversation belongs to one bounded task, not an ongoing project chat: close the item when its objective is settled.
 
+## Accounts
+
+An account is a subscription of a model provider that pays for agents, named `PROVIDER/NAME`, such as `claude/main` or `claude/second`. A profile names the account its agents use with `--account`; a profile without one uses whatever login its agent finds, as before. Two accounts and two models make four profiles, whatever the number of placements, because the account's credential, not the profile, depends on where the item runs. Only Claude supports accounts for now.
+
+```bash
+wi account add claude/second
+claude setup-token                                  # prints a token valid for about a year
+wi account login claude/second --place box          # paste it: read on standard input, not echoed
+wi account login claude/second --place local        # the same, or another token, for the host
+wi account login claude/main --place local --native # the host's own login is claude/main
+wi agent profile put claude-second --driver claude --account claude/second
+wi account list
+```
+
+A credential is how an account is proven on one placement profile:
+
+- a **token** (a Claude setup-token), stored as a secret of the account's own (`acct-claude-second-box`) and given to the agent in `CLAUDE_CODE_OAUTH_TOKEN`, on every placement. On a placement without isolation, such as `local`, the agent also gets a Claude configuration directory of the account's own under wi's state directory (`accounts/claude/NAME`), so it never reads or writes `~/.claude`: its settings, sessions and Keychain entry are its own. `--secret NAME` binds a secret stored with `wi secret set` instead;
+- a **configuration directory** (`--config-dir DIR`), one you logged in with (`CLAUDE_CONFIG_DIR=DIR claude`, then `/login`), for placements without isolation;
+- **native** (`--native`): the login the agent finds where it runs; on the host, your own.
+
+wi prepares an account's configuration directory as it prepares an enclosed slot's: onboarding done, the checkout trusted when wi says it may be, and the permission prompt of `--dangerously-skip-permissions` accepted. Claude OAuth logins rotate their refresh tokens, so one cannot be copied to another host; a setup-token is never refreshed.
+
+Starting an agent whose account has no credential on the item's placement, or whose token is not set, fails with `FAILED_PRECONDITION` and names the command to run (`wi account login claude/second --place box`). A token reaches only the agent's environment, read by its runtime as it starts: not the account, the profile, the claim, a runtime record, an event, a log, a tmux session or a command line. In an enclosed slot it crosses like a placement's secrets (see [slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md)). Accounts are a person's; changing them is the installation admin's, and `wi web` does not show them.
+
+A usage limit blocks only the item whose agent hit it, and the blocker waits on that item's account: its quota, not the host's own login, says when the item goes on. `wi account usage` shows each account's remaining quota (see [Remaining subscription quota](../../reference/provider-usage/#accounts)).
+
 ## TUI and headless modes
 
 TUI is the default and runs the driver's interactive backend in tmux:

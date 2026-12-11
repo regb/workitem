@@ -33,7 +33,11 @@ type AgentProfile struct {
 	// GetProfileModels gives it the profile's models.
 	Config *structpb.Struct `protobuf:"bytes,4,opt,name=config,proto3" json:"config,omitempty"`
 	// users counts the open items using the profile.
-	Users         uint32 `protobuf:"varint,5,opt,name=users,proto3" json:"users,omitempty"`
+	Users uint32 `protobuf:"varint,5,opt,name=users,proto3" json:"users,omitempty"`
+	// account names the provider account that pays for the profile's agents,
+	// such as claude/second (see AccountService). Unset, the agent uses
+	// whatever login its driver finds where it runs.
+	Account       string `protobuf:"bytes,6,opt,name=account,proto3" json:"account,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -101,6 +105,13 @@ func (x *AgentProfile) GetUsers() uint32 {
 		return x.Users
 	}
 	return 0
+}
+
+func (x *AgentProfile) GetAccount() string {
+	if x != nil {
+		return x.Account
+	}
+	return ""
 }
 
 // Driver is an agent driver wi can run.
@@ -925,13 +936,14 @@ var File_wi_core_v1_profiles_proto protoreflect.FileDescriptor
 const file_wi_core_v1_profiles_proto_rawDesc = "" +
 	"\n" +
 	"\x19wi/core/v1/profiles.proto\x12\n" +
-	"wi.core.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x17wi/core/v1/agents.proto\"\x97\x01\n" +
+	"wi.core.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x17wi/core/v1/agents.proto\"\xb1\x01\n" +
 	"\fAgentProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x14\n" +
 	"\x05label\x18\x03 \x01(\tR\x05label\x12/\n" +
 	"\x06config\x18\x04 \x01(\v2\x17.google.protobuf.StructR\x06config\x12\x14\n" +
-	"\x05users\x18\x05 \x01(\rR\x05users\"g\n" +
+	"\x05users\x18\x05 \x01(\rR\x05users\x12\x18\n" +
+	"\aaccount\x18\x06 \x01(\tR\aaccount\"g\n" +
 	"\x06Driver\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x123\n" +

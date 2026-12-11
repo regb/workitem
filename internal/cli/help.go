@@ -44,6 +44,26 @@ var helpDocs = map[string]helpDoc{
 		Examples: []string{"claude setup-token  # then paste the token:", "wi secret set claude-host1", "wi placement profile put box --driver docker --set image=wi-slot --env-secret CLAUDE_CODE_OAUTH_TOKEN=claude-host1", "wi secret list"},
 		SeeAlso:  []string{"placement"},
 	},
+	"account": {
+		Summary: "Keep the provider accounts that pay for agents",
+		Usage: []string{
+			"wi account [list]",
+			"wi account add PROVIDER/NAME [--label LABEL]",
+			"wi account remove PROVIDER/NAME",
+			"wi account login PROVIDER/NAME --place PLACEMENT [--secret NAME | --config-dir DIR | --native]",
+			"wi account logout PROVIDER/NAME --place PLACEMENT",
+			"wi account usage [PROVIDER/NAME] [--refresh]",
+		},
+		Description: []string{
+			"An account is a subscription of a model provider, such as claude/main or claude/second, so that agents can run on several subscriptions of one provider. An agent profile names the account it uses (wi agent profile put NAME --driver claude --account claude/second); a profile without one uses whatever login its agent finds. Only Claude supports accounts for now.",
+			"An account's credentials say how it is proven on each placement profile, so profiles do not multiply by placements. login with nothing else reads a token on standard input (a Claude setup-token, from claude setup-token): from a terminal, one line without echo. It is stored as a secret of the account's own and given to the agent in CLAUDE_CODE_OAUTH_TOKEN. On a placement without isolation, such as local, the agent also gets a Claude configuration directory of the account's own, kept by wi, so it never uses ~/.claude. --secret binds a secret already stored with wi secret set. --config-dir gives a host directory you logged in with (CLAUDE_CONFIG_DIR=DIR claude, then /login), for placements without isolation. --native uses the login the agent finds where it runs: on the host, your own.",
+			"Starting an agent whose account has no credential on the item's placement, or whose token is not set, fails with FAILED_PRECONDITION naming the wi account login command to run. A usage limit blocks only the item that hit it, and it waits on its account's quota. usage shows each account's remaining quota, checked by the daemon with the account's credential on its host (wi usage shows your own logins). A setup-token lets Claude run agents but not read the plan's usage: such accounts say so, and wi learns their limits from their agents' limit notices.",
+			"Every account command is a person's; changes are the installation admin's. No command or response shows a token. remove refuses an account a profile names, and removes the secrets stored through it, as logout removes one.",
+		},
+		Options:  []helpOption{{"--place PLACEMENT", "The placement profile the credential is for, such as local or box."}, {"--secret NAME", "With login: bind a stored secret."}, {"--config-dir DIR", "With login: a host configuration directory."}, {"--native", "With login: the agent's own login where it runs."}, {"--label LABEL", "With add: the name shown for the account."}, {"--refresh", "With usage: ask the providers again."}},
+		Examples: []string{"wi account add claude/second", "claude setup-token  # then paste the token:", "wi account login claude/second --place box", "wi account login claude/second --place local --secret claude-second", "wi account login claude/main --place local --native", "wi agent profile put claude-second --driver claude --account claude/second", "wi account usage"},
+		SeeAlso:  []string{"secret", "agent profile", "placement"},
+	},
 	"schedule": {
 		Summary: "Start new items on a cron schedule, or once",
 		Usage: []string{
@@ -805,7 +825,7 @@ var helpDocs = map[string]helpDoc{
 		Summary: "Manage agent profiles, or move an item to another",
 		Usage: []string{
 			"wi agent profile list",
-			"wi agent profile add NAME --driver DRIVER [--label LABEL] [KEY=VALUE...]",
+			"wi agent profile add NAME --driver DRIVER [--label LABEL] [--account PROVIDER/NAME] [KEY=VALUE...]",
 			"wi agent profile edit NAME [--label LABEL] [KEY=VALUE...]",
 			"wi agent profile remove NAME",
 			"wi agent profile default NAME",
@@ -813,12 +833,12 @@ var helpDocs = map[string]helpDoc{
 			"wi agent profile set [--item <selector>] PROFILE [NAME=VALUE...]",
 		},
 		Description: []string{
-			"An agent profile names a coding agent setup: a driver (pi, claude or antigravity) and the settings it launches with, such as executable, model, reasoning, and Pi's extensions. Profiles are kept by the daemon, not in config.toml, and the web Settings → Agents page edits the same list. When there are none, the first wi command adds one for each agent its drivers find installed, Pi's first, which becomes the default. New items use the default profile unless created with --agent. Agents log in on their own; profiles hold no credentials.",
+			"An agent profile names a coding agent setup: a driver (pi, claude or antigravity) and the settings it launches with, such as executable, model, reasoning, and Pi's extensions. Profiles are kept by the daemon, not in config.toml, and the web Settings → Agents page edits the same list. When there are none, the first wi command adds one for each agent its drivers find installed, Pi's first, which becomes the default. New items use the default profile unless created with --agent. A profile may name a provider account (--account claude/second, see wi account), whose credential on the item's placement its agents use; without one, agents log in on their own. Profiles hold no credentials.",
 			"KEY=VALUE sets a driver setting and KEY= removes it; the driver validates the settings before they are saved, and executable must be an absolute path to an executable file. A removed profile's items keep its name and ask to move when they next start. The default profile cannot be removed while another exists.",
 			"title-model shows or sets the model that writes item titles, whatever agent an item uses. It is a bare model call through the driver's tool: one prompt, no tools, workspace or conversation. The driver runs with the settings of a profile that uses it, so its executable applies; model and reasoning take the driver's defaults when left out. Without a title model, titles use the default profile's model, and when no model answers, an item takes its description's first line as title.",
 			"set moves an item to another profile: when its profile was removed or renamed, or to run its conversation with another profile of the same driver, such as another account. The conversation belongs to its driver, so only a profile of that driver can take it over; before the item has a conversation, any profile can. No agent may be running for the item. NAME=VALUE changes the item's model or reasoning in the same step, as wi agent settings set does; an empty VALUE resets one to the profile.",
 		},
-		Options:  []helpOption{{"--driver DRIVER", "With add: the driver, pi, claude or antigravity."}, {"--label LABEL", "The name shown for the profile."}, {"--item <selector>", "With set: select an item explicitly."}, {"--clear", "With title-model: titles use the default profile's model again."}},
+		Options:  []helpOption{{"--driver DRIVER", "With add: the driver, pi, claude or antigravity."}, {"--label LABEL", "The name shown for the profile."}, {"--account PROVIDER/NAME", "With add or put: the provider account its agents use."}, {"--item <selector>", "With set: select an item explicitly."}, {"--clear", "With title-model: titles use the default profile's model again."}},
 		Examples: []string{`wi agent profile list`, `wi agent profile add pi-work --driver pi --label "Pi (work)" executable=/usr/local/bin/pi model=anthropic/claude-sonnet`, `wi agent profile default pi-work`, `wi agent profile title-model claude model=haiku reasoning=low`, `wi agent profile set --item auth claude model=`},
 	},
 	"agent settings": {
@@ -915,7 +935,7 @@ func printUsage(w io.Writer) {
 	printCommandRows(w, [][2]string{{"review", "Inspect and capture retained code revisions"}, {"workspace", "Inspect or manage the worktree"}, {"terminal", "Inspect or manage tmux access"}, {"agent", "Inspect or control the primary agent"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Administration:")
-	printCommandRows(w, [][2]string{{"config", "Inspect global settings"}, {"schedule", "Start new items on a cron schedule"}, {"secret", "Keep agents' logins for placement profiles"}, {"prompt", "Manage prompt templates"}, {"merge", "Request or merge an item's work into its target"}, {"delete", "Delete closed work"}, {"shutdown", "Stop wi processes and terminals"}, {"daemon", "Inspect or control the daemon"}, {"plugin", "List and run optional plugins"}, {"info", "Show resolved paths"}, {"version", "Show version information"}})
+	printCommandRows(w, [][2]string{{"config", "Inspect global settings"}, {"schedule", "Start new items on a cron schedule"}, {"secret", "Keep agents' logins for placement profiles"}, {"account", "Keep the provider accounts that pay for agents"}, {"prompt", "Manage prompt templates"}, {"merge", "Request or merge an item's work into its target"}, {"delete", "Delete closed work"}, {"shutdown", "Stop wi processes and terminals"}, {"daemon", "Inspect or control the daemon"}, {"plugin", "List and run optional plugins"}, {"info", "Show resolved paths"}, {"version", "Show version information"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "States:")
 	fmt.Fprintln(w, "  backlog | active | closed   (waiting active work stays out of the attention queue)")

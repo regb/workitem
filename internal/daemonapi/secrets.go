@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/secrets"
 )
 
@@ -97,6 +98,15 @@ func (s *Server) secretDiagnostics(ctx context.Context) []*v1.Diagnostic {
 			for variable, secret := range profile.EnvironmentSecrets {
 				if !set[secret] {
 					problems = append(problems, fmt.Sprintf("placement profile %s maps %s to secret %s, which is not set", profile.Name, variable, secret))
+				}
+			}
+		}
+	}
+	if accounts, err := s.Local.Accounts(ctx); err == nil {
+		for _, account := range accounts.Accounts {
+			for _, c := range account.Credentials {
+				if c.Kind == model.CredentialToken && !set[c.Secret] {
+					problems = append(problems, fmt.Sprintf("account %s's token on placement %s (secret %s) is not set: run wi account login %s --place %s", account.ID(), c.Placement, c.Secret, account.ID(), c.Placement))
 				}
 			}
 		}

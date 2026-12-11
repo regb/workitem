@@ -132,6 +132,11 @@ var usersOnly = map[string]string{
 	corev1connect.SecretServiceSetSecretProcedure:                    "changing secrets",
 	corev1connect.SecretServiceListSecretsProcedure:                  "reading secrets",
 	corev1connect.SecretServiceDeleteSecretProcedure:                 "changing secrets",
+	corev1connect.AccountServiceListAccountsProcedure:                "reading accounts",
+	corev1connect.AccountServicePutAccountProcedure:                  "changing accounts",
+	corev1connect.AccountServiceDeleteAccountProcedure:               "changing accounts",
+	corev1connect.AccountServiceSetAccountCredentialProcedure:        "changing accounts",
+	corev1connect.AccountServiceDeleteAccountCredentialProcedure:     "changing accounts",
 }
 
 // anyItem calls have no fixed item level. Handlers enforce their resource

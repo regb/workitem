@@ -160,9 +160,13 @@ type App struct {
 	AgentConfig                config.AgentConfig
 	// LoadAgentProfiles reads the daemon's agent profiles. Without it, as in
 	// tests, the app uses StaticAgentProfiles.
-	LoadPlacementProfiles          func(context.Context) (model.PlacementProfiles, error)
-	LoadAgentProfiles              func(context.Context) (model.AgentProfiles, error)
-	StaticAgentProfiles            model.AgentProfiles
+	LoadPlacementProfiles func(context.Context) (model.PlacementProfiles, error)
+	LoadAgentProfiles     func(context.Context) (model.AgentProfiles, error)
+	StaticAgentProfiles   model.AgentProfiles
+	// LoadAccounts reads the daemon's provider accounts. Without it, as in
+	// tests, the app uses StaticAccounts.
+	LoadAccounts                   func(context.Context) (model.Accounts, error)
+	StaticAccounts                 model.Accounts
 	DriversConfig                  map[string]config.DriverDefinitionConfig
 	BundledDriverCommands          map[string]BundledDriverCommand
 	AgentRuntimeLauncher           agent.Launcher

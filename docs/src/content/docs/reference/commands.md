@@ -33,7 +33,21 @@ These commands are read-only. They show the daemon's effective configuration, as
 | --- | --- |
 | `wi usage [show] [--provider anthropic\|openai\|opencode-go\|antigravity] [--account ID] [--refresh] [--json]` | Show remaining subscription quota and reset times without model prompts or credential extraction |
 
+| `wi account usage [PROVIDER/NAME] [--refresh] [--json]` | Show each provider account's remaining quota, checked by the daemon with the account's own credential |
+
 `wi usage` is the bundled usage plugin; enable it with `[plugins.usage] enabled = true`. It runs on the client, not in the daemon, and is not part of the API. Default text shows each subscription's quota periods with remaining-capacity bars and reset countdowns; `--json` gives the machine-readable export. Discovery uses installed Claude Code, Codex, OpenCode, and Antigravity (`agy`) clients, not Pi credentials. The aliases `claude`, `codex`, `opencode`, and `agy` are also accepted. See [Provider usage](../provider-usage/).
+
+## Accounts
+
+| Command | Purpose |
+| --- | --- |
+| `wi account [list]` | List provider accounts, their credentials by placement, and the profiles that use them |
+| `wi account add PROVIDER/NAME [--label LABEL]` | Add an account, such as `claude/second` |
+| `wi account remove PROVIDER/NAME` | Remove an account no profile names, with the secrets stored through it |
+| `wi account login PROVIDER/NAME --place PLACEMENT [--secret NAME \| --config-dir DIR \| --native]` | Set how the account is proven on a placement profile; without an option, read a token (a Claude setup-token) on standard input |
+| `wi account logout PROVIDER/NAME --place PLACEMENT` | Remove the account's credential on a placement profile |
+
+An agent profile names its account with `wi agent profile put NAME --driver claude --account claude/second`. See [Accounts](../../concepts/agents/#accounts).
 
 ## Repositories
 

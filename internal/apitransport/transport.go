@@ -62,6 +62,7 @@ type Clients struct {
 	System          corev1connect.SystemServiceClient
 	Views           corev1connect.ViewServiceClient
 	Secrets         corev1connect.SecretServiceClient
+	Accounts        corev1connect.AccountServiceClient
 	transport       *http.Transport
 }
 
@@ -124,6 +125,7 @@ func NewClients(socketPath string, credential Credential) (*Clients, error) {
 		System:          corev1connect.NewSystemServiceClient(client, baseURL, opts...),
 		Views:           corev1connect.NewViewServiceClient(client, baseURL, opts...),
 		Secrets:         corev1connect.NewSecretServiceClient(client, baseURL, opts...),
+		Accounts:        corev1connect.NewAccountServiceClient(client, baseURL, opts...),
 		transport:       t,
 	}, nil
 }

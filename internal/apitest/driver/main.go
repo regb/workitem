@@ -28,8 +28,18 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// driver is the driver the fake identifies as.
+var driver = "pi"
+
 func run(ctx context.Context) error {
-	request, reply, err := p.ConnectRequest(ctx, os.Getenv(p.BootstrapSocketEnv), p.Hello{ProtocolVersion: p.Version, Driver: "pi", DriverVersion: "api-test"})
+	// Run through a link named claude-driver, or with APITEST_DRIVER=claude
+	// where a slot renames it, it stands in for Claude, whose profiles may
+	// name accounts.
+	if strings.HasPrefix(filepath.Base(os.Args[0]), "claude") || os.Getenv("APITEST_DRIVER") == "claude" {
+		driver = "claude"
+	}
+	request, reply, err := p.ConnectRequest(ctx, os.Getenv(p.BootstrapSocketEnv), p.Hello{ProtocolVersion: p.Version, Driver: driver, DriverVersion: "api-test"})
 	if err != nil {
 		return err
 	}
@@ -289,7 +299,13 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 			if c.Type == p.CommandAbort {
 				reason = p.ReasonAbortAccepted
 			}
-			_ = emit(p.RuntimeEvent{Type: p.EventCommandAccepted, CommandID: c.ID, RequestID: c.RequestID, ReasonCode: reason})
+			accepted := p.RuntimeEvent{Type: p.EventCommandAccepted, CommandID: c.ID, RequestID: c.RequestID, ReasonCode: reason}
+			// Claude's messages wait for native submission, which the
+			// fake confirms as it accepts them.
+			if driver == "claude" {
+				accepted.DeliveryState = "confirmed"
+			}
+			_ = emit(accepted)
 			switch c.Type {
 			case p.CommandShutdown:
 				return nil

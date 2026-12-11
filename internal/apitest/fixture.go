@@ -51,6 +51,7 @@ type Fixture struct {
 
 type options struct {
 	agents bool
+	claude bool
 	config []string
 }
 
@@ -62,6 +63,10 @@ type Option func(*options)
 // so StartAgent starts a headless runtime host that runs the fake driver. Without it, agents cannot start, and the pi driver is an
 // in-process stub that only creates and reads conversations.
 func WithAgents() Option { return func(o *options) { o.agents = true } }
+
+// WithClaudeDriver also configures the test driver as driver claude, whose
+// profiles may name accounts. It implies WithAgents.
+func WithClaudeDriver() Option { return func(o *options) { o.agents, o.claude = true, true } }
 
 // WithConfig adds TOML to the daemon's configuration file, as an operator
 // would write it.
@@ -117,6 +122,13 @@ func New(t testing.TB, opts ...Option) *Fixture {
 			t.Fatal(err)
 		}
 		config = fmt.Sprintf("[drivers.pi]\ncommand = %q\n", f.Binaries.Driver) + config
+		if o.claude {
+			link := filepath.Join(root, "claude-driver")
+			if err := os.Symlink(f.Binaries.Driver, link); err != nil {
+				t.Fatal(err)
+			}
+			config = fmt.Sprintf("[drivers.claude]\ncommand = %q\n", link) + config
+		}
 	}
 	if err := os.WriteFile(f.Paths.ConfigFile, []byte(config), 0600); err != nil {
 		t.Fatal(err)

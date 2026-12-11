@@ -71,9 +71,16 @@ var (
 )
 
 var procedures = map[string]procedure{
-	c.SecretServiceSetSecretProcedure:                        noItem,
-	c.SecretServiceListSecretsProcedure:                      noItem,
-	c.SecretServiceDeleteSecretProcedure:                     noItem,
+	c.SecretServiceSetSecretProcedure:    noItem,
+	c.SecretServiceListSecretsProcedure:  noItem,
+	c.SecretServiceDeleteSecretProcedure: noItem,
+	// Account changes hold the profiles, which name accounts: an account
+	// is not deleted while a profile is put naming it.
+	c.AccountServiceListAccountsProcedure:                    noItem,
+	c.AccountServicePutAccountProcedure:                      changeProfiles,
+	c.AccountServiceDeleteAccountProcedure:                   changeProfiles,
+	c.AccountServiceSetAccountCredentialProcedure:            changeProfiles,
+	c.AccountServiceDeleteAccountCredentialProcedure:         changeProfiles,
 	c.PlacementProfileServiceCheckPlacementProfileProcedure:  noItem,
 	c.PlacementProfileServiceCollectSlotsProcedure:           noItem,
 	c.PlacementProfileServiceListPlacementProfilesProcedure:  noItem,

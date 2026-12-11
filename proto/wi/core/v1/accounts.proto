@@ -1,0 +1,133 @@
+syntax = "proto3";
+
+package wi.core.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/regb/workitem/gen/wi/core/v1;corev1";
+
+// AccountService keeps model provider accounts: the subscriptions that pay
+// for agents, such as claude/main and claude/second. An agent profile names
+// the account it uses; an account's credentials say how it is proven on
+// each placement profile, so profiles do not multiply by placements. No
+// response carries a credential's value: a token is stored as a secret
+// (see SecretService) and reaches only an agent's environment. Every call is
+// a person's; changes are the installation admin's.
+service AccountService {
+  // ListAccounts lists the accounts, their credentials and the profiles
+  // that use them.
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // PutAccount adds an account, or changes its label.
+  rpc PutAccount(PutAccountRequest) returns (PutAccountResponse);
+  // DeleteAccount removes an account and the secrets stored through it.
+  // It fails with FAILED_PRECONDITION while an agent profile names it.
+  rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
+  // SetAccountCredential sets how an account is proven on a placement
+  // profile, replacing what it had there.
+  rpc SetAccountCredential(SetAccountCredentialRequest) returns (SetAccountCredentialResponse);
+  // DeleteAccountCredential removes an account's credential on a placement
+  // profile, and the secret stored through it.
+  rpc DeleteAccountCredential(DeleteAccountCredentialRequest) returns (DeleteAccountCredentialResponse);
+}
+
+// Account is a model provider subscription.
+message Account {
+  // name is PROVIDER/NAME, such as claude/second.
+  string name = 1;
+  // provider is the account's provider, such as claude: the driver that
+  // supports it says which.
+  string provider = 2;
+  string label = 3;
+  google.protobuf.Timestamp created_at = 4;
+  repeated AccountCredential credentials = 5;
+  // profiles names the agent profiles that use the account.
+  repeated string profiles = 6;
+}
+
+enum AccountCredentialKind {
+  ACCOUNT_CREDENTIAL_KIND_UNSPECIFIED = 0;
+  // NATIVE is whatever login the agent finds where it runs: on the host,
+  // the user's own.
+  ACCOUNT_CREDENTIAL_KIND_NATIVE = 1;
+  // TOKEN is a stored secret, such as a Claude setup-token, given to the
+  // agent in its driver's credential variable.
+  ACCOUNT_CREDENTIAL_KIND_TOKEN = 2;
+  // CONFIG_DIR is a host directory the user logged in with, given to the
+  // agent in its driver's configuration directory variable. It is for
+  // placements that run on the host without isolation.
+  ACCOUNT_CREDENTIAL_KIND_CONFIG_DIR = 3;
+}
+
+// AccountCredential is how an account is proven on one placement profile.
+message AccountCredential {
+  string placement = 1;
+  AccountCredentialKind kind = 2;
+  // secret names a token credential's stored secret.
+  string secret = 3;
+  // owned_secret says the secret was stored through the account, which
+  // removes it with the credential.
+  bool owned_secret = 4;
+  // secret_set says the named secret is set; a start fails until it is.
+  bool secret_set = 5;
+  // old says the secret was set more than about eleven months ago: a
+  // setup-token lasts a year.
+  bool old = 6;
+  string config_dir = 7;
+  google.protobuf.Timestamp set_at = 8;
+}
+
+message ListAccountsRequest {}
+
+message ListAccountsResponse {
+  repeated Account accounts = 1;
+  uint32 revision = 2;
+}
+
+message PutAccountRequest {
+  // account is PROVIDER/NAME.
+  string account = 1;
+  string label = 2;
+}
+
+message PutAccountResponse {
+  Account account = 1;
+}
+
+message DeleteAccountRequest {
+  string account = 1;
+}
+
+message DeleteAccountResponse {}
+
+message SetAccountCredentialRequest {
+  string account = 1;
+  // placement is the placement profile the credential is for, such as
+  // local or box.
+  string placement = 2;
+  oneof credential {
+    // token is stored as a secret of the account's own; at most 16 KiB,
+    // one trailing line end dropped.
+    bytes token = 3;
+    // secret binds a secret already stored, which the account does not own.
+    string secret = 4;
+    // config_dir is an absolute host directory.
+    string config_dir = 5;
+    // native uses the login the agent finds where it runs.
+    bool native = 6;
+  }
+}
+
+message SetAccountCredentialResponse {
+  Account account = 1;
+}
+
+message DeleteAccountCredentialRequest {
+  string account = 1;
+  string placement = 2;
+}
+
+message DeleteAccountCredentialResponse {
+  Account account = 1;
+}

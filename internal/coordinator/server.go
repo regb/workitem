@@ -963,6 +963,24 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, protocolErr("command_error", err)
 		}
 		result = value
+	case MethodAccounts:
+		value, err := s.database.Accounts()
+		if err != nil {
+			return nil, protocolErr("command_error", err)
+		}
+		result = value
+	case MethodChangeAccount:
+		var command ChangeAccountCommand
+		if err := json.Unmarshal(request.Payload, &command); err != nil {
+			return nil, protocolErr("invalid_request", err)
+		}
+		s.domainMu.Lock()
+		value, err := s.database.ChangeAccount(command)
+		s.domainMu.Unlock()
+		if err != nil {
+			return nil, protocolErr("command_error", err)
+		}
+		result = value
 	case MethodAgentProfiles:
 		value, err := s.database.AgentProfiles()
 		if err != nil {

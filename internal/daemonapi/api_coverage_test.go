@@ -31,6 +31,7 @@ var clientServices = map[string]string{
 	"System":          "SystemService",
 	"Views":           "ViewService",
 	"Secrets":         "SecretService",
+	"Accounts":        "AccountService",
 }
 
 // uncovered are the procedures the black-box suite does not call, each with

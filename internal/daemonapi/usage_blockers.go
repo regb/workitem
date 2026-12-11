@@ -115,10 +115,20 @@ func (s *Server) blockOnUsage(ctx context.Context, m model.Manifest, observation
 		failedAt = *at
 	}
 	// The driver names whose quota ran out; without it, the blocker waits
-	// on no provider and is retried after an hour.
+	// on no provider and is retried after an hour. The item's profile
+	// names the account whose quota it is, if it names one: only that
+	// account's quota then says when the item may go on.
 	provider := observation.FailureProvider
-	blocker := model.Blocker{Kind: model.BlockerUsage, Provider: provider, FollowUp: s.Config.Agent.UsageLimitMessage}
-	retry := usageRetryAt(now, s.cachedQuota(provider), s.noticeReset(ctx, m.ID, provider, now))
+	account := ""
+	if provider != "" && s.App != nil {
+		if id := s.App.ItemAccount(m); id != "" {
+			if accountProvider, _, err := model.ParseAccountID(id); err == nil && accountProvider == provider {
+				account = id
+			}
+		}
+	}
+	blocker := model.Blocker{Kind: model.BlockerUsage, Provider: provider, Account: account, FollowUp: s.Config.Agent.UsageLimitMessage}
+	retry := usageRetryAt(now, s.cachedQuota(provider, account), s.noticeReset(ctx, m.ID, provider, now))
 	blocker.Until = &retry
 	revision, err := s.canonical(ctx, m.ID, 0)
 	if err != nil {
@@ -193,7 +203,7 @@ func (s *Server) clearUsageBlocker(ctx context.Context, m model.Manifest, blocke
 		since = *blocker.Until
 	}
 	cause := ""
-	quota, checkedAt, checked := s.cachedQuotaAt(blocker.Provider)
+	quota, checkedAt, checked := s.cachedQuotaAt(blocker.Provider, blocker.Account)
 	switch {
 	case !checked:
 		// The daemon has not checked usage since it started.
@@ -279,17 +289,18 @@ func (s *Server) sendFollowUp(ctx context.Context, itemID string, followUp model
 	return err
 }
 
-// cachedQuota is the last usage result for a provider, if usage checks
-// report it.
-func (s *Server) cachedQuota(provider string) *v1.UsageQuota {
-	quota, _, _ := s.cachedQuotaAt(provider)
+// cachedQuota is the last usage result for a provider's account, or for
+// its own login on the daemon's host when account is empty, if usage
+// checks report it.
+func (s *Server) cachedQuota(provider, account string) *v1.UsageQuota {
+	quota, _, _ := s.cachedQuotaAt(provider, account)
 	return quota
 }
 
-// cachedQuotaAt is the last usage result for a provider and when it was
-// checked, and whether usage was checked at all. A quota whose check failed
-// counts as unknown.
-func (s *Server) cachedQuotaAt(provider string) (*v1.UsageQuota, time.Time, bool) {
+// cachedQuotaAt is the last usage result for a provider's account (its
+// own login when account is empty) and when it was checked, and whether
+// usage was checked at all. A quota whose check failed counts as unknown.
+func (s *Server) cachedQuotaAt(provider, account string) (*v1.UsageQuota, time.Time, bool) {
 	u := &s.usage
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -300,7 +311,7 @@ func (s *Server) cachedQuotaAt(provider string) (*v1.UsageQuota, time.Time, bool
 		return nil, time.Time{}, true
 	}
 	for _, quota := range u.result.Quotas {
-		if quota.Provider == provider && quota.ErrorCode == "" && !quota.Stale {
+		if quota.Provider == provider && quota.AccountName == account && quota.ErrorCode == "" && !quota.Stale {
 			return quota, u.checkedAt, true
 		}
 	}

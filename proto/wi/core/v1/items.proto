@@ -244,6 +244,10 @@ message Blocker {
   // item no longer waits, the daemon sends it, unless the item was prompted
   // since the blocker was set.
   string follow_up = 10;
+  // account is the provider account a usage blocker waits on, such as
+  // claude/second, when the item's agent profile names one: its quota, not
+  // the provider's default login, says when the item may go on.
+  string account = 11;
 }
 
 // FollowUp is a message from a cleared blocker, about to be sent.

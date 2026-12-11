@@ -265,6 +265,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(corev1connect.NewSystemServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewViewServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewSecretServiceHandler(s, opts...))
+	mux.Handle(corev1connect.NewAccountServiceHandler(s, opts...))
 	return mux
 }
 func invalid(message string) error {
@@ -431,7 +432,7 @@ func checkout(m model.Checkout) *v1.Checkout {
 func blockers(values []model.Blocker) []*v1.Blocker {
 	out := []*v1.Blocker{}
 	for _, b := range values {
-		out = append(out, &v1.Blocker{Id: b.ID, Kind: v1.BlockerKind(v1.BlockerKind_value["BLOCKER_KIND_"+strings.ToUpper(b.Kind)]), Until: optionalStamp(b.Until), ItemId: b.ItemID, Event: b.Event, Label: b.Label, Meta: b.Meta, CreatedAt: stamp(b.CreatedAt), Provider: b.Provider, FollowUp: b.FollowUp})
+		out = append(out, &v1.Blocker{Id: b.ID, Kind: v1.BlockerKind(v1.BlockerKind_value["BLOCKER_KIND_"+strings.ToUpper(b.Kind)]), Until: optionalStamp(b.Until), ItemId: b.ItemID, Event: b.Event, Label: b.Label, Meta: b.Meta, CreatedAt: stamp(b.CreatedAt), Provider: b.Provider, Account: b.Account, FollowUp: b.FollowUp})
 	}
 	return out
 }

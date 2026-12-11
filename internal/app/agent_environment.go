@@ -175,34 +175,6 @@ func (a *App) checkPlacementSecrets(m model.Manifest) error {
 	return nil
 }
 
-// CheckPlacementSecrets confirms, before an agent is started, that every
-// secret the item's placement names is set.
-func (a *App) CheckPlacementSecrets(ctx context.Context, opts ResolveOptions) error {
-	m, err := a.ResolveItem(ctx, opts)
-	if err != nil {
-		return err
-	}
-	return a.checkPlacementSecrets(m)
-}
-
-// resolvePlacementSecrets reads the values of the secrets the item's
-// placement names, for its agent's environment only: never a claim, a
-// runtime record, a log, a tmux session or a command line.
-func (a *App) resolvePlacementSecrets(m model.Manifest) (map[string]string, error) {
-	mapping := placementSecrets(m)
-	if len(mapping) == 0 {
-		return nil, nil
-	}
-	if a.Secrets == nil {
-		return nil, apperr.Preconditionf("placement profile %s names secrets, and this runtime has no secret store", m.PlacementProfileName())
-	}
-	values, err := a.Secrets.Resolve(mapping)
-	if err != nil {
-		return nil, fmt.Errorf("placement profile %s: %w", m.PlacementProfileName(), err)
-	}
-	return values, nil
-}
-
 // withVariables is env, a process environment, with values set over it.
 func withVariables(env []string, values map[string]string) []string {
 	if len(values) == 0 {

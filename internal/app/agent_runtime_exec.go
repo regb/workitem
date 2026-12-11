@@ -60,14 +60,15 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 		return fmt.Errorf("agent driver runner is not configured")
 	}
 	return a.primaryAgentService().Execute(ctx, itemID, conversationID, runtimeID, mode, func(ctx context.Context, spec agentcore.ExecutionSpec) error {
-		// The values of the secrets the placement names go into the
-		// driver's environment, which the agent inherits, and nowhere else.
-		secretEnv, err := a.resolvePlacementSecrets(manifest)
+		// The values of the secrets the placement and the profile's account
+		// name go into the driver's environment, which the agent inherits,
+		// and nowhere else; so does the account's configuration directory.
+		secretEnv, accountEnv, managedConfig, err := a.resolveAgentEnvironment(ctx, manifest)
 		if err != nil {
 			return err
 		}
 		secretNames := slices.Sorted(maps.Keys(secretEnv))
-		driverEnv := withVariables(driverProcessEnvironment(os.Environ()), secretEnv)
+		driverEnv := withVariables(withVariables(driverProcessEnvironment(os.Environ()), accountEnv), secretEnv)
 		projectTrusted, err := a.agentProjectTrusted(ctx, spec.WorkItemID, spec.CWD)
 		if err != nil {
 			return fmt.Errorf("verify agent project trust: %w", err)
@@ -98,6 +99,9 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 		// credential from this file.
 		if spec.CredentialPath != "" {
 			environment[credential.FileVariable] = spec.CredentialPath
+		}
+		if managedConfig {
+			environment[agentdriver.ManagedConfigVariable] = "1"
 		}
 		format := ""
 		if manifest.PrimaryConversation != nil {

@@ -1178,8 +1178,11 @@ type UsageQuota struct {
 	Credits              *UsageCredits `protobuf:"bytes,6,opt,name=credits,proto3" json:"credits,omitempty"`
 	Stale                bool          `protobuf:"varint,7,opt,name=stale,proto3" json:"stale,omitempty"`
 	// error_code and error_message say why the quota is unknown.
-	ErrorCode     string `protobuf:"bytes,8,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
-	ErrorMessage  string `protobuf:"bytes,9,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	ErrorCode    string `protobuf:"bytes,8,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	ErrorMessage string `protobuf:"bytes,9,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	// account_name is the wi account the quota is checked for, such as
+	// claude/second; unset for the provider's own login on the daemon's host.
+	AccountName   string `protobuf:"bytes,10,opt,name=account_name,json=accountName,proto3" json:"account_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1273,6 +1276,13 @@ func (x *UsageQuota) GetErrorCode() string {
 func (x *UsageQuota) GetErrorMessage() string {
 	if x != nil {
 		return x.ErrorMessage
+	}
+	return ""
+}
+
+func (x *UsageQuota) GetAccountName() string {
+	if x != nil {
+		return x.AccountName
 	}
 	return ""
 }
@@ -1498,7 +1508,7 @@ const file_wi_core_v1_system_proto_rawDesc = "" +
 	"\n" +
 	"refreshing\x18\x04 \x01(\bR\n" +
 	"refreshing\x12\x14\n" +
-	"\x05error\x18\x05 \x01(\tR\x05error\"\x96\x03\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\"\xb9\x03\n" +
 	"\n" +
 	"UsageQuota\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x18\n" +
@@ -1511,7 +1521,9 @@ const file_wi_core_v1_system_proto_rawDesc = "" +
 	"\x05stale\x18\a \x01(\bR\x05stale\x12\x1d\n" +
 	"\n" +
 	"error_code\x18\b \x01(\tR\terrorCode\x12#\n" +
-	"\rerror_message\x18\t \x01(\tR\ferrorMessageB\x19\n" +
+	"\rerror_message\x18\t \x01(\tR\ferrorMessage\x12!\n" +
+	"\faccount_name\x18\n" +
+	" \x01(\tR\vaccountNameB\x19\n" +
 	"\x17_included_usage_allowed\"\xa9\x02\n" +
 	"\vUsageWindow\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +

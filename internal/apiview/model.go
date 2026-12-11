@@ -51,7 +51,7 @@ func Worktree(value v1.WorktreeStatus) string {
 func Blockers(values []*v1.Blocker) []model.Blocker {
 	out := []model.Blocker{}
 	for _, v := range values {
-		b := model.Blocker{ID: v.Id, Kind: strings.ToLower(strings.TrimPrefix(v.Kind.String(), "BLOCKER_KIND_")), ItemID: v.ItemId, Event: v.Event, Label: v.Label, Meta: v.Meta, Provider: v.Provider, FollowUp: v.FollowUp, CreatedAt: Time(v.CreatedAt)}
+		b := model.Blocker{ID: v.Id, Kind: strings.ToLower(strings.TrimPrefix(v.Kind.String(), "BLOCKER_KIND_")), ItemID: v.ItemId, Event: v.Event, Label: v.Label, Meta: v.Meta, Provider: v.Provider, Account: v.Account, FollowUp: v.FollowUp, CreatedAt: Time(v.CreatedAt)}
 		if v.Until != nil {
 			t := v.Until.AsTime()
 			b.Until = &t

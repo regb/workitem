@@ -14,11 +14,18 @@ import (
 // own, not the user's.
 const SlotIsolationVariable = "WI_SLOT_ISOLATION"
 
+// AccountConfigVariable tells the driver that CLAUDE_CONFIG_DIR is the
+// configuration directory of the item's account, which wi prepares: one wi
+// keeps for a token, or one the user gave the account. It is
+// agentdriver.ManagedConfigVariable.
+const AccountConfigVariable = "WI_ACCOUNT_CONFIG"
+
 // enclosedSetup prepares Claude in an enclosing slot, whose configuration
 // directory is private to the slot and starts empty: onboarding is marked
 // done, the working directory trusted when wi says it may be, and Claude's
-// temporary files kept in the slot. On the host, the user's own
-// configuration is never written.
+// temporary files kept in the slot. An account's configuration directory
+// on the host is prepared the same way. The user's own configuration is
+// never written.
 func enclosedSetup(env []string, cwd string, trusted bool) ([]string, error) {
 	values := map[string]string{}
 	for _, entry := range env {
@@ -26,7 +33,19 @@ func enclosedSetup(env []string, cwd string, trusted bool) ([]string, error) {
 		values[key] = value
 	}
 	isolation := values[SlotIsolationVariable]
-	if isolation == "" || isolation == "none" {
+	enclosed := isolation != "" && isolation != "none"
+	account := values[AccountConfigVariable] == "1"
+	if account {
+		// Only the driver reads it.
+		kept := env[:0:0]
+		for _, entry := range env {
+			if !strings.HasPrefix(entry, AccountConfigVariable+"=") {
+				kept = append(kept, entry)
+			}
+		}
+		env = kept
+	}
+	if !enclosed && !account {
 		return env, nil
 	}
 	root := values["CLAUDE_CONFIG_DIR"]
@@ -45,7 +64,7 @@ func enclosedSetup(env []string, cwd string, trusted bool) ([]string, error) {
 	}
 	// Claude keeps temporary files in /tmp/claude-UID unless told; a slot
 	// reaches only its own temporary directory.
-	if values["CLAUDE_CODE_TMPDIR"] == "" && filepath.IsAbs(values["TMPDIR"]) {
+	if enclosed && values["CLAUDE_CODE_TMPDIR"] == "" && filepath.IsAbs(values["TMPDIR"]) {
 		env = append(env, "CLAUDE_CODE_TMPDIR="+values["TMPDIR"])
 	}
 	return env, nil
@@ -63,14 +82,70 @@ func seedConfig(path, cwd string, trusted bool) error {
 		if projects == nil {
 			projects = map[string]any{}
 		}
-		project, _ := projects[cwd].(map[string]any)
-		if project == nil {
-			project = map[string]any{}
+		for _, key := range trustKeys(cwd) {
+			project, _ := projects[key].(map[string]any)
+			if project == nil {
+				project = map[string]any{}
+			}
+			project["hasTrustDialogAccepted"] = true
+			projects[key] = project
 		}
-		project["hasTrustDialogAccepted"] = true
-		projects[cwd] = project
 		config["projects"] = projects
 	})
+}
+
+// trustKeys are the paths Claude may look up the working directory's trust
+// under: the directory as given and resolved, and, for a Git worktree, the
+// repository it belongs to, since Claude trusts a worktree through its
+// repository's common Git directory.
+func trustKeys(cwd string) []string {
+	keys := []string{cwd}
+	add := func(path string) {
+		for _, key := range keys {
+			if key == path {
+				return
+			}
+		}
+		keys = append(keys, path)
+	}
+	if resolved, err := filepath.EvalSymlinks(cwd); err == nil {
+		add(resolved)
+	}
+	if common := worktreeCommonDir(cwd); common != "" {
+		add(common)
+		if resolved, err := filepath.EvalSymlinks(common); err == nil {
+			add(resolved)
+		}
+	}
+	return keys
+}
+
+// worktreeCommonDir reads the common Git directory of a linked worktree at
+// dir from its .git file, or returns "" when dir is not one.
+func worktreeCommonDir(dir string) string {
+	data, err := os.ReadFile(filepath.Join(dir, ".git"))
+	if err != nil || len(data) > 4096 {
+		return ""
+	}
+	gitDir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
+	if !ok || gitDir == "" {
+		return ""
+	}
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(dir, gitDir)
+	}
+	data, err = os.ReadFile(filepath.Join(gitDir, "commondir"))
+	if err != nil || len(data) > 4096 {
+		return ""
+	}
+	common := strings.TrimSpace(string(data))
+	if common == "" {
+		return ""
+	}
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(gitDir, common)
+	}
+	return filepath.Clean(common)
 }
 
 // updateJSON changes a JSON object file in place, creating it when missing

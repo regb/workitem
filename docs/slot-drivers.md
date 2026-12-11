@@ -73,6 +73,13 @@ wi placement profile put box --driver docker --checkout-mode clone --reuse none 
   --set image=wi-slot --env-secret CLAUDE_CODE_OAUTH_TOKEN=claude-host1
 ```
 
+For Claude, prefer an account (`wi account login claude/NAME --place box`,
+see the agents concepts page): its profile then names the account, and the
+account holds one credential per placement, which wi gives the agent in
+`CLAUDE_CODE_OAUTH_TOKEN` without an `--env-secret`. A placement's
+`environment_secrets` still apply, under the account's token when both set
+the same variable.
+
 A Claude OAuth login cannot be shared between hosts: its refresh token
 rotates, so the first host that refreshes logs the others out. A
 setup-token never refreshes. Use one per placement profile, in practice one

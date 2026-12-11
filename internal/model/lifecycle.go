@@ -61,7 +61,10 @@ type Blocker struct {
 	Meta  map[string]string `json:"meta,omitempty"`
 	// Provider names the usage provider a usage blocker waits on, such as
 	// claude or codex; Until is then the expected reset, if known.
-	Provider  string    `json:"provider,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	// Account names the provider account a usage blocker waits on, such as
+	// claude/second, when the item's agent profile names one.
+	Account   string    `json:"account,omitempty"`
 	FollowUp  string    `json:"follow_up,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	// SetBy is who set it, as the daemon verified: its follow-up is sent as
@@ -102,7 +105,9 @@ func (b Blocker) Describe() string {
 		return "on " + b.ItemID
 	case b.Kind == BlockerUsage:
 		text := "usage limit"
-		if b.Provider != "" {
+		if b.Account != "" {
+			text = b.Account + " " + text
+		} else if b.Provider != "" {
 			text = b.Provider + " " + text
 		}
 		if b.Until != nil {
@@ -232,8 +237,13 @@ func ValidateBlocker(b Blocker, itemID string, now time.Time) error {
 	if len(b.FollowUp) > MaxFollowUpLength || !utf8.ValidString(b.FollowUp) || strings.ContainsRune(b.FollowUp, 0) {
 		return fmt.Errorf("blocker follow-up must be valid text of up to %d bytes", MaxFollowUpLength)
 	}
-	if b.Kind != BlockerUsage && b.Provider != "" {
-		return fmt.Errorf("only usage blockers name a provider")
+	if b.Kind != BlockerUsage && (b.Provider != "" || b.Account != "") {
+		return fmt.Errorf("only usage blockers name a provider or an account")
+	}
+	if b.Account != "" {
+		if _, _, err := ParseAccountID(b.Account); err != nil {
+			return err
+		}
 	}
 	if len(b.Event) > MaxBlockerEventLength || strings.IndexFunc(b.Event, unicode.IsControl) >= 0 {
 		return fmt.Errorf("blocker event must be a single line of up to %d bytes", MaxBlockerEventLength)

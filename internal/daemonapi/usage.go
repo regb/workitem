@@ -48,6 +48,9 @@ type usageState struct {
 	blocked atomic.Bool
 	// run checks usage once; tests replace it.
 	run func(ctx context.Context, refresh bool) (*v1.GetUsageResponse, error)
+	// plugin runs the usage plugin with args and variables set over the
+	// daemon's environment; tests replace it.
+	plugin func(ctx context.Context, spec plugin.Spec, args []string, set map[string]string) (usage.Snapshot, error)
 }
 
 // noteActivity records an API call; background checks run only while the
@@ -159,7 +162,8 @@ func (s *Server) maybeCheckUsage(now time.Time) {
 	s.startUsageCheck(false)
 }
 
-// checkUsage runs the enabled usage plugin, as `wi usage --json` does.
+// checkUsage runs the enabled usage plugin, as `wi usage --json` does, then
+// once more for each account it can check on the daemon's host.
 func (s *Server) checkUsage(ctx context.Context, refresh bool) (*v1.GetUsageResponse, error) {
 	out := &v1.GetUsageResponse{Quotas: []*v1.UsageQuota{}}
 	if s.Plugins == nil {
@@ -178,26 +182,50 @@ func (s *Server) checkUsage(ctx context.Context, refresh bool) (*v1.GetUsageResp
 		if refresh {
 			args = append(args, "--refresh")
 		}
-		env := []string{}
-		for _, entry := range os.Environ() {
-			if key, _, _ := strings.Cut(entry, "="); !strings.HasPrefix(key, "WI_PLUGIN") && key != "WI_EXECUTABLE" {
-				env = append(env, entry)
-			}
-		}
-		env = append(env, plugin.Variables(spec, s.Plugins.SelfPath)...)
-		var stdout, stderr bytes.Buffer
-		if err := plugin.RunCommand(ctx, spec, args, env, "", nil, &stdout, &stderr); err != nil {
-			return nil, fmt.Errorf("the usage plugin failed: %s", strings.TrimSpace(stderr.String()))
-		}
-		var snapshot usage.Snapshot
-		if err := json.Unmarshal(stdout.Bytes(), &snapshot); err != nil {
-			return nil, fmt.Errorf("the usage plugin returned unreadable results")
+		snapshot, err := s.runUsagePlugin(ctx, spec, args, nil)
+		if err != nil {
+			return nil, err
 		}
 		for _, result := range snapshot.Results {
 			out.Quotas = append(out.Quotas, usageQuota(result))
 		}
+		out.Quotas = append(out.Quotas, s.checkAccountUsage(ctx, spec, refresh, out.Quotas)...)
 	}
 	return out, nil
+}
+
+// runUsagePlugin runs the usage plugin with the daemon's environment, set
+// over by set, and reads its JSON snapshot.
+func (s *Server) runUsagePlugin(ctx context.Context, spec plugin.Spec, args []string, set map[string]string) (usage.Snapshot, error) {
+	if s.usage.plugin != nil {
+		return s.usage.plugin(ctx, spec, args, set)
+	}
+	env := []string{}
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "WI_PLUGIN") || key == "WI_EXECUTABLE" {
+			continue
+		}
+		if _, replaced := set[key]; replaced {
+			continue
+		}
+		env = append(env, entry)
+	}
+	for key, value := range set {
+		if value != "" {
+			env = append(env, key+"="+value)
+		}
+	}
+	env = append(env, plugin.Variables(spec, s.Plugins.SelfPath)...)
+	var stdout, stderr bytes.Buffer
+	if err := plugin.RunCommand(ctx, spec, args, env, "", nil, &stdout, &stderr); err != nil {
+		return usage.Snapshot{}, fmt.Errorf("the usage plugin failed: %s", strings.TrimSpace(stderr.String()))
+	}
+	var snapshot usage.Snapshot
+	if err := json.Unmarshal(stdout.Bytes(), &snapshot); err != nil {
+		return usage.Snapshot{}, fmt.Errorf("the usage plugin returned unreadable results")
+	}
+	return snapshot, nil
 }
 
 func usageQuota(r usage.QuotaResult) *v1.UsageQuota {

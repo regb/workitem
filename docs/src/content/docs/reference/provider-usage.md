@@ -133,6 +133,18 @@ Limitations: `agy` renews its access token, which lasts an hour, only while it r
 
 All native queries run outside the operator's checkout, with bounded subprocess output and lifetime. Except for Antigravity's access token above, the native clients own credential renewal; wi never exports OAuth or opens their credential files.
 
+## Accounts
+
+`wi usage` reads the logins of the user who runs it. The daemon also checks the quota of each [account](../../concepts/agents/#accounts), with the credential the account has on the daemon's host: the one on a placement without isolation, otherwise any token. A native credential is the provider's own login, already in `wi usage`. A configuration directory is read as `CLAUDE_CONFIG_DIR`. A token runs Claude's usage command in the account's own configuration directory, with the token in `CLAUDE_CODE_OAUTH_TOKEN`; the cache key is that directory, so accounts never share a cached result.
+
+```bash
+wi account usage
+wi account usage claude/second --refresh
+wi account usage --json
+```
+
+The results come from the daemon's `GetUsage`, where each account's quota carries its `account_name`. A Claude setup-token is limited to inference (`user:inference`): it runs agents but cannot read the plan's usage, which needs the profile scope. Such an account reports its quota as unknown and says why; wi then learns its limits from its agents' limit notices, whose reset the item's usage blocker waits for. An account with no credential the daemon can use on its host says so.
+
 ## Caching and identity
 
 Only the latest normalized quota per account/configuration binding is cached, under `$XDG_CACHE_HOME/wi/quota-v5` or `~/.cache/wi/quota-v5`, with private permissions. No usage history or coordinator events are recorded. Earlier formats are ignored. Concurrent queries share a file lock; malformed or interrupted cache writes are rebuildable.
