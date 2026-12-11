@@ -32,31 +32,31 @@ func AwaitsAnswer(code string) bool {
 func RuntimeReasonText(code string) string {
 	switch code {
 	case "runtime_stopping":
-		return "Claude is stopping"
+		return "The agent is stopping"
 	case "headless_input_unavailable":
-		return "Claude native input is unavailable; restart before further delivery"
+		return "The agent's native input is unavailable; restart before further delivery"
 	case "headless_initializing":
-		return "Waiting for Claude native JSON control initialization"
+		return "Waiting for the agent's native control to initialize"
 	case "headless_ready":
-		return "Claude native headless control is ready"
+		return "The agent's native headless control is ready"
 	case "headless_protocol_error":
-		return "Claude headless protocol failed; delivery may be uncertain"
+		return "The agent's headless protocol failed; delivery may be uncertain"
 	case "interaction_required":
 		return "Interactive approval or user input is unavailable in headless mode"
 	case "native_auth_failed":
-		return "Claude authentication or account access failed; inspect its private runtime output"
+		return "The agent's authentication or account access failed; inspect its private runtime output"
 	case "usage_limit":
 		return "Usage limit reached; the turn stopped until it resets"
 	case "native_api_failed":
-		return "Claude's model or API request failed"
+		return "The agent's model or API request failed"
 	case "native_turn_interrupted":
-		return "Claude's turn was interrupted"
+		return "The agent's turn was interrupted"
 	case "native_queued_cancelled":
-		return "Claude cancelled queued input before execution"
+		return "The agent cancelled queued input before execution"
 	case "native_command_rejected":
-		return "Claude rejected or cancelled submitted input"
+		return "The agent rejected or cancelled submitted input"
 	case "runtime_starting":
-		return "Claude is starting"
+		return "The agent is starting"
 	case "session_start_pending":
 		return "Waiting for Claude SessionStart; inspect its TUI for setup or disabled hooks"
 	case "editor_not_visible":
@@ -64,9 +64,9 @@ func RuntimeReasonText(code string) string {
 	case "question_pending":
 		return "The agent is waiting for your answer"
 	case "plan_approval_pending":
-		return "Claude is waiting for plan approval"
+		return "The agent is waiting for plan approval"
 	case "permission_pending":
-		return "Claude is waiting for permission"
+		return "The agent is waiting for permission"
 	case "editor_not_empty":
 		return "Claude editor contains a draft or dialog; no input sent"
 	case "controls_unavailable":
@@ -86,7 +86,7 @@ func RuntimeReasonText(code string) string {
 	case "prompt_blocked":
 		return "Claude blocked the prompt through a user hook; no model execution"
 	case "active_turn":
-		return "Claude reports active work"
+		return "The agent reports active work"
 	case "paste_readback_missing":
 		return "Pasted draft was not confirmed; submission shortcut not sent; do not resend automatically"
 	case "paste_uncertain":
@@ -112,7 +112,7 @@ func RuntimeReasonText(code string) string {
 	case "queued_follow_up":
 		return "Command queued until the current turn settles"
 	case "queued_startup":
-		return "Command queued until Claude is ready"
+		return "Command queued until the agent is ready"
 	case "native_confirmed":
 		return "Native prompt receipt or abort settlement confirmed"
 	case "command_submitted":
