@@ -136,9 +136,9 @@ type ItemServiceClient interface {
 	ListAccess(context.Context, *connect.Request[v1.ListAccessRequest]) (*connect.Response[v1.ListAccessResponse], error)
 	// ListAccessRequests lists what items' agents were refused for want of
 	// access a person can grant: the level an agent needed on an item, until
-	// it is granted or the request dismissed, latest first. The daemon keeps
-	// them in memory: a restart forgets them, and the next refusal records
-	// one again. Only a user may read them.
+	// it is granted, dismissed, or either item closes, latest first. They are
+	// durable: a daemon restart keeps them. A request of an item a person
+	// owns is also that item's ACCESS action. Only a user may read them.
 	ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error)
 	// DismissAccessRequest forgets a request without granting it.
 	DismissAccessRequest(context.Context, *connect.Request[v1.DismissAccessRequestRequest]) (*connect.Response[v1.DismissAccessRequestResponse], error)
@@ -506,9 +506,9 @@ type ItemServiceHandler interface {
 	ListAccess(context.Context, *connect.Request[v1.ListAccessRequest]) (*connect.Response[v1.ListAccessResponse], error)
 	// ListAccessRequests lists what items' agents were refused for want of
 	// access a person can grant: the level an agent needed on an item, until
-	// it is granted or the request dismissed, latest first. The daemon keeps
-	// them in memory: a restart forgets them, and the next refusal records
-	// one again. Only a user may read them.
+	// it is granted, dismissed, or either item closes, latest first. They are
+	// durable: a daemon restart keeps them. A request of an item a person
+	// owns is also that item's ACCESS action. Only a user may read them.
 	ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error)
 	// DismissAccessRequest forgets a request without granting it.
 	DismissAccessRequest(context.Context, *connect.Request[v1.DismissAccessRequestRequest]) (*connect.Response[v1.DismissAccessRequestResponse], error)

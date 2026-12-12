@@ -139,7 +139,7 @@ func TestNonitemRefusalsNameLevelAndGrantCommand(t *testing.T) {
 			t.Fatal("higher target refusal did not notify owner")
 		}
 	}
-	if len(s.accessRequests.snapshot("")) != 0 {
+	if requests, err := s.accessRequests.snapshot(s.Core.Database(), ""); err != nil || len(requests) != 0 {
 		t.Fatal("nonitem refusal leaked into item-only requests")
 	}
 }

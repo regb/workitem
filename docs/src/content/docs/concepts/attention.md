@@ -5,7 +5,7 @@ description: Understand how wi identifies work that needs a human decision.
 
 Attention answers a practical question: which active item should you inspect next?
 
-An item needs attention when it is `active`, its agent is idle, neither agent nor worktree observation reports a problem, and it is not [waiting](../lifecycle/#waiting). Busy work appears in progress. So does an idle agent waiting on background work it started, such as a background command or subagent, which re-activates the agent when it completes: the agent's reason says how many tasks it waits on. Only work started by the running agent process counts, since it ends with that process.
+An item needs attention when it is `active` and it asks something concrete of you (an [action](#actions)), or its agent is idle, neither agent nor worktree observation reports a problem, and it is not [waiting](../lifecycle/#waiting). Busy work appears in progress. So does an idle agent waiting on background work it started, such as a background command or subagent, which re-activates the agent when it completes: the agent's reason says how many tasks it waits on. Only work started by the running agent process counts, since it ends with that process.
 
 The daemon decides an agent's status in one place, and every client shows that status. An agent is busy only on evidence of work:
 - **Live events.** The agent's live events report a turn in progress.
@@ -17,7 +17,7 @@ An unfinished turn that has been quiet for longer is a problem, since the agent 
 
 ## State in the daemon, ranking in clients
 
-The daemon keeps the facts attention works from: each item's activity (when you last prompted it, when the agent last completed, read, unread, deferred), whether a response is unread, its blockers, the latest agent and worktree observations, and whether it **needs attention**: an unread response or an idle agent waiting for input, unless the agent is still working; a question; or a problem. It also keeps ranking knobs that people or automation set on an item: `priority` (higher first), `pinned`, and `snoozed_until`.
+The daemon keeps the facts attention works from: each item's activity (when you last prompted it, when the agent last completed, read, unread, deferred), whether a response is unread, its blockers, the latest agent and worktree observations, the item's pending [actions](#actions), and whether it **needs attention**: for an action; for an idle agent waiting for input, unless it is still working; or for a problem. It also keeps ranking knobs that people or automation set on an item: `priority` (higher first), `pinned`, and `snoozed_until`.
 
 The built-in ranking is the attention order of `ItemService.ListItems`: it sets each item's `attention_group` (`NEEDS_ATTENTION`, `WORKING`, `WAITING`, `BACKLOG` or `CLOSED`) and orders the items within each group. `wi list`, `wi next`, the picker and the web dashboard use it. Any client may instead read the same state and rank items its own way, to suit its medium or its user. Customization works through that state, never through code inside the daemon: automation such as automatic deferral is a client that watches the [change feed](../../reference/api/#conventions) and updates the knobs.
 
@@ -25,20 +25,35 @@ The built-in ranking is the attention order of `ItemService.ListItems`: it sets 
 
 | Tier | Contents | How it is used |
 | --- | --- | --- |
-| Queue (NEEDS ATTENTION) | Active, idle items that are not waiting | Ranked; `wi next` walks it |
-| WAITING | Active items with an open blocker | Outside any ranking; review it periodically, like a GTD waiting-for list |
+| Queue (NEEDS ATTENTION) | Active items with an [action](#actions), and idle items that are not waiting | Ranked; `wi next` walks it |
+| WAITING | Active items with an open blocker and no action | Outside any ranking; review it periodically, like a GTD waiting-for list |
 | Backlog | Items holding no resources | Started deliberately |
 
-An item whose agent requested a merge (`wi merge --request`) is in the queue like any other idle item, in its rank, marked "ready to merge" in `wi list` and on the web dashboard: merging it is one more action the queue asks of you, not a lower tier.
-
 Defer and waiting are different tools. Defer means "later, among things I can act on now" and only reorders the queue; your next prompt clears it. Waiting means "not actionable until something happens" and removes the item from the queue. A one-day snooze is `wi wait --until 1d`, not a defer.
+
+## Actions
+
+Two kinds of item need attention. Some ask something concrete of you, an **action**; others have an idle agent waiting for input, which is no action and shows nothing extra on the item's row. Every item has one list of actions, `observation.actions` in the API, and every client shows them the same way:
+
+| Action | When | `wi list` | Web dashboard | Done with |
+| --- | --- | --- | --- | --- |
+| `reply` | An agent's reply you have not read, once it stopped working | bold title (`unread` without color) | unread dot | reading it, `wi attention read` |
+| `merge` | A merge request (`wi merge --request`) that is current and merges cleanly, on an item you own | `ready to merge` | Merge chip | `wi merge --item` |
+| `question` | A question the agent paused its turn on | `question` | Answer chip, which opens the conversation at the question | `wi agent answer --item` |
+| `access` | Access the item's agent was refused on another item, on an item you own | `access request` | Allow chip: for an hour, always, or dismiss | `wi access grant`, `wi access dismiss` |
+
+`wi show` lists an item's actions, each with the command that performs it. Each action says when it was asked (`since`), in one line what is asked (`summary`), and what it is about (`ref`: the merge request's revision, the item access is asked on). A delegation's merge requests and refusals are its owner's agent's to handle, as notices, so they are no action of the delegation. Access requests are kept across daemon restarts until granted, dismissed, or either item closes.
+
+**Waiting rule.** Every action overrides a wait or a snooze: an item waiting on a blocker, or snoozed, that asks something of you is back in NEEDS ATTENTION until the action is done, then returns to WAITING. An idle agent never overrides a wait, and neither does a problem.
+
+Actions and idle items share one order: the built-in ranking does not prefer one kind of action over another, and an item asking for a merge is in the queue in its rank like any other. Each action's `since` lets a client, or a future strategy, rank by how long an action has waited.
 
 ## Read and unread
 
 An agent response you have not read is **unread**. Unread titles are bold in `wi list` and the picker, like unread mail. Read state is tracked per item:
 
 - On an item that is not waiting, unread only changes the display. Reading never moves the item in the queue. An unread response does not keep a working agent out of IN PROGRESS: when you or another client sends it a new message before you read its answer, it shows as working until it answers again.
-- On a waiting item, an unread response puts the item back in NEEDS ATTENTION once its agent stops working. Reading it returns the item to WAITING. This covers follow-up prompts sent to an item that waits for a review: the answer surfaces without clearing what it waits for.
+- On a waiting item, an unread response puts the item back in NEEDS ATTENTION once its agent stops working, as every [action](#actions) does. Reading it returns the item to WAITING. This covers follow-up prompts sent to an item that waits for a review: the answer surfaces without clearing what it waits for.
 
 The picker shows waiting alongside the agent's status, including busy items and waiting items with unread responses. The item name and blocker label share the available column width, borrowing space from each other when one is short. Only when both cannot fit does the picker truncate them, keeping a visible condition label. Conditions appear in yellow after `·`, without a redundant `waiting:` prefix. The complete condition remains searchable.
 
@@ -94,7 +109,7 @@ wi --json list | jq -r '.items[] | select(.attention_group == "ATTENTION_GROUP_N
 wi --json next
 ```
 
-`wi --json list` prints the `ListItems` response in attention order: each entry of `items` carries its `attention_group` and its `observation`, including `needs_attention` and `activity`. `wi --json next` selects from the same order and prints the selected item's agent, but never attaches a terminal. Scripts that want another order can request the items and sort them themselves.
+`wi --json list` prints the `ListItems` response in attention order: each entry of `items` carries its `attention_group` and its `observation`, including `needs_attention`, `actions` and `activity`. `wi --json next` selects from the same order and prints the selected item's agent, but never attaches a terminal. Scripts that want another order can request the items and sort them themselves.
 
 ## Filter the working set
 

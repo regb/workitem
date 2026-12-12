@@ -272,6 +272,44 @@ func renderItem(w io.Writer, item *v1.Item, description string) error {
 	return nil
 }
 
+// renderActions lists what an item asks of its owner, each with the command
+// that does it.
+func renderActions(w io.Writer, itemID string, actions []*v1.PendingAction) {
+	if len(actions) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "Actions:")
+	for _, action := range actions {
+		kind := apiview.ActionKind(action.Kind)
+		line := fmt.Sprintf("  %-8s  %s", kind, action.Summary)
+		if action.Since != nil {
+			line += " (since " + humanTime(action.Since) + ")"
+		}
+		if command := actionCommand(itemID, action); command != "" {
+			line += ": " + command
+		}
+		fmt.Fprintln(w, line)
+	}
+}
+
+// actionCommand is the command that performs an action.
+func actionCommand(itemID string, action *v1.PendingAction) string {
+	switch action.Kind {
+	case v1.PendingActionKind_PENDING_ACTION_KIND_REPLY:
+		return "wi attention read " + itemID
+	case v1.PendingActionKind_PENDING_ACTION_KIND_MERGE:
+		return "wi merge --item " + itemID
+	case v1.PendingActionKind_PENDING_ACTION_KIND_QUESTION:
+		return "wi agent answer --item " + itemID
+	case v1.PendingActionKind_PENDING_ACTION_KIND_ACCESS:
+		if action.Ref == "" {
+			return ""
+		}
+		return fmt.Sprintf("wi access grant --item %s --on %s --level %s --for 1h, or wi access dismiss --item %s --on %s", itemID, action.Ref, levelName(action.AccessLevel), itemID, action.Ref)
+	}
+	return ""
+}
+
 // renderEnvironment prints a repository's variables, a variable that refers
 // to a stored secret by that secret's name.
 func renderEnvironment(w io.Writer, variables []*v1.EnvironmentVariable) {

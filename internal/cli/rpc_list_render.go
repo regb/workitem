@@ -59,6 +59,9 @@ func rpcWorkList(cfg Config, value *v1.ListItemsResponse, mode string, noAgent, 
 		if o := row.Observation; o != nil {
 			item.Unread = o.Unread
 			item.ReadyToMerge = o.ReadyToMerge
+			for _, action := range o.Actions {
+				item.Actions = append(item.Actions, apiview.ActionKind(action.Kind))
+			}
 			if o.NeedsAttention {
 				item.AttentionRank = i + 1
 			}

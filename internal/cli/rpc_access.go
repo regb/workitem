@@ -146,6 +146,62 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		}
 		fmt.Fprintln(cfg.Stdout, "revoked", fs.Arg(0))
 		return nil
+	case "requests":
+		item := fs.String("item", "", "only this item's agent's requests")
+		if err := rpcParse(fs, args); err != nil {
+			return err
+		}
+		if fs.NArg() != 0 {
+			return usageErr{errors.New("usage: wi access requests [--item ITEM]")}
+		}
+		request := &v1.ListAccessRequestsRequest{}
+		if *item != "" {
+			id, err := rpcSelect(ctx, cfg, *item)
+			if err != nil {
+				return err
+			}
+			request.Subject = model.ItemPrincipal(id)
+		}
+		value, err := cfg.API.Items.ListAccessRequests(ctx, rpcRequest(cfg, request))
+		if err != nil {
+			return err
+		}
+		if jsonOut {
+			return rpcEmit(cfg, true, value.Msg)
+		}
+		if len(value.Msg.Requests) == 0 {
+			fmt.Fprintln(cfg.Stdout, "No access requests.")
+		}
+		for _, r := range value.Msg.Requests {
+			fmt.Fprintf(cfg.Stdout, "%s asks %s on item %s (has %s, refused %d times, last %s)\n", subjectText(r.Subject), levelName(r.Needed), r.ItemId, levelName(r.Has), r.Refusals, humanTime(r.LastRefusedAt))
+		}
+		return nil
+	case "dismiss":
+		item := fs.String("item", "", "the item whose agent asked")
+		on := fs.String("on", "", "the item it asked for")
+		if err := rpcParse(fs, args); err != nil {
+			return err
+		}
+		if *item == "" || *on == "" || fs.NArg() != 0 {
+			return usageErr{errors.New("usage: wi access dismiss --item ITEM --on ITEM")}
+		}
+		subject, err := rpcSelect(ctx, cfg, *item)
+		if err != nil {
+			return err
+		}
+		target, err := rpcSelect(ctx, cfg, *on)
+		if err != nil {
+			return err
+		}
+		value, err := cfg.API.Items.DismissAccessRequest(ctx, rpcRequest(cfg, &v1.DismissAccessRequestRequest{Subject: model.ItemPrincipal(subject), ItemId: target}))
+		if err != nil {
+			return err
+		}
+		if jsonOut {
+			return rpcEmit(cfg, true, value.Msg)
+		}
+		fmt.Fprintf(cfg.Stdout, "dismissed the request of %s on item %s\n", subjectText(model.ItemPrincipal(subject)), target)
+		return nil
 	}
 	return usageErr{fmt.Errorf("unknown access action %q", action)}
 }

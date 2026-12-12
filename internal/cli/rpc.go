@@ -302,6 +302,8 @@ func Run(ctx context.Context, args []string, cfg Config) int {
 		err = rpcNavigation(ctx, args[0], args[1:], cfg, jsonOut)
 	case "info", "version", "config", "shutdown":
 		err = rpcSystem(ctx, args[0], args[1:], cfg, jsonOut)
+	case "web":
+		err = runWeb(ctx, args[1:], cfg, jsonOut)
 	case "plugin":
 		if len(args) > 1 && args[1] == "list" {
 			value, e := cfg.API.System.ListPlugins(ctx, rpcRequest(cfg, &v1.ListPluginsRequest{}))
@@ -494,6 +496,7 @@ func rpcShow(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	if err := renderItem(cfg.Stdout, v, value.Msg.Description); err != nil {
 		return err
 	}
+	renderActions(cfg.Stdout, v.GetId(), value.Msg.Observation.GetActions())
 	w, err := cfg.API.Workspaces.GetWorkspace(ctx, rpcRequest(cfg, &v1.GetWorkspaceRequest{ItemId: id}))
 	if err == nil && w.Msg.Checkout != nil && w.Msg.Checkout.Claim != nil {
 		fmt.Fprintf(cfg.Stdout, "Checkout: %s\n", w.Msg.Checkout.Claim.Path)

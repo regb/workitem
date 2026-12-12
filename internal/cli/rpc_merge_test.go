@@ -63,6 +63,9 @@ func TestClientMergeRequestWithdrawAndRevision(t *testing.T) {
 	if out := f.run(t, "list", "--no-agent"); !strings.Contains(out, "ready to merge") || strings.Contains(out, "READY TO MERGE") {
 		t.Fatal(out)
 	}
+	if out := f.run(t, "show", item.Id); !strings.Contains(out, "Actions:\n  merge ") || !strings.Contains(out, "merge "+shown.Msg.Item.MergeRequest.RevisionId) || !strings.Contains(out, "wi merge --item "+item.Id) {
+		t.Fatal(out)
+	}
 	f.run(t, "merge", "--item", item.Id, "--withdraw", "--json")
 	f.decode(t, f.run(t, "show", item.Id, "--json"), shown.Msg)
 	if shown.Msg.Item.MergeRequest != nil {

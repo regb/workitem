@@ -66,3 +66,11 @@ func Attachment(v *v1.Attachment) itemnotes.Attachment {
 	}
 	return itemnotes.Attachment{Name: v.Name, SHA256: v.Sha256, Size: int64(v.Size), Type: v.ContentType, Path: v.Path}
 }
+
+// ActionKind names a pending action's kind: reply, merge, question or access.
+func ActionKind(value v1.PendingActionKind) string {
+	if value == 0 {
+		return "unknown"
+	}
+	return strings.ToLower(strings.TrimPrefix(value.String(), "PENDING_ACTION_KIND_"))
+}

@@ -51,7 +51,12 @@ func TestAWorkingAgentNeedsNoAttentionForItsLastResponse(t *testing.T) {
 		{"branch mismatch while background work runs", &v1.ItemObservation{AgentStatus: idle, BranchMismatch: true, BackgroundTasks: 1}, false, false},
 		{"settled agent on another branch", &v1.ItemObservation{AgentStatus: idle, BranchMismatch: true}, false, true},
 		{"checkout problem with no agent running", &v1.ItemObservation{WorktreeStatus: v1.WorktreeStatus_WORKTREE_STATUS_PROBLEM}, false, true},
+		// Every action overrides a wait; an idle agent never does.
+		{"waiting item with a question", &v1.ItemObservation{AgentStatus: idle, Asking: true}, true, true},
+		{"waiting item with an access request", &v1.ItemObservation{AgentStatus: idle, Actions: []*v1.PendingAction{{Kind: v1.PendingActionKind_PENDING_ACTION_KIND_ACCESS}}}, true, true},
+		{"waiting item with a problem", &v1.ItemObservation{AgentStatus: problem}, true, false},
 	} {
+		c.o.Actions = append(c.o.Actions, observedActions(c.o, nil, nil)...)
 		if got := needsAttention(c.o, c.waiting); got != c.want {
 			t.Errorf("%s: needsAttention=%v, want %v", c.name, got, c.want)
 		}

@@ -350,7 +350,7 @@ var helpDocs = map[string]helpDoc{
 	},
 	"access": {
 		Summary: "Grant agents access to items, repositories, branches and profiles",
-		Usage:   []string{"wi access [list]", "wi access grant (--item <selector> | --every-item) (--on <selector> | --on-repo <repo> | --on-branch <branch> --repo <repo> | --on-profile <name> | --on-placement-profile <name> | --everything [--repo <repo>]) --level <level> [--for <duration> | --until <time>]", "wi access revoke <entry-id>"},
+		Usage:   []string{"wi access [list]", "wi access grant (--item <selector> | --every-item) (--on <selector> | --on-repo <repo> | --on-branch <branch> --repo <repo> | --on-profile <name> | --on-placement-profile <name> | --everything [--repo <repo>]) --level <level> [--for <duration> | --until <time>]", "wi access revoke <entry-id>", "wi access requests [--item <selector>]", "wi access dismiss --item <selector> --on <selector>"},
 		Description: []string{
 			"Each level includes those below: view reads the item, conversation and workspace; message adds messages, notes, blockers, review captures and comments; write changes workspace files, commits and merges branches; control edits the item, drives its agent, approves reviews and shelves; manage closes, reopens and grants access. The old integrate level is refused: choose control or write instead.",
 			"An item's agent has write on itself (it works in its checkout and moves its branch, but editing the item, driving its own agent and answering its questions are its owner's), manage on its delegations and message on its owner. Every owner above an item has manage. Merging needs write on the resolved target and, on the source item, being its own agent, its outstanding merge request for that revision and target, or write. No agent has write on an integration branch unless granted: agents request merges (wi merge --request), and owners merge. To let every agent merge itself into main: wi access grant --every-item --on-branch main --repo REPO --level write.",
@@ -358,6 +358,7 @@ var helpDocs = map[string]helpDoc{
 			"Manage on a target permits granting any level there. View or message may be passed down to delegations; write and control never pass down. Branch and every-item grants are the repository admin's. Granting again replaces an entry's level and its expiry. An agent's grants end when the items they join close. Deleting items, changing owners and administering repositories, profiles, schedules or the daemon remain the operator's.",
 			"A grant lasts until revoked unless --for (30m, 1h, 2d) or --until (RFC 3339, or YYYY-MM-DD HH:MM local time) ends it; from then on it grants nothing and is no longer listed. wi access shows when each entry ends, and the grantee's notice says so.",
 			"A refused agent is told which level it lacks and the command to grant it, with --for 1h: to let one action through, run it as is; drop --for to grant until revoked.",
+			"A refusal is also kept as an access request, across daemon restarts, until it is granted, dismissed, or either item closes: wi access requests lists them, and wi access dismiss forgets one without granting it. On an item you own, a request is one of its actions: wi list marks it \"access request\" and wi show names the grant command.",
 		},
 		Examples: []string{"wi access", "wi access grant --every-item --everything --level view", "wi access grant --item reviewer --on parser-fix --level control", "wi access grant --item planner --on reviewer --level message --for 1h", "wi access grant --item builder --on-branch main --repo workitem --level write", "wi access grant --item builder --on-profile pi --level view", "wi access grant --item planner --on-repo biskoui --level write", "wi access grant --item planner --everything --repo biskoui --level control"},
 		SeeAlso:  []string{"edit"},
@@ -365,7 +366,7 @@ var helpDocs = map[string]helpDoc{
 	"show": {
 		Summary:     "Show durable task context and metadata",
 		Usage:       []string{"wi show [--item <selector>] [item]"},
-		Description: []string{"Prints durable metadata and the hydrated DESCRIPTION.md contents. Text labels the merge upstream separately from the repository's remote upstream, and names the ref used for ahead/behind counts. --json emits the API GetItemResponse containing item, description, observation and branch comparison. If no item is supplied, resolves the current item from WI_ID, tmux, or the current claimed checkout."},
+		Description: []string{"Prints durable metadata and the hydrated DESCRIPTION.md contents, then the item's pending actions (a reply to read, a merge to approve, a question to answer, access to grant), each with the command that does it. Text labels the merge upstream separately from the repository's remote upstream, and names the ref used for ahead/behind counts. --json emits the API GetItemResponse containing item, description, observation and branch comparison. If no item is supplied, resolves the current item from WI_ID, tmux, or the current claimed checkout."},
 		Options:     []helpOption{{"--item <selector>", "Select an item explicitly."}},
 		Examples:    []string{`wi show`, `wi show --item auth`, `wi --json show 01KZ39T`},
 	},
@@ -733,6 +734,18 @@ var helpDocs = map[string]helpDoc{
 		Environment: []helpOption{{"WI_LIST_LABELS", "Comma-separated rules overlaid on config."}, {"WI_TMUX_CLIENT", "Originating tmux client to switch explicitly."}},
 		Examples:    []string{"wi next", "wi next --label +backend --label -blocked"},
 	},
+	"web": {
+		Summary:     "Serve a local work list and primary-agent chat",
+		Usage:       []string{"wi web [--port PORT | --socket PATH] [--access-url ORIGIN] [--identity-header NAME]"},
+		Description: []string{"There is no sign-in: whoever reaches the server controls your agents. It binds only to loopback or to an owner-only Unix socket; to reach it from other devices, put an authenticating proxy such as Tailscale Serve or Cloudflare Tunnel in front of it. Host and Origin checks keep other websites from acting through your browser. Existing chat never starts or replaces an owner. New saves and starts headless work in the background. Close runs safety checks without force. Stopping the server leaves primary agents running."},
+		Options: []helpOption{
+			{Flag: "--port PORT", Text: "Bind 127.0.0.1 on this port; default chooses an available port. Any process on this machine can connect"},
+			{Flag: "--socket PATH", Text: "Serve on this Unix socket instead, so only your user and a proxy running as root or as you can connect. Requires --access-url"},
+			{Flag: "--access-url ORIGIN", Text: "The exact http:// or https:// origin the proxy serves to browsers; requests for any other host are refused"},
+			{Flag: "--identity-header NAME", Text: "Refuse requests without this header, set by the proxy to the signed-in user (Tailscale-User-Login, Cf-Access-Authenticated-User-Email), and name control leases after it. Trust it only when nothing but the proxy reaches the server"},
+		},
+		SeeAlso: []string{"list", "new", "repo", "close"},
+	},
 	"resume": {
 		Summary:     "Ensure an active item's agent runtime",
 		Usage:       []string{"wi resume [--item <selector>] [--agent-mode <tui|headless>] [--skip-setup] [item]"},
@@ -930,7 +943,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  wi help [command [subcommand]]")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Work:")
-	printCommandRows(w, [][2]string{{"new", "Create a work item"}, {"list", "List work"}, {"show", "Show an item"}, {"search", "Find items by text"}, {"start", "Start backlog work"}, {"switch", "Open active work"}, {"next", "Open the next item needing attention"}, {"resume", "Ensure an active item's agent"}, {"wait", "Make an item wait"}, {"pick", "Choose an item and print its ID"}, {"blocker", "Edit an item's blockers"}, {"shelve", "Return active work to backlog"}, {"close", "Close work with a resolution"}, {"reopen", "Reopen closed work"}})
+	printCommandRows(w, [][2]string{{"new", "Create a work item"}, {"list", "List work"}, {"web", "Open local browser access"}, {"show", "Show an item"}, {"search", "Find items by text"}, {"start", "Start backlog work"}, {"switch", "Open active work"}, {"next", "Open the next item needing attention"}, {"resume", "Ensure an active item's agent"}, {"wait", "Make an item wait"}, {"pick", "Choose an item and print its ID"}, {"blocker", "Edit an item's blockers"}, {"shelve", "Return active work to backlog"}, {"close", "Close work with a resolution"}, {"reopen", "Reopen closed work"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Metadata and history:")
 	printCommandRows(w, [][2]string{{"state", "Inspect or set lifecycle state"}, {"edit", "Edit title, description, labels, and deep work"}, {"events", "Show item history"}, {"send", "Say something to an item's agent"}, {"auth", "Replace the operator's and wi web's credentials"}, {"access", "Say what items' agents may do to other items"}, {"note", "Add a note to an item's log"}, {"notes", "Show an item's notes"}, {"attach", "Attach a file to an item"}, {"attachments", "List an item's attachments"}, {"attention", "Inspect, defer, or mark attention read"}})

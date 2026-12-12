@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -273,7 +274,11 @@ func (s *Server) requireLevel(ctx context.Context, procedure, itemID string, nee
 	// A delegation's owner, its user, hears of it as well, and grants it
 	// when it is among the items it delegated.
 	grantedBy := "a user can grant it with"
-	if s.accessRequests.record(who.String(), itemID, procedure, needed, has) && s.startCallback() {
+	raised, err := s.accessRequests.record(s.Core.Database(), who.String(), itemID, procedure, needed, has)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "wi: record access request of %s on %s: %v\n", who, itemID, err)
+	}
+	if raised && s.startCallback() {
 		go func() {
 			defer s.callbacks.Done()
 			ctx, cancel := context.WithTimeout(s.ctx, time.Minute)

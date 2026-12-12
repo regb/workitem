@@ -25,6 +25,7 @@ import (
 	itemlock "github.com/regb/workitem/internal/lock"
 	"github.com/regb/workitem/internal/model"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateItemRequest]) (*connect.Response[v1.CreateItemResponse], error) {
@@ -224,6 +225,7 @@ const maxDelegationDepth = 8
 func (s *Server) observationAt(ctx context.Context, m model.Manifest, depth int) *v1.ItemObservation {
 	out := &v1.ItemObservation{WorktreeStatus: v1.WorktreeStatus_WORKTREE_STATUS_ABSENT, Capturing: s.App.ReviewCaptures.Capturing(m.ID)}
 	online := false
+	var askedAt *time.Time
 	if observed, err := s.Local.AgentObservation(ctx, m.ID); err == nil && observed.Found {
 		v := observed.Observation
 		online = v.ProcessOnline
@@ -236,6 +238,7 @@ func (s *Server) observationAt(ctx context.Context, m model.Manifest, depth int)
 		}
 		if v.Runtime != nil {
 			out.Asking = v.Runtime.Readiness == "waiting_input"
+			askedAt = v.Runtime.ReadinessObservedAt
 		}
 		if w := v.Worktree; w != nil {
 			out.WorktreeStatus = worktreeStatus(w.Status)
@@ -264,13 +267,20 @@ func (s *Server) observationAt(ctx context.Context, m model.Manifest, depth int)
 			out.AgentReason = fmt.Sprintf("waiting on %d working delegation%s that will notify the agent", out.WorkingDelegations, plural(int(out.WorkingDelegations)))
 		}
 	}
-	if m.State == model.StateActive && !m.Delegated() && !out.Capturing && out.AgentStatus != v1.AgentStatus_AGENT_STATUS_BUSY && out.BackgroundTasks == 0 && out.WorkingDelegations == 0 {
+	var merge *app.MergeRequest
+	if m.State == model.StateActive && !m.Delegated() && !working(out) {
 		if request, err := s.App.OutstandingMergeRequest(ctx, resolve(m.ID)); err == nil && request != nil {
 			out.ReadyToMerge = !request.Outdated && !request.Conflicting
+			if out.ReadyToMerge {
+				merge = request
+			}
 		}
 	}
+	if m.State == model.StateActive {
+		out.Actions = s.pendingActions(ctx, m, out, askedAt, merge)
+	}
 	out.NeedsAttention = m.State == model.StateActive && needsAttention(out, m.Waiting(time.Now()))
-	if m.SnoozedUntil != nil && m.SnoozedUntil.After(time.Now()) && !out.Unread {
+	if m.SnoozedUntil != nil && m.SnoozedUntil.After(time.Now()) && len(out.Actions) == 0 {
 		out.NeedsAttention = false
 	}
 	if m.State == model.StateClosed {
@@ -318,25 +328,100 @@ func (s *Server) failedStart(itemID string) (string, bool) {
 	return "", false
 }
 
-// needsAttention reports whether an active item needs the operator. An agent
-// still working (busy, capturing code, or waiting on background work or on
-// working delegations)
-// needs no attention for its last response, for being idle, or for its
-// checkout: a branch the agent switched or a checkout problem waits until it
-// settles, when the item needs attention anyway. It does for a question or an
-// agent problem. A waiting item needs attention only for an unread response.
+// needsAttention reports whether an active item needs the operator. A
+// pending action always does, even on a waiting item: something concrete is
+// asked of its owner. Otherwise a waiting item does not. An agent still
+// working (busy, capturing code, or waiting on background work or on working
+// delegations) needs no attention for being idle or for its checkout: a
+// branch the agent switched or a checkout problem waits until it settles,
+// when the item needs attention anyway. It does for an agent problem.
 func needsAttention(o *v1.ItemObservation, waiting bool) bool {
-	working := o.Capturing || o.AgentStatus == v1.AgentStatus_AGENT_STATUS_BUSY || o.BackgroundTasks > 0 || o.WorkingDelegations > 0
-	if o.Unread && !working {
+	if len(o.Actions) > 0 {
 		return true
 	}
 	if waiting {
 		return false
 	}
-	if o.Asking || o.AgentStatus == v1.AgentStatus_AGENT_STATUS_PROBLEM {
+	if o.AgentStatus == v1.AgentStatus_AGENT_STATUS_PROBLEM {
 		return true
 	}
-	return !working && (o.ReadyToMerge || o.AgentStatus == v1.AgentStatus_AGENT_STATUS_IDLE || o.WorktreeStatus == v1.WorktreeStatus_WORKTREE_STATUS_PROBLEM || o.BranchMismatch)
+	return !working(o) && (o.AgentStatus == v1.AgentStatus_AGENT_STATUS_IDLE || o.WorktreeStatus == v1.WorktreeStatus_WORKTREE_STATUS_PROBLEM || o.BranchMismatch)
+}
+
+// pendingActions lists what an active item asks of its owner, oldest
+// first: an unread reply and a merge request once its agent stopped
+// working, a question, and, on an item a person owns, the access its agent
+// was refused. A delegation's merge requests and refusals go to its owner's
+// agent as notices instead.
+func (s *Server) pendingActions(ctx context.Context, m model.Manifest, o *v1.ItemObservation, askedAt *time.Time, merge *app.MergeRequest) []*v1.PendingAction {
+	out := observedActions(o, askedAt, merge)
+	if !m.Delegated() {
+		if requests, err := s.pendingAccessRequests(ctx, model.ItemPrincipal(m.ID)); err == nil {
+			for _, request := range requests {
+				target := request.ItemId
+				if item, err := s.Local.CanonicalManifest(ctx, request.ItemId); err == nil {
+					target = fmt.Sprintf("%q (%s)", item.Manifest.Title, request.ItemId)
+				}
+				out = append(out, &v1.PendingAction{Kind: v1.PendingActionKind_PENDING_ACTION_KIND_ACCESS, Since: request.LastRefusedAt, Summary: fmt.Sprintf("%s access to item %s", model.AccessLevel(request.Needed), target), Ref: request.ItemId, AccessLevel: request.Needed})
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i].Since, out[j].Since
+		return a != nil && (b == nil || a.AsTime().Before(b.AsTime()))
+	})
+	return out
+}
+
+// observedActions are the actions an item's observation shows: an unread
+// reply once its agent stopped working, a merge request ready to merge,
+// and a question.
+func observedActions(o *v1.ItemObservation, askedAt *time.Time, merge *app.MergeRequest) []*v1.PendingAction {
+	var out []*v1.PendingAction
+	if o.Unread && !working(o) {
+		var since *time.Time
+		if a := o.Activity; a != nil {
+			for _, at := range []*timestamppb.Timestamp{a.LastCompletedAt, a.LastUnreadAt} {
+				if at != nil && (since == nil || at.AsTime().After(*since)) {
+					t := at.AsTime()
+					since = &t
+				}
+			}
+		}
+		out = append(out, &v1.PendingAction{Kind: v1.PendingActionKind_PENDING_ACTION_KIND_REPLY, Since: optionalStamp(since), Summary: "unread reply"})
+	}
+	if merge != nil {
+		target := merge.Target.Branch
+		if merge.Target.ItemID != "" {
+			target = "item " + merge.Target.ItemID
+		}
+		if target == "" {
+			target = "its upstream"
+		}
+		summary := fmt.Sprintf("merge %s into %s", merge.Revision, target)
+		if merge.Rebase {
+			summary += ", keeping its commits"
+		}
+		out = append(out, &v1.PendingAction{Kind: v1.PendingActionKind_PENDING_ACTION_KIND_MERGE, Since: stamp(merge.CreatedAt), Summary: summary, Ref: merge.Revision})
+	}
+	if o.Asking {
+		summary := firstLine(o.AgentReason)
+		if summary == "" {
+			summary = "question to answer"
+		}
+		out = append(out, &v1.PendingAction{Kind: v1.PendingActionKind_PENDING_ACTION_KIND_QUESTION, Since: optionalStamp(askedAt), Summary: summary})
+	}
+	return out
+}
+
+// firstLine is the first nonempty line of text, trimmed.
+func firstLine(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			return line
+		}
+	}
+	return ""
 }
 func (s *Server) GetItem(ctx context.Context, req *connect.Request[v1.GetItemRequest]) (*connect.Response[v1.GetItemResponse], error) {
 	c, err := s.canonical(ctx, req.Msg.ItemId, 0)

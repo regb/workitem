@@ -76,9 +76,9 @@ service ItemService {
   }
   // ListAccessRequests lists what items' agents were refused for want of
   // access a person can grant: the level an agent needed on an item, until
-  // it is granted or the request dismissed, latest first. The daemon keeps
-  // them in memory: a restart forgets them, and the next refusal records
-  // one again. Only a user may read them.
+  // it is granted, dismissed, or either item closes, latest first. They are
+  // durable: a daemon restart keeps them. A request of an item a person
+  // owns is also that item's ACCESS action. Only a user may read them.
   rpc ListAccessRequests(ListAccessRequestsRequest) returns (ListAccessRequestsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -275,10 +275,10 @@ message ItemObservation {
   // unread means a response arrived since the operator last read the item.
   bool unread = 8;
   google.protobuf.Timestamp observed_at = 9;
-  // needs_attention means the operator is needed: an unread response or an
-  // idle agent waiting for input, unless the agent is still working; a
-  // question; or a problem. A waiting item (with an open blocker) needs
-  // attention only for an unread response.
+  // needs_attention means the operator is needed: for a pending action
+  // (see actions); for an idle agent waiting for input, unless it is still
+  // working; or for a problem. A waiting (with an open blocker) or snoozed
+  // item needs attention only for a pending action.
   bool needs_attention = 10;
   AttentionActivity activity = 11;
   // capturing means a review snapshot is being captured, independent of
@@ -299,6 +299,49 @@ message ItemObservation {
   // ready_to_merge marks an item whose outstanding merge request is current
   // and merges cleanly: it needs attention, its owner's to merge.
   bool ready_to_merge = 17;
+  // actions are what the item asks of its owner now, oldest first: a reply
+  // to read, a merge to approve, a question to answer, access to grant.
+  // Any action makes an active item need attention, waiting or snoozed or
+  // not. An idle agent is no action: it needs attention without one.
+  repeated PendingAction actions = 18;
+}
+
+// PendingActionKind is what an action asks of the item's owner.
+enum PendingActionKind {
+  PENDING_ACTION_KIND_UNSPECIFIED = 0;
+  // REPLY is an agent's reply not read yet, once the agent stopped working.
+  // Reading it (ItemService.MarkRead) clears it.
+  PENDING_ACTION_KIND_REPLY = 1;
+  // MERGE is a merge request that is current and merges cleanly, on an
+  // item a person owns, once its agent stopped working. Merging it
+  // (RepositoryService.IntegrateItem) clears it.
+  PENDING_ACTION_KIND_MERGE = 2;
+  // QUESTION is a question the agent paused its turn on. Answering it
+  // (AgentService.AnswerQuestion, or in its terminal) clears it.
+  PENDING_ACTION_KIND_QUESTION = 3;
+  // ACCESS is access the item's agent was refused on another item, on an
+  // item a person owns (a delegation's owner is noticed instead). Granting
+  // it (ItemService.GrantAccess) or dismissing it
+  // (ItemService.DismissAccessRequest) clears it, as does either item
+  // closing.
+  PENDING_ACTION_KIND_ACCESS = 4;
+}
+
+// PendingAction is one thing an item asks of its owner.
+message PendingAction {
+  PendingActionKind kind = 1;
+  // since is when it was asked: the reply completed, the merge requested,
+  // the question observed, the access last refused. A ranking may use it.
+  google.protobuf.Timestamp since = 2;
+  // summary is one line saying what is asked.
+  string summary = 3;
+  // ref names what the action is about: the merge request's revision ID
+  // for MERGE, the item the agent wants for ACCESS. It is empty for REPLY,
+  // and for QUESTION, whose tool call is in the agent's live content
+  // (AgentService.WatchLiveContent).
+  string ref = 4;
+  // access_level is the level requested, for ACCESS.
+  AccessLevel access_level = 5;
 }
 
 // BackgroundTask is background work an idle agent waits on.

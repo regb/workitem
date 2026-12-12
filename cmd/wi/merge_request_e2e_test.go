@@ -45,6 +45,19 @@ func TestCLIAgentRequestsOwnerMerges(t *testing.T) {
 	if out := string(f.run("list")); !strings.Contains(out, "NEEDS ATTENTION") || !strings.Contains(out, "ready to merge") || strings.Contains(out, "READY TO MERGE") {
 		t.Fatal(out)
 	}
+	// The request is the item's merge action, with the command that merges.
+	merges := 0
+	for _, action := range shown.Observation.Actions {
+		if action.Kind == v1.PendingActionKind_PENDING_ACTION_KIND_MERGE && action.Ref == shown.Item.MergeRequest.RevisionId {
+			merges++
+		}
+	}
+	if merges != 1 {
+		t.Fatal(shown.Observation.String())
+	}
+	if out := string(f.run("show", item)); !strings.Contains(out, "Actions:") || !strings.Contains(out, "wi merge --item "+item) {
+		t.Fatal(out)
+	}
 	// Withdrawal is a requester-only operation, and the CLI sends no merge job.
 	agentMerge("--withdraw")
 	f.json(&shown, "show", item)

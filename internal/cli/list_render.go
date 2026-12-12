@@ -290,9 +290,22 @@ func worktreeListLabel(item app.WorkListItem) string {
 	return item.Worktree.Status
 }
 
+// actionMarkers name the actions a row shows, one marker per kind. A reply
+// shows as a bold title instead, or as unread without color; an idle agent
+// shows nothing.
+var actionMarkers = map[string]string{"merge": "ready to merge", "question": "question", "access": "access request"}
+
 func labelMarkers(item app.WorkListItem) []string {
 	markers := []string{}
-	if item.ReadyToMerge {
+	seen := map[string]bool{}
+	for _, kind := range item.Actions {
+		if marker := actionMarkers[kind]; marker != "" && !seen[marker] {
+			seen[marker] = true
+			markers = append(markers, marker)
+		}
+	}
+	// An older daemon names no actions.
+	if item.ReadyToMerge && !seen["ready to merge"] {
 		markers = append(markers, "ready to merge")
 	}
 	if item.CapacityFull {

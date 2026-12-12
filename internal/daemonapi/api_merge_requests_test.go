@@ -115,6 +115,16 @@ func TestMergeRequestReadyOutdatedAndWithdrawal(t *testing.T) {
 		if shown.Observation.ReadyToMerge != ready || shown.Item.MergeRequest == nil || shown.Item.MergeRequest.Outdated != outdated {
 			t.Fatalf("observation/request: %v", shown)
 		}
+		// Ready to merge is the item's MERGE action, naming the revision.
+		var merges []*v1.PendingAction
+		for _, action := range shown.Observation.Actions {
+			if action.Kind == v1.PendingActionKind_PENDING_ACTION_KIND_MERGE {
+				merges = append(merges, action)
+			}
+		}
+		if ready != (len(merges) == 1) || ready && (merges[0].Ref != shown.Item.MergeRequest.RevisionId || merges[0].Since == nil || !strings.Contains(merges[0].Summary, shown.Item.MergeRequest.RevisionId)) {
+			t.Fatalf("merge action: %v", shown.Observation.Actions)
+		}
 		listed := call(t, f.Clients.Items.ListItems, &v1.ListItemsRequest{Order: v1.ListOrder_LIST_ORDER_ATTENTION})
 		for _, row := range listed.Items {
 			// Ready to merge needs attention like any other item, in its
@@ -143,7 +153,7 @@ func TestMergeRequestReadyOutdatedAndWithdrawal(t *testing.T) {
 	}
 	call(t, requester.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: item.Id, OperationId: "withdraw", Kind: v1.ApprovalKind_APPROVAL_KIND_WITHDRAW_REQUEST})
 	shown := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item.Id})
-	if shown.Item.MergeRequest != nil || shown.Observation.ReadyToMerge {
+	if shown.Item.MergeRequest != nil || shown.Observation.ReadyToMerge || len(shown.Observation.Actions) != 0 {
 		t.Fatal(shown)
 	}
 	// Manage permits withdrawing another principal\'s request, preserving actor identity.
