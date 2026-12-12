@@ -29,6 +29,8 @@ The built-in ranking is the attention order of `ItemService.ListItems`: it sets 
 | WAITING | Active items with an open blocker | Outside any ranking; review it periodically, like a GTD waiting-for list |
 | Backlog | Items holding no resources | Started deliberately |
 
+An item whose agent requested a merge (`wi merge --request`) is in the queue like any other idle item, in its rank, marked "ready to merge" in `wi list` and on the web dashboard: merging it is one more action the queue asks of you, not a lower tier.
+
 Defer and waiting are different tools. Defer means "later, among things I can act on now" and only reorders the queue; your next prompt clears it. Waiting means "not actionable until something happens" and removes the item from the queue. A one-day snooze is `wi wait --until 1d`, not a defer.
 
 ## Read and unread

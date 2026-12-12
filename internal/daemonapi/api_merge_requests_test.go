@@ -117,8 +117,10 @@ func TestMergeRequestReadyOutdatedAndWithdrawal(t *testing.T) {
 		}
 		listed := call(t, f.Clients.Items.ListItems, &v1.ListItemsRequest{Order: v1.ListOrder_LIST_ORDER_ATTENTION})
 		for _, row := range listed.Items {
-			if row.Id == item.Id && (row.Section == v1.ListSection_LIST_SECTION_READY_TO_MERGE) != ready {
-				t.Fatalf("section disagrees: %v", row)
+			// Ready to merge needs attention like any other item, in its
+			// rank, marked by its observation.
+			if row.Id == item.Id && (row.Section == v1.ListSection_LIST_SECTION_READY_TO_MERGE || row.Observation.ReadyToMerge != ready || ready && (row.Section != v1.ListSection_LIST_SECTION_NEEDS_ATTENTION || !row.Observation.NeedsAttention)) {
+				t.Fatalf("row disagrees: %v", row)
 			}
 		}
 	}

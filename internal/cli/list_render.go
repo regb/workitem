@@ -185,11 +185,7 @@ func printWorkList(w io.Writer, res app.WorkListResult, mode string, color bool,
 }
 
 func workDisplaySections(res app.WorkListResult, mode string, agents map[string]string) []workDisplaySection {
-	hasReady := false
-	for _, item := range res.Sections.Active {
-		hasReady = hasReady || item.Section == "ready_to_merge"
-	}
-	if len(agents) == 0 && !hasReady {
+	if len(agents) == 0 {
 		sections := []workDisplaySection{{Key: "active", Name: "ACTIVE", Items: res.Sections.Active}, {Key: "waiting", Name: "WAITING", Items: res.Sections.Waiting}, {Key: "backlog", Name: "BACKLOG", Items: res.Sections.Backlog}}
 		if mode == "all" || mode == "archived" {
 			sections = append(sections, workDisplaySection{Key: "closed", Name: "CLOSED", Items: res.Sections.Closed})
@@ -198,15 +194,11 @@ func workDisplaySections(res app.WorkListResult, mode string, agents map[string]
 	}
 	needsAttention := []app.WorkListItem{}
 	needsFixing := []app.WorkListItem{}
-	readyToMerge := []app.WorkListItem{}
 	inProgress := []app.WorkListItem{}
 	waiting := []app.WorkListItem{}
 	for _, item := range append(append([]app.WorkListItem{}, res.Sections.Active...), res.Sections.Waiting...) {
 		// The daemon decides the section, for every client alike.
 		switch item.Section {
-		case "ready_to_merge":
-			readyToMerge = append(readyToMerge, item)
-			continue
 		case "needs_fixing":
 			needsFixing = append(needsFixing, item)
 			continue
@@ -216,7 +208,9 @@ func workDisplaySections(res app.WorkListResult, mode string, agents map[string]
 		case "waiting":
 			waiting = append(waiting, item)
 			continue
-		case "needs_attention":
+		case "needs_attention", "ready_to_merge":
+			// An older daemon puts items ready to merge apart; they need
+			// attention like any other.
 			needsAttention = append(needsAttention, item)
 			continue
 		}
@@ -249,7 +243,6 @@ func workDisplaySections(res app.WorkListResult, mode string, agents map[string]
 	sections := []workDisplaySection{
 		{Key: "needs_attention", Name: "NEEDS ATTENTION", Items: needsAttention},
 		{Key: "needs_fixing", Name: "NEEDS FIXING", Items: needsFixing},
-		{Key: "ready_to_merge", Name: "READY TO MERGE", Items: readyToMerge},
 		{Key: "in_progress", Name: "IN PROGRESS", Items: inProgress},
 		{Key: "waiting", Name: "WAITING", Items: waiting},
 		{Key: "backlog", Name: "BACKLOG", Items: res.Sections.Backlog},
@@ -299,6 +292,9 @@ func worktreeListLabel(item app.WorkListItem) string {
 
 func labelMarkers(item app.WorkListItem) []string {
 	markers := []string{}
+	if item.ReadyToMerge {
+		markers = append(markers, "ready to merge")
+	}
 	if item.CapacityFull {
 		markers = append(markers, "capacity full")
 	}

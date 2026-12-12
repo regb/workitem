@@ -58,6 +58,7 @@ func rpcWorkList(cfg Config, value *v1.ListItemsResponse, mode string, noAgent, 
 		item.CapacityFull = item.DeepWork && item.State == "backlog" && result.DeepWork.Active >= result.DeepWork.Limit
 		if o := row.Observation; o != nil {
 			item.Unread = o.Unread
+			item.ReadyToMerge = o.ReadyToMerge
 			if o.NeedsAttention {
 				item.AttentionRank = i + 1
 			}

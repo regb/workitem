@@ -153,7 +153,9 @@ const (
 	ListSection_LIST_SECTION_WAITING         ListSection = 4
 	ListSection_LIST_SECTION_BACKLOG         ListSection = 5
 	ListSection_LIST_SECTION_CLOSED          ListSection = 6
-	ListSection_LIST_SECTION_READY_TO_MERGE  ListSection = 7
+	// Not placed since items ready to merge are NEEDS_ATTENTION in their
+	// rank, marked by ItemObservation.ready_to_merge; older daemons used it.
+	ListSection_LIST_SECTION_READY_TO_MERGE ListSection = 7
 )
 
 // Enum value maps for ListSection.
@@ -1432,9 +1434,11 @@ type ItemObservation struct {
 	// re-activate this agent, so while it is nonzero this item counts as
 	// working, as it does for background work.
 	WorkingDelegations uint32 `protobuf:"varint,16,opt,name=working_delegations,json=workingDelegations,proto3" json:"working_delegations,omitempty"`
-	ReadyToMerge       bool   `protobuf:"varint,17,opt,name=ready_to_merge,json=readyToMerge,proto3" json:"ready_to_merge,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// ready_to_merge marks an item whose outstanding merge request is current
+	// and merges cleanly: it needs attention, its owner's to merge.
+	ReadyToMerge  bool `protobuf:"varint,17,opt,name=ready_to_merge,json=readyToMerge,proto3" json:"ready_to_merge,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ItemObservation) Reset() {

@@ -42,7 +42,7 @@ func TestCLIAgentRequestsOwnerMerges(t *testing.T) {
 	if shown.Item.MergeRequest == nil || !shown.Observation.ReadyToMerge {
 		t.Fatal(shown.String())
 	}
-	if out := string(f.run("list")); !strings.Contains(out, "READY TO MERGE") {
+	if out := string(f.run("list")); !strings.Contains(out, "NEEDS ATTENTION") || !strings.Contains(out, "ready to merge") || strings.Contains(out, "READY TO MERGE") {
 		t.Fatal(out)
 	}
 	// Withdrawal is a requester-only operation, and the CLI sends no merge job.

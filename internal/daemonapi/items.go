@@ -1015,7 +1015,9 @@ func (s *Server) ReadAttachment(ctx context.Context, req *connect.Request[v1.Rea
 
 // listSection places a row in the built-in work list, for every client: the
 // attention group, with active work whose agent or checkout has a problem
-// apart under NEEDS FIXING. A waiting item stays WAITING.
+// apart under NEEDS FIXING. A waiting item stays WAITING. An item ready to
+// merge needs attention like any other, in its rank; its observation's
+// ready_to_merge says which action it waits for.
 func listSection(row *v1.ItemSummary) v1.ListSection {
 	switch row.AttentionGroup {
 	case v1.AttentionGroup_ATTENTION_GROUP_CLOSED:
@@ -1027,9 +1029,6 @@ func listSection(row *v1.ItemSummary) v1.ListSection {
 	}
 	if o := row.Observation; o != nil && (o.AgentStatus == v1.AgentStatus_AGENT_STATUS_PROBLEM || o.WorktreeStatus == v1.WorktreeStatus_WORKTREE_STATUS_PROBLEM) {
 		return v1.ListSection_LIST_SECTION_NEEDS_FIXING
-	}
-	if row.Observation.GetReadyToMerge() {
-		return v1.ListSection_LIST_SECTION_READY_TO_MERGE
 	}
 	if row.AttentionGroup == v1.AttentionGroup_ATTENTION_GROUP_WORKING {
 		return v1.ListSection_LIST_SECTION_IN_PROGRESS

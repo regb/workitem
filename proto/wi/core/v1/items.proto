@@ -296,6 +296,8 @@ message ItemObservation {
   // re-activate this agent, so while it is nonzero this item counts as
   // working, as it does for background work.
   uint32 working_delegations = 16;
+  // ready_to_merge marks an item whose outstanding merge request is current
+  // and merges cleanly: it needs attention, its owner's to merge.
   bool ready_to_merge = 17;
 }
 
@@ -368,6 +370,8 @@ enum ListSection {
   LIST_SECTION_WAITING = 4;
   LIST_SECTION_BACKLOG = 5;
   LIST_SECTION_CLOSED = 6;
+  // Not placed since items ready to merge are NEEDS_ATTENTION in their
+  // rank, marked by ItemObservation.ready_to_merge; older daemons used it.
   LIST_SECTION_READY_TO_MERGE = 7;
 }
 

@@ -60,7 +60,7 @@ func TestClientMergeRequestWithdrawAndRevision(t *testing.T) {
 	if request := shown.Msg.Item.MergeRequest; request == nil || request.Message != "Requested CLI squash" || !shown.Msg.Observation.ReadyToMerge {
 		t.Fatal(shown.Msg)
 	}
-	if out := f.run(t, "list", "--no-agent"); !strings.Contains(out, "READY TO MERGE") {
+	if out := f.run(t, "list", "--no-agent"); !strings.Contains(out, "ready to merge") || strings.Contains(out, "READY TO MERGE") {
 		t.Fatal(out)
 	}
 	f.run(t, "merge", "--item", item.Id, "--withdraw", "--json")

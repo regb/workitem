@@ -50,6 +50,8 @@ type Item struct {
 	Blockers         []model.Blocker `json:"blockers,omitempty"`
 	Waiting          bool            `json:"waiting,omitempty"`
 	Unread           bool            `json:"unread,omitempty"`
+	// ReadyToMerge marks an item whose merge request waits on the operator.
+	ReadyToMerge bool `json:"ready_to_merge,omitempty"`
 	// Section is the work-list section the daemon places the item in, such
 	// as needs_fixing; empty when it did not say.
 	Section   string         `json:"section,omitempty"`
