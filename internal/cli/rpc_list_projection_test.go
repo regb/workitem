@@ -35,6 +35,25 @@ func TestListInspectsOnlyWhenExplicit(t *testing.T) {
 	}
 }
 
+// wi next ranks the daemon's observations unless asked to inspect first: a
+// live inspection of every active item is too slow for navigation.
+func TestNextInspectsOnlyWhenExplicit(t *testing.T) {
+	for _, inspect := range []bool{false, true} {
+		var request *v1.ListItemsRequest
+		stop := errors.New("listed")
+		cfg := Config{API: &apitransport.Clients{Items: captureItems{list: func(_ context.Context, r *connect.Request[v1.ListItemsRequest]) (*connect.Response[v1.ListItemsResponse], error) {
+			request = r.Msg
+			return nil, stop
+		}}}, Stdout: new(bytes.Buffer), Stderr: new(bytes.Buffer), Env: map[string]string{}}
+		if err := rpcNext(t.Context(), cfg, nextOptions{inspect: inspect}, true); !errors.Is(err, stop) {
+			t.Fatal(err)
+		}
+		if request == nil || request.Inspect != inspect || request.Order != v1.ListOrder_LIST_ORDER_ATTENTION {
+			t.Fatalf("inspect %v: %v", inspect, request)
+		}
+	}
+}
+
 func TestListQueryOptions(t *testing.T) {
 	for _, tc := range []struct {
 		sort string

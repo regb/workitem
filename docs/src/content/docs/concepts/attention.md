@@ -73,7 +73,7 @@ The daemon's `attention.priority` setting selects the built-in ranking strategy;
 wi next
 ```
 
-`next` selects from the ranked attention queue and enters the selected item's TUI. It wraps when it reaches the end.
+`next` selects from the ranked attention queue and enters the selected item's TUI. It wraps when it reaches the end. It ranks the daemon's current observations, so it answers at once: agents report their own activity, and the daemon checks terminals and processes every 2 seconds and worktrees every 10. `wi next --inspect` waits for a live inspection of every active item first, which takes longer the more items are active.
 
 Common variants combine an explicit action on the current item with selection of the next one:
 

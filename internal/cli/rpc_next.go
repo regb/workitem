@@ -14,7 +14,7 @@ import (
 // at most one action on the item being left.
 type nextOptions struct {
 	labels                                  []string
-	noAgent                                 bool
+	inspect                                 bool
 	deferCurrent, waitCurrent, closeCurrent bool
 	until, on, event, resolution            string
 }
@@ -67,7 +67,7 @@ func rpcNext(ctx context.Context, cfg Config, o nextOptions, jsonOut bool) error
 	if err != nil {
 		return usageErr{err}
 	}
-	items, err := cfg.API.Items.ListItems(ctx, rpcRequest(cfg, &v1.ListItemsRequest{Order: v1.ListOrder_LIST_ORDER_ATTENTION, LabelRules: apiLabelRules(rules), Inspect: !o.noAgent}))
+	items, err := cfg.API.Items.ListItems(ctx, rpcRequest(cfg, &v1.ListItemsRequest{Order: v1.ListOrder_LIST_ORDER_ATTENTION, LabelRules: apiLabelRules(rules), Inspect: o.inspect}))
 	if err != nil {
 		return err
 	}

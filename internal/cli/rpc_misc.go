@@ -294,6 +294,9 @@ func rpcNavigation(ctx context.Context, command string, args []string, cfg Confi
 		fs.StringVar(&next.event, "for", "", "with --wait: the external event to wait for")
 		fs.BoolVar(&next.closeCurrent, "close", false, "switch to the next item, then close the previous one")
 		fs.StringVar(&next.resolution, "resolution", "", "with --close: completed (default), abandoned or superseded")
+		// Navigation ranks the daemon's observations, which its background
+		// inspection keeps fresh; --inspect waits for a live one first.
+		fs.BoolVar(&next.inspect, "inspect", false, "inspect agents, terminals and worktrees before ranking")
 	}
 	var labels repeatFlag
 	fs.Var(&labels, "label", "label filter")
@@ -308,7 +311,7 @@ func rpcNavigation(ctx context.Context, command string, args []string, cfg Confi
 		if selector != "" {
 			return usageErr{errors.New("next accepts label filters, not an item selector")}
 		}
-		next.labels, next.noAgent = labels, *noAgent
+		next.labels = labels
 		return rpcNext(ctx, cfg, next, jsonOut)
 	}
 	if command == "pick" || (command == "switch" && selector == "" && !*currentFlag) {

@@ -726,10 +726,10 @@ var helpDocs = map[string]helpDoc{
 		Summary: "Switch to the next item in the NEEDS ATTENTION ring",
 		Usage:   []string{"wi next [--label <rule>]..."},
 		Description: []string{
-			"Reads the daemon's attention-ordered list with config list.labels, WI_LIST_LABELS and command-line label rules. Selects the current item's successor, wrapping at the end; if the current item is outside the ring, selects the first candidate.",
+			"Reads the daemon's attention-ordered list with config list.labels, WI_LIST_LABELS and command-line label rules. It ranks the daemon's current observations, which it refreshes in the background (agents every 2 seconds, worktrees every 10); --inspect waits for a live inspection first. Selects the current item's successor, wrapping at the end; if the current item is outside the ring, selects the first candidate.",
 			"Ensures the selected item's TUI through the API, obtains its terminal target from GetAgent, and enters it when interactive. Marks the entered conversation read and the item left read unless it was explicitly marked unread. --json returns API data without attaching.",
 		},
-		Options:     []helpOption{{"--label <rule>", "Apply the same additive label rules as wi list."}},
+		Options:     []helpOption{{"--label <rule>", "Apply the same additive label rules as wi list."}, {"--inspect", "Inspect agents, terminals and worktrees before ranking, as wi list --inspect does."}},
 		Environment: []helpOption{{"WI_LIST_LABELS", "Comma-separated rules overlaid on config."}, {"WI_TMUX_CLIENT", "Originating tmux client to switch explicitly."}},
 		Examples:    []string{"wi next", "wi next --label +backend --label -blocked"},
 	},
