@@ -3,6 +3,7 @@ package daemonapp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/regb/workitem/internal/app"
 	itemcore "github.com/regb/workitem/internal/app/core/item"
+	"github.com/regb/workitem/internal/apperr"
 	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/model"
 	storepkg "github.com/regb/workitem/internal/store"
@@ -69,6 +71,15 @@ func (s *coordinatorStore) LoadManifest(itemID string) (model.Manifest, error) {
 }
 
 func (s *coordinatorStore) Resolve(selector string) (model.Manifest, error) {
+	// A whole ID names one item or none (see ResolveFromManifests): load it
+	// alone rather than every item, which attention does for many items.
+	if id := strings.ToUpper(strings.TrimSpace(selector)); model.ValidID(id) {
+		manifest, err := s.LoadManifest(id)
+		if errors.Is(err, apperr.NotFound) {
+			return model.Manifest{}, storepkg.ErrNotFound
+		}
+		return manifest, err
+	}
 	manifests, err := s.canonicalManifests()
 	if err != nil {
 		return model.Manifest{}, err

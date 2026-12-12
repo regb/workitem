@@ -40,12 +40,17 @@ func TestItemsRecord(t *testing.T) {
 			refused(t, connect.CodeInvalidArgument, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: name})
 			refused(t, connect.CodeInvalidArgument, f.Clients.Items.AddNote, &v1.AddNoteRequest{ItemId: name, Text: "x"})
 		}
-		for _, selector := range []string{item.Slug, item.Id[:12], item.Id} {
+		for _, selector := range []string{item.Slug, item.Id[:12], item.Id, strings.ToLower(item.Id), " " + item.Id + " "} {
 			if got := call(t, f.Clients.Items.ResolveItem, &v1.ResolveItemRequest{Selector: selector}).ItemId; got != item.Id {
 				t.Errorf("ResolveItem(%q) = %s", selector, got)
 			}
 		}
 		refused(t, connect.CodeNotFound, f.Clients.Items.ResolveItem, &v1.ResolveItemRequest{Selector: "no-such-item"})
+		// A whole ID of no item is not found, even when another item's
+		// title mentions it.
+		missing := item.Id[:len(item.Id)-1] + map[bool]string{true: "1", false: "0"}[item.Id[len(item.Id)-1] == '0']
+		newItem(t, f, repo, "Follow up on "+missing)
+		refused(t, connect.CodeNotFound, f.Clients.Items.ResolveItem, &v1.ResolveItemRequest{Selector: missing})
 	})
 
 	t.Run("updates are fenced by revision", func(t *testing.T) {
