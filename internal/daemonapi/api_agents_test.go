@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -375,6 +376,20 @@ func TestAgentsTitlesComeFromTheTitleModel(t *testing.T) {
 			t.Fatalf("a failed title job has a result: %v", job)
 		}
 	}
+	// An item that changes as its title is saved still gets the title.
+	var moved atomic.Bool
+	f.API().SetBeforeTitleSave(func(id string) {
+		if moved.CompareAndSwap(false, true) {
+			pinned := true
+			if err := f.API().UpdateItemUnlocked(context.Background(), &v1.UpdateItemRequest{ItemId: id, Pinned: &pinned}); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	if title, _ = titled("write the docs"); title != "Test suggested title" || !moved.Load() {
+		t.Fatalf("title after a concurrent change: %q", title)
+	}
+	f.API().SetBeforeTitleSave(nil)
 	item := newItem(t, f, repository, "untitled").Id
 	if suggested := call(t, f.Clients.Agents.SuggestTitle, &v1.SuggestTitleRequest{ItemId: item, Description: "write the docs"}).Title; suggested != "Test suggested title" {
 		t.Fatalf("suggested title: %q", suggested)

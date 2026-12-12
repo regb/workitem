@@ -1,6 +1,7 @@
 package daemonapi
 
 import (
+	"connectrpc.com/connect"
 	"context"
 	"time"
 
@@ -197,4 +198,20 @@ func (s *Server) HoldTurnNotice(ctx context.Context, receiver, sender string) er
 func (s *Server) HeldNotices(receiver string) int {
 	held, _ := s.heldFor(receiver)
 	return len(held)
+}
+
+// SetBeforeTitleSave runs hook as a title job is about to save its title.
+func (s *Server) SetBeforeTitleSave(hook func(itemID string)) {
+	if hook == nil {
+		s.beforeTitleSave.Store(nil)
+		return
+	}
+	s.beforeTitleSave.Store(&hook)
+}
+
+// UpdateItemUnlocked runs UpdateItem's handler without the item lock the
+// API takes, as the daemon's own writers do.
+func (s *Server) UpdateItemUnlocked(ctx context.Context, req *v1.UpdateItemRequest) error {
+	_, err := s.UpdateItem(ctx, connect.NewRequest(req))
+	return err
 }

@@ -163,31 +163,49 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 			}
 			unlock := s.lock(created.Manifest.ID)
 			defer unlock()
-			current, err := s.canonical(ctx, created.Manifest.ID, 0)
-			if err != nil {
-				return err
+			// The item lock does not hold off every writer: the agent's
+			// start, for one, moves the revision under it. A stale revision
+			// is retried while the title and description are still the ones
+			// the title was made for.
+			for attempt := 1; ; attempt++ {
+				current, err := s.canonical(ctx, created.Manifest.ID, 0)
+				if err != nil {
+					return err
+				}
+				description, err := coordinator.ReadEditDescription(s.App.Store, created.Manifest.ID)
+				if err != nil {
+					return err
+				}
+				if current.Manifest.Title != prepared.Manifest.Title || description != r.Description {
+					return nil
+				}
+				// The result is set before the title, so a client that sees
+				// the title finds it; a failure clears it.
+				if generated == nil {
+					j.change(func(job *v1.Job) { job.Result = &v1.Job_Title{Title: &v1.TitleResult{Title: title}} })
+				}
+				if hook := s.beforeTitleSave.Load(); hook != nil {
+					(*hook)(created.Manifest.ID)
+				}
+				_, err = s.UpdateItem(ctx, connect.NewRequest(&v1.UpdateItemRequest{ItemId: created.Manifest.ID, ExpectedRevision: uint32(current.Revision), Title: &title}))
+				if connect.CodeOf(err) == connect.CodeAborted && attempt < maxTitleAttempts {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				return generated
 			}
-			description, err := coordinator.ReadEditDescription(s.App.Store, created.Manifest.ID)
-			if err != nil {
-				return err
-			}
-			if current.Manifest.Title != prepared.Manifest.Title || description != r.Description {
-				return nil
-			}
-			// The result is set before the title, so a client that sees the
-			// title finds it; a failure clears it.
-			if generated == nil {
-				j.change(func(job *v1.Job) { job.Result = &v1.Job_Title{Title: &v1.TitleResult{Title: title}} })
-			}
-			if _, err = s.UpdateItem(ctx, connect.NewRequest(&v1.UpdateItemRequest{ItemId: created.Manifest.ID, ExpectedRevision: uint32(current.Revision), Title: &title})); err != nil {
-				return err
-			}
-			return generated
 		})
 	}
 	value, err := s.item(ctx, created.Manifest.ID)
 	return response(&v1.CreateItemResponse{Item: value, Warnings: append(append(prepared.Warnings, syncWarnings...), templateWarnings...)}, err)
 }
+
+// maxTitleAttempts bounds how often a generated title is saved again after
+// the item changed under it.
+const maxTitleAttempts = 5
+
 func (s *Server) ResolveItem(ctx context.Context, req *connect.Request[v1.ResolveItemRequest]) (*connect.Response[v1.ResolveItemResponse], error) {
 	if req.Msg.Path != "" && !filepath.IsAbs(req.Msg.Path) {
 		return nil, invalid("path must be absolute")

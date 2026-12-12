@@ -61,6 +61,9 @@ type Server struct {
 	callbacksClosed    bool
 	callbacks          sync.WaitGroup
 	usage              usageState
+	// beforeTitleSave, set by tests, runs as a title job is about to save
+	// the title it read the item for.
+	beforeTitleSave atomic.Pointer[func(itemID string)]
 	// watchers counts open Watch and WatchChanges streams; stopBeat ends
 	// the observation beat they keep running.
 	watchMu  sync.Mutex
