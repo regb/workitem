@@ -424,6 +424,7 @@ func TestOverlayHome(t *testing.T) {
 	account := t.TempDir()
 	os.WriteFile(filepath.Join(account, "auth.json"), []byte(`{"tokens":{}}`), 0o600)
 	os.WriteFile(filepath.Join(account, "config.toml"), []byte("model = \"gpt-x\"\ncheck_for_update_on_startup = true\n[projects.\"/elsewhere\"]\ntrust_level = \"untrusted\"\n"), 0o600)
+	os.WriteFile(filepath.Join(account, "AGENTS.md"), []byte("global instructions"), 0o600)
 	before, _ := os.ReadFile(filepath.Join(account, "config.toml"))
 	cwd := t.TempDir()
 	o, err := makeOverlay(homeOptions{Environment: map[string]string{homeVariable: account}, CWD: cwd, Trusted: true, Skills: []protocol.Skill{{Name: "wi", Files: []protocol.SkillFile{{Path: "SKILL.md", Data: []byte("skill")}}}}})
@@ -449,6 +450,12 @@ func TestOverlayHome(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(o.Skills, "wi", "SKILL.md")); err != nil || string(data) != "skill" {
 		t.Fatalf("skill: %q %v", data, err)
 	}
+	if data, err := os.ReadFile(filepath.Join(o.Home, "AGENTS.md")); err != nil || string(data) != "global instructions" {
+		t.Fatalf("global instructions: %q %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(o.Home, "AGENTS.override.md")); !os.IsNotExist(err) {
+		t.Fatalf("override: %v", err)
+	}
 	if after, _ := os.ReadFile(filepath.Join(account, "config.toml")); !bytes.Equal(before, after) {
 		t.Fatal("account configuration changed")
 	}
@@ -460,7 +467,7 @@ func TestOverlayHome(t *testing.T) {
 	if _, err := os.Stat(o.Home); !os.IsNotExist(err) {
 		t.Fatal("overlay survived")
 	}
-	if entries, _ := os.ReadDir(account); len(entries) != 2 {
+	if entries, _ := os.ReadDir(account); len(entries) != 3 {
 		t.Fatalf("account home touched: %v", entries)
 	}
 	// An API key logs the overlay in by itself: no login is linked.

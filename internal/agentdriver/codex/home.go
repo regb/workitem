@@ -139,6 +139,9 @@ func makeOverlay(o homeOptions) (*overlay, error) {
 			if config, err = readConfig(filepath.Join(account, "config.toml")); err != nil {
 				return fail(err)
 			}
+			if err := copyInstructions(account, out.Home); err != nil {
+				return fail(err)
+			}
 			if out.APIKey == "" {
 				for _, name := range []string{"auth.json", "auth.lock"} {
 					if err := os.Symlink(filepath.Join(account, name), filepath.Join(out.Home, name)); err != nil {
@@ -160,6 +163,30 @@ func makeOverlay(o homeOptions) (*overlay, error) {
 		return fail(err)
 	}
 	return out, nil
+}
+
+// instructionFiles are the global instructions Codex reads from its home,
+// the override first.
+var instructionFiles = []string{"AGENTS.override.md", "AGENTS.md"}
+
+// copyInstructions copies the account home's global instructions into the
+// overlay, which Codex reads in place of the account's home. A copy, not a
+// link, so that an enclosing slot, which reaches the overlay but not
+// necessarily the account's home, reads them too.
+func copyInstructions(account, home string) error {
+	for _, name := range instructionFiles {
+		data, err := os.ReadFile(filepath.Join(account, name))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("read Codex instructions: %w", err)
+		}
+		if err := os.WriteFile(filepath.Join(home, name), data, 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // accountHome is the Codex home whose login and configuration the runtime
