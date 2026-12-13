@@ -54,6 +54,8 @@ type wireItem struct {
 	Error            json.RawMessage `json:"error"`
 	Query            string          `json:"query"`
 	Path             string          `json:"path"`
+	// raw is the whole item, for a kind the driver does not know.
+	raw json.RawMessage
 }
 
 // incoming handles a notification or request from the app-server.
@@ -186,6 +188,7 @@ func (rt *runtime) itemStarted(p threadParams) {
 		}
 		return
 	}
+	item.raw = p.Item
 	if _, known := t.toolIndex[item.ID]; known || t.tools >= 256 {
 		return
 	}
@@ -207,6 +210,7 @@ func (rt *runtime) itemCompleted(p threadParams) {
 	if json.Unmarshal(p.Item, &item) != nil {
 		return
 	}
+	item.raw = p.Item
 	switch item.Type {
 	case "userMessage":
 		if len(t.parts) > 0 {
@@ -275,7 +279,7 @@ func wireToolItem(kind string) bool {
 // wireTool summarizes a tool item as live content shows it, the way
 // history shows the item the rollout records.
 func wireTool(item wireItem) protocol.HistoryTool {
-	stored := storedItem{Type: wireToStored(item.Type), ID: item.ID, AggregatedOuput: item.AggregatedOutput, ExitCode: item.ExitCode, Status: item.Status, Changes: item.Changes, Server: item.Server, Tool: item.Tool, Arguments: item.Arguments, Result: item.Result, ErrorField: item.Error, Query: item.Query, Path: item.Path}
+	stored := storedItem{Type: wireToStored(item.Type), ID: item.ID, AggregatedOuput: item.AggregatedOutput, ExitCode: item.ExitCode, Status: item.Status, Changes: item.Changes, Server: item.Server, Tool: item.Tool, Arguments: item.Arguments, Result: item.Result, ErrorField: item.Error, Query: item.Query, Path: item.Path, raw: item.raw}
 	if item.Command != "" {
 		stored.Command, _ = json.Marshal(item.Command)
 	}

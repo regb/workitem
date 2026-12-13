@@ -562,3 +562,39 @@ func TestSandboxedCodexGetsACertificateBundle(t *testing.T) {
 		}
 	}
 }
+
+// A tool item of a kind newer than the driver shows what it holds, not an
+// empty call.
+func TestUnknownToolItemsShowTheirFields(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	lines := strings.Join([]string{
+		`{"timestamp":"2026-12-13T10:00:00.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}`,
+		`{"timestamp":"2026-12-13T10:00:01.000Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"t1","item":{"type":"Extension","id":"x1","status":"completed","name":"codemode","input":{"script":"run()"}}}}`,
+		`{"timestamp":"2026-12-13T10:00:02.000Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"t1","item":{"type":"Sleep","id":"x2"}}}`,
+		`{"timestamp":"2026-12-13T10:00:03.000Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"t1"}}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	messages, err := readHistory(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tools []protocol.HistoryTool
+	for _, m := range messages {
+		for _, part := range m.Parts {
+			if part.Tool != nil {
+				tools = append(tools, *part.Tool)
+			}
+		}
+	}
+	if len(tools) != 2 {
+		t.Fatalf("tools: %+v", tools)
+	}
+	if tools[0].Name != "Extension" || !strings.Contains(tools[0].Input, `"name": "codemode"`) || !strings.Contains(tools[0].Input, `"script": "run()"`) || strings.Contains(tools[0].Input, `"x1"`) {
+		t.Fatalf("extension: %+v", tools[0])
+	}
+	if tools[1].Name != "Sleep" || tools[1].Input != "" {
+		t.Fatalf("an item with nothing else shows no input: %+v", tools[1])
+	}
+}

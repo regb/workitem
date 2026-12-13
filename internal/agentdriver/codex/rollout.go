@@ -214,6 +214,9 @@ type storedItem struct {
 	ErrorField      json.RawMessage `json:"error"`
 	Query           string          `json:"query"`
 	Path            string          `json:"path"`
+	// raw is the whole item, shown for a kind of tool item the driver
+	// does not know.
+	raw json.RawMessage
 }
 
 // maxLineBytes bounds one rollout line, which can carry tool output and
@@ -450,6 +453,7 @@ func (b *historyBuilder) add(line rolloutLine) {
 		if json.Unmarshal(e.Item, &item) != nil {
 			return
 		}
+		item.raw = e.Item
 		if e.TurnID != "" && e.TurnID != b.turn {
 			b.flush(at, nil)
 			b.turn, b.segment, b.parts = e.TurnID, 0, nil
@@ -624,12 +628,36 @@ func storedTool(item storedItem) protocol.HistoryTool {
 		tool.Name, tool.Input = "web_search", item.Query
 	case "ImageView":
 		tool.Name, tool.Input = "view_image", item.Path
+	default:
+		// A kind newer than the driver (Codex adds them): show what it
+		// holds rather than an empty call.
+		tool.Input = bounded(otherFields(item.raw))
 	}
 	switch item.Status {
 	case "failed", "declined":
 		tool.Status = "failed"
 	}
 	return tool
+}
+
+// otherFields shows an item's fields but its type, ID and status, as
+// indented JSON, or nothing when it has no other.
+func otherFields(raw json.RawMessage) string {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return ""
+	}
+	for _, name := range []string{"type", "id", "status"} {
+		delete(fields, name)
+	}
+	if len(fields) == 0 {
+		return ""
+	}
+	out, err := json.MarshalIndent(fields, "", "  ")
+	if err != nil {
+		return ""
+	}
+	return string(out)
 }
 
 // commandText shows a command as the shell line it runs.
