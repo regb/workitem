@@ -31,15 +31,15 @@ type headlessControls struct {
 	reported                          *settingsReport
 	initialized, stopping, nativeBusy bool
 	cancelQueued                      bool
-	// question is the AskUserQuestion call Claude waits on, held open
-	// until CommandAnswer answers it.
+	// question is the AskUserQuestion call, or the tool call to approve,
+	// Claude waits on, held open until CommandAnswer answers it.
 	question *headlessQuestion
 	// answered is the last question answered, so a repeated answer to it
 	// succeeds without reaching Claude again.
 	answered string
 	// showQuestion publishes the held question's tool call and input as
 	// live content; an empty id clears it.
-	showQuestion func(id, input string)
+	showQuestion func(id, name, input string)
 	emit         func(protocol.RuntimeEvent)
 }
 
@@ -47,6 +47,9 @@ type headlessControls struct {
 type headlessQuestion struct {
 	requestID, toolUseID string
 	input                map[string]any
+	// approval holds the input of the tool call the question asks to
+	// approve; it is nil for AskUserQuestion.
+	approval json.RawMessage
 }
 
 func (s *headlessControls) busy() bool { return s.nativeBusy || len(s.work) > 0 || s.aborting != nil }
@@ -469,16 +472,87 @@ func (s *headlessControls) ask(f headlessFrame) bool {
 	}
 	s.question = &headlessQuestion{requestID: f.RequestID, toolUseID: f.Request.ToolUseID, input: input}
 	if s.showQuestion != nil {
-		s.showQuestion(f.Request.ToolUseID, string(f.Request.Input))
+		s.showQuestion(f.Request.ToolUseID, "AskUserQuestion", string(f.Request.Input))
 	}
 	return true
+}
+
+// Approval answers: the options of a question asking to approve a tool call.
+const (
+	approvalAllow = "Allow"
+	approvalDeny  = "Deny"
+	// approvalShown bounds the tool input the question quotes.
+	approvalShown = 4000
+)
+
+// askApproval holds Claude's request to use a tool its own checks hold for a
+// person, asking the operator through CommandAnswer whether to allow it, as
+// Claude's dialog would in a terminal.
+func (s *headlessControls) askApproval(f headlessFrame) bool {
+	if f.RequestID == "" || len(f.RequestID) > 200 || f.Request.ToolUseID == "" || len(f.Request.ToolUseID) > 200 || f.Request.ToolName == "" || !json.Valid(f.Request.Input) {
+		return false
+	}
+	question := approvalQuestion(f)
+	input := map[string]any{"questions": []any{map[string]any{
+		"question":    question,
+		"header":      "Approval",
+		"multiSelect": false,
+		"options": []any{
+			map[string]any{"label": approvalAllow, "description": "Run this call once."},
+			map[string]any{"label": approvalDeny, "description": "Refuse it; Claude is told you said no. An answer of your own also refuses it, and Claude reads it."},
+		},
+	}}}
+	shown, err := json.Marshal(input)
+	if err != nil {
+		return false
+	}
+	s.question = &headlessQuestion{requestID: f.RequestID, toolUseID: f.Request.ToolUseID, input: input, approval: append(json.RawMessage(nil), f.Request.Input...)}
+	if s.showQuestion != nil {
+		s.showQuestion(f.Request.ToolUseID, protocol.QuestionToolApproval, string(shown))
+	}
+	return true
+}
+
+// approvalQuestion says what Claude asks to run and why it asks.
+func approvalQuestion(f headlessFrame) string {
+	var b strings.Builder
+	what := strings.TrimSpace(f.Request.Title)
+	if what == "" {
+		what = "Claude asks to use " + f.Request.ToolName
+	}
+	b.WriteString(what)
+	b.WriteString(".")
+	var input map[string]any
+	_ = json.Unmarshal(f.Request.Input, &input)
+	call := ""
+	if command, ok := input["command"].(string); ok {
+		call = command
+	} else if len(f.Request.Input) > 0 && string(f.Request.Input) != "{}" {
+		call = string(f.Request.Input)
+	}
+	if len(call) > approvalShown {
+		call = call[:approvalShown] + "…"
+	}
+	if call != "" {
+		b.WriteString("\n\n" + call)
+	}
+	for _, detail := range []string{f.Request.Description, f.Request.DecisionReason} {
+		if detail = strings.TrimSpace(detail); detail != "" && detail != what {
+			b.WriteString("\n\n" + detail)
+		}
+	}
+	if path := strings.TrimSpace(f.Request.BlockedPath); path != "" {
+		b.WriteString("\n\nPath: " + path)
+	}
+	b.WriteString("\n\nAllow it?")
+	return b.String()
 }
 
 // dropQuestion forgets the held question, which Claude withdrew or whose
 // turn ended.
 func (s *headlessControls) dropQuestion() {
 	if s.question != nil && s.showQuestion != nil {
-		s.showQuestion("", "")
+		s.showQuestion("", "", "")
 	}
 	s.question = nil
 }
@@ -499,12 +573,17 @@ func (s *headlessControls) answer(c protocol.ControlCommand) error {
 	if err := matchAnswers(q.input, c.Answers); err != nil {
 		return err
 	}
-	input := make(map[string]any, len(q.input)+1)
-	for key, value := range q.input {
-		input[key] = value
+	var response map[string]any
+	if q.approval != nil {
+		response = approvalResponse(q, c.Answers)
+	} else {
+		input := make(map[string]any, len(q.input)+1)
+		for key, value := range q.input {
+			input[key] = value
+		}
+		input["answers"] = c.Answers
+		response = map[string]any{"subtype": "success", "request_id": q.requestID, "response": map[string]any{"behavior": "allow", "updatedInput": input}}
 	}
-	input["answers"] = c.Answers
-	response := map[string]any{"subtype": "success", "request_id": q.requestID, "response": map[string]any{"behavior": "allow", "updatedInput": input}}
 	if _, err := writeHeadlessFrame(s.input, map[string]any{"type": "control_response", "response": response}); err != nil {
 		s.inputBroken = true
 		return fmt.Errorf("Claude answer delivery uncertain: %w", err)
@@ -512,6 +591,25 @@ func (s *headlessControls) answer(c protocol.ControlCommand) error {
 	s.dropQuestion()
 	s.answered = q.toolUseID
 	return nil
+}
+
+// approvalResponse answers Claude's request to use a tool: Allow runs the
+// call as asked; Deny, or an answer of the user's own, refuses it and tells
+// Claude why.
+func approvalResponse(q *headlessQuestion, answers map[string]string) map[string]any {
+	answer := ""
+	for _, value := range answers {
+		answer = strings.TrimSpace(value)
+	}
+	decision := map[string]any{"behavior": "deny", "message": "The user denied this tool call."}
+	switch answer {
+	case approvalAllow:
+		decision = map[string]any{"behavior": "allow", "updatedInput": q.approval}
+	case approvalDeny, "":
+	default:
+		decision["message"] = "The user denied this tool call and said: " + answer
+	}
+	return map[string]any{"subtype": "success", "request_id": q.requestID, "response": decision}
 }
 
 // matchAnswers checks that answers answer the questions asked: one answer

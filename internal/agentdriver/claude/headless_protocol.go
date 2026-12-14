@@ -59,6 +59,12 @@ type headlessFrame struct {
 		ToolName  string          `json:"tool_name"`
 		ToolUseID string          `json:"tool_use_id"`
 		Input     json.RawMessage `json:"input"`
+		// Why Claude asks, when it says: its permission title and
+		// description, the reason for the ask and the path it blocked.
+		Title          string `json:"title"`
+		Description    string `json:"description"`
+		DecisionReason string `json:"decision_reason"`
+		BlockedPath    string `json:"blocked_path"`
 	} `json:"request"`
 	Response struct {
 		Subtype   string `json:"subtype"`

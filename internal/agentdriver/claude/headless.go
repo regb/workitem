@@ -104,7 +104,7 @@ func launchHeadless(ctx context.Context, r protocol.LaunchRequest, c Config, rep
 	}
 	reported := &settingsReport{emit: emit, aliases: map[string]string{}}
 	replies := &transcriptFeed{factAfter: time.Now()}
-	state := &headlessControls{input: writer, emit: emit, session: session, reported: reported, showQuestion: func(id, input string) { contentServer.SetQuestion(id, "AskUserQuestion", input) }}
+	state := &headlessControls{input: writer, emit: emit, session: session, reported: reported, showQuestion: func(id, name, input string) { contentServer.SetQuestion(id, name, input) }}
 	defer func() {
 		if !processDone {
 			_ = cmd.Process.Kill()
@@ -293,16 +293,16 @@ func launchHeadless(ctx context.Context, r protocol.LaunchRequest, c Config, rep
 					state.settingResponse(f)
 				}
 			case "control_request":
-				if f.Request.Subtype == "can_use_tool" && state.ask(f) {
-					// The question waits for CommandAnswer.
+				// Permissions are bypassed, so Claude asks only what needs a
+				// person: AskUserQuestion, or a call its own checks hold, such
+				// as one sending personal data out. Both wait for CommandAnswer.
+				if f.Request.Subtype == "can_use_tool" && (state.ask(f) || state.askApproval(f)) {
 					status()
 					continue
 				}
 				response := map[string]any{"subtype": "error", "request_id": f.RequestID, "error": "Unsupported headless control request"}
 				if f.Request.Subtype == "can_use_tool" {
-					// Permissions are bypassed: only tools that need the
-					// user, such as a plan approval, ask. Nothing answers them.
-					response = map[string]any{"subtype": "success", "request_id": f.RequestID, "response": map[string]any{"behavior": "deny", "message": "Interactive approval is unavailable in Wi headless mode. Ask in the conversation instead."}}
+					response = map[string]any{"subtype": "success", "request_id": f.RequestID, "response": map[string]any{"behavior": "deny", "message": "Wi could not show this approval request to the user, so it was denied. Tell the user what you need to run and why; they can run the command themselves."}}
 				}
 				if _, err := writeHeadlessFrame(writer, map[string]any{"type": "control_response", "response": response}); err != nil {
 					return protocolFailure("could not answer a control request: " + err.Error())

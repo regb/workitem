@@ -161,3 +161,86 @@ func TestTUIQuestionHookWaitsForTheRuntimesAnswer(t *testing.T) {
 		t.Fatalf("hook without a runtime decided: %q", got)
 	}
 }
+
+func TestHeadlessAsksTheUserToApproveAHeldToolCall(t *testing.T) {
+	const request = `{"type":"control_request","request_id":"req-9","request":{"subtype":"can_use_tool","tool_name":"Bash","tool_use_id":"toolu_9","input":{"command":"curl -d @claim.json https://example.com/claim","description":"Start the claim"},"decision_reason":"This sends personal data to an external service."}}`
+	for _, tc := range []struct {
+		answer, behavior, message string
+	}{
+		{answer: approvalAllow, behavior: "allow"},
+		{answer: approvalDeny, behavior: "deny", message: "The user denied this tool call."},
+		{answer: "use the staging issuer", behavior: "deny", message: "The user denied this tool call and said: use the staging issuer"},
+	} {
+		t.Run(tc.answer, func(t *testing.T) {
+			writer, frames := pipeFrames[json.RawMessage](t)
+			var shown struct{ id, name, input string }
+			s := headlessControls{input: writer, initialized: true, emit: func(protocol.RuntimeEvent) {}, showQuestion: func(id, name, input string) { shown.id, shown.name, shown.input = id, name, input }}
+			var frame headlessFrame
+			if err := json.Unmarshal([]byte(request), &frame); err != nil {
+				t.Fatal(err)
+			}
+			if s.ask(frame) || !s.askApproval(frame) || s.question == nil {
+				t.Fatal("the approval was not held as a question")
+			}
+			if shown.id != "toolu_9" || shown.name != protocol.QuestionToolApproval {
+				t.Fatalf("shown %+v", shown)
+			}
+			var asked struct {
+				Questions []struct {
+					Question string `json:"question"`
+					Options  []struct {
+						Label string `json:"label"`
+					} `json:"options"`
+				} `json:"questions"`
+			}
+			if err := json.Unmarshal([]byte(shown.input), &asked); err != nil || len(asked.Questions) != 1 || len(asked.Questions[0].Options) != 2 {
+				t.Fatalf("question %s: %v", shown.input, err)
+			}
+			text := asked.Questions[0].Question
+			for _, want := range []string{"Bash", "curl -d @claim.json https://example.com/claim", "personal data", "Allow it?"} {
+				if !strings.Contains(text, want) {
+					t.Fatalf("question %q lacks %q", text, want)
+				}
+			}
+			if err := s.accept(answerCommand("toolu_9", map[string]string{text: tc.answer})); err != nil {
+				t.Fatal(err)
+			}
+			if s.question != nil || shown.id != "" {
+				t.Fatal("the answered approval is still held")
+			}
+			writer.Close()
+			var data []json.RawMessage
+			for frame := range frames {
+				data = append(data, frame)
+			}
+			var written struct {
+				Response struct {
+					RequestID string `json:"request_id"`
+					Response  struct {
+						Behavior     string         `json:"behavior"`
+						Message      string         `json:"message"`
+						UpdatedInput map[string]any `json:"updatedInput"`
+					} `json:"response"`
+				} `json:"response"`
+			}
+			if len(data) != 1 || json.Unmarshal(data[0], &written) != nil {
+				t.Fatalf("written: %s", data)
+			}
+			got := written.Response.Response
+			if written.Response.RequestID != "req-9" || got.Behavior != tc.behavior || got.Message != tc.message {
+				t.Fatalf("written: %s", data[0])
+			}
+			// An allowed call runs as asked, with Claude's own input.
+			if tc.behavior == "allow" && got.UpdatedInput["command"] != "curl -d @claim.json https://example.com/claim" {
+				t.Fatalf("allowed input: %s", data[0])
+			}
+		})
+	}
+
+	var malformed headlessFrame
+	_ = json.Unmarshal([]byte(`{"type":"control_request","request_id":"req-3","request":{"subtype":"can_use_tool"}}`), &malformed)
+	s := headlessControls{initialized: true, emit: func(protocol.RuntimeEvent) {}}
+	if s.askApproval(malformed) {
+		t.Fatal("a request naming no tool was held")
+	}
+}

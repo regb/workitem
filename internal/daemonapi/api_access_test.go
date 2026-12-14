@@ -787,3 +787,31 @@ func TestAgentsGrantAmongTheirDelegations(t *testing.T) {
 		t.Fatal("a person's grant on the closed item went")
 	}
 }
+
+// A tool call an agent's own checks hold for a person waits for one: the
+// agent that delegated the item may answer its questions, not approve it.
+func TestOnlyAPersonApprovesAHeldToolCall(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t, apitest.WithAgents())
+	repo := f.Repository(t, "test")
+	parentItem, _ := activeItem(t, f, repo, "Parent")
+	parent := parentItem.Id
+	startAgent(t, f, parent)
+	asParent := accessRuntimeClients(t, f, parent)
+	start, err := asParent.Lifecycle.CreateAndStartItem(t.Context(), accessAsCLI(&v1.CreateAndStartItemRequest{Item: &v1.CreateItemRequest{RepositoryId: repo, Title: "Child"}, Start: &v1.StartOptions{Prompt: "this will need approval", Mode: v1.AgentMode_AGENT_MODE_HEADLESS}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := start.Msg.Item.Id
+	question := accessPendingQuestion(t, f, child)
+	answer := &v1.AnswerQuestionRequest{ItemId: child, ToolCallId: question, Answers: map[string]string{"Which color?": "Red"}}
+	_, err = asParent.Agents.AnswerQuestion(t.Context(), accessAsCLI(answer))
+	if connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(err.Error(), "person") {
+		t.Fatalf("the owning agent approved: %v", err)
+	}
+	if _, err := f.Clients.Agents.AnswerQuestion(t.Context(), accessAsCLI(answer)); err != nil {
+		t.Fatalf("the person's approval: %v", err)
+	}
+	apitest.WaitIdle(t, f.Clients, child)
+	apitest.WaitIdle(t, f.Clients, parent)
+}

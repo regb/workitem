@@ -257,7 +257,7 @@ External driver programs use wi's versioned bootstrap protocol. The daemon start
 
 Claude accepts optional `executable`, `model`, and `reasoning`. The executable defaults to `claude`; omitted model and reasoning settings leave the choice to Claude. Reasoning is passed as Claude's effort and accepts `low`, `medium`, `high`, `xhigh`, or `max`.
 
-The bundled Claude driver always passes `--dangerously-skip-permissions`, on both creation and resume, to match Pi's execution without per-tool approvals. Permission mode is not configurable; `permission_mode` is rejected as an unknown field. Claude executes with the host account's access. A managed worktree is not a sandbox.
+The bundled Claude driver always passes `--dangerously-skip-permissions`, on both creation and resume, to match Pi's execution without per-tool approvals. Permission mode is not configurable; `permission_mode` is rejected as an unknown field. A call Claude still holds for approval in headless mode waits for a person's answer as a question (see [agents](../../concepts/agents/)). Claude executes with the host account's access. A managed worktree is not a sandbox.
 
 ```sh
 wi agent profile add claude --driver claude --label "Claude Code" executable=/Users/me/.local/bin/claude model=sonnet reasoning=high

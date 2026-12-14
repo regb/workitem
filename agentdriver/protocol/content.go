@@ -700,6 +700,11 @@ func (s *ContentServer) UpdateTool(eventType, text, toolID, toolName, input, out
 	}
 }
 
+// QuestionToolApproval names a question that asks to approve a tool call the
+// agent's own checks hold for a person, such as Claude's: its input has the
+// shape of an AskUserQuestion call, and only a person may answer it.
+const QuestionToolApproval = "ToolApproval"
+
 // SetQuestion publishes the question tool call the agent waits on, with its
 // input; an empty id clears it.
 func (s *ContentServer) SetQuestion(id, name, input string) {

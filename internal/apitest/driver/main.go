@@ -338,6 +338,17 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 					continue
 				}
 				time.Sleep(30 * time.Millisecond)
+				if strings.Contains(c.Message, "need approval") {
+					// The agent's own checks hold a tool call for a person.
+					mu.Lock()
+					entry := appendMessage("ask", "")
+					asked = "ask-" + entry
+					mu.Unlock()
+					content.SetQuestion(asked, p.QuestionToolApproval, `{"questions":[{"question":"Which color?","header":"Approval","multiSelect":false,"options":[{"label":"Red","description":"Allow"},{"label":"Blue","description":"Deny"}]}]}`)
+					content.SetActivity("Waiting for your answer")
+					_ = emit(p.RuntimeEvent{Type: p.EventRuntimeStatus, Readiness: "waiting_input", ReasonCode: "question_pending"})
+					continue
+				}
 				if strings.Contains(c.Message, "ask me") {
 					// The agent asks a question and waits for its answer.
 					mu.Lock()

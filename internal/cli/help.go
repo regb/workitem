@@ -820,7 +820,7 @@ var helpDocs = map[string]helpDoc{
 		Summary: "Show or answer the question the agent waits on",
 		Usage:   []string{"wi agent answer [--item <selector>]", "wi agent answer [--item <selector>] ANSWER..."},
 		Description: []string{
-			"When the agent asks a question (Claude's AskUserQuestion), its turn waits for the answer. Without answers, the command shows the questions and their options. With one ANSWER per question, in order, it answers them as if answered in the agent's own interface: an option number or label, several separated by commas for a question that allows several, or your own text.",
+			"When the agent asks a question (Claude's AskUserQuestion), or headless Claude holds a tool call for approval, its turn waits for the answer; an approval is answered Allow or Deny, and only by a person. Without answers, the command shows the questions and their options. With one ANSWER per question, in order, it answers them as if answered in the agent's own interface: an option number or label, several separated by commas for a question that allows several, or your own text.",
 			"A headless agent waits for the answer from wi. A TUI agent waits for it too while no terminal is attached; once one is, Claude shows its own dialog there and the question is answered in the terminal. Answering takes control of the agent when nobody holds it, like sending a message.",
 		},
 		Options:  []helpOption{{"--item <selector>", "Select an item explicitly."}},

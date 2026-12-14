@@ -579,6 +579,15 @@ func (s *Server) AnswerQuestion(ctx context.Context, req *connect.Request[v1.Ans
 	if runtime.Runtime == nil || !runtime.Online {
 		return nil, precondition("agent is not running")
 	}
+	// A tool call the agent's own checks hold for a person is approved by
+	// one: an item's agent owning this item may not approve it.
+	if caller(ctx).principal.item() {
+		if content, err := s.App.AgentContent(ctx, resolve(r.ItemId)); err != nil {
+			return nil, rpcError(err)
+		} else if q := content.Question; q != nil && q.Name == driver.QuestionToolApproval {
+			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("approving an agent's tool call is a person's: it waits for the person who owns this item"))
+		}
+	}
 	lease, err := s.controlLeaseStarting(ctx, r.ItemId, r.LeaseId, true, false)
 	if err != nil {
 		return nil, rpcError(err)
