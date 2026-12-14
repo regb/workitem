@@ -205,7 +205,11 @@ func (s *hostSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 	cmd.Dir = filepath.Join(s.Path(), req.Directory)
 	cmd.Env = req.Environment
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = req.Stdin, req.Stdout, req.Stderr
-	if req.InheritProcessGroup {
+	if req.Session {
+		// The terminal is the child's stdin, descriptor 0.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	} else if req.InheritProcessGroup {
 		cmd.Cancel = func() error { return cmd.Process.Kill() }
 	} else {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

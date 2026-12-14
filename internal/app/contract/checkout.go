@@ -39,6 +39,12 @@ type ExecRequest struct {
 	// InheritProcessGroup preserves an existing runtime's controlling terminal
 	// and process group. Cancellation kills only the child in this mode.
 	InheritProcessGroup bool
+	// Session makes the command lead a new session whose controlling
+	// terminal is Stdin, a pseudo-terminal the caller holds and resizes: a
+	// login shell in a terminal. It comes with InheritProcessGroup, which a
+	// slot that does not start the process itself (one that relays it)
+	// follows instead. Cancellation kills the session's process group.
+	Session bool
 	// StopProcessGroup kills descendants when the foreground command ends.
 	StopProcessGroup bool
 	// Terminals: the process creates pseudo-terminals, as a TUI agent's

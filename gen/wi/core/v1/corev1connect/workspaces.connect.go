@@ -128,12 +128,13 @@ type WorkspaceServiceClient interface {
 	// RunCommandAsMe runs on the host with the operator's powers. Installation
 	// admin only, never grantable. Clients must show and confirm the command.
 	RunCommandAsMe(context.Context, *connect.Request[v1.RunCommandAsMeRequest]) (*connect.Response[v1.RunCommandAsMeResponse], error)
-	// OpenTerminal runs a login shell in the checkout of an item whose slot
-	// encloses its processes (a sandbox, a container, a VM), in a terminal:
+	// OpenTerminal runs a login shell in an item's checkout, in a terminal:
 	// the first message names the terminal, then its output follows, and the
-	// last message is its exit. The shell has no daemon access. A slot on the
-	// host fails with FAILED_PRECONDITION: a host shell is the user's own
-	// terminal. Ending the stream ends the shell. Requires write.
+	// last message is its exit. In a slot that encloses its processes (a
+	// sandbox, a container, a VM) the shell runs inside it; on the host it is
+	// the user's own shell, with the daemon's environment. Either way it gets
+	// no wi credential or daemon socket. Ending the stream ends the shell.
+	// Requires write, as RunCommand does.
 	OpenTerminal(context.Context, *connect.Request[v1.OpenTerminalRequest]) (*connect.ServerStreamForClient[v1.OpenTerminalResponse], error)
 	// WriteTerminal sends input to, or resizes, a terminal the caller opened.
 	// A terminal that has ended, or another caller's, is NOT_FOUND.
@@ -392,12 +393,13 @@ type WorkspaceServiceHandler interface {
 	// RunCommandAsMe runs on the host with the operator's powers. Installation
 	// admin only, never grantable. Clients must show and confirm the command.
 	RunCommandAsMe(context.Context, *connect.Request[v1.RunCommandAsMeRequest]) (*connect.Response[v1.RunCommandAsMeResponse], error)
-	// OpenTerminal runs a login shell in the checkout of an item whose slot
-	// encloses its processes (a sandbox, a container, a VM), in a terminal:
+	// OpenTerminal runs a login shell in an item's checkout, in a terminal:
 	// the first message names the terminal, then its output follows, and the
-	// last message is its exit. The shell has no daemon access. A slot on the
-	// host fails with FAILED_PRECONDITION: a host shell is the user's own
-	// terminal. Ending the stream ends the shell. Requires write.
+	// last message is its exit. In a slot that encloses its processes (a
+	// sandbox, a container, a VM) the shell runs inside it; on the host it is
+	// the user's own shell, with the daemon's environment. Either way it gets
+	// no wi credential or daemon socket. Ending the stream ends the shell.
+	// Requires write, as RunCommand does.
 	OpenTerminal(context.Context, *connect.Request[v1.OpenTerminalRequest], *connect.ServerStream[v1.OpenTerminalResponse]) error
 	// WriteTerminal sends input to, or resizes, a terminal the caller opened.
 	// A terminal that has ended, or another caller's, is NOT_FOUND.

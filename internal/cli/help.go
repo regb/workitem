@@ -703,7 +703,7 @@ var helpDocs = map[string]helpDoc{
 	"workspace shell": {
 		Summary:     "Open a shell in the item's slot",
 		Usage:       []string{"wi workspace shell [--item <selector>] [item]"},
-		Description: []string{"Opens a login shell in the checkout of an item whose slot encloses its processes (a sandbox, a container or a VM), through the API: the daemon holds the shell's terminal and this command relays its input, output and size. The shell has the slot's limits and no wi credential. A checkout on the host is refused: open a terminal there yourself. Needs write access on the item. Exits non-zero when the shell does."},
+		Description: []string{"Opens a login shell in the item's checkout through the API: the daemon holds the shell's terminal and this command relays its input, output and size. In a slot that encloses its processes (a sandbox, a container or a VM) the shell runs there, with the slot's limits; otherwise it is your own shell on the host, with the daemon's environment. Either way it has no wi credential. Needs write access on the item. Exits non-zero when the shell does."},
 		Options:     []helpOption{{"--item <selector>", "Select an item explicitly."}},
 		SeeAlso:     []string{"workspace", "terminal"},
 	},

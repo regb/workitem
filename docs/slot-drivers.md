@@ -455,9 +455,11 @@ same for a sandbox, a container and a VM. `wi workspace shell [ITEM]` opens
 the slot's login shell in the checkout from any terminal on the daemon's
 host; the API's `OpenTerminal` and `WriteTerminal` carry its bytes and size
 changes for other clients, such as the Terminal tab of `wi web`'s code panel.
-A terminal needs write on the item, opens only in a slot that encloses its
-processes (a host checkout is the user's own terminal's), has no wi
-credential, and only the client that opened it may type into it.
+A slot that does not enclose its processes, such as a host worktree, gets
+the user's own login shell on the host, in the checkout, with the daemon's
+environment less wi's variables. A terminal needs write on the item, has no
+wi credential, and only the client that opened it may type into it. The
+isolation rule on write keeps a sandboxed agent from opening a host shell.
 
 ## Protocol
 

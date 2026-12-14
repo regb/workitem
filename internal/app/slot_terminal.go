@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,11 +13,13 @@ import (
 
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/apperr"
+	"github.com/regb/workitem/internal/credential"
 )
 
-// SlotTerminal is a login shell in an enclosing slot's checkout, in a
-// pseudo-terminal the daemon holds for an API client: a terminal exec of the
-// slot's driver, whose input, output and size the client drives.
+// SlotTerminal is a login shell in an item's checkout, in a pseudo-terminal
+// the daemon holds for an API client: a terminal exec of the slot's driver
+// (in a slot that encloses its processes, inside it; on the host, the
+// user's own shell), whose input, output and size the client drives.
 type SlotTerminal struct {
 	master    *os.File
 	cancel    context.CancelFunc
@@ -39,9 +42,7 @@ func (a *App) OpenSlotTerminal(ctx context.Context, itemID string, rows, columns
 	if claim == nil {
 		return nil, fmt.Errorf("item %s has no checkout to open a terminal in", m.ID)
 	}
-	if !workspacecore.Enclosing(*claim) {
-		return nil, fmt.Errorf("item %s's checkout is on the host: open a terminal there with tmux; terminals through the API open in slots that enclose their processes (a sandbox, a container or a VM)", m.ID)
-	}
+	enclosed := workspacecore.Enclosing(*claim)
 	slot, err := a.workspaceSlots().Slot(ctx, m)
 	if err != nil {
 		return nil, err
@@ -58,14 +59,22 @@ func (a *App) OpenSlotTerminal(ctx context.Context, itemID string, rows, columns
 	t := &SlotTerminal{master: master, cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(t.done)
-		t.code, t.err = slot.Exec(run, workspacecore.ExecRequest{
+		req := workspacecore.ExecRequest{
 			Argv:        []string{"/bin/sh", "-c", `exec "${SHELL:-/bin/sh}" -l`},
 			Environment: []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
 			Stdin:       tty, Stdout: tty, Stderr: tty,
 			// The shell takes the terminal: the driver allocates one in the
 			// slot and relays it.
 			InheritProcessGroup: true,
-		})
+		}
+		if !enclosed {
+			// On the host, the shell is the user's own, in the checkout:
+			// their environment as the daemon has it, without wi's, and
+			// leading a session on this terminal.
+			req.Environment = hostTerminalEnvironment(os.Environ())
+			req.Session = true
+		}
+		t.code, t.err = slot.Exec(run, req)
 		// The shell gone, its output ends once read.
 		_ = tty.Close()
 	}()
@@ -108,4 +117,19 @@ func (t *SlotTerminal) Close() error {
 		_ = t.master.Close()
 	})
 	return nil
+}
+
+// hostTerminalEnvironment is a host shell's environment: the daemon's,
+// which is its user's, without wi's own variables (the daemon's socket and
+// credentials, an item's identity) or tmux's, and with a colour terminal.
+func hostTerminalEnvironment(daemon []string) []string {
+	out := make([]string, 0, len(daemon)+2)
+	for _, entry := range daemon {
+		name, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(name, "WI_") || name == "TMUX" || name == "TMUX_PANE" || name == "TERM" || name == "COLORTERM" || name == credential.FileVariable {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return append(out, "TERM=xterm-256color", "COLORTERM=truecolor")
 }
