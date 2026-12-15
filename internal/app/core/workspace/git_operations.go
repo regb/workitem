@@ -198,6 +198,12 @@ func (g CheckoutGit) CommitAll(ctx context.Context, message string, excluded ...
 	return g.client.CommitAllExcept(ctx, ".", message, excluded)
 }
 
+// AmendAll folds the checkout's changes into its last commit; an empty
+// message keeps the commit's own.
+func (g CheckoutGit) AmendAll(ctx context.Context, message string, excluded ...string) (string, error) {
+	return g.client.AmendAllExcept(ctx, ".", message, excluded)
+}
+
 func (g CheckoutGit) ListFiles(ctx context.Context) ([]string, error) {
 	return g.client.ListFiles(ctx, ".")
 }

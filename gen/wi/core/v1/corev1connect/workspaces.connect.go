@@ -90,8 +90,10 @@ type WorkspaceServiceClient interface {
 	// and runs the setup command.
 	SetupWorkspace(context.Context, *connect.Request[v1.SetupWorkspaceRequest]) (*connect.Response[v1.SetupWorkspaceResponse], error)
 	// CommitWorkspace commits the checkout's uncommitted changes to the
-	// item's branch, so releasing it keeps them. Unchanged copies of
-	// attachments are removed instead of committed.
+	// item's branch, so releasing it keeps them, or with amend folds them into
+	// the branch's last commit. Unchanged copies of attachments are removed
+	// instead of committed. An idle agent keeps running; a busy one refuses
+	// it (FAILED_PRECONDITION).
 	CommitWorkspace(context.Context, *connect.Request[v1.CommitWorkspaceRequest]) (*connect.Response[v1.CommitWorkspaceResponse], error)
 	// ReleaseWorkspace releases the claim when the checkout is clean, after
 	// removing unchanged copies of attachments. The agent must be stopped.
@@ -355,8 +357,10 @@ type WorkspaceServiceHandler interface {
 	// and runs the setup command.
 	SetupWorkspace(context.Context, *connect.Request[v1.SetupWorkspaceRequest]) (*connect.Response[v1.SetupWorkspaceResponse], error)
 	// CommitWorkspace commits the checkout's uncommitted changes to the
-	// item's branch, so releasing it keeps them. Unchanged copies of
-	// attachments are removed instead of committed.
+	// item's branch, so releasing it keeps them, or with amend folds them into
+	// the branch's last commit. Unchanged copies of attachments are removed
+	// instead of committed. An idle agent keeps running; a busy one refuses
+	// it (FAILED_PRECONDITION).
 	CommitWorkspace(context.Context, *connect.Request[v1.CommitWorkspaceRequest]) (*connect.Response[v1.CommitWorkspaceResponse], error)
 	// ReleaseWorkspace releases the claim when the checkout is clean, after
 	// removing unchanged copies of attachments. The agent must be stopped.

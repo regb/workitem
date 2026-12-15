@@ -1175,8 +1175,14 @@ func (x *SetupWorkspaceResponse) GetJob() *Job {
 type CommitWorkspaceRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	ItemId string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
-	// message defaults to a message saying wi committed the checkout.
-	Message       string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	// message defaults to a message saying wi committed the checkout; with
+	// amend, to the last commit's own.
+	Message string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	// amend folds the changes into the branch's last commit, and with a
+	// message rewords it, even with no changes. The last commit must be the
+	// item's own: one its upstream already has is refused
+	// (FAILED_PRECONDITION).
+	Amend         bool `protobuf:"varint,3,opt,name=amend,proto3" json:"amend,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1223,6 +1229,13 @@ func (x *CommitWorkspaceRequest) GetMessage() string {
 		return x.Message
 	}
 	return ""
+}
+
+func (x *CommitWorkspaceRequest) GetAmend() bool {
+	if x != nil {
+		return x.Amend
+	}
+	return false
 }
 
 type CommitWorkspaceResponse struct {
@@ -2211,10 +2224,11 @@ const file_wi_core_v1_workspaces_proto_rawDesc = "" +
 	"\x15SetupWorkspaceRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\";\n" +
 	"\x16SetupWorkspaceResponse\x12!\n" +
-	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"K\n" +
+	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"a\n" +
 	"\x16CommitWorkspaceRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"X\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12\x14\n" +
+	"\x05amend\x18\x03 \x01(\bR\x05amend\"X\n" +
 	"\x17CommitWorkspaceResponse\x12\x16\n" +
 	"\x06commit\x18\x01 \x01(\tR\x06commit\x12%\n" +
 	"\x0eremoved_copies\x18\x02 \x03(\tR\rremovedCopies\"2\n" +

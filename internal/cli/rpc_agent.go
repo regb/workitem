@@ -13,11 +13,14 @@ import (
 
 func rpcWorkspace(ctx context.Context, args []string, cfg Config, jsonOut bool) error {
 	if len(args) == 0 {
-		return usageErr{errors.New("workspace requires status, ensure, setup, release or shell")}
+		return usageErr{errors.New("workspace requires status, ensure, setup, release, shell or commit")}
 	}
 	fs := newFlagSet("workspace "+args[0], cfg.Stderr)
 	selected := fs.String("item", "", "item")
 	skip := fs.Bool("skip-setup", false, "skip setup")
+	message := fs.String("message", "", "commit message")
+	fs.StringVar(message, "m", "", "commit message")
+	amend := fs.Bool("amend", false, "amend the last commit")
 	if err := rpcParse(fs, args[1:]); err != nil {
 		return err
 	}
@@ -68,7 +71,7 @@ func rpcWorkspace(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 		}
 		return rpcShell(ctx, cfg, id)
 	case "commit":
-		value, err := cfg.API.Workspaces.CommitWorkspace(ctx, rpcRequest(cfg, &v1.CommitWorkspaceRequest{ItemId: id}))
+		value, err := cfg.API.Workspaces.CommitWorkspace(ctx, rpcRequest(cfg, &v1.CommitWorkspaceRequest{ItemId: id, Message: *message, Amend: *amend}))
 		if err != nil {
 			return err
 		}

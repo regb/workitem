@@ -23,8 +23,10 @@ service WorkspaceService {
   // and runs the setup command.
   rpc SetupWorkspace(SetupWorkspaceRequest) returns (SetupWorkspaceResponse);
   // CommitWorkspace commits the checkout's uncommitted changes to the
-  // item's branch, so releasing it keeps them. Unchanged copies of
-  // attachments are removed instead of committed.
+  // item's branch, so releasing it keeps them, or with amend folds them into
+  // the branch's last commit. Unchanged copies of attachments are removed
+  // instead of committed. An idle agent keeps running; a busy one refuses
+  // it (FAILED_PRECONDITION).
   rpc CommitWorkspace(CommitWorkspaceRequest) returns (CommitWorkspaceResponse);
   // ReleaseWorkspace releases the claim when the checkout is clean, after
   // removing unchanged copies of attachments. The agent must be stopped.
@@ -217,8 +219,14 @@ message SetupWorkspaceResponse {
 
 message CommitWorkspaceRequest {
   string item_id = 1;
-  // message defaults to a message saying wi committed the checkout.
+  // message defaults to a message saying wi committed the checkout; with
+  // amend, to the last commit's own.
   string message = 2;
+  // amend folds the changes into the branch's last commit, and with a
+  // message rewords it, even with no changes. The last commit must be the
+  // item's own: one its upstream already has is refused
+  // (FAILED_PRECONDITION).
+  bool amend = 3;
 }
 
 message CommitWorkspaceResponse {

@@ -169,6 +169,7 @@ The former title, label, and deep metadata commands have been removed; there are
 | `wi workspace ensure` | Materialize or reclaim a checkout |
 | `wi workspace setup` | Set the checkout up again: copy repository files and run the setup command |
 | `wi workspace release` | Release the item's checkout claim when safe |
+| `wi workspace commit` | Commit the checkout's changes to the item's branch, or `--amend` its last commit |
 
 ## Agents
 

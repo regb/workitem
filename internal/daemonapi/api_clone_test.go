@@ -207,6 +207,15 @@ func TestCloneSlotReadersWithoutHostWorktree(t *testing.T) {
 	if committed.Commit == "" || f.store(t, "rev-parse", "refs/heads/"+branch) != head || f.store(t, "show", head+":notes.txt") != "second" {
 		t.Fatalf("commit %v; slot %s; store %s", committed, head, f.store(t, "rev-parse", "refs/heads/"+branch))
 	}
+	// Amending rewrites the slot's own commit, and the export moves the
+	// item's branch to it.
+	if err := os.WriteFile(filepath.Join(checkout, "amended.txt"), []byte("amended\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	amended := call(t, f.Clients.Workspaces.CommitWorkspace, &v1.CommitWorkspaceRequest{ItemId: item.Id, Amend: true, Message: "clone commit, amended"})
+	if head = slotGit(t, checkout, "rev-parse", "HEAD"); amended.Commit != head || f.store(t, "rev-parse", "refs/heads/"+branch) != head || f.store(t, "log", "-1", "--format=%s", head) != "clone commit, amended" || f.store(t, "show", head+":amended.txt") != "amended" {
+		t.Fatalf("amend %v; slot %s; store %s", amended, head, f.store(t, "rev-parse", "refs/heads/"+branch))
+	}
 	if hooksPath := f.store(t, "config", "--default", "", "core.hooksPath"); hooksPath != "" {
 		t.Fatalf("store hooks path %q", hooksPath)
 	}

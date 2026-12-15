@@ -391,6 +391,34 @@ func (c Client) CommitAllExcept(ctx context.Context, dir, message string, exclud
 	return c.Head(ctx, dir)
 }
 
+// AmendAllExcept folds every change, except the excluded paths, into the
+// last commit. An empty message keeps the commit's own.
+func (c Client) AmendAllExcept(ctx context.Context, dir, message string, excluded []string) (string, error) {
+	if err := c.EnsureNoOperationInProgress(ctx, dir, "amend the last commit"); err != nil {
+		return "", err
+	}
+	args := []string{"add", "--all", "--", "."}
+	for _, p := range excluded {
+		if err := workspacefiles.ValidPath(p); err != nil {
+			return "", err
+		}
+		args = append(args, ":(exclude,literal)"+p)
+	}
+	if _, err := c.output(ctx, dir, args...); err != nil {
+		return "", err
+	}
+	commit := []string{"-c", "commit.gpgsign=false", "commit", "--amend", "--allow-empty", "--no-verify", "--quiet"}
+	if message == "" {
+		commit = append(commit, "--no-edit")
+	} else {
+		commit = append(commit, "-m", message)
+	}
+	if _, err := c.output(ctx, dir, commit...); err != nil {
+		return "", err
+	}
+	return c.Head(ctx, dir)
+}
+
 func (c Client) Rebase(ctx context.Context, dir, target string) error {
 	_, err := c.output(ctx, dir, "rebase", "refs/heads/"+strings.TrimSpace(target))
 	return err

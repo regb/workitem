@@ -673,9 +673,21 @@ var helpDocs = map[string]helpDoc{
 	},
 	"workspace": {
 		Summary:     "Inspect and manage the repository worktree",
-		Usage:       []string{"wi workspace <status|ensure|setup|release|shell> [options] [item]"},
+		Usage:       []string{"wi workspace <status|ensure|setup|release|shell|commit> [options] [item]"},
 		Description: []string{"This core area owns only repository checkout claims and materialization. Tmux access and agent runtimes are separate resources."},
-		SeeAlso:     []string{"workspace status", "workspace ensure", "workspace setup", "workspace release", "workspace shell", "terminal", "agent runtime"},
+		SeeAlso:     []string{"workspace status", "workspace ensure", "workspace setup", "workspace release", "workspace shell", "workspace commit", "terminal", "agent runtime"},
+	},
+	"workspace commit": {
+		Summary: "Commit the checkout's changes to the item's branch",
+		Usage:   []string{"wi workspace commit [--message <text>] [--amend] [--item <selector>] [item]"},
+		Description: []string{
+			"Commits every uncommitted change in the item's checkout to its branch, as one commit with the given message (by default, one saying wi kept the changes). Unchanged copies of attachments are removed instead. With nothing to commit it does nothing.",
+			"--amend folds the changes into the branch's last commit instead, keeping its message unless --message rewords it; with a message it rewords even with no changes. Only the item's own commits are amended: a last commit its upstream already has, such as the one it started from, is refused.",
+			"An idle agent keeps running; a busy one refuses the command until its turn ends. Needs write access on the item.",
+		},
+		Options:  []helpOption{{"--message, -m <text>", "The commit message."}, {"--amend", "Fold the changes into the last commit."}, {"--item <selector>", "Select an item explicitly."}},
+		Examples: []string{"wi workspace commit -m 'Handle empty input'", "wi workspace commit --amend", "wi workspace commit --amend -m 'Handle empty and missing input'"},
+		SeeAlso:  []string{"workspace status", "merge"},
 	},
 	"workspace setup": {
 		Summary: "Set the item's checkout up again",

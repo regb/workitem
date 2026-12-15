@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -59,6 +60,20 @@ func TestWorkspacesClaimSetupCommitAndRelease(t *testing.T) {
 			t.Fatalf("setup: %v", got.Setup)
 		}
 	})
+	t.Run("the commit the item started from is not amended", func(t *testing.T) {
+		start := git(t, claim.Path, "rev-parse", "HEAD")
+		workspacesWrite(t, checkout, "early.txt", "early\n")
+		err := refused(t, connect.CodeFailedPrecondition, f.Clients.Workspaces.CommitWorkspace, &v1.CommitWorkspaceRequest{ItemId: item, Amend: true})
+		if !strings.Contains(err.Error(), "already on") {
+			t.Fatalf("amending the start: %v", err)
+		}
+		if git(t, claim.Path, "rev-parse", "HEAD") != start {
+			t.Fatal("a refused amend moved the branch")
+		}
+		if err := os.Remove(filepath.Join(claim.Path, "early.txt")); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("changes block release until committed", func(t *testing.T) {
 		workspacesWrite(t, checkout, "work.txt", "work\n")
 		got := call(t, f.Clients.Workspaces.GetWorkspace, &v1.GetWorkspaceRequest{ItemId: item})
@@ -79,6 +94,25 @@ func TestWorkspacesClaimSetupCommitAndRelease(t *testing.T) {
 		}
 		if again := call(t, f.Clients.Workspaces.CommitWorkspace, &v1.CommitWorkspaceRequest{ItemId: item}); again.Commit != "" {
 			t.Fatalf("committed nothing: %v", again)
+		}
+	})
+	t.Run("amend folds changes into the item's last commit", func(t *testing.T) {
+		parent := git(t, claim.Path, "rev-parse", "HEAD~1")
+		workspacesWrite(t, checkout, "more.txt", "more\n")
+		amended := call(t, f.Clients.Workspaces.CommitWorkspace, &v1.CommitWorkspaceRequest{ItemId: item, Amend: true})
+		if amended.Commit == "" || git(t, claim.Path, "rev-parse", "HEAD") != amended.Commit || git(t, claim.Path, "rev-parse", "HEAD~1") != parent || git(t, claim.Path, "log", "-1", "--format=%s") != "Add work" {
+			t.Fatalf("amend: %v", amended)
+		}
+		if files := git(t, claim.Path, "show", "--name-only", "--format=", "HEAD"); !strings.Contains(files, "more.txt") || !strings.Contains(files, "work.txt") {
+			t.Fatalf("amended commit holds %q", files)
+		}
+		// A message alone rewords it.
+		reworded := call(t, f.Clients.Workspaces.CommitWorkspace, &v1.CommitWorkspaceRequest{ItemId: item, Amend: true, Message: "Add more work"})
+		if reworded.Commit == "" || git(t, claim.Path, "log", "-1", "--format=%s") != "Add more work" || git(t, claim.Path, "rev-parse", "HEAD~1") != parent {
+			t.Fatalf("reword: %v", reworded)
+		}
+		if again := call(t, f.Clients.Workspaces.CommitWorkspace, &v1.CommitWorkspaceRequest{ItemId: item, Amend: true}); again.Commit != "" {
+			t.Fatalf("amended nothing: %v", again)
 		}
 	})
 	t.Run("release keeps the branch for the next claim", func(t *testing.T) {
@@ -217,4 +251,27 @@ func TestWorkspacesFiles(t *testing.T) {
 		}
 		refused(t, connect.CodeFailedPrecondition, f.Clients.Workspaces.SaveWorkspaceFile, &v1.SaveWorkspaceFileRequest{ItemId: item, Path: "concurrent.txt", Content: "not allowed", ExpectedSha256: source.File.Sha256, ExpectedClaimId: claim.Id, ExpectedClaimGeneration: claim.Generation})
 	})
+}
+
+// An idle agent keeps running while its checkout is committed; a busy one
+// refuses it.
+func TestWorkspacesCommitBesideAnIdleAgent(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t, apitest.WithAgents())
+	item, checkout := activeItem(t, f, f.Repository(t, "test"), "agent")
+	startAgent(t, f, item.Id)
+	workspacesWrite(t, checkout, "idle.txt", "idle\n")
+	committed := call(t, f.Clients.Workspaces.CommitWorkspace, &v1.CommitWorkspaceRequest{ItemId: item.Id, Message: "Beside an idle agent"})
+	if committed.Commit == "" || git(t, checkout.Claim.Path, "log", "-1", "--format=%s") != "Beside an idle agent" {
+		t.Fatalf("commit: %v", committed)
+	}
+	call(t, f.Clients.Agents.SendMessage, &v1.SendMessageRequest{ItemId: item.Id, Text: "hold this turn"})
+	eventually(t, "a busy agent", func() bool { return agentsGet(t, f, item.Id).Status == v1.AgentStatus_AGENT_STATUS_BUSY })
+	workspacesWrite(t, checkout, "busy.txt", "busy\n")
+	err := refused(t, connect.CodeFailedPrecondition, f.Clients.Workspaces.CommitWorkspace, &v1.CommitWorkspaceRequest{ItemId: item.Id, Amend: true})
+	if !strings.Contains(err.Error(), "busy") {
+		t.Fatalf("commit beside a busy agent: %v", err)
+	}
+	call(t, f.Clients.Agents.AbortTurn, &v1.AbortTurnRequest{ItemId: item.Id})
+	apitest.WaitIdle(t, f.Clients, item.Id)
 }

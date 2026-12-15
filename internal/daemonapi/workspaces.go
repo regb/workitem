@@ -152,7 +152,7 @@ func (s *Server) SetupWorkspace(ctx context.Context, req *connect.Request[v1.Set
 	return response(&v1.SetupWorkspaceResponse{Job: job}, nil)
 }
 func (s *Server) CommitWorkspace(ctx context.Context, req *connect.Request[v1.CommitWorkspaceRequest]) (*connect.Response[v1.CommitWorkspaceResponse], error) {
-	commit, removed, err := s.App.CommitWorkItemWorkspace(ctx, resolve(req.Msg.ItemId), req.Msg.Message)
+	commit, removed, err := s.App.CommitItemCheckout(ctx, resolve(req.Msg.ItemId), app.CommitOptions{Message: req.Msg.Message, Amend: req.Msg.Amend, AllowIdle: true})
 	return response(&v1.CommitWorkspaceResponse{Commit: commit, RemovedCopies: removed}, err)
 }
 func (s *Server) ReleaseWorkspace(ctx context.Context, req *connect.Request[v1.ReleaseWorkspaceRequest]) (*connect.Response[v1.ReleaseWorkspaceResponse], error) {

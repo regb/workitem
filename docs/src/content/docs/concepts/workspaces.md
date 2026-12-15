@@ -98,7 +98,7 @@ Checking out another branch or detaching HEAD in an assigned slot is reported as
 
 Without `--base`, creation records the upstream branch head, or the upstream item's immutable starting commit if its branch does not exist. Same-repository delegations default to their calling agent's item as upstream. With no recorded upstream, creation uses the integration branch, following its remote when configured. Pass `--no-upstream` for independent work or an explicit contextual base such as `HEAD` to override only the starting commit. See [Starting commits](../repositories/#select-a-starting-commit) for fail-closed resolution rules.
 
-The database retains immutable provenance and the task branch name. The Git branch ref, not the database or slot occupancy, records the latest committed task tip. Dirty files belong to the assigned worktree and are not implicitly copied to another item.
+The database retains immutable provenance and the task branch name. The Git branch ref, not the database or slot occupancy, records the latest committed task tip. Dirty files belong to the assigned worktree and are not implicitly copied to another item. `wi workspace commit --message TEXT` commits them to the item's branch, and `--amend` folds them into its last commit, or with a message rewords it; only a commit of the item's own is amended, never one its upstream already has, such as its starting commit. Either works beside an idle agent, and waits for a busy one to finish its turn.
 
 ## Workspace status
 

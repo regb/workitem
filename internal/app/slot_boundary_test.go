@@ -26,7 +26,7 @@ var checkoutGitMethodParams = map[string]int{
 	"CurrentBranch": 2, "UntrackedFiles": 2, "StatusPaths": 2,
 	"EnsureClean": 2, "EnsureNoUnmerged": 2, "IgnoredPaths": 2,
 	"UpdateIndexRefresh": 2, "EnsureNoOperationInProgress": 3,
-	"CommitAll": 3, "CommitAllExcept": 4, "ReadTreeMergeUpdate": 4,
+	"CommitAll": 3, "CommitAllExcept": 4, "AmendAllExcept": 4, "ReadTreeMergeUpdate": 4,
 	"RebaseOnto": 3, "ValidateReviewCheckout": 3,
 	"CaptureReviewSnapshot": 4, "CaptureReviewSnapshotExcluding": 5,
 }
