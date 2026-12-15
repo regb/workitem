@@ -43,6 +43,7 @@ func TestPromptAboutUsesSnapshotsAndGrantRules(t *testing.T) {
 	refused(t, connect.CodeInvalidArgument, f.Clients.Items.CreateItem, &v1.CreateItemRequest{AboutItemId: target.Id, PromptTemplate: use})
 	first := reviewsCapture(t, f, target.Id, checkout.Claim, "first")
 	git(t, checkout.Claim.Path, "commit", "--allow-empty", "-m", "later head")
+	workspacesWrite(t, checkout, "later.txt", "later\n") // a new HEAD alone is the same content
 	second := reviewsCapture(t, f, target.Id, checkout.Claim, "second")
 	if first.Revision.Commit == second.Revision.Commit {
 		t.Fatal("expected distinct snapshots")
@@ -55,6 +56,7 @@ func TestPromptAboutUsesSnapshotsAndGrantRules(t *testing.T) {
 	call(t, f.Clients.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: target.Id, OperationId: "review-request", Kind: v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW})
 	request := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: target.Id}).Item.MergeRequest
 	git(t, checkout.Claim.Path, "commit", "--allow-empty", "-m", "after request")
+	workspacesWrite(t, checkout, "after.txt", "after\n")
 	third := reviewsCapture(t, f, target.Id, checkout.Claim, "third")
 	if third.Revision.Id == request.RevisionId {
 		t.Fatal("expected a later capture")

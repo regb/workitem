@@ -77,6 +77,10 @@ func rpcReview(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		if jsonOut {
 			return rpcEmit(cfg, true, out.Msg)
 		}
+		if out.Msg.Unchanged {
+			fmt.Fprintf(cfg.Stdout, "Unchanged since %s: no new revision\n", out.Msg.Revision.Id)
+			return nil
+		}
 		fmt.Fprintf(cfg.Stdout, "Captured %s at %s\n", out.Msg.Revision.Id, out.Msg.Revision.Commit)
 		return nil
 	}

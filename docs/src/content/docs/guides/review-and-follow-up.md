@@ -40,10 +40,12 @@ Revisions are captured:
 - after every turn the agent's driver reports settled, while the item is active with a checkout (`settled`); a capture that fails is recorded as a gap, listed with the revisions (`wi review revisions --json`, and in the web's Change header);
 - on demand, with `wi review checkpoint` or Capture in the web (`manual`), to review the checkout as it is now or mark a point to compare against later;
 - with an agent's replies to review threads, `wi review reply --capture` (`reply`), so its claim to have addressed a thread points at the code it changed;
-- by `wi merge --request` (`manual`), whose request names the new revision;
+- by `wi merge --request` (`manual`), whose request names the revision it captured;
 - by every merge (`merge`), which compares it with the revision being merged.
 
-Each capture makes a new revision, even of content identical to an earlier one. `reused` in a capture's result means a retry of the same capture, not identical content. To merge what was reviewed, approve that revision and merge it with `--revision`; see [Require review approval](../merging/#require-review-approval).
+A capture takes a new revision only when the content differs from the latest revision's. Content means the snapshot's files and its exclusions, whatever HEAD the checkout is on, so committing what was uncommitted changes nothing. A settled turn that changed nothing records no revision; a checkpoint, request, reply or merge with no change names the latest revision instead, and `wi review checkpoint` says it was unchanged (`unchanged` in its JSON). When several consecutive revisions hold the same content, the latest one with a verdict is named, so a review is not lost to a copy. `reused` in a capture's result means a retry of the same capture.
+
+So after a review approves `rN`, `wi merge --approved` or `wi merge --request` with nothing changed lands or requests `rN` itself; see [Require review approval](../merging/#require-review-approval).
 
 ## Request corrections
 

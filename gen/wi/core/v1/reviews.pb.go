@@ -1654,7 +1654,12 @@ type CaptureReviewRevisionResponse struct {
 	Revision *CodeRevision          `protobuf:"bytes,1,opt,name=revision,proto3" json:"revision,omitempty"`
 	Version  uint32                 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
 	// reused means capture_id was already captured; nothing new was taken.
-	Reused        bool `protobuf:"varint,3,opt,name=reused,proto3" json:"reused,omitempty"`
+	Reused bool `protobuf:"varint,3,opt,name=reused,proto3" json:"reused,omitempty"`
+	// unchanged means the checkout holds the content of revision, the latest
+	// revision (or an identical copy just before it a reviewer gave a
+	// verdict on): no revision was added. A revision is recorded once per
+	// content, whatever HEAD it was taken on.
+	Unchanged     bool `protobuf:"varint,4,opt,name=unchanged,proto3" json:"unchanged,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1706,6 +1711,13 @@ func (x *CaptureReviewRevisionResponse) GetVersion() uint32 {
 func (x *CaptureReviewRevisionResponse) GetReused() bool {
 	if x != nil {
 		return x.Reused
+	}
+	return false
+}
+
+func (x *CaptureReviewRevisionResponse) GetUnchanged() bool {
+	if x != nil {
+		return x.Unchanged
 	}
 	return false
 }
@@ -4180,11 +4192,12 @@ const file_wi_core_v1_reviews_proto_rawDesc = "" +
 	"\n" +
 	"capture_id\x18\x02 \x01(\tR\tcaptureId\x12*\n" +
 	"\x11expected_claim_id\x18\x03 \x01(\tR\x0fexpectedClaimId\x12:\n" +
-	"\x19expected_claim_generation\x18\x04 \x01(\rR\x17expectedClaimGeneration\"\x87\x01\n" +
+	"\x19expected_claim_generation\x18\x04 \x01(\rR\x17expectedClaimGeneration\"\xa5\x01\n" +
 	"\x1dCaptureReviewRevisionResponse\x124\n" +
 	"\brevision\x18\x01 \x01(\v2\x18.wi.core.v1.CodeRevisionR\brevision\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\rR\aversion\x12\x16\n" +
-	"\x06reused\x18\x03 \x01(\bR\x06reused\"~\n" +
+	"\x06reused\x18\x03 \x01(\bR\x06reused\x12\x1c\n" +
+	"\tunchanged\x18\x04 \x01(\bR\tunchanged\"~\n" +
 	"\x18GetRevisionReviewRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x1f\n" +
 	"\vrevision_id\x18\x02 \x01(\tR\n" +

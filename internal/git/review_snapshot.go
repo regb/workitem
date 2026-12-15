@@ -341,6 +341,18 @@ func (c Client) PublishReviewSnapshot(ctx context.Context, dir, ref, commit stri
 	_, err := c.snapshotCommand(ctx, dir, "", nil, "update-ref", ref, commit, strings.Repeat("0", len(commit)))
 	return err
 }
+
+// DiscardReviewSnapshot removes a snapshot ref nothing records, such as one
+// repeating an earlier revision, while it still holds commit.
+func (c Client) DiscardReviewSnapshot(ctx context.Context, dir, ref, commit string) error {
+	parts := strings.Split(ref, "/")
+	if len(parts) != 6 || parts[0] != "refs" || parts[1] != "wi" || parts[2] != "review" || !validReviewItem(parts[3]) || parts[4] != "snapshots" || parts[5] == "" || !ValidCommitSHA(commit) {
+		return errors.New("invalid snapshot ref")
+	}
+	_, err := c.snapshotCommand(ctx, dir, "", nil, "update-ref", "-d", ref, commit)
+	return err
+}
+
 func (c Client) ReviewTree(ctx context.Context, dir, commit string) (string, error) {
 	if !ValidCommitSHA(commit) {
 		return "", errors.New("invalid commit")

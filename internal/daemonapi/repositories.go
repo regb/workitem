@@ -194,9 +194,8 @@ func (s *Server) IntegrateItem(ctx context.Context, req *connect.Request[v1.Inte
 	}
 	var requirements []reviewcore.Requirement
 	if r.RequireApproval || len(r.ApprovedBy) > 0 {
-		if revision == "" {
-			return nil, precondition("a merge requiring approval needs a known revision: pass --revision rN, or merge the item's merge request")
-		}
+		// Without a revision, the merge's own capture names one: the
+		// reviewed revision when the checkout still holds its content.
 		for _, reviewer := range r.ApprovedBy {
 			if !model.ValidPrincipal(reviewer) {
 				return nil, invalid(fmt.Sprintf("approved_by names principals such as item:ID or user:NAME, not %q", reviewer))

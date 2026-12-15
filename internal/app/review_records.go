@@ -183,7 +183,14 @@ func (a *App) MutateReview(ctx context.Context, opts ReviewMutationOptions) (Rev
 				return result, err
 			}
 		}
-		revision := state.AddRevision(snapshot)
+		// A request or reply on unchanged content names the revision that
+		// already holds it.
+		revision, unchanged := state.Unchanged(snapshot)
+		if unchanged {
+			a.discardSnapshot(ctx, m, snapshot)
+		} else {
+			revision = state.AddRevision(snapshot)
+		}
 		result.Captured = &revision
 		r.Revision = revision.ID
 	}

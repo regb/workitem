@@ -56,7 +56,7 @@ func (s *Server) CaptureReviewRevision(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, checkpointError(err)
 	}
-	return response(&v1.CaptureReviewRevisionResponse{Revision: codeRevision(out.Revision), Version: uint32(out.State.Version), Reused: out.Reused}, nil)
+	return response(&v1.CaptureReviewRevisionResponse{Revision: codeRevision(out.Revision), Version: uint32(out.State.Version), Reused: out.Reused, Unchanged: out.Unchanged}, nil)
 }
 func (s *Server) revisionEndpoints(ctx context.Context, r *v1.GetRevisionReviewRequest) (string, string, string, string, error) {
 	if r == nil || r.ItemId == "" || r.RevisionId == "" {

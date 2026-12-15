@@ -73,8 +73,14 @@ func TestMergeRequiringApproval(t *testing.T) {
 	reviewsCapture(t, f, item, checkout.Claim, "one")
 	main := git(t, checkout.Claim.Path, "rev-parse", "main")
 
-	// Without a known revision there is nothing approval could cover.
-	refused(t, connect.CodeFailedPrecondition, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true, RequireApproval: true})
+	// Without a revision, the merge's own capture names one: r1, unchanged.
+	unnamed := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true, RequireApproval: true}).Job)
+	if unnamed.State != v1.JobState_JOB_STATE_FAILED || !strings.Contains(unnamed.Error, "revision r1 is not approved") {
+		t.Fatalf("an unapproved merge of unchanged content: %v", unnamed)
+	}
+	if revisions := call(t, f.Clients.Reviews.ListReviewRevisions, &v1.ListReviewRevisionsRequest{ItemId: item}).Revisions; len(revisions) != 1 {
+		t.Fatalf("a merge of unchanged content took a revision: %v", revisions)
+	}
 	refused(t, connect.CodeInvalidArgument, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true, RevisionId: "r1", ApprovedBy: []string{"reviewer"}})
 	fails := func(by []string, lacks string) {
 		t.Helper()
@@ -95,8 +101,62 @@ func TestMergeRequiringApproval(t *testing.T) {
 	fails(nil, "changes requested by "+model.ItemPrincipal(reviewer.Id))
 	verdict(v1.ApprovalKind_APPROVAL_KIND_APPROVE)
 	fails([]string{model.OperatorUser}, "an approval by "+model.OperatorUser)
+	// Changed content is a new revision, which the approval does not cover.
+	workspacesWrite(t, checkout, "example.txt", "two\n")
+	changed := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true, ApprovedBy: []string{model.ItemPrincipal(reviewer.Id)}}).Job)
+	if changed.State != v1.JobState_JOB_STATE_FAILED || !strings.Contains(changed.Error, "revision r2 is not approved") || git(t, checkout.Claim.Path, "rev-parse", "main") != main {
+		t.Fatalf("a merge of changed content: %v", changed)
+	}
+	workspacesWrite(t, checkout, "example.txt", "one\n")
 	job := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true, RevisionId: "r1", ApprovedBy: []string{model.ItemPrincipal(reviewer.Id)}}).Job)
 	if job.State != v1.JobState_JOB_STATE_SUCCEEDED || job.GetIntegration().GetRevisionId() != "r1" || git(t, checkout.Claim.Path, "rev-parse", "main") == main {
 		t.Fatalf("an approved merge: %v", job)
+	}
+}
+
+// Right after a review approves a revision, a merge requiring approval with
+// no revision named lands it: the merge's capture is that revision, even
+// once its uncommitted files are committed.
+func TestMergeApprovedWithoutNamingTheRevision(t *testing.T) {
+	t.Parallel()
+	f, item, checkout := workspacesCheckout(t)
+	repo := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).Item.Repository.Id
+	reviewer, _ := activeItem(t, f, repo, "reviewer")
+	other, _ := f.AgentClients(t, reviewer.Id)
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(reviewer.Id), Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM, Id: item}, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+	workspacesWrite(t, checkout, "example.txt", "reviewed\n")
+	reviewsCapture(t, f, item, checkout.Claim, "one")
+	call(t, other.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: item, OperationId: "approve", RevisionId: "r1", Kind: v1.ApprovalKind_APPROVAL_KIND_APPROVE})
+	// Two later identical captures keep naming the approved revision.
+	reviewsCapture(t, f, item, checkout.Claim, "two")
+	git(t, checkout.Claim.Path, "add", "-A")
+	git(t, checkout.Claim.Path, "commit", "-q", "-m", "commit the reviewed file")
+	main := git(t, checkout.Claim.Path, "rev-parse", "main")
+	job := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true, ApprovedBy: []string{model.ItemPrincipal(reviewer.Id)}}).Job)
+	if job.State != v1.JobState_JOB_STATE_SUCCEEDED || job.GetIntegration().GetRevisionId() != "r1" {
+		t.Fatalf("an approved merge of the reviewed content: %v", job)
+	}
+	landed := git(t, checkout.Claim.Path, "rev-parse", "main")
+	if landed == main || git(t, checkout.Claim.Path, "show", "main:example.txt") != "reviewed" {
+		t.Fatalf("main did not receive the reviewed file: %s", landed)
+	}
+	if revisions := call(t, f.Clients.Reviews.ListReviewRevisions, &v1.ListReviewRevisionsRequest{ItemId: item}).Revisions; len(revisions) != 1 {
+		t.Fatalf("unchanged captures took revisions: %v", revisions)
+	}
+}
+
+// A merge request with nothing changed since the latest revision names it.
+func TestMergeRequestReusesAnUnchangedRevision(t *testing.T) {
+	t.Parallel()
+	f, item, checkout := workspacesCheckout(t)
+	workspacesWrite(t, checkout, "example.txt", "reviewed\n")
+	reviewsCapture(t, f, item, checkout.Claim, "one")
+	call(t, f.Clients.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: item, OperationId: "request", Kind: v1.ApprovalKind_APPROVAL_KIND_REQUEST_REVIEW})
+	request := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).Item.MergeRequest
+	if request.GetRevisionId() != "r1" {
+		t.Fatalf("request: %v", request)
+	}
+	if revisions := call(t, f.Clients.Reviews.ListReviewRevisions, &v1.ListReviewRevisionsRequest{ItemId: item}).Revisions; len(revisions) != 1 {
+		t.Fatalf("an unchanged request took a revision: %v", revisions)
 	}
 }

@@ -86,6 +86,23 @@ func TestAutomaticReviewCapturesEveryModeAndRetainsNonblockingFailures(t *testin
 			if err := os.Remove(filepath.Join(gitdir, "MERGE_HEAD")); err != nil {
 				t.Fatal(err)
 			}
+			// A turn that changed nothing records nothing, nor leaves a snapshot ref.
+			event.ID = "settled-unchanged"
+			event.Timestamp = time.Now().UTC()
+			event.Outcome, event.Failed = "", false
+			if _, err := f.Core().LocalClient().IngestRuntimeEvent(ctx, event); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(100 * time.Millisecond)
+			if state, _ = f.Core().LoadReview(ctx, item); len(state.Revisions) != 1 {
+				t.Fatalf("an unchanged turn took a revision: %v", state.Revisions)
+			}
+			if refs := git(t, claim.Path, "for-each-ref", "--format=%(refname)", "refs/wi/review/"+item+"/snapshots/"); refs != state.Revisions[0].Ref {
+				t.Fatalf("an unchanged turn left snapshot refs: %s", refs)
+			}
+			if err := os.WriteFile(filepath.Join(claim.Path, "code.txt"), []byte("changed code\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
 			event.ID = "settled-after-failure"
 			event.Timestamp = time.Now().UTC()
 			if _, err := f.Core().LocalClient().IngestRuntimeEvent(ctx, event); err != nil {

@@ -41,3 +41,40 @@ func TestItemScopedReviewAndInformationalApproval(t *testing.T) {
 		t.Fatal("review base moved")
 	}
 }
+
+// A capture is unchanged when the latest revision holds the same files and
+// exclusions, whatever HEAD it was taken on; among identical revisions at
+// the end, the latest one with a verdict is named.
+func TestUnchangedNamesTheLatestRevisionOfTheSameContent(t *testing.T) {
+	s := New("item", "repo")
+	if _, ok := s.Unchanged(Revision{Tree: "t1"}); ok {
+		t.Fatal("no revision yet")
+	}
+	s.AddRevision(Revision{Tree: "t1", Head: "h1"})
+	s.AddRevision(Revision{Tree: "t2", Head: "h1", Excluded: []Exclusion{{Path: "a", Reason: "x"}, {Path: "b", Reason: "y"}}})
+	if _, ok := s.Unchanged(Revision{Tree: "t1"}); ok {
+		t.Fatal("only the latest revision counts")
+	}
+	if got, ok := s.Unchanged(Revision{Tree: "t2", Head: "h2", Excluded: []Exclusion{{Path: "b", Reason: "y"}, {Path: "a", Reason: "x"}}}); !ok || got.ID != "r2" {
+		t.Fatalf("same files and exclusions on another HEAD: %v %v", got, ok)
+	}
+	for _, other := range [][]Exclusion{nil, {{Path: "a", Reason: "x"}}, {{Path: "a", Reason: "x"}, {Path: "b", Reason: "z"}}} {
+		if _, ok := s.Unchanged(Revision{Tree: "t2", Excluded: other}); ok {
+			t.Fatalf("different exclusions %v", other)
+		}
+	}
+	if _, ok := s.Unchanged(Revision{}); ok {
+		t.Fatal("an empty tree is never a match")
+	}
+	// Identical copies recorded before captures were reused.
+	s.AddRevision(Revision{Tree: "t3"})
+	s.AddRevision(Revision{Tree: "t3"})
+	s.AddRevision(Revision{Tree: "t3"})
+	if got, _ := s.Unchanged(Revision{Tree: "t3"}); got.ID != "r5" {
+		t.Fatalf("without verdicts, the latest: %v", got)
+	}
+	s.Approvals = append(s.Approvals, Approval{Revision: "r3", Kind: "approve"}, Approval{Revision: "r4", Kind: "request_review"})
+	if got, _ := s.Unchanged(Revision{Tree: "t3"}); got.ID != "r3" {
+		t.Fatalf("the latest copy with a verdict: %v", got)
+	}
+}

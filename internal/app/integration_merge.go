@@ -748,9 +748,10 @@ func (a *App) captureMergeInput(ctx context.Context, opts MergeOptions) (mergeIn
 		if result.Revision.Tree != selected.Tree {
 			return mergeInput{}, fmt.Errorf("checkout content differs from revision %s; target unchanged", selected.ID)
 		}
-		return mergeInput{Revision: selected, CapturedHead: result.Revision.Head, ClaimID: claim.ID, ClaimGeneration: claim.Generation}, nil
+		return mergeInput{Revision: selected, CapturedHead: result.Head, ClaimID: claim.ID, ClaimGeneration: claim.Generation}, nil
 	}
-	return mergeInput{Revision: result.Revision, CapturedHead: result.Revision.Head, ClaimID: claim.ID, ClaimGeneration: claim.Generation}, nil
+	// Unchanged content merges the revision that holds it, and its verdicts.
+	return mergeInput{Revision: result.Revision, CapturedHead: result.Head, ClaimID: claim.ID, ClaimGeneration: claim.Generation}, nil
 }
 
 func (a *App) appendMergeEvent(ctx context.Context, itemID, eventType string, data map[string]any, res *MergeResult) {

@@ -214,6 +214,52 @@ func (s *State) AddRevision(r Revision) Revision {
 	s.Revisions = append(s.Revisions, r)
 	return r
 }
+
+// Unchanged finds the revision a new snapshot repeats, so that no revision is
+// recorded twice: the latest one, when the snapshot has its files and its
+// exclusions, whatever HEAD it was taken on. Among identical copies just
+// before it, recorded before captures were reused, it is the latest one a
+// reviewer gave a verdict on, so that the verdict still applies.
+func (s State) Unchanged(snapshot Revision) (Revision, bool) {
+	n := len(s.Revisions)
+	if n == 0 || !sameContent(s.Revisions[n-1], snapshot) {
+		return Revision{}, false
+	}
+	for i := n - 1; i >= 0 && sameContent(s.Revisions[i], snapshot); i-- {
+		if s.hasVerdict(s.Revisions[i].ID) {
+			return s.Revisions[i], true
+		}
+	}
+	return s.Revisions[n-1], true
+}
+
+// sameContent tells whether two snapshots hold the same files and leave
+// the same ones out.
+func sameContent(a, b Revision) bool {
+	if a.Tree == "" || a.Tree != b.Tree || len(a.Excluded) != len(b.Excluded) {
+		return false
+	}
+	excluded := map[Exclusion]bool{}
+	for _, e := range a.Excluded {
+		excluded[e] = true
+	}
+	for _, e := range b.Excluded {
+		if !excluded[e] {
+			return false
+		}
+	}
+	return true
+}
+
+func (s State) hasVerdict(revision string) bool {
+	for _, a := range s.Approvals {
+		if a.Revision == revision && ValidVerdict(a.Kind) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s State) Approved(revision string) bool {
 	approved := false
 	for _, a := range s.Approvals {

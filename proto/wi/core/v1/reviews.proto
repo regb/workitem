@@ -303,6 +303,11 @@ message CaptureReviewRevisionResponse {
   uint32 version = 2;
   // reused means capture_id was already captured; nothing new was taken.
   bool reused = 3;
+  // unchanged means the checkout holds the content of revision, the latest
+  // revision (or an identical copy just before it a reviewer gave a
+  // verdict on): no revision was added. A revision is recorded once per
+  // content, whatever HEAD it was taken on.
+  bool unchanged = 4;
 }
 
 message GetRevisionReviewRequest {

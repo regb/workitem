@@ -51,16 +51,27 @@ func TestReviewsCheckpoints(t *testing.T) {
 		if replay.Revision.Commit != one.Revision.Commit || !replay.Reused {
 			t.Fatalf("replay: %v", replay)
 		}
-		if same := reviewsCapture(t, f, item, claim, "capture-same-tree"); same.Revision.Id != "r2" || same.Reused {
-			t.Fatalf("a new capture of the same tree: %v", same)
+		if same := reviewsCapture(t, f, item, claim, "capture-same-tree"); same.Revision.Id != "r1" || same.Reused || !same.Unchanged {
+			t.Fatalf("a new capture of the same content names the latest revision: %v", same)
+		}
+		if again := reviewsCapture(t, f, item, claim, "capture-same-tree"); again.Revision.Id != "r1" || !again.Reused {
+			t.Fatalf("an unchanged capture replays: %v", again)
+		}
+		git(t, claim.Path, "add", "-A")
+		git(t, claim.Path, "commit", "-q", "-m", "commit what was uncommitted")
+		if committed := reviewsCapture(t, f, item, claim, "capture-committed"); committed.Revision.Id != "r1" || !committed.Unchanged {
+			t.Fatalf("committing the same files is the same content: %v", committed)
+		}
+		if revisions := call(t, f.Clients.Reviews.ListReviewRevisions, &v1.ListReviewRevisionsRequest{ItemId: item}).Revisions; len(revisions) != 1 {
+			t.Fatalf("unchanged captures added revisions: %v", revisions)
 		}
 	})
 	workspacesWrite(t, checkout, "example.go", "second\n")
 	two := reviewsCapture(t, f, item, claim, "capture-two")
-	if two.Revision.Id != "r3" || two.Revision.Commit == one.Revision.Commit {
+	if two.Revision.Id != "r2" || two.Revision.Commit == one.Revision.Commit || two.Unchanged {
 		t.Fatalf("second checkpoint: %v", two)
 	}
-	comparison := &v1.GetRevisionReviewRequest{ItemId: item, RevisionId: "r3", FromRevisionId: "r1"}
+	comparison := &v1.GetRevisionReviewRequest{ItemId: item, RevisionId: "r2", FromRevisionId: "r1"}
 	review := call(t, f.Clients.Reviews.GetRevisionReview, comparison)
 	file := &v1.GetRevisionReviewFileRequest{Comparison: comparison, Path: "example.go", ExpectedVersion: review.Review.Revision.Version}
 	immutable := func(t *testing.T) {
@@ -82,11 +93,12 @@ func TestReviewsCheckpoints(t *testing.T) {
 		refused(t, connect.CodeAborted, f.Clients.Reviews.CaptureReviewRevision, &v1.CaptureReviewRevisionRequest{ItemId: item, CaptureId: "stale", ExpectedClaimId: claim.Id, ExpectedClaimGeneration: claim.Generation + 1})
 	})
 	t.Run("release and garbage collection keep the history", func(t *testing.T) {
+		git(t, claim.Path, "checkout", "--", ".")
 		git(t, claim.Path, "clean", "-fdq")
 		call(t, f.Clients.Workspaces.ReleaseWorkspace, &v1.ReleaseWorkspaceRequest{ItemId: item})
 		git(t, root, "gc", "--prune=now")
 		immutable(t)
-		if listed := call(t, f.Clients.Reviews.ListReviewRevisions, &v1.ListReviewRevisionsRequest{ItemId: item}); len(listed.Revisions) != 3 {
+		if listed := call(t, f.Clients.Reviews.ListReviewRevisions, &v1.ListReviewRevisionsRequest{ItemId: item}); len(listed.Revisions) != 2 {
 			t.Fatalf("revisions: %v", listed)
 		}
 	})

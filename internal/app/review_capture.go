@@ -6,6 +6,7 @@ import (
 
 	reviewcore "github.com/regb/workitem/internal/app/core/review"
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
+	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/model"
 )
 
@@ -14,10 +15,17 @@ type CheckpointOptions struct {
 	CaptureID, ClaimID, Trigger string
 	ClaimGeneration             uint64
 }
+
+// CheckpointResult is what a capture recorded. Reused: a retry of the same
+// capture, answered from its record. Unchanged: the checkout repeated
+// Revision's content, so no revision was added. Head is the HEAD the capture
+// saw, which an unchanged revision may predate.
 type CheckpointResult struct {
-	State    reviewcore.State
-	Revision reviewcore.Revision
-	Reused   bool
+	State     reviewcore.State
+	Revision  reviewcore.Revision
+	Reused    bool
+	Unchanged bool
+	Head      string
 }
 
 func (a *App) CaptureCheckpoint(ctx context.Context, opts CheckpointOptions) (CheckpointResult, error) {
@@ -38,7 +46,7 @@ func (a *App) CaptureCheckpoint(ctx context.Context, opts CheckpointOptions) (Ch
 				return CheckpointResult{}, true, errors.New("capture identity reused with different input")
 			}
 			r, err := state.Find(old.Revision)
-			return CheckpointResult{state, r, true}, true, err
+			return CheckpointResult{State: state, Revision: r, Reused: true, Head: r.Head}, true, err
 		}
 		return CheckpointResult{}, false, nil
 	}
@@ -100,13 +108,35 @@ func (a *App) CaptureCheckpoint(ctx context.Context, opts CheckpointOptions) (Ch
 	if !reviewClaimMatches(m, opts.ClaimID, opts.ClaimGeneration) {
 		return CheckpointResult{}, ErrReviewChanged
 	}
+	// The checkout as it was: one revision per content, so a turn that
+	// changed nothing adds none, and a request or merge right after a review
+	// lands on the reviewed revision.
+	if same, ok := state.Unchanged(snapshot); ok {
+		a.discardSnapshot(ctx, m, snapshot)
+		// An automatic capture leaves no record; one asked for keeps its
+		// identity, so that a retry answers the same.
+		if trigger != "settled" {
+			state.RememberOperation(opts.CaptureID, reviewcore.Receipt{Kind: "capture", Revision: same.ID, Digest: digest})
+			if err := a.ReviewRecords.StoreReview(ctx, state, state.Version, opts.CaptureID, "revision_unchanged", map[string]string{"revision_id": same.ID}); err != nil {
+				return CheckpointResult{}, err
+			}
+			state.Version++
+		}
+		return CheckpointResult{State: state, Revision: same, Unchanged: true, Head: snapshot.Head}, nil
+	}
 	r := state.AddRevision(snapshot)
 	state.RememberOperation(opts.CaptureID, reviewcore.Receipt{Kind: "capture", Revision: r.ID, Digest: digest})
 	if err := a.ReviewRecords.StoreReview(ctx, state, state.Version, opts.CaptureID, "revision_created", map[string]string{"revision_id": r.ID}); err != nil {
 		return CheckpointResult{}, err
 	}
 	state.Version++
-	return CheckpointResult{state, r, false}, nil
+	return CheckpointResult{State: state, Revision: r, Head: r.Head}, nil
+}
+
+// discardSnapshot removes the ref of a snapshot that repeated a revision. It
+// is best effort: a ref left behind is unreferenced and holds nothing new.
+func (a *App) discardSnapshot(ctx context.Context, m model.Manifest, snapshot reviewcore.Revision) {
+	_ = gitpkg.New("git").DiscardReviewSnapshot(ctx, m.Repository.OperationalRoot(), snapshot.Ref, snapshot.Commit)
 }
 func reviewClaimMatches(m model.Manifest, id string, generation uint64) bool {
 	return m.State == model.StateActive && m.Checkout.Claim != nil && m.Checkout.Claim.ID == id && m.Checkout.Claim.Generation == generation
