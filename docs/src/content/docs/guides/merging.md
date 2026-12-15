@@ -9,7 +9,15 @@ description: Merge an item into its upstream branch or item.
 wi merge --item auth
 ```
 
-Wi captures a review revision, commits uncommitted checkout work, rebases onto the target, and creates one squash commit. Its message defaults to the item title. Use `--message TEXT` to change it, or `--rebase` to preserve the rebased commit series instead of squashing. The item's branch and checkout advance to the result for continued work. Already-contained work succeeds without an empty commit.
+Wi captures a review revision, commits any uncommitted checkout work to the item's branch as `wi: uncommitted changes at merge`, and checks that the branch then holds exactly the captured content. It then builds the result in the repository store, never in a checkout: it applies the item's whole change, from its merge base to the revision, onto the target's current tip as one squash commit whose parent is that tip, much like `git merge --squash`. With `--rebase` it replays the item's commits onto the tip one by one instead, keeping their messages; that needs linear history, without merge commits. The target and the item's branch both move to the result, and the item's checkout advances to it for continued work. Already-contained work succeeds without an empty commit. The same applies whatever the target: the integration branch, another item's branch, or one named with `--target`.
+
+The squash commit's message is `--message TEXT`, used as given: its first line is the subject and, after a blank line, the rest is the body. Without it, merging the item's merge request uses the message the request carries (`wi merge --request --message TEXT`), so an agent can write the subject and description it asks to land; otherwise the message is the item's title alone. A long message can come from a file:
+
+```bash
+wi merge --item auth --message "$(cat MERGE_MESSAGE.md)"
+```
+
+With `--rebase` there is no squash message: commit leftover work yourself first, with `wi workspace commit --message TEXT`, for it to land as a commit of its own instead of `wi: uncommitted changes at merge`.
 
 A running agent turn or capture must finish before merging. The item's own agent may merge from inside its turn. An idle agent may stay online.
 
@@ -47,7 +55,7 @@ wi merge --item auth --approved
 wi merge --item auth --approved --by reviewer
 ```
 
-Approval applies to a captured revision. Merge the item's outstanding request or pass `--revision rN`. The latest verdict from each reviewer counts. Requirements are checked under the same operation lock that records verdicts, through target publication.
+Approval applies to a captured revision. Merge the item's outstanding request or pass `--revision rN`. With `--revision rN`, the merge captures the checkout again and refuses unless its content is identical to rN's, then lands rN: approve the revision you reviewed and merge that one, whichever revision the merge request names. Approvals do not carry to another revision, even of identical content, and a rebase makes new content that needs approving again. The latest verdict from each reviewer counts. Requirements are checked under the same operation lock that records verdicts, through target publication.
 
 Without `--by`, the author's own agent, its delegations, and reviewers controlled by its item-owner chain below the merger neither satisfy approval nor block with requests for changes. An independent item with message access, or a person, can approve. Labels do not establish independence.
 
@@ -61,7 +69,7 @@ The target branch must exist in the owned store. Wi refuses to advance the integ
 
 ## Failures and partial outcomes
 
-Rebase conflicts leave the target unchanged and stay in the source checkout for `git rebase --continue` or `git rebase --abort`. Target publication uses compare-and-swap, so a concurrent target change cannot be overwritten.
+A merge that would conflict is refused before anything changes: no ref or checkout moves, and the error names the conflicting files and the target's commits since the item's merge base. The item's branch is then rebased in its checkout, usually by its agent, and the merge or request tried again. In a host worktree, `git rebase` onto the target branch (after `wi repo sync` for the integration branch); in a sandbox, container or VM slot, which has no remote, `git rebase origin/upstream`, which wi refreshes on the refusal; the next capture, commit or request exports the rebased branch. Wi has no command that rebases, and branches are not moved around it with Git. Target publication uses compare-and-swap, so a concurrent target change cannot be overwritten.
 
 Successful durable steps remain if a later step fails, including remote synchronization, source commits, or target publication. Inspect the reported partial outcome before retrying. `--json` returns the finished job with its integration result, warnings, or error. Review merge records retain the actual target ref, including a one-time explicit override.
 

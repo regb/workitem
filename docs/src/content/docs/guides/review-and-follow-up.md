@@ -31,6 +31,20 @@ go test ./...
 
 Choose checks appropriate to the repository. Review the actual diff and output, not just the agent's claim that tests passed.
 
+## Revisions
+
+A review revision (`r1`, `r2`, …) freezes the checkout as it was: a snapshot commit whose parent is the HEAD the checkout was on, and whose tree is the working tree, uncommitted files included, less the files it lists as excluded with why (an item's attachments, an oversized or unsupported file, files past the snapshot's size limit). It lives under a private ref and never moves the branch, the index or the stash. Diffing the snapshot against its parent shows what was uncommitted when it was taken. Comments, verdicts and merges name a revision, so they always refer to the code as it was then.
+
+Revisions are captured:
+
+- after every turn the agent's driver reports settled, while the item is active with a checkout (`settled`); a capture that fails is recorded as a gap, listed with the revisions (`wi review revisions --json`, and in the web's Change header);
+- on demand, with `wi review checkpoint` or Capture in the web (`manual`), to review the checkout as it is now or mark a point to compare against later;
+- with an agent's replies to review threads, `wi review reply --capture` (`reply`), so its claim to have addressed a thread points at the code it changed;
+- by `wi merge --request` (`manual`), whose request names the new revision;
+- by every merge (`merge`), which compares it with the revision being merged.
+
+Each capture makes a new revision, even of content identical to an earlier one. `reused` in a capture's result means a retry of the same capture, not identical content. To merge what was reviewed, approve that revision and merge it with `--revision`; see [Require review approval](../merging/#require-review-approval).
+
 ## Request corrections
 
 ```bash
