@@ -11,10 +11,11 @@ wi merge --item auth
 
 Wi captures a review revision, commits any uncommitted checkout work to the item's branch as `wi: uncommitted changes at merge`, and checks that the branch then holds exactly the captured content. It then builds the result in the repository store, never in a checkout: it applies the item's whole change, from its merge base to the revision, onto the target's current tip as one squash commit whose parent is that tip, much like `git merge --squash`. With `--rebase` it replays the item's commits onto the tip one by one instead, keeping their messages; that needs linear history, without merge commits. The target and the item's branch both move to the result, and the item's checkout advances to it for continued work. Already-contained work succeeds without an empty commit. The same applies whatever the target: the integration branch, another item's branch, or one named with `--target`.
 
-The squash commit's message is `--message TEXT`, used as given: its first line is the subject and, after a blank line, the rest is the body. Without it, merging the item's merge request uses the message the request carries (`wi merge --request --message TEXT`), so an agent can write the subject and description it asks to land; otherwise the message is the item's title alone. A long message can come from a file:
+The squash commit's message is `--message TEXT`, used as given: its first line is the subject and, after a blank line, the rest is the body. Without it, merging the item's merge request uses the message the request carries (`wi merge --request --message TEXT`), so an agent can write the subject and description it asks to land; otherwise the message is the item's title alone. A long message can come from a file, or from standard input with `--message-file -`; a request takes one the same way:
 
 ```bash
-wi merge --item auth --message "$(cat MERGE_MESSAGE.md)"
+wi merge --item auth --message-file MERGE_MESSAGE.md
+wi merge --request --message-file MERGE_MESSAGE.md
 ```
 
 With `--rebase` there is no squash message: commit leftover work yourself first, with `wi workspace commit --message TEXT`, for it to land as a commit of its own instead of `wi: uncommitted changes at merge`.

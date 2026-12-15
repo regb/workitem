@@ -3,6 +3,10 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
@@ -23,8 +27,19 @@ func rpcMerge(ctx context.Context, args []string, cfg Config, jsonOut bool) erro
 	var reviewers repeatFlag
 	fs.Var(&reviewers, "by", "reviewer whose approval is required; repeatable")
 	fs.StringVar(message, "m", "", "squash message")
+	messageFile := fs.String("message-file", "", "read the squash message from a file, or - for standard input")
 	if err := rpcParse(fs, args); err != nil {
 		return err
+	}
+	if *messageFile != "" {
+		if *message != "" {
+			return errors.New("pass the message with --message or --message-file, not both")
+		}
+		read, err := readMergeMessage(cfg, *messageFile)
+		if err != nil {
+			return err
+		}
+		*message = read
 	}
 	if fs.NArg() > 1 {
 		return errors.New("merge takes at most one item; pass the target with --target")
@@ -89,6 +104,44 @@ func rpcMerge(ctx context.Context, args []string, cfg Config, jsonOut bool) erro
 		return err
 	}
 	return rpcEmit(cfg, jsonOut, value.Msg)
+}
+
+// maxMergeMessage bounds a message read from a file or standard input.
+const maxMergeMessage = 1 << 20
+
+// readMergeMessage reads a merge message from path, relative to the working
+// directory, or from standard input for "-". Surrounding blank lines and
+// spaces are dropped; an empty message is refused.
+func readMergeMessage(cfg Config, path string) (string, error) {
+	var source io.Reader
+	if path == "-" {
+		if cfg.Stdin == nil {
+			return "", errors.New("--message-file -: no standard input")
+		}
+		source = cfg.Stdin
+	} else {
+		if !filepath.IsAbs(path) && cfg.CWD != "" {
+			path = filepath.Join(cfg.CWD, path)
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			return "", fmt.Errorf("read --message-file: %w", err)
+		}
+		defer file.Close()
+		source = file
+	}
+	data, err := io.ReadAll(io.LimitReader(source, maxMergeMessage+1))
+	if err != nil {
+		return "", fmt.Errorf("read --message-file: %w", err)
+	}
+	if len(data) > maxMergeMessage {
+		return "", fmt.Errorf("--message-file is over %d bytes", maxMergeMessage)
+	}
+	message := strings.TrimSpace(string(data))
+	if message == "" {
+		return "", errors.New("--message-file is empty")
+	}
+	return message, nil
 }
 
 // rpcPrincipal is the principal a reviewer argument names: user:NAME or
