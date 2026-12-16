@@ -316,3 +316,14 @@ func (c Client) ReviewPatchEqual(ctx context.Context, dir, base, input, target, 
 	}
 	return normalize(a) == normalize(b), err
 }
+
+// TrivialRebase tells whether tree is exactly the change from base to
+// commit replayed onto onto, the way Gerrit recognizes a trivial rebase:
+// the three-way merge is clean and gives that tree.
+func (c Client) TrivialRebase(ctx context.Context, dir, base, commit, onto, tree string) (bool, error) {
+	got, conflicts, err := c.mergeTree(ctx, dir, base, commit, onto, onto)
+	if err != nil {
+		return false, err
+	}
+	return len(conflicts) == 0 && got == tree, nil
+}

@@ -495,6 +495,9 @@ func rpcShow(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 		return err
 	}
 	renderActions(cfg.Stdout, v.GetId(), value.Msg.Observation.GetActions())
+	if review := value.Msg.Observation.GetReview(); review != nil {
+		fmt.Fprintln(cfg.Stdout, "Review:", reviewStandingLine(ctx, cfg, review))
+	}
 	w, err := cfg.API.Workspaces.GetWorkspace(ctx, rpcRequest(cfg, &v1.GetWorkspaceRequest{ItemId: id}))
 	if err == nil && w.Msg.Checkout != nil && w.Msg.Checkout.Claim != nil {
 		fmt.Fprintf(cfg.Stdout, "Checkout: %s\n", w.Msg.Checkout.Claim.Path)

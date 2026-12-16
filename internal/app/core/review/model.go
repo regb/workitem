@@ -90,10 +90,13 @@ type Target struct {
 }
 
 type Approval struct {
-	Actor       string    `json:"actor,omitempty"`
-	Target      Target    `json:"target,omitempty"`
-	Rebase      bool      `json:"rebase,omitempty"`
-	Conflicting bool      `json:"conflicting,omitempty"`
+	Actor       string `json:"actor,omitempty"`
+	Target      Target `json:"target,omitempty"`
+	Rebase      bool   `json:"rebase,omitempty"`
+	Conflicting bool   `json:"conflicting,omitempty"`
+	// CarriedFrom names the revision a verdict was given on, when it was
+	// carried onto this one because this one rebases the same change.
+	CarriedFrom string    `json:"carried_from,omitempty"`
 	ID          string    `json:"id"`
 	Revision    string    `json:"revision"`
 	Kind        string    `json:"kind"`
@@ -236,7 +239,12 @@ func (s State) Unchanged(snapshot Revision) (Revision, bool) {
 // sameContent tells whether two snapshots hold the same files and leave
 // the same ones out.
 func sameContent(a, b Revision) bool {
-	if a.Tree == "" || a.Tree != b.Tree || len(a.Excluded) != len(b.Excluded) {
+	return a.Tree != "" && a.Tree == b.Tree && sameExclusions(a, b)
+}
+
+// sameExclusions tells whether two snapshots leave the same files out.
+func sameExclusions(a, b Revision) bool {
+	if len(a.Excluded) != len(b.Excluded) {
 		return false
 	}
 	excluded := map[Exclusion]bool{}
@@ -261,18 +269,81 @@ func (s State) hasVerdict(revision string) bool {
 }
 
 func (s State) Approved(revision string) bool {
-	approved := false
+	return len(s.Unmet(revision, []Requirement{{}})) == 0
+}
+
+// Verdicts lists each reviewer's standing verdict on revision, in the
+// order reviewers first gave one: their latest approve or request for
+// changes. A withdrawn approval leaves none.
+func (s State) Verdicts(revision string) []Approval {
+	latest := map[string]Approval{}
+	var order []string
 	for _, a := range s.Approvals {
-		if a.Revision == revision {
-			if a.Kind == "approve" {
-				approved = true
-			}
-			if a.Kind == "withdraw_approval" {
-				approved = false
-			}
+		if a.Revision != revision || !ValidVerdict(a.Kind) {
+			continue
+		}
+		if _, seen := latest[a.Actor]; !seen {
+			order = append(order, a.Actor)
+		}
+		latest[a.Actor] = a
+	}
+	var out []Approval
+	for _, actor := range order {
+		if a := latest[actor]; a.Kind != "withdraw_approval" {
+			out = append(out, a)
 		}
 	}
-	return approved
+	return out
+}
+
+// RebaseCandidate is the latest revision, when a new snapshot could hold
+// its change rebased onto another base: their bases differ and they leave
+// out the same files. Whether it does is Git's to tell.
+func (s State) RebaseCandidate(snapshot Revision) (Revision, bool) {
+	n := len(s.Revisions)
+	if n == 0 {
+		return Revision{}, false
+	}
+	last := s.Revisions[n-1]
+	if last.Base == "" || snapshot.Base == "" || last.Base == snapshot.Base || last.Commit == "" || !sameExclusions(last, snapshot) {
+		return Revision{}, false
+	}
+	return last, true
+}
+
+// CarryVerdicts gives revision to the standing verdicts of revision from,
+// which holds the same change on an older base, as Gerrit copies votes
+// across a trivial rebase. Each keeps its reviewer, message and time, and
+// names the revision it was first given on. It returns how many it carried.
+func (s *State) CarryVerdicts(from, to string) int {
+	verdicts := s.Verdicts(from)
+	for _, v := range verdicts {
+		origin := v.CarriedFrom
+		if origin == "" {
+			origin = from
+		}
+		s.Approvals = append(s.Approvals, Approval{ID: fmt.Sprintf("a%d", len(s.Approvals)+1), Revision: to, Kind: v.Kind, Message: v.Message, Actor: v.Actor, CreatedAt: v.CreatedAt, CarriedFrom: origin})
+	}
+	return len(verdicts)
+}
+
+// Standing is where review of the item stands: the verdicts on the latest
+// revision that has any, and whether that is the latest revision.
+type Standing struct {
+	Revision string
+	Current  bool
+	Verdicts []Approval
+}
+
+// Standing reports the latest reviewed revision, and false when no
+// revision has a standing verdict.
+func (s State) Standing() (Standing, bool) {
+	for i := len(s.Revisions) - 1; i >= 0; i-- {
+		if verdicts := s.Verdicts(s.Revisions[i].ID); len(verdicts) > 0 {
+			return Standing{Revision: s.Revisions[i].ID, Current: i == len(s.Revisions)-1, Verdicts: verdicts}, true
+		}
+	}
+	return Standing{}, false
 }
 
 // Requirement is a merge's need for reviewers' approval of its revision:

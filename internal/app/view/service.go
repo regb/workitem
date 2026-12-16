@@ -52,6 +52,9 @@ type Item struct {
 	Unread           bool            `json:"unread,omitempty"`
 	// ReadyToMerge marks an item whose merge request waits on the operator.
 	ReadyToMerge bool `json:"ready_to_merge,omitempty"`
+	// Review is a short review state: approved, changes requested, or
+	// review outdated.
+	Review string `json:"review,omitempty"`
 	// Actions are the kinds of the item's pending actions, such as merge or
 	// access, in the daemon's order.
 	Actions []string `json:"actions,omitempty"`

@@ -160,6 +160,7 @@ func (a *App) MutateReview(ctx context.Context, opts ReviewMutationOptions) (Rev
 		if err != nil {
 			return result, err
 		}
+		rebased := a.rebasedRevision(ctx, m, state, snapshot)
 		m, guard, err = a.lockItemOperation(ctx, opts.ResolveOptions)
 		if err != nil {
 			return result, err
@@ -189,7 +190,7 @@ func (a *App) MutateReview(ctx context.Context, opts ReviewMutationOptions) (Rev
 		if unchanged {
 			a.discardSnapshot(ctx, m, snapshot)
 		} else {
-			revision = state.AddRevision(snapshot)
+			revision, _ = addRevisionCarrying(&state, snapshot, rebased)
 		}
 		result.Captured = &revision
 		r.Revision = revision.ID

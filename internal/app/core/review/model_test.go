@@ -78,3 +78,58 @@ func TestUnchangedNamesTheLatestRevisionOfTheSameContent(t *testing.T) {
 		t.Fatalf("the latest copy with a verdict: %v", got)
 	}
 }
+
+// Each reviewer's latest verdict stands; carrying copies those onto a
+// rebased revision, naming where they were given, and the standing review
+// is the latest revision that has any.
+func TestVerdictsCarryAcrossARebaseAndStand(t *testing.T) {
+	s := New("item", "repo")
+	s.AddRevision(Revision{Tree: "t1", Base: "b1", Commit: "c1"})
+	if _, ok := s.Standing(); ok {
+		t.Fatal("no verdicts yet")
+	}
+	s.Approvals = append(s.Approvals,
+		Approval{ID: "a1", Revision: "r1", Kind: "approve", Actor: "item:a", Message: "good"},
+		Approval{ID: "a2", Revision: "r1", Kind: "request_review", Actor: "item:x"},
+		Approval{ID: "a3", Revision: "r1", Kind: "approve", Actor: "user:b"},
+		Approval{ID: "a4", Revision: "r1", Kind: "withdraw_approval", Actor: "user:b"},
+		Approval{ID: "a5", Revision: "r1", Kind: "request_changes", Actor: "user:c"},
+	)
+	if verdicts := s.Verdicts("r1"); len(verdicts) != 2 || verdicts[0].Actor != "item:a" || verdicts[1].Kind != "request_changes" {
+		t.Fatalf("standing verdicts: %v", verdicts)
+	}
+	if s.Approved("r1") {
+		t.Fatal("a request for changes leaves the revision unapproved")
+	}
+	if _, ok := s.RebaseCandidate(Revision{Tree: "t2", Base: "b1"}); ok {
+		t.Fatal("the same base is no rebase")
+	}
+	if _, ok := s.RebaseCandidate(Revision{Tree: "t2", Base: "b2", Excluded: []Exclusion{{Path: "a", Reason: "x"}}}); ok {
+		t.Fatal("different exclusions are different content")
+	}
+	if last, ok := s.RebaseCandidate(Revision{Tree: "t2", Base: "b2"}); !ok || last.ID != "r1" {
+		t.Fatalf("candidate: %v %v", last, ok)
+	}
+	s.AddRevision(Revision{Tree: "t2", Base: "b2"})
+	if standing, _ := s.Standing(); standing.Revision != "r1" || standing.Current {
+		t.Fatalf("verdicts on an older revision are not current: %v", standing)
+	}
+	if n := s.CarryVerdicts("r1", "r2"); n != 2 {
+		t.Fatalf("carried %d", n)
+	}
+	s.AddRevision(Revision{Tree: "t3", Base: "b3"})
+	if n := s.CarryVerdicts("r2", "r3"); n != 2 {
+		t.Fatalf("carried again %d", n)
+	}
+	verdicts := s.Verdicts("r3")
+	if len(verdicts) != 2 || verdicts[0].CarriedFrom != "r1" || verdicts[0].Message != "good" || verdicts[0].ID == "a1" {
+		t.Fatalf("carried verdicts name where they were given: %v", verdicts)
+	}
+	if standing, _ := s.Standing(); standing.Revision != "r3" || !standing.Current || len(standing.Verdicts) != 2 {
+		t.Fatalf("standing: %v", standing)
+	}
+	s.Approvals = append(s.Approvals, Approval{ID: "a99", Revision: "r3", Kind: "approve", Actor: "user:c"})
+	if !s.Approved("r3") {
+		t.Fatal("the request for changes was replaced by an approval")
+	}
+}

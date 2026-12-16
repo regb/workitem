@@ -1,6 +1,7 @@
 package daemonapi_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -158,5 +159,67 @@ func TestMergeRequestReusesAnUnchangedRevision(t *testing.T) {
 	}
 	if revisions := call(t, f.Clients.Reviews.ListReviewRevisions, &v1.ListReviewRevisionsRequest{ItemId: item}).Revisions; len(revisions) != 1 {
 		t.Fatalf("an unchanged request took a revision: %v", revisions)
+	}
+}
+
+// Rebasing an approved change onto a newer main carries its verdicts to the
+// new revision, as Gerrit copies votes across a trivial rebase; changing it
+// does not. The item's observation shows where review stands.
+func TestVerdictsCarryAcrossATrivialRebase(t *testing.T) {
+	t.Parallel()
+	f, item, checkout := workspacesCheckout(t)
+	repo := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).Item.Repository.Id
+	reviewer, _ := activeItem(t, f, repo, "reviewer")
+	other, _ := f.AgentClients(t, reviewer.Id)
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: model.ItemPrincipal(reviewer.Id), Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM, Id: item}, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+	dir := checkout.Claim.Path
+	branch := git(t, dir, "branch", "--show-current")
+	workspacesWrite(t, checkout, "feature.txt", "feature\n")
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "feature")
+	reviewsCapture(t, f, item, checkout.Claim, "one")
+	call(t, other.Reviews.SetReviewIntent, &v1.SetReviewIntentRequest{ItemId: item, OperationId: "approve", RevisionId: "r1", Kind: v1.ApprovalKind_APPROVAL_KIND_APPROVE, Message: "ship it"})
+	standing := func() *v1.ReviewStanding {
+		t.Helper()
+		return call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).Observation.GetReview()
+	}
+	if review := standing(); review.GetRevisionId() != "r1" || !review.Current || !slices.Equal(review.ApprovedBy, []string{model.ItemPrincipal(reviewer.Id)}) {
+		t.Fatalf("standing after approval: %v", review)
+	}
+
+	// main moves on elsewhere; the item rebases onto it.
+	git(t, dir, "switch", "-q", "-c", "elsewhere", "main")
+	workspacesWrite(t, checkout, "other.txt", "other\n")
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", "elsewhere")
+	git(t, dir, "update-ref", "refs/heads/main", "elsewhere")
+	git(t, dir, "switch", "-q", branch)
+	git(t, dir, "branch", "-q", "-D", "elsewhere")
+	git(t, dir, "rebase", "-q", "main")
+	rebased := reviewsCapture(t, f, item, checkout.Claim, "two")
+	if rebased.Revision.Id != "r2" || rebased.Unchanged {
+		t.Fatalf("a rebase is new content: %v", rebased)
+	}
+	intent := call(t, f.Clients.Reviews.GetReviewIntent, &v1.GetReviewIntentRequest{ItemId: item, RevisionId: "r2"})
+	if !intent.Approved || len(intent.Approvals) != 1 || intent.Approvals[0].CarriedFromRevisionId != "r1" || intent.Approvals[0].Actor != model.ItemPrincipal(reviewer.Id) || intent.Approvals[0].Message != "ship it" {
+		t.Fatalf("carried verdicts: %v", intent)
+	}
+	if review := standing(); review.GetRevisionId() != "r2" || !review.Current || review.CarriedFrom != "r1" {
+		t.Fatalf("standing after the rebase: %v", review)
+	}
+
+	// A change to what was reviewed carries nothing, and outdates the review.
+	workspacesWrite(t, checkout, "feature.txt", "feature, changed\n")
+	reviewsCapture(t, f, item, checkout.Claim, "three")
+	if intent := call(t, f.Clients.Reviews.GetReviewIntent, &v1.GetReviewIntentRequest{ItemId: item, RevisionId: "r3"}); intent.Approved || len(intent.Approvals) != 0 {
+		t.Fatalf("a changed revision kept verdicts: %v", intent)
+	}
+	if review := standing(); review.GetRevisionId() != "r2" || review.Current {
+		t.Fatalf("standing after a change: %v", review)
+	}
+	git(t, dir, "checkout", "--", ".")
+	job := reposFinished(t, f, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: item, Local: true, RevisionId: "r2", ApprovedBy: []string{model.ItemPrincipal(reviewer.Id)}}).Job)
+	if job.State != v1.JobState_JOB_STATE_SUCCEEDED || job.GetIntegration().GetRevisionId() != "r2" {
+		t.Fatalf("an approved merge of the rebased revision: %v", job)
 	}
 }

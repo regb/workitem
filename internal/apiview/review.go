@@ -22,9 +22,26 @@ func MergeRequest(a reviewcore.Approval, outdated bool) *v1.MergeRequest {
 
 func ReviewApproval(a reviewcore.Approval) *v1.ReviewApproval {
 	kind := v1.ApprovalKind(v1.ApprovalKind_value["APPROVAL_KIND_"+strings.ToUpper(a.Kind)])
-	return &v1.ReviewApproval{Id: a.ID, RevisionId: a.Revision, Kind: kind, Message: a.Message, CreatedAt: timestamppb.New(a.CreatedAt), Actor: a.Actor, Target: MergeRequestTarget(a.Target), Rebase: a.Rebase, Conflicting: a.Conflicting}
+	return &v1.ReviewApproval{Id: a.ID, RevisionId: a.Revision, Kind: kind, Message: a.Message, CreatedAt: timestamppb.New(a.CreatedAt), Actor: a.Actor, Target: MergeRequestTarget(a.Target), Rebase: a.Rebase, Conflicting: a.Conflicting, CarriedFromRevisionId: a.CarriedFrom}
 }
 
 func ReviewMerge(m reviewcore.Merge) *v1.ReviewMerge {
 	return &v1.ReviewMerge{RevisionId: m.Revision, Commit: m.Commit, Tree: m.Tree, TargetRef: m.Target, Before: m.Before, After: m.After, CreatedAt: timestamppb.New(m.CreatedAt), Actor: m.Actor, NotWhatWasReviewed: m.NotWhatWasReviewed, RequestId: m.RequestID}
+}
+
+// ReviewStanding presents where review of an item stands.
+func ReviewStanding(s reviewcore.Standing) *v1.ReviewStanding {
+	out := &v1.ReviewStanding{RevisionId: s.Revision, Current: s.Current}
+	for _, v := range s.Verdicts {
+		switch v.Kind {
+		case "approve":
+			out.ApprovedBy = append(out.ApprovedBy, v.Actor)
+		case "request_changes":
+			out.ChangesRequestedBy = append(out.ChangesRequestedBy, v.Actor)
+		}
+		if v.CarriedFrom != "" {
+			out.CarriedFrom = v.CarriedFrom
+		}
+	}
+	return out
 }

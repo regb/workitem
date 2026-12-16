@@ -1215,18 +1215,23 @@ func (x *ReviewDraft) GetResolution() ThreadResolution {
 }
 
 type ReviewApproval struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	RevisionId    string                 `protobuf:"bytes,2,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
-	Kind          ApprovalKind           `protobuf:"varint,3,opt,name=kind,proto3,enum=wi.core.v1.ApprovalKind" json:"kind,omitempty"`
-	Message       string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	Actor         string                 `protobuf:"bytes,6,opt,name=actor,proto3" json:"actor,omitempty"`
-	Target        *MergeRequestTarget    `protobuf:"bytes,7,opt,name=target,proto3" json:"target,omitempty"`
-	Rebase        bool                   `protobuf:"varint,8,opt,name=rebase,proto3" json:"rebase,omitempty"`
-	Conflicting   bool                   `protobuf:"varint,9,opt,name=conflicting,proto3" json:"conflicting,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	RevisionId  string                 `protobuf:"bytes,2,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
+	Kind        ApprovalKind           `protobuf:"varint,3,opt,name=kind,proto3,enum=wi.core.v1.ApprovalKind" json:"kind,omitempty"`
+	Message     string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Actor       string                 `protobuf:"bytes,6,opt,name=actor,proto3" json:"actor,omitempty"`
+	Target      *MergeRequestTarget    `protobuf:"bytes,7,opt,name=target,proto3" json:"target,omitempty"`
+	Rebase      bool                   `protobuf:"varint,8,opt,name=rebase,proto3" json:"rebase,omitempty"`
+	Conflicting bool                   `protobuf:"varint,9,opt,name=conflicting,proto3" json:"conflicting,omitempty"`
+	// carried_from_revision_id is the revision a verdict was given on, when
+	// it was carried onto revision_id because that revision holds the same
+	// change rebased onto a newer base: replaying the reviewed revision onto
+	// the new base gives exactly its files.
+	CarriedFromRevisionId string `protobuf:"bytes,10,opt,name=carried_from_revision_id,json=carriedFromRevisionId,proto3" json:"carried_from_revision_id,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ReviewApproval) Reset() {
@@ -1320,6 +1325,13 @@ func (x *ReviewApproval) GetConflicting() bool {
 		return x.Conflicting
 	}
 	return false
+}
+
+func (x *ReviewApproval) GetCarriedFromRevisionId() string {
+	if x != nil {
+		return x.CarriedFromRevisionId
+	}
+	return ""
 }
 
 // ReviewMerge records a merge: the revision merged and the commit it made.
@@ -3047,7 +3059,9 @@ func (x *GetReviewIntentRequest) GetRevisionId() string {
 type GetReviewIntentResponse struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Approvals []*ReviewApproval      `protobuf:"bytes,1,rep,name=approvals,proto3" json:"approvals,omitempty"`
-	// approved means the revision's latest approval stands.
+	// approved means a reviewer's standing verdict on the revision approves
+	// it and none asks for changes: what wi merge --approved, without --by,
+	// requires of reviewers outside the item's own tree.
 	Approved      bool   `protobuf:"varint,2,opt,name=approved,proto3" json:"approved,omitempty"`
 	Version       uint32 `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -4147,7 +4161,7 @@ const file_wi_core_v1_reviews_proto_rawDesc = "" +
 	"\x04body\x18\x04 \x01(\tR\x04body\x12<\n" +
 	"\n" +
 	"resolution\x18\x05 \x01(\x0e2\x1c.wi.core.v1.ThreadResolutionR\n" +
-	"resolution\"\xcc\x02\n" +
+	"resolution\"\x85\x03\n" +
 	"\x0eReviewApproval\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vrevision_id\x18\x02 \x01(\tR\n" +
@@ -4159,7 +4173,9 @@ const file_wi_core_v1_reviews_proto_rawDesc = "" +
 	"\x05actor\x18\x06 \x01(\tR\x05actor\x126\n" +
 	"\x06target\x18\a \x01(\v2\x1e.wi.core.v1.MergeRequestTargetR\x06target\x12\x16\n" +
 	"\x06rebase\x18\b \x01(\bR\x06rebase\x12 \n" +
-	"\vconflicting\x18\t \x01(\bR\vconflicting\"\xca\x02\n" +
+	"\vconflicting\x18\t \x01(\bR\vconflicting\x127\n" +
+	"\x18carried_from_revision_id\x18\n" +
+	" \x01(\tR\x15carriedFromRevisionId\"\xca\x02\n" +
 	"\vReviewMerge\x12\x1f\n" +
 	"\vrevision_id\x18\x01 \x01(\tR\n" +
 	"revisionId\x12\x16\n" +

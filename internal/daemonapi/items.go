@@ -17,6 +17,7 @@ import (
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/gen/wi/core/v1/corev1connect"
+	"github.com/regb/workitem/internal/apiview"
 	"github.com/regb/workitem/internal/app"
 	view "github.com/regb/workitem/internal/app/view"
 	"github.com/regb/workitem/internal/apperr"
@@ -251,6 +252,13 @@ func (s *Server) observationAt(ctx context.Context, m model.Manifest, depth int)
 		a := activity.Activity
 		out.Activity = &v1.AttentionActivity{LastRequestedAt: optionalStamp(a.LastRequestedAt), LastCompletedAt: optionalStamp(a.LastCompletedAt), LastReadAt: optionalStamp(a.LastReadAt), LastUnreadAt: optionalStamp(a.LastUnreadAt), LastDeferredAt: optionalStamp(a.LastDeferredAt)}
 		out.Unread = (view.Activity{LastRequestedAt: a.LastRequestedAt, LastCompletedAt: a.LastCompletedAt, LastReadAt: a.LastReadAt, LastUnreadAt: a.LastUnreadAt, LastDeferredAt: a.LastDeferredAt}).Unread()
+	}
+	if m.State == model.StateActive {
+		if state, err := s.App.ReviewRecords.LoadReview(ctx, m.ID); err == nil {
+			if standing, ok := state.Standing(); ok {
+				out.Review = apiview.ReviewStanding(standing)
+			}
+		}
 	}
 	if m.State != model.StateClosed {
 		if reason, starting := s.startingAgent(m.ID); starting {

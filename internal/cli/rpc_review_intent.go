@@ -32,7 +32,11 @@ func rpcReviewIntent(ctx context.Context, command string, args []string, cfg Con
 		if err != nil {
 			return err
 		}
-		return rpcEmit(cfg, jsonOut, out.Msg)
+		if jsonOut {
+			return rpcEmit(cfg, true, out.Msg)
+		}
+		renderReviewIntent(ctx, cfg, selection, out.Msg)
+		return nil
 	}
 	if *operation == "" {
 		*operation, err = model.NewID()

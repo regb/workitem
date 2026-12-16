@@ -81,6 +81,7 @@ func (a *App) CaptureCheckpoint(ctx context.Context, opts CheckpointOptions) (Ch
 	if err != nil {
 		return CheckpointResult{}, err
 	}
+	rebased := a.rebasedRevision(ctx, m, state, snapshot)
 	// Git work never holds the item operation lock: sends and controls remain
 	// independent. Recheck ownership and allocate the revision under that lock.
 	m, guard, err := a.lockItemOperation(ctx, opts.ResolveOptions)
@@ -124,13 +125,44 @@ func (a *App) CaptureCheckpoint(ctx context.Context, opts CheckpointOptions) (Ch
 		}
 		return CheckpointResult{State: state, Revision: same, Unchanged: true, Head: snapshot.Head}, nil
 	}
-	r := state.AddRevision(snapshot)
+	r, carried := addRevisionCarrying(&state, snapshot, rebased)
 	state.RememberOperation(opts.CaptureID, reviewcore.Receipt{Kind: "capture", Revision: r.ID, Digest: digest})
-	if err := a.ReviewRecords.StoreReview(ctx, state, state.Version, opts.CaptureID, "revision_created", map[string]string{"revision_id": r.ID}); err != nil {
+	if err := a.ReviewRecords.StoreReview(ctx, state, state.Version, opts.CaptureID, "revision_created", map[string]string{"revision_id": r.ID, "verdicts_carried_from": carried}); err != nil {
 		return CheckpointResult{}, err
 	}
 	state.Version++
 	return CheckpointResult{State: state, Revision: r, Head: r.Head}, nil
+}
+
+// rebasedRevision is the latest revision when snapshot holds its change
+// rebased onto a newer base, so that its verdicts carry over; "" otherwise.
+// The Git check runs before the item lock, as all capture Git work does; the
+// capture lock keeps the latest revision from changing meanwhile.
+func (a *App) rebasedRevision(ctx context.Context, m model.Manifest, state reviewcore.State, snapshot reviewcore.Revision) string {
+	last, ok := state.RebaseCandidate(snapshot)
+	if !ok {
+		return ""
+	}
+	trivial, err := gitpkg.New("git").TrivialRebase(ctx, m.Repository.OperationalRoot(), last.Base, last.Commit, snapshot.Base, snapshot.Tree)
+	if err != nil || !trivial {
+		return ""
+	}
+	return last.ID
+}
+
+// addRevisionCarrying records snapshot as a new revision, and carries the
+// verdicts of rebased onto it while rebased is still the latest revision.
+// It returns the revision and the one verdicts were carried from, if any.
+func addRevisionCarrying(state *reviewcore.State, snapshot reviewcore.Revision, rebased string) (reviewcore.Revision, string) {
+	latest := ""
+	if n := len(state.Revisions); n > 0 {
+		latest = state.Revisions[n-1].ID
+	}
+	r := state.AddRevision(snapshot)
+	if rebased != "" && rebased == latest && state.CarryVerdicts(rebased, r.ID) > 0 {
+		return r, rebased
+	}
+	return r, ""
 }
 
 // discardSnapshot removes the ref of a snapshot that repeated a revision. It

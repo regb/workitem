@@ -304,6 +304,26 @@ message ItemObservation {
   // Any action makes an active item need attention, waiting or snoozed or
   // not. An idle agent is no action: it needs attention without one.
   repeated PendingAction actions = 18;
+  // review is where review of the item stands; absent while no revision
+  // has a standing verdict.
+  ReviewStanding review = 19;
+}
+
+// ReviewStanding is the latest reviewed revision of an item and each
+// reviewer's standing verdict on it: their latest approve or request for
+// changes, a withdrawn approval leaving none.
+message ReviewStanding {
+  string revision_id = 1;
+  // current means revision_id is the item's latest revision: nothing was
+  // captured since that differs from what was reviewed.
+  bool current = 2;
+  // approved_by and changes_requested_by are principals (item:ID,
+  // user:NAME), in the order they first gave a verdict.
+  repeated string approved_by = 3;
+  repeated string changes_requested_by = 4;
+  // carried_from is the revision the verdicts were given on, when they
+  // were carried onto revision_id across a rebase of the same change.
+  string carried_from = 5;
 }
 
 // PendingActionKind is what an action asks of the item's owner.

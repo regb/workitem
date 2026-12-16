@@ -116,7 +116,8 @@ type ReviewServiceClient interface {
 	// revision they address. Addressed is evidence, never a resolution.
 	ReplyReviewThreads(context.Context, *connect.Request[v1.ReplyReviewThreadsRequest]) (*connect.Response[v1.ReplyReviewThreadsResponse], error)
 	// GetReviewIntent reads verdicts and merge requests recorded on a revision.
-	// Verdicts are informational: nothing, merge included, requires them.
+	// Verdicts never block closing or an ordinary merge; a merge requiring
+	// approval checks them.
 	GetReviewIntent(context.Context, *connect.Request[v1.GetReviewIntentRequest]) (*connect.Response[v1.GetReviewIntentResponse], error)
 	// SetReviewIntent records a verdict (approve, withdraw_approval or
 	// request_changes) or a merge request (request_review or withdraw_request).
@@ -398,7 +399,8 @@ type ReviewServiceHandler interface {
 	// revision they address. Addressed is evidence, never a resolution.
 	ReplyReviewThreads(context.Context, *connect.Request[v1.ReplyReviewThreadsRequest]) (*connect.Response[v1.ReplyReviewThreadsResponse], error)
 	// GetReviewIntent reads verdicts and merge requests recorded on a revision.
-	// Verdicts are informational: nothing, merge included, requires them.
+	// Verdicts never block closing or an ordinary merge; a merge requiring
+	// approval checks them.
 	GetReviewIntent(context.Context, *connect.Request[v1.GetReviewIntentRequest]) (*connect.Response[v1.GetReviewIntentResponse], error)
 	// SetReviewIntent records a verdict (approve, withdraw_approval or
 	// request_changes) or a merge request (request_review or withdraw_request).

@@ -58,6 +58,22 @@ Use `--file review.md` for longer feedback. Add `--follow-up` to wait for a busy
 
 Keep corrections within this task. File independent improvements as separate items instead of expanding its objective. Use `wi wait` for an external dependency, or `shelve` to return work to backlog; see [Lifecycle](../../concepts/lifecycle/).
 
+## Where review stands
+
+Each reviewer's latest verdict on a revision is their standing verdict: an approve or a request for changes, a withdrawn approval leaving none. A revision is approved when a standing verdict approves it and none asks for changes. `wi review verdict rN` lists a revision's verdicts and requests, each with who recorded it; `--json` gives each one's `actor`.
+
+The item shows the latest revision that has standing verdicts, and who gave them:
+
+- `wi show` prints a `Review:` line, such as `approved by review-auth on r4`, with `the item changed since` once a later revision differs from it;
+- `wi list` marks the row `approved`, `changes requested` or `review outdated`;
+- the web shows the same as a badge on list rows and beside the item's title, naming the reviewers; the title's badge opens the reviewed revision, whose review section lists each reviewer's verdict, message and time.
+
+In the API it is `ItemObservation.review`, on active items.
+
+### Verdicts across a rebase
+
+Like Gerrit's votes across a trivial rebase, verdicts carry to a revision that holds the same change rebased onto a newer base. When a new revision's base (the merge base of its HEAD with the upstream) differs from the latest revision's, wi replays the latest revision's change onto the new base with a three-way merge; when that is clean and gives exactly the new revision's files, the reviewers' standing verdicts are copied onto it, each naming the revision it was given on (`carried_from_revision_id`, and `(given on r3, carried across a rebase)` in listings). Requests for changes carry as approvals do. Any other difference, a resolved conflict included, is new content to review again.
+
 ## Review verdict notices
 
 Recording `approve`, `request_changes`, or `withdraw_approval`, either directly or when publishing a review round, sends a wi notice to the author's agent and to its owner when the owner is an item. The notice identifies the reviewer, item and revision, and includes the review summary. It reports a fact, not instructions in the reviewer's name. A receiver does not hear notices for verdicts its own agent caused.

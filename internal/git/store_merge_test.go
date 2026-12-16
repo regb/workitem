@@ -153,3 +153,31 @@ func TestReviewPatchComparisonIgnoresBaseButDetectsDroppedEdit(t *testing.T) {
 		t.Fatal("dropped edit not detected", err)
 	}
 }
+
+// A trivial rebase replays the reviewed change onto the new base to exactly
+// the new tree: a further edit, or a conflict, is not one.
+func TestTrivialRebaseRecognizesOnlyTheSameChange(t *testing.T) {
+	ctx := context.Background()
+	g := gitpkg.New("git")
+	dir := setupRepo(t)
+	base := runGitOutput(t, dir, "rev-parse", "HEAD")
+	runGit(t, dir, "switch", "-c", "topic")
+	reviewed := mergeFixtureCommit(t, dir, "feature", "feature\n", "feature")
+	runGit(t, dir, "switch", "-c", "upstream", base)
+	onto := mergeFixtureCommit(t, dir, "other", "other\n", "elsewhere")
+	runGit(t, dir, "switch", "-c", "rebased", onto)
+	rebased := mergeFixtureCommit(t, dir, "feature", "feature\n", "feature again")
+	edited := mergeFixtureCommit(t, dir, "feature", "feature, edited\n", "edited")
+	tree := func(commit string) string { t.Helper(); out, _ := g.ReviewTree(ctx, dir, commit); return out }
+	for name, want := range map[string]bool{rebased: true, edited: false} {
+		got, err := g.TrivialRebase(ctx, dir, base, reviewed, onto, tree(name))
+		if err != nil || got != want {
+			t.Fatalf("trivial rebase to %s: %v %v, want %v", name, got, err, want)
+		}
+	}
+	runGit(t, dir, "switch", "-c", "clash", base)
+	clash := mergeFixtureCommit(t, dir, "feature", "upstream feature\n", "clash")
+	if got, err := g.TrivialRebase(ctx, dir, base, reviewed, clash, tree(clash)); err != nil || got {
+		t.Fatalf("a conflicting replay: %v %v", got, err)
+	}
+}

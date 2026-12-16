@@ -308,6 +308,9 @@ func labelMarkers(item app.WorkListItem) []string {
 	if item.ReadyToMerge && !seen["ready to merge"] {
 		markers = append(markers, "ready to merge")
 	}
+	if item.Review != "" {
+		markers = append(markers, item.Review)
+	}
 	if item.CapacityFull {
 		markers = append(markers, "capacity full")
 	}

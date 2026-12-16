@@ -56,7 +56,8 @@ service ReviewService {
   // revision they address. Addressed is evidence, never a resolution.
   rpc ReplyReviewThreads(ReplyReviewThreadsRequest) returns (ReplyReviewThreadsResponse);
   // GetReviewIntent reads verdicts and merge requests recorded on a revision.
-  // Verdicts are informational: nothing, merge included, requires them.
+  // Verdicts never block closing or an ordinary merge; a merge requiring
+  // approval checks them.
   rpc GetReviewIntent(GetReviewIntentRequest) returns (GetReviewIntentResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -255,6 +256,11 @@ message ReviewApproval {
   MergeRequestTarget target = 7;
   bool rebase = 8;
   bool conflicting = 9;
+  // carried_from_revision_id is the revision a verdict was given on, when
+  // it was carried onto revision_id because that revision holds the same
+  // change rebased onto a newer base: replaying the reviewed revision onto
+  // the new base gives exactly its files.
+  string carried_from_revision_id = 10;
 }
 
 // ReviewMerge records a merge: the revision merged and the commit it made.
@@ -460,7 +466,9 @@ message GetReviewIntentRequest {
 
 message GetReviewIntentResponse {
   repeated ReviewApproval approvals = 1;
-  // approved means the revision's latest approval stands.
+  // approved means a reviewer's standing verdict on the revision approves
+  // it and none asks for changes: what wi merge --approved, without --by,
+  // requires of reviewers outside the item's own tree.
   bool approved = 2;
   uint32 version = 3;
 }
