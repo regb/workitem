@@ -70,6 +70,11 @@ type Manifest struct {
 	// It is absent on ordinary items and items created before it was recorded.
 	About        *ItemAbout          `json:"about,omitempty"`
 	RenderRecord *PromptRenderRecord `json:"render_record,omitempty"`
+	// Environment names the repository environment the item's processes
+	// get over the repository's default, empty for none; EnvironmentChosenBy
+	// is the principal that gave it the item.
+	Environment         string `json:"environment,omitempty"`
+	EnvironmentChosenBy string `json:"environment_chosen_by,omitempty"`
 }
 
 // ItemAbout records what an item was created about. Revision is empty when

@@ -218,19 +218,6 @@ func (a *App) agentLogin(ctx context.Context, m model.Manifest) (*agentLogin, er
 	return login, nil
 }
 
-// agentSecrets is the item's mapping of environment variables to stored
-// secrets: its placement's, with its account's token over them.
-func agentSecrets(m model.Manifest, login *agentLogin) map[string]string {
-	mapping := maps.Clone(placementSecrets(m))
-	if login != nil && len(login.Secrets) > 0 {
-		if mapping == nil {
-			mapping = map[string]string{}
-		}
-		maps.Copy(mapping, login.Secrets)
-	}
-	return mapping
-}
-
 // checkAgentLogins confirms, before an agent starts, that its account has a
 // credential on the item's placement and that every secret the placement
 // and the account name is set.
@@ -239,10 +226,7 @@ func (a *App) checkAgentLogins(ctx context.Context, m model.Manifest) error {
 	if err != nil {
 		return err
 	}
-	if err := a.checkRepositorySecrets(ctx, m); err != nil {
-		return err
-	}
-	if err := a.checkPlacementSecrets(m); err != nil {
+	if err := a.checkItemEnvironment(ctx, m); err != nil {
 		return err
 	}
 	if login != nil && login.LoginDir != "" {
@@ -305,29 +289,29 @@ func (a *App) resolveAgentEnvironment(ctx context.Context, m model.Manifest) (ag
 		return agentEnvironment{}, err
 	}
 	out := agentEnvironment{}
-	mapping := agentSecrets(m, login)
-	if len(mapping) > 0 {
-		if a.Secrets == nil {
-			return agentEnvironment{}, apperr.Preconditionf("placement profile %s or its account names secrets, and this runtime has no secret store", m.PlacementProfileName())
-		}
-		out.Secrets, err = a.Secrets.Resolve(mapping)
-		if err != nil {
-			var missing *secrets.MissingError
-			if login != nil && errors.As(err, &missing) && login.Secrets[missing.Variable] != "" {
-				return agentEnvironment{}, apperr.Preconditionf("account %s's token on placement %s (secret %s) is not set: run wi account login %s --place %s", login.Account, login.Placement, missing.Secret, login.Account, login.Placement)
-			}
-			return agentEnvironment{}, fmt.Errorf("placement profile %s: %w", m.PlacementProfileName(), err)
-		}
-	}
-	// The repository's variables that refer to secrets apply under the
-	// placement's and the account's, as its plain variables do.
-	repositoryValues := map[string]string{}
-	if err := a.applyRepositorySecrets(ctx, m, repositoryValues); err != nil {
+	// The item's variables that name secrets: its placement's, its
+	// repository's and its environment's, decided per key with the plain ones.
+	vars, err := a.resolveItemVariables(ctx, m)
+	if err != nil {
 		return agentEnvironment{}, err
 	}
-	if len(repositoryValues) > 0 {
-		maps.Copy(repositoryValues, out.Secrets)
-		out.Secrets = repositoryValues
+	if out.Secrets, err = a.secretValues(vars); err != nil {
+		return agentEnvironment{}, err
+	}
+	// The account's token applies over them all.
+	if login != nil && len(login.Secrets) > 0 {
+		if a.Secrets == nil {
+			return agentEnvironment{}, apperr.Preconditionf("account %s uses a stored token, and this runtime has no secret store", login.Account)
+		}
+		token, err := a.Secrets.Resolve(login.Secrets)
+		if err != nil {
+			var missing *secrets.MissingError
+			if errors.As(err, &missing) {
+				return agentEnvironment{}, apperr.Preconditionf("account %s's token on placement %s (secret %s) is not set: run wi account login %s --place %s", login.Account, login.Placement, missing.Secret, login.Account, login.Placement)
+			}
+			return agentEnvironment{}, fmt.Errorf("account %s: %w", login.Account, err)
+		}
+		maps.Copy(out.Secrets, token)
 	}
 	if login == nil {
 		return out, nil

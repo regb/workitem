@@ -66,6 +66,16 @@ service RepositoryService {
   }
   // UpdateEnvironment sets and unsets variables, or replaces them all.
   rpc UpdateEnvironment(UpdateEnvironmentRequest) returns (UpdateEnvironmentResponse);
+  // ListEnvironments lists the repository's default environment and its
+  // named ones: their settings and variable names, never values.
+  rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // PutEnvironment creates a named environment, or changes its description,
+  // isolation requirement and hosts. The installation admin's.
+  rpc PutEnvironment(PutEnvironmentRequest) returns (PutEnvironmentResponse);
+  // DeleteEnvironment deletes a named environment that no open item holds.
+  rpc DeleteEnvironment(DeleteEnvironmentRequest) returns (DeleteEnvironmentResponse);
   // SearchRepositoryFiles fuzzy-finds paths on the integration branch, for
   // mentions in new work.
   rpc SearchRepositoryFiles(SearchRepositoryFilesRequest) returns (SearchRepositoryFilesResponse) {
@@ -402,6 +412,8 @@ message StaleAgent {
 
 message GetEnvironmentRequest {
   string repository_id = 1;
+  // environment names a named environment; empty reads the default.
+  string environment = 2;
 }
 
 message GetEnvironmentResponse {
@@ -420,6 +432,9 @@ message UpdateEnvironmentRequest {
   bool replace = 3;
   repeated EnvironmentVariable set = 4;
   repeated string unset = 5;
+  // environment names a named environment, which must exist; empty changes
+  // the repository's default.
+  string environment = 6;
 }
 
 message UpdateEnvironmentResponse {
@@ -437,3 +452,57 @@ message SearchRepositoryFilesRequest {
 message SearchRepositoryFilesResponse {
   repeated string paths = 1;
 }
+
+// Environment is one of a repository's environments: the default, which
+// every item of the repository gets, or a named one, which an item is given
+// and which applies over the default. Variables are named, never valued.
+message Environment {
+  // name is "default" for the repository's default environment.
+  string name = 1;
+  string description = 2;
+  // min_isolation is the least isolation (none, process, container, vm) an
+  // item's placement needs to start with it; required_isolation is what
+  // applies: min_isolation, or process when the environment holds a secret.
+  string min_isolation = 3;
+  string required_isolation = 4;
+  // hosts are the hosts its access is for: recorded, not yet enforced.
+  repeated string hosts = 5;
+  uint32 revision = 6;
+  repeated string variables = 7;
+  repeated string secret_variables = 8;
+  google.protobuf.Timestamp changed_at = 9;
+  // item_ids are the open items that hold a named environment.
+  repeated string item_ids = 10;
+}
+
+message ListEnvironmentsRequest {
+  string repository_id = 1;
+}
+
+message ListEnvironmentsResponse {
+  repeated Environment environments = 1;
+}
+
+message PutEnvironmentRequest {
+  string repository_id = 1;
+  string name = 2;
+  // create makes a new environment and fails if one has the name.
+  bool create = 3;
+  uint32 expected_revision = 4;
+  optional string description = 5;
+  optional string min_isolation = 6;
+  // replace_hosts makes hosts the environment's hosts.
+  bool replace_hosts = 7;
+  repeated string hosts = 8;
+}
+
+message PutEnvironmentResponse {
+  Environment environment = 1;
+}
+
+message DeleteEnvironmentRequest {
+  string repository_id = 1;
+  string name = 2;
+}
+
+message DeleteEnvironmentResponse {}

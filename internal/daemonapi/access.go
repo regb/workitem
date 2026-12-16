@@ -119,6 +119,8 @@ var usersOnly = map[string]string{
 	corev1connect.RepositoryServiceUnsetRepositorySettingProcedure:   "changing repository settings",
 	corev1connect.RepositoryServiceUpdateCheckoutSetupProcedure:      "changing checkout setup",
 	corev1connect.RepositoryServiceUpdateEnvironmentProcedure:        "changing repository environment",
+	corev1connect.RepositoryServicePutEnvironmentProcedure:           "changing repository environments",
+	corev1connect.RepositoryServiceDeleteEnvironmentProcedure:        "changing repository environments",
 	corev1connect.RepositoryServicePutRepositoryFileProcedure:        "changing repository files",
 	corev1connect.RepositoryServiceDeleteRepositoryFileProcedure:     "changing repository files",
 	corev1connect.AgentProfileServiceDeleteAgentProfileProcedure:     "changing agent profiles",
@@ -171,6 +173,7 @@ var anyItem = map[string]bool{
 	corev1connect.JobServiceWatchJobProcedure:                     true,
 	corev1connect.RepositoryServiceGetCheckoutSetupProcedure:      true,
 	corev1connect.RepositoryServiceGetEnvironmentProcedure:        true,
+	corev1connect.RepositoryServiceListEnvironmentsProcedure:      true,
 	corev1connect.RepositoryServiceGetRepositoryProcedure:         true,
 	corev1connect.RepositoryServiceGetRepositorySettingsProcedure: true,
 	corev1connect.RepositoryServiceGetRepositoryStatusProcedure:   true,
@@ -263,7 +266,10 @@ func (s *Server) requireLevel(ctx context.Context, procedure, itemID string, nee
 		// The isolation rule bounds write and above: reading and messaging
 		// cross isolation boundaries.
 		if needed >= model.AccessWrite {
-			return s.requireItemIsolation(ctx, who.String(), itemID, needed)
+			if err := s.requireItemIsolation(ctx, who.String(), itemID, needed); err != nil {
+				return err
+			}
+			return s.requireItemEnvironment(ctx, procedure, itemID)
 		}
 		return nil
 	}
@@ -357,6 +363,29 @@ func (s *Server) ownsItem(ctx context.Context, subject, itemID string) bool {
 	return model.OwnsItem(subject, target.Manifest, s.manifestLookup(ctx))
 }
 
+// requireItemEnvironment keeps an environment to the agents granted it:
+// another item's agent working in an item that holds one, or driving it,
+// needs write on the environment as if it gave it the item. An agent's own
+// item is exempt.
+func (s *Server) requireItemEnvironment(ctx context.Context, procedure, itemID string) error {
+	who := caller(ctx).principal
+	if !who.item() || who.itemID == itemID {
+		return nil
+	}
+	item, err := s.canonical(ctx, itemID, 0)
+	if err != nil {
+		return err
+	}
+	if item.Manifest.Environment == "" {
+		return nil
+	}
+	return s.requireTargetLevel(ctx, procedure, environmentTarget(item.Manifest.Repository.ID, item.Manifest.Environment), model.AccessWrite)
+}
+
+func environmentTarget(repositoryID, name string) model.AccessTarget {
+	return model.AccessTarget{Kind: model.AccessTargetEnvironment, ID: name, RepositoryID: repositoryID}
+}
+
 // requireItemIsolation prevents writes into a less isolated item.
 func (s *Server) requireItemIsolation(ctx context.Context, subject, itemID string, level model.AccessLevel) error {
 	if level < model.AccessWrite || model.PrincipalItem(subject) == "" {
@@ -392,6 +421,18 @@ func (s *Server) targetAccess(ctx context.Context, subject string, target model.
 			}
 		}
 	}
+	// An item's agent sees the environment its own item holds.
+	if target.Kind == model.AccessTargetEnvironment && level < model.AccessView {
+		if own := model.PrincipalItem(subject); own != "" {
+			item, err := s.canonical(ctx, own, 0)
+			if err != nil {
+				return model.AccessNone, err
+			}
+			if item.Manifest.Repository.ID == target.RepositoryID && item.Manifest.Environment == target.ID {
+				level = model.AccessView
+			}
+		}
+	}
 	// An item's agent works in its own repository, and files work there.
 	if target.Kind == model.AccessTargetRepository && level < model.AccessWrite && s.ownRepository(ctx, subject) == target.ID {
 		level = model.AccessWrite
@@ -420,6 +461,7 @@ var repositoryLevels = map[string]model.AccessLevel{
 	corev1connect.RepositoryServiceGetRepositorySettingsProcedure: model.AccessView,
 	corev1connect.RepositoryServiceGetCheckoutSetupProcedure:      model.AccessView,
 	corev1connect.RepositoryServiceGetEnvironmentProcedure:        model.AccessView,
+	corev1connect.RepositoryServiceListEnvironmentsProcedure:      model.AccessView,
 	corev1connect.RepositoryServiceListRepositoryFilesProcedure:   model.AccessView,
 	corev1connect.RepositoryServiceSearchRepositoryFilesProcedure: model.AccessView,
 	corev1connect.RepositoryServiceSyncRepositoryProcedure:        model.AccessWrite,
@@ -476,6 +518,8 @@ func (s *Server) requireTargetLevel(ctx context.Context, procedure string, targe
 				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-placement-profile %q --level %s --for %s", who.itemID, target.ID, needed, suggestedGrantFor)
 			case model.AccessTargetProfile:
 				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-profile %q --level %s --for %s", who.itemID, target.ID, needed, suggestedGrantFor)
+			case model.AccessTargetEnvironment:
+				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-env %s --repo %s --level %s --for %s", who.itemID, target.ID, target.RepositoryID, needed, suggestedGrantFor)
 			case model.AccessTargetRepository:
 				hint = fmt.Sprintf("; ask your user: wi access grant --item %s --on-repo %s --level %s --for %s", who.itemID, target.ID, needed, suggestedGrantFor)
 			}
@@ -555,6 +599,7 @@ func targetFromAPI(target *v1.AccessTarget) (model.AccessTarget, error) {
 		v1.AccessTargetKind_ACCESS_TARGET_KIND_PLACEMENT_PROFILE: model.AccessTargetPlacementProfile,
 		v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM:        model.AccessTargetEveryItem,
 		v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY:        model.AccessTargetRepository,
+		v1.AccessTargetKind_ACCESS_TARGET_KIND_ENVIRONMENT:       model.AccessTargetEnvironment,
 	}
 	kind, ok := kinds[target.Kind]
 	if !ok {
@@ -575,6 +620,7 @@ func targetToAPI(target model.AccessTarget) *v1.AccessTarget {
 		model.AccessTargetPlacementProfile: v1.AccessTargetKind_ACCESS_TARGET_KIND_PLACEMENT_PROFILE,
 		model.AccessTargetRepository:       v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY,
 		model.AccessTargetEveryItem:        v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM,
+		model.AccessTargetEnvironment:      v1.AccessTargetKind_ACCESS_TARGET_KIND_ENVIRONMENT,
 	}
 	return &v1.AccessTarget{Kind: kinds[target.Kind], Id: target.ID, RepositoryId: target.RepositoryID}
 }

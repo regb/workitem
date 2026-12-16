@@ -9,8 +9,8 @@ import (
 	"github.com/regb/workitem/internal/apitest"
 )
 
-// A profile's environment reaches the commands of items placed with it, over
-// the repository's variables; a template's placement chooses the profile;
+// A profile's environment reaches the commands of items placed with it, under
+// the repository's default environment, which is more specific; a template's placement chooses the profile;
 // claims keep the environment they were made with; and only the
 // installation admin changes it.
 func TestPlacementEnvironmentReachesItsItems(t *testing.T) {
@@ -51,7 +51,7 @@ func TestPlacementEnvironmentReachesItsItems(t *testing.T) {
 		}
 		return job.LogTail
 	}
-	if out := run(created.Id); !strings.Contains(out, "gh=/bot/gh port=from-placement") {
+	if out := run(created.Id); !strings.Contains(out, "gh=/bot/gh port=from-repository") {
 		t.Fatalf("placed item:\n%s", out)
 	}
 	other, _ := activeItem(t, f, repo, "elsewhere")

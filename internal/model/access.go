@@ -56,6 +56,9 @@ const (
 	// its files, write files items in it and syncs it.
 	AccessTargetRepository AccessTargetKind = "repository"
 	AccessTargetEveryItem  AccessTargetKind = "every_item"
+	// AccessTargetEnvironment is a repository's named environment: write
+	// gives it to items.
+	AccessTargetEnvironment AccessTargetKind = "environment"
 )
 
 // AccessTarget names a resource. Branch IDs are branch names within RepositoryID.
@@ -82,6 +85,10 @@ func (t AccessTarget) Validate() error {
 	case AccessTargetPlacementProfile:
 		if !ValidPlacementProfileName(t.ID) || t.RepositoryID != "" {
 			return fmt.Errorf("placement profile target requires a profile name and no repository")
+		}
+	case AccessTargetEnvironment:
+		if !ValidEnvironmentName(t.ID) || !ValidID(t.RepositoryID) {
+			return fmt.Errorf("environment target requires an environment name and a repository ID")
 		}
 	case AccessTargetProfile:
 		if t.ID == "" || strings.TrimSpace(t.ID) != t.ID || strings.ContainsAny(t.ID, "/\\\x00\n\r") || t.RepositoryID != "" {

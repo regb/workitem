@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
 	"sync"
@@ -47,6 +48,17 @@ func (a *App) OpenSlotTerminal(ctx context.Context, itemID string, rows, columns
 	if err != nil {
 		return nil, err
 	}
+	// A shell gets what the agent gets: the item's variables, secrets
+	// included, since anything in the slot can read the agent's anyway.
+	vars, err := a.resolveItemVariables(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	values, err := a.secretValues(vars)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(values, vars.Values)
 	master, tty, err := pty.Open()
 	if err != nil {
 		return nil, fmt.Errorf("open a pseudo-terminal: %w", err)
@@ -61,7 +73,8 @@ func (a *App) OpenSlotTerminal(ctx context.Context, itemID string, rows, columns
 		defer close(t.done)
 		req := workspacecore.ExecRequest{
 			Argv:        []string{"/bin/sh", "-c", `exec "${SHELL:-/bin/sh}" -l`},
-			Environment: []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
+			Environment: withVariables([]string{"TERM=xterm-256color", "COLORTERM=truecolor"}, values),
+			Explicit:    vars.Names(),
 			Stdin:       tty, Stdout: tty, Stderr: tty,
 			// The shell takes the terminal: the driver allocates one in the
 			// slot and relays it.
@@ -71,7 +84,7 @@ func (a *App) OpenSlotTerminal(ctx context.Context, itemID string, rows, columns
 			// On the host, the shell is the user's own, in the checkout:
 			// their environment as the daemon has it, without wi's, and
 			// leading a session on this terminal.
-			req.Environment = hostTerminalEnvironment(os.Environ())
+			req.Environment = withVariables(hostTerminalEnvironment(os.Environ()), values)
 			req.Session = true
 		}
 		t.code, t.err = slot.Exec(run, req)

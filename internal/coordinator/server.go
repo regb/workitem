@@ -1008,12 +1008,46 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, protocolErr("invalid_request", err)
 
 		}
-		value, err := s.database.RepositoryEnvironment(query.Selector)
+		value, err := s.database.NamedEnvironment(query.Selector, query.Environment)
 		if err != nil {
 			return nil, protocolErr("repository_error", err)
 
 		}
 		result = value
+	case MethodListEnvironments:
+		var query RepositoryEnvironmentRequest
+		if err := json.Unmarshal(request.Payload, &query); err != nil {
+			return nil, protocolErr("invalid_request", err)
+		}
+		value, err := s.database.ListEnvironments(query.Selector)
+		if err != nil {
+			return nil, protocolErr("repository_error", err)
+		}
+		result = value
+	case MethodPutEnvironmentSettings:
+		var command PutEnvironmentSettingsCommand
+		if err := json.Unmarshal(request.Payload, &command); err != nil {
+			return nil, protocolErr("invalid_request", err)
+		}
+		s.domainMu.Lock()
+		value, err := s.database.PutEnvironmentSettings(command)
+		s.domainMu.Unlock()
+		if err != nil {
+			return nil, protocolErr("repository_error", err)
+		}
+		result = value
+	case MethodDeleteEnvironment:
+		var command DeleteEnvironmentCommand
+		if err := json.Unmarshal(request.Payload, &command); err != nil {
+			return nil, protocolErr("invalid_request", err)
+		}
+		s.domainMu.Lock()
+		err := s.database.DeleteEnvironment(command)
+		s.domainMu.Unlock()
+		if err != nil {
+			return nil, protocolErr("repository_error", err)
+		}
+		result = map[string]any{}
 	case MethodSetRepositoryEnvironment:
 		var command SetRepositoryEnvironmentCommand
 		if err := json.Unmarshal(request.Payload, &command); err != nil {

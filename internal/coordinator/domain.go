@@ -339,6 +339,8 @@ func applyManifestCommand(command ManifestCommand, manifest *model.Manifest, all
 				data[field] = manifest.Labels
 			case "deep_work":
 				data[field] = manifest.DeepWork
+			case "environment":
+				data[field] = manifest.Environment
 			case "description":
 				data["description_digest"] = command.Edit.DescriptionDigest
 			}

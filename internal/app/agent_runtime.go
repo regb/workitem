@@ -101,6 +101,7 @@ func (a *App) EnsureAgentRuntime(ctx context.Context, opts ResolveOptions, mode 
 	if err := a.checkAgentLogins(ctx, m); err != nil {
 		return EnsureAgentRuntimeResult{}, err
 	}
+	warnings = append(warnings, a.recordEnvironmentDelivery(ctx, m)...)
 	// An agent starts only once its claim is set up; this only runs setup
 	// when the claim changed since the step above.
 	lateWarnings, err := a.ensureWorkspaceSetup(ctx, m)
@@ -262,4 +263,10 @@ func (a *App) AgentRuntimeStatus(ctx context.Context, opts ResolveOptions) (Agen
 		return AgentRuntimeStatusResult{}, err
 	}
 	return AgentRuntimeStatusResult{WorkItemID: res.WorkItemID, Runtime: res.Runtime, Online: res.Online, Capabilities: res.Capabilities, Warnings: res.Warnings}, nil
+}
+
+// AgentProcessAlive reports whether an agent process runs for the item.
+func (a *App) AgentProcessAlive(itemID string) bool {
+	existing, err := a.Store.LoadAgentRuntime(itemID)
+	return err == nil && a.primaryAgentService().ObserveOwnership(existing).ProcessAlive
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"maps"
 
 	"github.com/regb/workitem/internal/agent"
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
@@ -31,12 +30,11 @@ func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command strin
 	for _, warning := range warnings {
 		fmt.Fprintf(out, "warning: %s\n", warning)
 	}
-	// The command gets the values of the secrets the repository's
-	// variables refer to; the placement's own variables still win.
-	if err := a.applyRepositorySecrets(ctx, m, env); err != nil {
+	// The command gets what the agent gets: the item's variables, secrets
+	// included.
+	if err := a.applyItemSecrets(ctx, m, env); err != nil {
 		return 0, err
 	}
-	maps.Copy(env, placementEnvironment(m))
 	slot, err := a.workspaceSlots().Slot(ctx, m)
 	if err != nil {
 		return 0, err

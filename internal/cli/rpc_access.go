@@ -50,6 +50,7 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		profile := fs.String("on-profile", "", "the agent profile granted on")
 		placement := fs.String("on-placement-profile", "", "the placement profile granted on")
 		onRepo := fs.String("on-repo", "", "the repository granted on")
+		environment := fs.String("on-env", "", "the repository environment granted on: write gives it to items")
 		level := fs.String("level", "", "view, message, write, control or manage")
 		forDuration := fs.String("for", "", "end the grant after this long, such as 30m, 1h or 2d; without --for or --until it lasts until revoked")
 		until := fs.String("until", "", "end the grant at this time: RFC 3339, or YYYY-MM-DD HH:MM local time")
@@ -57,13 +58,13 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 			return err
 		}
 		targets := 0
-		for _, selected := range []bool{*on != "", *branch != "", *profile != "", *placement != "", *onRepo != "", *everything} {
+		for _, selected := range []bool{*on != "", *branch != "", *profile != "", *placement != "", *onRepo != "", *environment != "", *everything} {
 			if selected {
 				targets++
 			}
 		}
-		if (*item == "") == !*every || targets != 1 || *branch != "" && *repo == "" || *repo != "" && *branch == "" && !*everything || *level == "" || fs.NArg() != 0 {
-			return usageErr{errors.New("usage: wi access grant (--item ITEM | --every-item) (--on ITEM | --on-repo REPO | --on-branch BRANCH --repo REPO | --on-profile NAME | --on-placement-profile NAME | --everything [--repo REPO]) --level view|message|write|control|manage [--for DURATION | --until TIME]")}
+		if (*item == "") == !*every || targets != 1 || *branch != "" && *repo == "" || *repo != "" && *branch == "" && *environment == "" && !*everything || *level == "" || fs.NArg() != 0 {
+			return usageErr{errors.New("usage: wi access grant (--item ITEM | --every-item) (--on ITEM | --on-repo REPO | --on-branch BRANCH --repo REPO | --on-profile NAME | --on-placement-profile NAME | --on-env NAME [--repo REPO] | --everything [--repo REPO]) --level view|message|write|control|manage [--for DURATION | --until TIME]")}
 		}
 		if *forDuration != "" && *until != "" {
 			return usageErr{errors.New("give --for or --until, not both")}
@@ -113,6 +114,13 @@ func rpcAccess(ctx context.Context, args []string, cfg Config, jsonOut bool) err
 		}
 		if *placement != "" {
 			request.Target = &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_PLACEMENT_PROFILE, Id: *placement}
+		}
+		if *environment != "" {
+			repositoryID, err := rpcRepository(ctx, cfg, *repo)
+			if err != nil {
+				return err
+			}
+			request.Target = &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ENVIRONMENT, Id: *environment, RepositoryId: repositoryID}
 		}
 		if *onRepo != "" {
 			repositoryID, err := rpcRepository(ctx, cfg, *onRepo)
@@ -228,6 +236,8 @@ func onText(target *v1.AccessTarget) string {
 		return "placement profile " + target.Id
 	case v1.AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY:
 		return "repository " + target.Id
+	case v1.AccessTargetKind_ACCESS_TARGET_KIND_ENVIRONMENT:
+		return "environment " + target.Id + " in repository " + target.RepositoryId
 	case v1.AccessTargetKind_ACCESS_TARGET_KIND_EVERY_ITEM:
 		if target.RepositoryId != "" {
 			return "every item in repository " + target.RepositoryId

@@ -415,6 +415,9 @@ const (
 	// in it and syncs it. An item's agent holds write on its own repository.
 	AccessTargetKind_ACCESS_TARGET_KIND_REPOSITORY        AccessTargetKind = 5
 	AccessTargetKind_ACCESS_TARGET_KIND_PLACEMENT_PROFILE AccessTargetKind = 6
+	// A repository's named environment (id is its name, repository_id its
+	// repository): write gives it to items.
+	AccessTargetKind_ACCESS_TARGET_KIND_ENVIRONMENT AccessTargetKind = 7
 )
 
 // Enum value maps for AccessTargetKind.
@@ -427,6 +430,7 @@ var (
 		4: "ACCESS_TARGET_KIND_EVERY_ITEM",
 		5: "ACCESS_TARGET_KIND_REPOSITORY",
 		6: "ACCESS_TARGET_KIND_PLACEMENT_PROFILE",
+		7: "ACCESS_TARGET_KIND_ENVIRONMENT",
 	}
 	AccessTargetKind_value = map[string]int32{
 		"ACCESS_TARGET_KIND_UNSPECIFIED":       0,
@@ -436,6 +440,7 @@ var (
 		"ACCESS_TARGET_KIND_EVERY_ITEM":        4,
 		"ACCESS_TARGET_KIND_REPOSITORY":        5,
 		"ACCESS_TARGET_KIND_PLACEMENT_PROFILE": 6,
+		"ACCESS_TARGET_KIND_ENVIRONMENT":       7,
 	}
 )
 
@@ -594,10 +599,15 @@ type Item struct {
 	MergeRequest *MergeRequest `protobuf:"bytes,25,opt,name=merge_request,json=mergeRequest,proto3" json:"merge_request,omitempty"`
 	// about is the target and revision selected when this item was created.
 	// Absent on ordinary items and items created before it was recorded.
-	About         *ItemAbout          `protobuf:"bytes,26,opt,name=about,proto3" json:"about,omitempty"`
-	RenderRecord  *PromptRenderRecord `protobuf:"bytes,27,opt,name=render_record,json=renderRecord,proto3" json:"render_record,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	About        *ItemAbout          `protobuf:"bytes,26,opt,name=about,proto3" json:"about,omitempty"`
+	RenderRecord *PromptRenderRecord `protobuf:"bytes,27,opt,name=render_record,json=renderRecord,proto3" json:"render_record,omitempty"`
+	// environment names the repository environment the item's processes get
+	// over the repository's default; empty for none. environment_chosen_by is
+	// the principal that gave it the item.
+	Environment         string `protobuf:"bytes,28,opt,name=environment,proto3" json:"environment,omitempty"`
+	EnvironmentChosenBy string `protobuf:"bytes,29,opt,name=environment_chosen_by,json=environmentChosenBy,proto3" json:"environment_chosen_by,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Item) Reset() {
@@ -817,6 +827,20 @@ func (x *Item) GetRenderRecord() *PromptRenderRecord {
 		return x.RenderRecord
 	}
 	return nil
+}
+
+func (x *Item) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *Item) GetEnvironmentChosenBy() string {
+	if x != nil {
+		return x.EnvironmentChosenBy
+	}
+	return ""
 }
 
 // ItemAbout records creation context, independent of ownership and upstream.
@@ -2216,6 +2240,9 @@ type CreateItemRequest struct {
 	PlacementProfile string             `protobuf:"bytes,17,opt,name=placement_profile,json=placementProfile,proto3" json:"placement_profile,omitempty"`
 	// default_labels are inherited defaults, combined with explicit or template labels.
 	DefaultLabels []string `protobuf:"bytes,15,rep,name=default_labels,json=defaultLabels,proto3" json:"default_labels,omitempty"`
+	// environment names a repository environment to give the item. It needs
+	// write on the environment, and a placement isolated enough for it.
+	Environment   string `protobuf:"bytes,18,opt,name=environment,proto3" json:"environment,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2367,6 +2394,13 @@ func (x *CreateItemRequest) GetDefaultLabels() []string {
 		return x.DefaultLabels
 	}
 	return nil
+}
+
+func (x *CreateItemRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
 }
 
 type CreateItemResponse struct {
@@ -3166,7 +3200,12 @@ type UpdateItemRequest struct {
 	// owner; an item cannot own itself or an item that owns it.
 	Owner string `protobuf:"bytes,12,opt,name=owner,proto3" json:"owner,omitempty"`
 	// Present and empty clears the recorded upstream; absent leaves it alone.
-	Upstream      *ItemUpstream `protobuf:"bytes,13,opt,name=upstream,proto3" json:"upstream,omitempty"`
+	Upstream *ItemUpstream `protobuf:"bytes,13,opt,name=upstream,proto3" json:"upstream,omitempty"`
+	// environment gives the item a repository environment, or, present and
+	// empty, takes it away. Only while its agent is stopped, and not while it
+	// holds an enclosing slot, whose files may keep what the agent read:
+	// shelve it first.
+	Environment   *string `protobuf:"bytes,14,opt,name=environment,proto3,oneof" json:"environment,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3290,6 +3329,13 @@ func (x *UpdateItemRequest) GetUpstream() *ItemUpstream {
 		return x.Upstream
 	}
 	return nil
+}
+
+func (x *UpdateItemRequest) GetEnvironment() string {
+	if x != nil && x.Environment != nil {
+		return *x.Environment
+	}
+	return ""
 }
 
 type UpdateItemResponse struct {
@@ -5804,7 +5850,7 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\fItemUpstream\x12\x18\n" +
 	"\x06branch\x18\x01 \x01(\tH\x00R\x06branch\x12\x19\n" +
 	"\aitem_id\x18\x02 \x01(\tH\x00R\x06itemIdB\b\n" +
-	"\x06target\"\x9b\n" +
+	"\x06target\"\xf1\n" +
 	"\n" +
 	"\x04Item\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -5841,7 +5887,9 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\bupstream\x18\x18 \x01(\v2\x18.wi.core.v1.ItemUpstreamR\bupstream\x12=\n" +
 	"\rmerge_request\x18\x19 \x01(\v2\x18.wi.core.v1.MergeRequestR\fmergeRequest\x12+\n" +
 	"\x05about\x18\x1a \x01(\v2\x15.wi.core.v1.ItemAboutR\x05about\x12C\n" +
-	"\rrender_record\x18\x1b \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\x1a@\n" +
+	"\rrender_record\x18\x1b \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\x12 \n" +
+	"\venvironment\x18\x1c \x01(\tR\venvironment\x122\n" +
+	"\x15environment_chosen_by\x18\x1d \x01(\tR\x13environmentChosenBy\x1a@\n" +
 	"\x12AgentSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"@\n" +
@@ -5977,7 +6025,7 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\x05owner\x18\x11 \x01(\tR\x05owner\x12'\n" +
 	"\x0frepository_name\x18\x12 \x01(\tR\x0erepositoryName\x129\n" +
 	"\n" +
-	"created_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xf5\x05\n" +
+	"created_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x97\x06\n" +
 	"\x11CreateItemRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12%\n" +
@@ -5997,7 +6045,8 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\rabout_item_id\x18\x0e \x01(\tR\vaboutItemId\x12*\n" +
 	"\x11about_revision_id\x18\x10 \x01(\tR\x0faboutRevisionId\x12+\n" +
 	"\x11placement_profile\x18\x11 \x01(\tR\x10placementProfile\x12%\n" +
-	"\x0edefault_labels\x18\x0f \x03(\tR\rdefaultLabels\x1a@\n" +
+	"\x0edefault_labels\x18\x0f \x03(\tR\rdefaultLabels\x12 \n" +
+	"\venvironment\x18\x12 \x01(\tR\venvironment\x1a@\n" +
 	"\x12AgentSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"V\n" +
@@ -6056,7 +6105,7 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\aexcerpt\x18\x03 \x01(\tR\aexcerpt\"V\n" +
 	"\x13SearchItemsResponse\x12)\n" +
 	"\x04hits\x18\x01 \x03(\v2\x15.wi.core.v1.SearchHitR\x04hits\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\rR\x05total\"\xaf\x04\n" +
+	"\x05total\x18\x02 \x01(\rR\x05total\"\xe6\x04\n" +
 	"\x11UpdateItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12+\n" +
 	"\x11expected_revision\x18\x02 \x01(\rR\x10expectedRevision\x12\x19\n" +
@@ -6072,13 +6121,15 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\fsnoozedUntil\x12!\n" +
 	"\fclear_snooze\x18\v \x01(\bR\vclearSnooze\x12\x14\n" +
 	"\x05owner\x18\f \x01(\tR\x05owner\x124\n" +
-	"\bupstream\x18\r \x01(\v2\x18.wi.core.v1.ItemUpstreamR\bupstreamB\b\n" +
+	"\bupstream\x18\r \x01(\v2\x18.wi.core.v1.ItemUpstreamR\bupstream\x12%\n" +
+	"\venvironment\x18\x0e \x01(\tH\x05R\venvironment\x88\x01\x01B\b\n" +
 	"\x06_titleB\x0e\n" +
 	"\f_descriptionB\f\n" +
 	"\n" +
 	"_deep_workB\v\n" +
 	"\t_priorityB\t\n" +
-	"\a_pinned\":\n" +
+	"\a_pinnedB\x0e\n" +
+	"\f_environment\":\n" +
 	"\x12UpdateItemResponse\x12$\n" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\"\xed\x01\n" +
 	"\x13SetItemStateRequest\x12\x17\n" +
@@ -6291,7 +6342,7 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\x14ACCESS_LEVEL_MESSAGE\x10\x02\x12\x16\n" +
 	"\x12ACCESS_LEVEL_WRITE\x10\x06\x12\x18\n" +
 	"\x14ACCESS_LEVEL_CONTROL\x10\a\x12\x17\n" +
-	"\x13ACCESS_LEVEL_MANAGE\x10\b\"\x04\b\x03\x10\x03\"\x04\b\x04\x10\x04\"\x04\b\x05\x10\x05*\x16ACCESS_LEVEL_INTEGRATE*\x82\x02\n" +
+	"\x13ACCESS_LEVEL_MANAGE\x10\b\"\x04\b\x03\x10\x03\"\x04\b\x04\x10\x04\"\x04\b\x05\x10\x05*\x16ACCESS_LEVEL_INTEGRATE*\xa6\x02\n" +
 	"\x10AccessTargetKind\x12\"\n" +
 	"\x1eACCESS_TARGET_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17ACCESS_TARGET_KIND_ITEM\x10\x01\x12\x1d\n" +
@@ -6299,7 +6350,8 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\x1aACCESS_TARGET_KIND_PROFILE\x10\x03\x12!\n" +
 	"\x1dACCESS_TARGET_KIND_EVERY_ITEM\x10\x04\x12!\n" +
 	"\x1dACCESS_TARGET_KIND_REPOSITORY\x10\x05\x12(\n" +
-	"$ACCESS_TARGET_KIND_PLACEMENT_PROFILE\x10\x062\xeb\x0e\n" +
+	"$ACCESS_TARGET_KIND_PLACEMENT_PROFILE\x10\x06\x12\"\n" +
+	"\x1eACCESS_TARGET_KIND_ENVIRONMENT\x10\a2\xeb\x0e\n" +
 	"\vItemService\x12K\n" +
 	"\n" +
 	"CreateItem\x12\x1d.wi.core.v1.CreateItemRequest\x1a\x1e.wi.core.v1.CreateItemResponse\x12G\n" +

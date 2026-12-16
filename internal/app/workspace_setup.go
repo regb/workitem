@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/regb/workitem/internal/app/contract"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -182,14 +183,18 @@ func (a *App) runSetupHooks(ctx context.Context, m model.Manifest, claim model.W
 	if err != nil {
 		return warnings, err
 	}
-	if err := a.applyRepositoryEnvironment(ctx, m.Repository.ID, env); err != nil {
+	// Setup commands get what the agent gets: the item's variables, its
+	// placement's, its repository's and its environment's, secrets included.
+	vars, err := a.resolveItemVariables(ctx, m)
+	if err != nil {
 		return warnings, err
 	}
-	// Setup commands get the values of the secrets the repository's
-	// variables refer to; nothing else of this environment is kept.
-	if err := a.applyRepositorySecrets(ctx, m, env); err != nil {
+	maps.Copy(env, vars.Values)
+	values, err := a.secretValues(vars)
+	if err != nil {
 		return warnings, err
 	}
+	maps.Copy(env, values)
 	reused := false
 	if previous, err := slot.SetupClaim(ctx); err == nil && previous != claim.ID {
 		reused = true
@@ -197,12 +202,9 @@ func (a *App) runSetupHooks(ctx context.Context, m model.Manifest, claim model.W
 	root := m.Repository.OperationalRoot()
 	env["WI_ID"], env["WI_WORKTREE"], env["WI_REPOSITORY_ID"] = m.ID, slot.Path(), m.Repository.ID
 	env["WI_SLOT"], env["WI_SLOT_REUSED"] = filepath.Base(slot.Path()), map[bool]string{true: "1", false: "0"}[reused]
-	// Repository variables cross into an enclosing slot; the rest of the
+	// The item's variables cross into an enclosing slot; the rest of the
 	// daemon's environment does not.
-	explicit, err := a.repositoryVariableNames(ctx, m.Repository.ID)
-	if err != nil {
-		return warnings, err
-	}
+	explicit := vars.Names()
 	exec := func(ctx context.Context, req contract.ExecRequest) (int, error) {
 		req.Explicit = append(req.Explicit, explicit...)
 		return slot.Exec(ctx, req)

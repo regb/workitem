@@ -22,8 +22,6 @@ func rpcRepo(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 		return rpcRepoSettings(ctx, args[1:], cfg, jsonOut)
 	case "files":
 		return rpcRepoFiles(ctx, args[1:], cfg, jsonOut)
-	case "env":
-		return rpcRepoEnv(ctx, args[1:], cfg, jsonOut)
 	case "remote", "upstream":
 		return rpcRepoUpstream(ctx, args[1:], cfg, jsonOut)
 	}
@@ -314,58 +312,4 @@ func rpcRepoFiles(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 		return err
 	}
 	return usageErr{fmt.Errorf("unknown file action %q", action)}
-}
-func rpcRepoEnv(ctx context.Context, args []string, cfg Config, jsonOut bool) error {
-	action := "show"
-	if len(args) > 0 {
-		action, args = args[0], args[1:]
-	}
-	fs := newFlagSet("repo env "+action, cfg.Stderr)
-	selected := fs.String("repo", "", "repository")
-	showValues := fs.Bool("show-values", false, "show environment values")
-	fs.BoolVar(showValues, "show-sensitive", false, "show environment values")
-	secret := fs.String("secret", "", "with set, the stored secret KEY refers to")
-	if err := rpcParse(fs, args); err != nil {
-		return err
-	}
-	if *secret != "" && (action != "set" || fs.NArg() != 1 || strings.Contains(fs.Arg(0), "=")) {
-		return usageErr{errors.New("--secret goes with set and one KEY: wi repo env set KEY --secret NAME")}
-	}
-	repo, err := rpcRepository(ctx, cfg, *selected)
-	if err != nil {
-		return err
-	}
-	current, err := cfg.API.Repositories.GetEnvironment(ctx, rpcRequest(cfg, &v1.GetEnvironmentRequest{RepositoryId: repo}))
-	if err != nil {
-		return err
-	}
-	if action == "show" || action == "list" {
-		if !*showValues {
-			for _, variable := range current.Msg.Variables {
-				if variable.Secret == "" {
-					variable.Value = "[redacted]"
-				}
-			}
-		}
-		return rpcEmit(cfg, jsonOut, current.Msg)
-	}
-	r := &v1.UpdateEnvironmentRequest{RepositoryId: repo, ExpectedRevision: current.Msg.Revision}
-	if action == "unset" {
-		r.Unset = fs.Args()
-	} else if *secret != "" {
-		r.Set = append(r.Set, &v1.EnvironmentVariable{Key: fs.Arg(0), Secret: *secret})
-	} else {
-		for _, arg := range fs.Args() {
-			key, value, ok := strings.Cut(arg, "=")
-			if !ok {
-				return usageErr{errors.New("variables use KEY=VALUE")}
-			}
-			r.Set = append(r.Set, &v1.EnvironmentVariable{Key: key, Value: value})
-		}
-	}
-	value, err := cfg.API.Repositories.UpdateEnvironment(ctx, rpcRequest(cfg, r))
-	if err != nil {
-		return err
-	}
-	return rpcEmit(cfg, jsonOut, value.Msg)
 }

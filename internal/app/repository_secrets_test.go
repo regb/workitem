@@ -40,7 +40,7 @@ func TestRepositorySecretsReachOnlyStartingProcesses(t *testing.T) {
 		t.Fatalf("resolve without the secret: %v", err)
 	}
 	env := map[string]string{}
-	if err := a.applyRepositorySecrets(ctx, m, env); !errors.Is(err, apperr.Precondition) {
+	if err := a.applyItemSecrets(ctx, m, env); !errors.Is(err, apperr.Precondition) {
 		t.Fatalf("setup without the secret: %v", err)
 	}
 
@@ -62,7 +62,7 @@ func TestRepositorySecretsReachOnlyStartingProcesses(t *testing.T) {
 	if err != nil || secretEnv["GH_TOKEN"] != value || len(secretEnv) != 1 {
 		t.Fatalf("driver secrets: %v %v", secretEnv, err)
 	}
-	if err := a.applyRepositorySecrets(ctx, m, env); err != nil || env["GH_TOKEN"] != value {
+	if err := a.applyItemSecrets(ctx, m, env); err != nil || env["GH_TOKEN"] != value {
 		t.Fatalf("setup environment: %v %v", env, err)
 	}
 	names, err := a.explicitVariableNames(ctx, m)
@@ -70,12 +70,50 @@ func TestRepositorySecretsReachOnlyStartingProcesses(t *testing.T) {
 		t.Fatalf("explicit: %v %v", names, err)
 	}
 
-	// The placement's secrets apply over the repository's.
+	// The repository's variables apply over the placement's, per key and
+	// whether a layer sets a value or names a secret.
 	if _, err := a.Secrets.Set("bot", []byte("placement-value")); err != nil {
 		t.Fatal(err)
 	}
-	m.Checkout.Claim.Placement = &model.Placement{Profile: "reviewer", Driver: "host", EnvironmentSecrets: map[string]string{"GH_TOKEN": "bot"}}
-	if resolved, err = a.resolveAgentEnvironment(ctx, m); err != nil || resolved.Secrets["GH_TOKEN"] != "placement-value" {
-		t.Fatalf("placement over repository: %v %v", resolved.Secrets, err)
+	m.Checkout.Claim.Placement = &model.Placement{Profile: "reviewer", Driver: "host", Isolation: "process", EnvironmentSecrets: map[string]string{"GH_TOKEN": "bot", "BOT": "bot"}, Environment: map[string]string{"PLAIN": "placement", "MACHINE": "yes"}}
+	resolved, err = a.resolveAgentEnvironment(ctx, m)
+	if err != nil || resolved.Secrets["GH_TOKEN"] != value || resolved.Secrets["BOT"] != "placement-value" {
+		t.Fatalf("repository over placement: %v %v", resolved.Secrets, err)
+	}
+	if runtimeEnv, _, _, err = a.agentRuntimeEnvironment(ctx, m, agent.ModeHeadless); err != nil || runtimeEnv["PLAIN"] != "visible" || runtimeEnv["MACHINE"] != "yes" {
+		t.Fatalf("plain values by layer: %v %v", runtimeEnv, err)
+	}
+
+	// The environment the item holds applies over both. It requires
+	// isolation, and a missing one fails without falling back.
+	logs := model.RepositoryEnvironment{RepositoryID: repository, Name: "prod-logs", MinIsolation: "container", Vars: []model.EnvVar{{Key: "PLAIN", Secret: "logs"}, {Key: "GH_TOKEN", Value: "not-a-secret-here"}}}
+	a.NamedEnvironment = func(_ context.Context, id, name string) (model.RepositoryEnvironment, error) {
+		if id == repository && name == logs.Name {
+			return logs, nil
+		}
+		return model.RepositoryEnvironment{}, apperr.NotFoundf("environment %q not found", name)
+	}
+	m.Environment = "prod-logs"
+	if _, err := a.Secrets.Set("logs", []byte("log-token")); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.checkAgentLogins(ctx, m); !errors.Is(err, apperr.Precondition) || !strings.Contains(err.Error(), "isolation container") {
+		t.Fatalf("a placement less isolated than the environment needs: %v", err)
+	}
+	m.Checkout.Claim.Placement.Isolation = "container"
+	if err := a.checkAgentLogins(ctx, m); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err = a.resolveAgentEnvironment(ctx, m)
+	if err != nil || resolved.Secrets["PLAIN"] != "log-token" || resolved.Secrets["GH_TOKEN"] != "" {
+		t.Fatalf("environment secrets: %v %v", resolved.Secrets, err)
+	}
+	runtimeEnv, _, _, err = a.agentRuntimeEnvironment(ctx, m, agent.ModeHeadless)
+	if err != nil || runtimeEnv["GH_TOKEN"] != "not-a-secret-here" || runtimeEnv["PLAIN"] != "" {
+		t.Fatalf("environment values, and no secret in the runtime environment: %v %v", runtimeEnv, err)
+	}
+	m.Environment = "gone"
+	if err := a.checkAgentLogins(ctx, m); !errors.Is(err, apperr.Precondition) || !strings.Contains(err.Error(), "no longer has") {
+		t.Fatalf("a missing environment: %v", err)
 	}
 }

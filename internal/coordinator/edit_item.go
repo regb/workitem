@@ -35,6 +35,10 @@ type MetadataEdit struct {
 	DeepWork                  *bool               `json:"deep_work,omitempty"`
 	DescriptionDigest         string              `json:"description_digest,omitempty"`
 	PreviousDescriptionDigest string              `json:"previous_description_digest,omitempty"`
+	// Environment, when set, gives the item a repository environment, or
+	// takes it away when empty; EnvironmentChosenBy is who chose it.
+	Environment         *string `json:"environment,omitempty"`
+	EnvironmentChosenBy string  `json:"environment_chosen_by,omitempty"`
 }
 type EditItemRequest struct {
 	Command     ManifestCommand `json:"command"`
@@ -71,6 +75,17 @@ func applyMetadataEdit(edit *MetadataEdit, m *model.Manifest) ([]string, error) 
 			m.Upstream = upstream
 			fields = append(fields, "upstream")
 		}
+	}
+	if edit.Environment != nil && *edit.Environment != m.Environment {
+		name := *edit.Environment
+		if name != "" && !model.ValidEnvironmentName(name) {
+			return nil, fmt.Errorf("invalid environment name %q", name)
+		}
+		m.Environment, m.EnvironmentChosenBy = name, ""
+		if name != "" {
+			m.EnvironmentChosenBy = edit.EnvironmentChosenBy
+		}
+		fields = append(fields, "environment")
 	}
 	if edit.Title != nil {
 		title := strings.TrimSpace(*edit.Title)

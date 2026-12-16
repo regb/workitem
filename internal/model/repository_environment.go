@@ -12,9 +12,19 @@ import (
 // which Wi sets for the agents, setup commands and commands it starts in
 // the repository's checkouts. Values may be secrets.
 type RepositoryEnvironment struct {
-	RepositoryID string   `json:"repository_id"`
-	Revision     uint64   `json:"revision"`
-	Vars         []EnvVar `json:"vars"`
+	RepositoryID string `json:"repository_id"`
+	// Name is empty for the repository's default environment, which every
+	// item of the repository gets; a named one is chosen per item.
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	// MinIsolation is the least isolation (none, process, container, vm) a
+	// placement must have for an item that holds the environment to start.
+	MinIsolation string `json:"min_isolation,omitempty"`
+	// Hosts are the hosts its access is for. Recorded, not yet enforced:
+	// that needs a placement whose network goes through wi's proxy.
+	Hosts    []string `json:"hosts,omitempty"`
+	Revision uint64   `json:"revision"`
+	Vars     []EnvVar `json:"vars"`
 	// ChangedAt is when the variables last changed; agents started earlier
 	// run with the previous ones.
 	ChangedAt *time.Time `json:"changed_at,omitempty"`
@@ -119,4 +129,56 @@ func EnvChanges(before, after []EnvVar) []string {
 		}
 	}
 	return changed
+}
+
+// DefaultEnvironment names the repository's default environment, its
+// variables, in commands and the API.
+const DefaultEnvironment = "default"
+
+var environmentName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+
+// ValidEnvironmentName accepts a named environment's name: a lowercase
+// letter, then lowercase letters, digits and hyphens. "default" names the
+// repository's default environment and is not a name to create.
+func ValidEnvironmentName(name string) bool {
+	return environmentName.MatchString(name) && name != DefaultEnvironment
+}
+
+// ValidHost accepts a host name an environment's access is for.
+func ValidHost(host string) bool {
+	return host != "" && len(host) <= 253 && strings.TrimSpace(host) == host && !strings.ContainsAny(host, "/:@ \t\n\r\x00") && strings.Contains(host, ".")
+}
+
+// Validate checks a named environment's settings.
+func (e RepositoryEnvironment) ValidateSettings() error {
+	if e.Name != "" && !ValidEnvironmentName(e.Name) {
+		return fmt.Errorf("environment name must start with a lowercase letter and contain only lowercase letters, digits and '-' (and not be %q)", DefaultEnvironment)
+	}
+	if len([]rune(e.Description)) > 500 {
+		return fmt.Errorf("environment description exceeds 500 characters")
+	}
+	if e.MinIsolation != "" && IsolationRank(e.MinIsolation) < 0 {
+		return fmt.Errorf("unknown isolation %q: use none, process, container or vm", e.MinIsolation)
+	}
+	if len(e.Hosts) > 64 {
+		return fmt.Errorf("an environment names at most 64 hosts")
+	}
+	for _, host := range e.Hosts {
+		if !ValidHost(host) {
+			return fmt.Errorf("invalid host %q: name a host such as logs.example.com", host)
+		}
+	}
+	return nil
+}
+
+// RequiredIsolation is the least isolation an item holding the environment
+// needs: its own setting, or process when it holds a secret.
+func (e RepositoryEnvironment) RequiredIsolation() string {
+	if e.MinIsolation != "" {
+		return e.MinIsolation
+	}
+	if len(SecretRefs(e.Vars)) > 0 {
+		return "process"
+	}
+	return "none"
 }

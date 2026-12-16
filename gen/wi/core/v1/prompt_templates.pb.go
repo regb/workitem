@@ -269,7 +269,10 @@ type RenderedPromptTemplate struct {
 	Warnings     []string            `protobuf:"bytes,10,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	// placement is the placement profile the template's items are created
 	// with, unless the creation names one.
-	Placement     string `protobuf:"bytes,11,opt,name=placement,proto3" json:"placement,omitempty"`
+	Placement string `protobuf:"bytes,11,opt,name=placement,proto3" json:"placement,omitempty"`
+	// environment is the repository environment the template's items are
+	// created with, unless the creation names one.
+	Environment   string `protobuf:"bytes,12,opt,name=environment,proto3" json:"environment,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -377,6 +380,13 @@ func (x *RenderedPromptTemplate) GetWarnings() []string {
 func (x *RenderedPromptTemplate) GetPlacement() string {
 	if x != nil {
 		return x.Placement
+	}
+	return ""
+}
+
+func (x *RenderedPromptTemplate) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
 	}
 	return ""
 }
@@ -1063,7 +1073,7 @@ const file_wi_core_v1_prompt_templates_proto_rawDesc = "" +
 	"\tvariables\x18\x03 \x03(\v2,.wi.core.v1.PromptTemplateUse.VariablesEntryR\tvariables\x1a<\n" +
 	"\x0eVariablesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf4\x03\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x96\x04\n" +
 	"\x16RenderedPromptTemplate\x12\x12\n" +
 	"\x04body\x18\x01 \x01(\tR\x04body\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -1076,7 +1086,8 @@ const file_wi_core_v1_prompt_templates_proto_rawDesc = "" +
 	"\rrender_record\x18\t \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\x12\x1a\n" +
 	"\bwarnings\x18\n" +
 	" \x03(\tR\bwarnings\x12\x1c\n" +
-	"\tplacement\x18\v \x01(\tR\tplacement\x1a@\n" +
+	"\tplacement\x18\v \x01(\tR\tplacement\x12 \n" +
+	"\venvironment\x18\f \x01(\tR\venvironment\x1a@\n" +
 	"\x12AgentSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa8\x01\n" +

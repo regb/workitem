@@ -87,7 +87,7 @@ An unmanaged daemon started automatically or by `wi daemon start` restores the e
 
 The environment is captured once at startup, not refreshed by later clients. Foreground `wi daemon serve` and service-managed daemons keep the environment supplied by their launcher.
 
-This environment matters more than it used to: the daemon runs every operation, so Git, setup commands, plugins' hooks and agents run with it, plus a repository's variables, never with the environment of the shell that ran a `wi` command. Variables an agent needs belong in [repository variables](../../concepts/workspaces/#environment-variables), the checkout's `.envrc`, or the daemon's own environment. See [Where the rest of the environment comes from](../../concepts/workspaces/#where-the-rest-of-the-environment-comes-from).
+This environment matters more than it used to: the daemon runs every operation, so Git, setup commands, plugins' hooks and agents run with it, plus the item's environments, never with the environment of the shell that ran a `wi` command. Variables an agent needs belong in an [environment](../../concepts/workspaces/#environments), the checkout's `.envrc`, or the daemon's own environment. See [Where the rest of the environment comes from](../../concepts/workspaces/#where-the-rest-of-the-environment-comes-from).
 
 ## Managed daemon
 

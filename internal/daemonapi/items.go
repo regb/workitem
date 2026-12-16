@@ -128,6 +128,12 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 		return nil, rpcError(err)
 	}
 	prepared.Manifest.Checkout.Specification.Executor = placement.Name
+	if r.Environment != "" && r.Environment != model.DefaultEnvironment {
+		if err := s.requireEnvironmentChoice(ctx, source.Repository.ID, r.Environment, placement.Isolation); err != nil {
+			return nil, err
+		}
+		prepared.Manifest.Environment, prepared.Manifest.EnvironmentChosenBy = r.Environment, caller(ctx).principal.String()
+	}
 	if !upstream.Empty() {
 		prepared.Manifest.Upstream = upstream
 	}
@@ -785,7 +791,17 @@ func (s *Server) UpdateItem(ctx context.Context, req *connect.Request[v1.UpdateI
 			return nil, rpcError(err)
 		}
 	}
-	edit := &coordinator.MetadataEdit{Upstream: upstream, Title: r.Title, AddLabels: r.AddLabels, RemoveLabels: r.RemoveLabels, DeepWork: r.DeepWork, Priority: r.Priority, Pinned: r.Pinned, ClearSnooze: r.ClearSnooze}
+	var environment *string
+	if r.Environment != nil {
+		name := environmentName(*r.Environment)
+		if name != c.Manifest.Environment {
+			if err := s.checkEnvironmentChange(ctx, c.Manifest, name); err != nil {
+				return nil, err
+			}
+			environment = &name
+		}
+	}
+	edit := &coordinator.MetadataEdit{Environment: environment, EnvironmentChosenBy: caller(ctx).principal.String(), Upstream: upstream, Title: r.Title, AddLabels: r.AddLabels, RemoveLabels: r.RemoveLabels, DeepWork: r.DeepWork, Priority: r.Priority, Pinned: r.Pinned, ClearSnooze: r.ClearSnooze}
 	if r.SnoozedUntil != nil {
 		if err := r.SnoozedUntil.CheckValid(); err != nil {
 			return nil, invalid(err.Error())
@@ -1131,7 +1147,7 @@ func listSection(row *v1.ItemSummary) v1.ListSection {
 
 // metadataEdited reports an update that changes more than the owner.
 func metadataEdited(r *v1.UpdateItemRequest) bool {
-	return r.Upstream != nil || r.Title != nil || r.Description != nil || len(r.AddLabels) > 0 || len(r.RemoveLabels) > 0 || r.DeepWork != nil || r.Priority != nil || r.Pinned != nil || r.SnoozedUntil != nil || r.ClearSnooze
+	return r.Environment != nil || r.Upstream != nil || r.Title != nil || r.Description != nil || len(r.AddLabels) > 0 || len(r.RemoveLabels) > 0 || r.DeepWork != nil || r.Priority != nil || r.Pinned != nil || r.SnoozedUntil != nil || r.ClearSnooze
 }
 
 // checkOwner allows giving an item another owner: only a person decides
@@ -1207,4 +1223,45 @@ func plural(n int) string {
 		return ""
 	}
 	return "s"
+}
+
+// requireEnvironmentChoice checks that the caller may give an item a named
+// environment of a repository, and that a placement of the isolation given
+// is isolated enough for it.
+func (s *Server) requireEnvironmentChoice(ctx context.Context, repositoryID, name, isolation string) error {
+	if !model.ValidEnvironmentName(name) {
+		return invalid(fmt.Sprintf("%q is not an environment name", name))
+	}
+	value, err := s.Local.NamedEnvironment(ctx, repositoryID, name)
+	if err != nil {
+		return rpcError(err)
+	}
+	if err := s.requireTargetLevel(ctx, "give an item an environment", environmentTarget(repositoryID, name), model.AccessWrite); err != nil {
+		return err
+	}
+	required := value.Environment.RequiredIsolation()
+	if model.IsolationRank(isolation) < model.IsolationRank(required) {
+		return precondition(fmt.Sprintf("environment %s needs isolation %s at least, and the placement has %s: choose a placement with --place", name, required, isolation))
+	}
+	return nil
+}
+
+// checkEnvironmentChange allows changing an item's environment only while
+// its agent is stopped, and not while it holds an enclosing slot, whose
+// files and processes may keep what the agent was given.
+func (s *Server) checkEnvironmentChange(ctx context.Context, m model.Manifest, name string) error {
+	if s.App.AgentProcessAlive(m.ID) {
+		return precondition(fmt.Sprintf("item %s's agent is running: stop it before changing its environment", m.ID))
+	}
+	if claim := m.Checkout.Claim; claim != nil && claim.Placement != nil && model.IsolationRank(claim.Placement.Isolation) >= model.IsolationRank("container") {
+		return precondition(fmt.Sprintf("item %s holds a %s slot, which may keep its current environment: shelve it first", m.ID, claim.Placement.Isolation))
+	}
+	if name == "" {
+		return nil
+	}
+	isolation, err := s.itemIsolation(ctx, m.ID)
+	if err != nil {
+		return err
+	}
+	return s.requireEnvironmentChoice(ctx, m.Repository.ID, name, isolation)
 }

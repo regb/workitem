@@ -96,6 +96,15 @@ const (
 	// RepositoryServiceUpdateEnvironmentProcedure is the fully-qualified name of the
 	// RepositoryService's UpdateEnvironment RPC.
 	RepositoryServiceUpdateEnvironmentProcedure = "/wi.core.v1.RepositoryService/UpdateEnvironment"
+	// RepositoryServiceListEnvironmentsProcedure is the fully-qualified name of the RepositoryService's
+	// ListEnvironments RPC.
+	RepositoryServiceListEnvironmentsProcedure = "/wi.core.v1.RepositoryService/ListEnvironments"
+	// RepositoryServicePutEnvironmentProcedure is the fully-qualified name of the RepositoryService's
+	// PutEnvironment RPC.
+	RepositoryServicePutEnvironmentProcedure = "/wi.core.v1.RepositoryService/PutEnvironment"
+	// RepositoryServiceDeleteEnvironmentProcedure is the fully-qualified name of the
+	// RepositoryService's DeleteEnvironment RPC.
+	RepositoryServiceDeleteEnvironmentProcedure = "/wi.core.v1.RepositoryService/DeleteEnvironment"
 	// RepositoryServiceSearchRepositoryFilesProcedure is the fully-qualified name of the
 	// RepositoryService's SearchRepositoryFiles RPC.
 	RepositoryServiceSearchRepositoryFilesProcedure = "/wi.core.v1.RepositoryService/SearchRepositoryFiles"
@@ -144,6 +153,14 @@ type RepositoryServiceClient interface {
 	GetEnvironment(context.Context, *connect.Request[v1.GetEnvironmentRequest]) (*connect.Response[v1.GetEnvironmentResponse], error)
 	// UpdateEnvironment sets and unsets variables, or replaces them all.
 	UpdateEnvironment(context.Context, *connect.Request[v1.UpdateEnvironmentRequest]) (*connect.Response[v1.UpdateEnvironmentResponse], error)
+	// ListEnvironments lists the repository's default environment and its
+	// named ones: their settings and variable names, never values.
+	ListEnvironments(context.Context, *connect.Request[v1.ListEnvironmentsRequest]) (*connect.Response[v1.ListEnvironmentsResponse], error)
+	// PutEnvironment creates a named environment, or changes its description,
+	// isolation requirement and hosts. The installation admin's.
+	PutEnvironment(context.Context, *connect.Request[v1.PutEnvironmentRequest]) (*connect.Response[v1.PutEnvironmentResponse], error)
+	// DeleteEnvironment deletes a named environment that no open item holds.
+	DeleteEnvironment(context.Context, *connect.Request[v1.DeleteEnvironmentRequest]) (*connect.Response[v1.DeleteEnvironmentResponse], error)
 	// SearchRepositoryFiles fuzzy-finds paths on the integration branch, for
 	// mentions in new work.
 	SearchRepositoryFiles(context.Context, *connect.Request[v1.SearchRepositoryFilesRequest]) (*connect.Response[v1.SearchRepositoryFilesResponse], error)
@@ -293,6 +310,25 @@ func NewRepositoryServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(repositoryServiceMethods.ByName("UpdateEnvironment")),
 			connect.WithClientOptions(opts...),
 		),
+		listEnvironments: connect.NewClient[v1.ListEnvironmentsRequest, v1.ListEnvironmentsResponse](
+			httpClient,
+			baseURL+RepositoryServiceListEnvironmentsProcedure,
+			connect.WithSchema(repositoryServiceMethods.ByName("ListEnvironments")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		putEnvironment: connect.NewClient[v1.PutEnvironmentRequest, v1.PutEnvironmentResponse](
+			httpClient,
+			baseURL+RepositoryServicePutEnvironmentProcedure,
+			connect.WithSchema(repositoryServiceMethods.ByName("PutEnvironment")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteEnvironment: connect.NewClient[v1.DeleteEnvironmentRequest, v1.DeleteEnvironmentResponse](
+			httpClient,
+			baseURL+RepositoryServiceDeleteEnvironmentProcedure,
+			connect.WithSchema(repositoryServiceMethods.ByName("DeleteEnvironment")),
+			connect.WithClientOptions(opts...),
+		),
 		searchRepositoryFiles: connect.NewClient[v1.SearchRepositoryFilesRequest, v1.SearchRepositoryFilesResponse](
 			httpClient,
 			baseURL+RepositoryServiceSearchRepositoryFilesProcedure,
@@ -326,6 +362,9 @@ type repositoryServiceClient struct {
 	deleteRepositoryFile   *connect.Client[v1.DeleteRepositoryFileRequest, v1.DeleteRepositoryFileResponse]
 	getEnvironment         *connect.Client[v1.GetEnvironmentRequest, v1.GetEnvironmentResponse]
 	updateEnvironment      *connect.Client[v1.UpdateEnvironmentRequest, v1.UpdateEnvironmentResponse]
+	listEnvironments       *connect.Client[v1.ListEnvironmentsRequest, v1.ListEnvironmentsResponse]
+	putEnvironment         *connect.Client[v1.PutEnvironmentRequest, v1.PutEnvironmentResponse]
+	deleteEnvironment      *connect.Client[v1.DeleteEnvironmentRequest, v1.DeleteEnvironmentResponse]
 	searchRepositoryFiles  *connect.Client[v1.SearchRepositoryFilesRequest, v1.SearchRepositoryFilesResponse]
 }
 
@@ -434,6 +473,21 @@ func (c *repositoryServiceClient) UpdateEnvironment(ctx context.Context, req *co
 	return c.updateEnvironment.CallUnary(ctx, req)
 }
 
+// ListEnvironments calls wi.core.v1.RepositoryService.ListEnvironments.
+func (c *repositoryServiceClient) ListEnvironments(ctx context.Context, req *connect.Request[v1.ListEnvironmentsRequest]) (*connect.Response[v1.ListEnvironmentsResponse], error) {
+	return c.listEnvironments.CallUnary(ctx, req)
+}
+
+// PutEnvironment calls wi.core.v1.RepositoryService.PutEnvironment.
+func (c *repositoryServiceClient) PutEnvironment(ctx context.Context, req *connect.Request[v1.PutEnvironmentRequest]) (*connect.Response[v1.PutEnvironmentResponse], error) {
+	return c.putEnvironment.CallUnary(ctx, req)
+}
+
+// DeleteEnvironment calls wi.core.v1.RepositoryService.DeleteEnvironment.
+func (c *repositoryServiceClient) DeleteEnvironment(ctx context.Context, req *connect.Request[v1.DeleteEnvironmentRequest]) (*connect.Response[v1.DeleteEnvironmentResponse], error) {
+	return c.deleteEnvironment.CallUnary(ctx, req)
+}
+
 // SearchRepositoryFiles calls wi.core.v1.RepositoryService.SearchRepositoryFiles.
 func (c *repositoryServiceClient) SearchRepositoryFiles(ctx context.Context, req *connect.Request[v1.SearchRepositoryFilesRequest]) (*connect.Response[v1.SearchRepositoryFilesResponse], error) {
 	return c.searchRepositoryFiles.CallUnary(ctx, req)
@@ -482,6 +536,14 @@ type RepositoryServiceHandler interface {
 	GetEnvironment(context.Context, *connect.Request[v1.GetEnvironmentRequest]) (*connect.Response[v1.GetEnvironmentResponse], error)
 	// UpdateEnvironment sets and unsets variables, or replaces them all.
 	UpdateEnvironment(context.Context, *connect.Request[v1.UpdateEnvironmentRequest]) (*connect.Response[v1.UpdateEnvironmentResponse], error)
+	// ListEnvironments lists the repository's default environment and its
+	// named ones: their settings and variable names, never values.
+	ListEnvironments(context.Context, *connect.Request[v1.ListEnvironmentsRequest]) (*connect.Response[v1.ListEnvironmentsResponse], error)
+	// PutEnvironment creates a named environment, or changes its description,
+	// isolation requirement and hosts. The installation admin's.
+	PutEnvironment(context.Context, *connect.Request[v1.PutEnvironmentRequest]) (*connect.Response[v1.PutEnvironmentResponse], error)
+	// DeleteEnvironment deletes a named environment that no open item holds.
+	DeleteEnvironment(context.Context, *connect.Request[v1.DeleteEnvironmentRequest]) (*connect.Response[v1.DeleteEnvironmentResponse], error)
 	// SearchRepositoryFiles fuzzy-finds paths on the integration branch, for
 	// mentions in new work.
 	SearchRepositoryFiles(context.Context, *connect.Request[v1.SearchRepositoryFilesRequest]) (*connect.Response[v1.SearchRepositoryFilesResponse], error)
@@ -627,6 +689,25 @@ func NewRepositoryServiceHandler(svc RepositoryServiceHandler, opts ...connect.H
 		connect.WithSchema(repositoryServiceMethods.ByName("UpdateEnvironment")),
 		connect.WithHandlerOptions(opts...),
 	)
+	repositoryServiceListEnvironmentsHandler := connect.NewUnaryHandler(
+		RepositoryServiceListEnvironmentsProcedure,
+		svc.ListEnvironments,
+		connect.WithSchema(repositoryServiceMethods.ByName("ListEnvironments")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	repositoryServicePutEnvironmentHandler := connect.NewUnaryHandler(
+		RepositoryServicePutEnvironmentProcedure,
+		svc.PutEnvironment,
+		connect.WithSchema(repositoryServiceMethods.ByName("PutEnvironment")),
+		connect.WithHandlerOptions(opts...),
+	)
+	repositoryServiceDeleteEnvironmentHandler := connect.NewUnaryHandler(
+		RepositoryServiceDeleteEnvironmentProcedure,
+		svc.DeleteEnvironment,
+		connect.WithSchema(repositoryServiceMethods.ByName("DeleteEnvironment")),
+		connect.WithHandlerOptions(opts...),
+	)
 	repositoryServiceSearchRepositoryFilesHandler := connect.NewUnaryHandler(
 		RepositoryServiceSearchRepositoryFilesProcedure,
 		svc.SearchRepositoryFiles,
@@ -678,6 +759,12 @@ func NewRepositoryServiceHandler(svc RepositoryServiceHandler, opts ...connect.H
 			repositoryServiceGetEnvironmentHandler.ServeHTTP(w, r)
 		case RepositoryServiceUpdateEnvironmentProcedure:
 			repositoryServiceUpdateEnvironmentHandler.ServeHTTP(w, r)
+		case RepositoryServiceListEnvironmentsProcedure:
+			repositoryServiceListEnvironmentsHandler.ServeHTTP(w, r)
+		case RepositoryServicePutEnvironmentProcedure:
+			repositoryServicePutEnvironmentHandler.ServeHTTP(w, r)
+		case RepositoryServiceDeleteEnvironmentProcedure:
+			repositoryServiceDeleteEnvironmentHandler.ServeHTTP(w, r)
 		case RepositoryServiceSearchRepositoryFilesProcedure:
 			repositoryServiceSearchRepositoryFilesHandler.ServeHTTP(w, r)
 		default:
@@ -771,6 +858,18 @@ func (UnimplementedRepositoryServiceHandler) GetEnvironment(context.Context, *co
 
 func (UnimplementedRepositoryServiceHandler) UpdateEnvironment(context.Context, *connect.Request[v1.UpdateEnvironmentRequest]) (*connect.Response[v1.UpdateEnvironmentResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.RepositoryService.UpdateEnvironment is not implemented"))
+}
+
+func (UnimplementedRepositoryServiceHandler) ListEnvironments(context.Context, *connect.Request[v1.ListEnvironmentsRequest]) (*connect.Response[v1.ListEnvironmentsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.RepositoryService.ListEnvironments is not implemented"))
+}
+
+func (UnimplementedRepositoryServiceHandler) PutEnvironment(context.Context, *connect.Request[v1.PutEnvironmentRequest]) (*connect.Response[v1.PutEnvironmentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.RepositoryService.PutEnvironment is not implemented"))
+}
+
+func (UnimplementedRepositoryServiceHandler) DeleteEnvironment(context.Context, *connect.Request[v1.DeleteEnvironmentRequest]) (*connect.Response[v1.DeleteEnvironmentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.RepositoryService.DeleteEnvironment is not implemented"))
 }
 
 func (UnimplementedRepositoryServiceHandler) SearchRepositoryFiles(context.Context, *connect.Request[v1.SearchRepositoryFilesRequest]) (*connect.Response[v1.SearchRepositoryFilesResponse], error) {

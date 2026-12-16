@@ -2851,8 +2851,10 @@ func (x *StaleAgent) GetBusy() bool {
 }
 
 type GetEnvironmentRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RepositoryId  string                 `protobuf:"bytes,1,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	RepositoryId string                 `protobuf:"bytes,1,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	// environment names a named environment; empty reads the default.
+	Environment   string `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2890,6 +2892,13 @@ func (*GetEnvironmentRequest) Descriptor() ([]byte, []int) {
 func (x *GetEnvironmentRequest) GetRepositoryId() string {
 	if x != nil {
 		return x.RepositoryId
+	}
+	return ""
+}
+
+func (x *GetEnvironmentRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
 	}
 	return ""
 }
@@ -2969,9 +2978,12 @@ type UpdateEnvironmentRequest struct {
 	// replace makes set the whole list; otherwise set adds or updates and
 	// unset removes. With replace, an entry with neither value nor secret
 	// whose key refers to a stored secret keeps its reference.
-	Replace       bool                   `protobuf:"varint,3,opt,name=replace,proto3" json:"replace,omitempty"`
-	Set           []*EnvironmentVariable `protobuf:"bytes,4,rep,name=set,proto3" json:"set,omitempty"`
-	Unset         []string               `protobuf:"bytes,5,rep,name=unset,proto3" json:"unset,omitempty"`
+	Replace bool                   `protobuf:"varint,3,opt,name=replace,proto3" json:"replace,omitempty"`
+	Set     []*EnvironmentVariable `protobuf:"bytes,4,rep,name=set,proto3" json:"set,omitempty"`
+	Unset   []string               `protobuf:"bytes,5,rep,name=unset,proto3" json:"unset,omitempty"`
+	// environment names a named environment, which must exist; empty changes
+	// the repository's default.
+	Environment   string `protobuf:"bytes,6,opt,name=environment,proto3" json:"environment,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3039,6 +3051,13 @@ func (x *UpdateEnvironmentRequest) GetUnset() []string {
 		return x.Unset
 	}
 	return nil
+}
+
+func (x *UpdateEnvironmentRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
 }
 
 type UpdateEnvironmentResponse struct {
@@ -3203,6 +3222,453 @@ func (x *SearchRepositoryFilesResponse) GetPaths() []string {
 		return x.Paths
 	}
 	return nil
+}
+
+// Environment is one of a repository's environments: the default, which
+// every item of the repository gets, or a named one, which an item is given
+// and which applies over the default. Variables are named, never valued.
+type Environment struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// name is "default" for the repository's default environment.
+	Name        string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	// min_isolation is the least isolation (none, process, container, vm) an
+	// item's placement needs to start with it; required_isolation is what
+	// applies: min_isolation, or process when the environment holds a secret.
+	MinIsolation      string `protobuf:"bytes,3,opt,name=min_isolation,json=minIsolation,proto3" json:"min_isolation,omitempty"`
+	RequiredIsolation string `protobuf:"bytes,4,opt,name=required_isolation,json=requiredIsolation,proto3" json:"required_isolation,omitempty"`
+	// hosts are the hosts its access is for: recorded, not yet enforced.
+	Hosts           []string               `protobuf:"bytes,5,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	Revision        uint32                 `protobuf:"varint,6,opt,name=revision,proto3" json:"revision,omitempty"`
+	Variables       []string               `protobuf:"bytes,7,rep,name=variables,proto3" json:"variables,omitempty"`
+	SecretVariables []string               `protobuf:"bytes,8,rep,name=secret_variables,json=secretVariables,proto3" json:"secret_variables,omitempty"`
+	ChangedAt       *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=changed_at,json=changedAt,proto3" json:"changed_at,omitempty"`
+	// item_ids are the open items that hold a named environment.
+	ItemIds       []string `protobuf:"bytes,10,rep,name=item_ids,json=itemIds,proto3" json:"item_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Environment) Reset() {
+	*x = Environment{}
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Environment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Environment) ProtoMessage() {}
+
+func (x *Environment) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Environment.ProtoReflect.Descriptor instead.
+func (*Environment) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_repositories_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *Environment) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Environment) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *Environment) GetMinIsolation() string {
+	if x != nil {
+		return x.MinIsolation
+	}
+	return ""
+}
+
+func (x *Environment) GetRequiredIsolation() string {
+	if x != nil {
+		return x.RequiredIsolation
+	}
+	return ""
+}
+
+func (x *Environment) GetHosts() []string {
+	if x != nil {
+		return x.Hosts
+	}
+	return nil
+}
+
+func (x *Environment) GetRevision() uint32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *Environment) GetVariables() []string {
+	if x != nil {
+		return x.Variables
+	}
+	return nil
+}
+
+func (x *Environment) GetSecretVariables() []string {
+	if x != nil {
+		return x.SecretVariables
+	}
+	return nil
+}
+
+func (x *Environment) GetChangedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ChangedAt
+	}
+	return nil
+}
+
+func (x *Environment) GetItemIds() []string {
+	if x != nil {
+		return x.ItemIds
+	}
+	return nil
+}
+
+type ListEnvironmentsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RepositoryId  string                 `protobuf:"bytes,1,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEnvironmentsRequest) Reset() {
+	*x = ListEnvironmentsRequest{}
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[54]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEnvironmentsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEnvironmentsRequest) ProtoMessage() {}
+
+func (x *ListEnvironmentsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[54]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEnvironmentsRequest.ProtoReflect.Descriptor instead.
+func (*ListEnvironmentsRequest) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_repositories_proto_rawDescGZIP(), []int{54}
+}
+
+func (x *ListEnvironmentsRequest) GetRepositoryId() string {
+	if x != nil {
+		return x.RepositoryId
+	}
+	return ""
+}
+
+type ListEnvironmentsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environments  []*Environment         `protobuf:"bytes,1,rep,name=environments,proto3" json:"environments,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEnvironmentsResponse) Reset() {
+	*x = ListEnvironmentsResponse{}
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[55]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEnvironmentsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEnvironmentsResponse) ProtoMessage() {}
+
+func (x *ListEnvironmentsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[55]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEnvironmentsResponse.ProtoReflect.Descriptor instead.
+func (*ListEnvironmentsResponse) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_repositories_proto_rawDescGZIP(), []int{55}
+}
+
+func (x *ListEnvironmentsResponse) GetEnvironments() []*Environment {
+	if x != nil {
+		return x.Environments
+	}
+	return nil
+}
+
+type PutEnvironmentRequest struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	RepositoryId string                 `protobuf:"bytes,1,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	Name         string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// create makes a new environment and fails if one has the name.
+	Create           bool    `protobuf:"varint,3,opt,name=create,proto3" json:"create,omitempty"`
+	ExpectedRevision uint32  `protobuf:"varint,4,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	Description      *string `protobuf:"bytes,5,opt,name=description,proto3,oneof" json:"description,omitempty"`
+	MinIsolation     *string `protobuf:"bytes,6,opt,name=min_isolation,json=minIsolation,proto3,oneof" json:"min_isolation,omitempty"`
+	// replace_hosts makes hosts the environment's hosts.
+	ReplaceHosts  bool     `protobuf:"varint,7,opt,name=replace_hosts,json=replaceHosts,proto3" json:"replace_hosts,omitempty"`
+	Hosts         []string `protobuf:"bytes,8,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PutEnvironmentRequest) Reset() {
+	*x = PutEnvironmentRequest{}
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[56]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PutEnvironmentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PutEnvironmentRequest) ProtoMessage() {}
+
+func (x *PutEnvironmentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[56]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PutEnvironmentRequest.ProtoReflect.Descriptor instead.
+func (*PutEnvironmentRequest) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_repositories_proto_rawDescGZIP(), []int{56}
+}
+
+func (x *PutEnvironmentRequest) GetRepositoryId() string {
+	if x != nil {
+		return x.RepositoryId
+	}
+	return ""
+}
+
+func (x *PutEnvironmentRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PutEnvironmentRequest) GetCreate() bool {
+	if x != nil {
+		return x.Create
+	}
+	return false
+}
+
+func (x *PutEnvironmentRequest) GetExpectedRevision() uint32 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+func (x *PutEnvironmentRequest) GetDescription() string {
+	if x != nil && x.Description != nil {
+		return *x.Description
+	}
+	return ""
+}
+
+func (x *PutEnvironmentRequest) GetMinIsolation() string {
+	if x != nil && x.MinIsolation != nil {
+		return *x.MinIsolation
+	}
+	return ""
+}
+
+func (x *PutEnvironmentRequest) GetReplaceHosts() bool {
+	if x != nil {
+		return x.ReplaceHosts
+	}
+	return false
+}
+
+func (x *PutEnvironmentRequest) GetHosts() []string {
+	if x != nil {
+		return x.Hosts
+	}
+	return nil
+}
+
+type PutEnvironmentResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environment   *Environment           `protobuf:"bytes,1,opt,name=environment,proto3" json:"environment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PutEnvironmentResponse) Reset() {
+	*x = PutEnvironmentResponse{}
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[57]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PutEnvironmentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PutEnvironmentResponse) ProtoMessage() {}
+
+func (x *PutEnvironmentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[57]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PutEnvironmentResponse.ProtoReflect.Descriptor instead.
+func (*PutEnvironmentResponse) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_repositories_proto_rawDescGZIP(), []int{57}
+}
+
+func (x *PutEnvironmentResponse) GetEnvironment() *Environment {
+	if x != nil {
+		return x.Environment
+	}
+	return nil
+}
+
+type DeleteEnvironmentRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RepositoryId  string                 `protobuf:"bytes,1,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteEnvironmentRequest) Reset() {
+	*x = DeleteEnvironmentRequest{}
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[58]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteEnvironmentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteEnvironmentRequest) ProtoMessage() {}
+
+func (x *DeleteEnvironmentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[58]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteEnvironmentRequest.ProtoReflect.Descriptor instead.
+func (*DeleteEnvironmentRequest) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_repositories_proto_rawDescGZIP(), []int{58}
+}
+
+func (x *DeleteEnvironmentRequest) GetRepositoryId() string {
+	if x != nil {
+		return x.RepositoryId
+	}
+	return ""
+}
+
+func (x *DeleteEnvironmentRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type DeleteEnvironmentResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteEnvironmentResponse) Reset() {
+	*x = DeleteEnvironmentResponse{}
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[59]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteEnvironmentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteEnvironmentResponse) ProtoMessage() {}
+
+func (x *DeleteEnvironmentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_repositories_proto_msgTypes[59]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteEnvironmentResponse.ProtoReflect.Descriptor instead.
+func (*DeleteEnvironmentResponse) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_repositories_proto_rawDescGZIP(), []int{59}
 }
 
 var File_wi_core_v1_repositories_proto protoreflect.FileDescriptor
@@ -3398,21 +3864,23 @@ const file_wi_core_v1_repositories_proto_rawDesc = "" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x129\n" +
 	"\n" +
 	"started_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12\x12\n" +
-	"\x04busy\x18\x04 \x01(\bR\x04busy\"<\n" +
+	"\x04busy\x18\x04 \x01(\bR\x04busy\"^\n" +
 	"\x15GetEnvironmentRequest\x12#\n" +
-	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\"\xe9\x01\n" +
+	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12 \n" +
+	"\venvironment\x18\x02 \x01(\tR\venvironment\"\xe9\x01\n" +
 	"\x16GetEnvironmentResponse\x12=\n" +
 	"\tvariables\x18\x01 \x03(\v2\x1f.wi.core.v1.EnvironmentVariableR\tvariables\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\rR\brevision\x129\n" +
 	"\n" +
 	"changed_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tchangedAt\x129\n" +
-	"\fstale_agents\x18\x04 \x03(\v2\x16.wi.core.v1.StaleAgentR\vstaleAgents\"\xcf\x01\n" +
+	"\fstale_agents\x18\x04 \x03(\v2\x16.wi.core.v1.StaleAgentR\vstaleAgents\"\xf1\x01\n" +
 	"\x18UpdateEnvironmentRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12+\n" +
 	"\x11expected_revision\x18\x02 \x01(\rR\x10expectedRevision\x12\x18\n" +
 	"\areplace\x18\x03 \x01(\bR\areplace\x121\n" +
 	"\x03set\x18\x04 \x03(\v2\x1f.wi.core.v1.EnvironmentVariableR\x03set\x12\x14\n" +
-	"\x05unset\x18\x05 \x03(\tR\x05unset\"\xb1\x01\n" +
+	"\x05unset\x18\x05 \x03(\tR\x05unset\x12 \n" +
+	"\venvironment\x18\x06 \x01(\tR\venvironment\"\xb1\x01\n" +
 	"\x19UpdateEnvironmentResponse\x12=\n" +
 	"\tvariables\x18\x01 \x03(\v2\x1f.wi.core.v1.EnvironmentVariableR\tvariables\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\rR\brevision\x129\n" +
@@ -3422,7 +3890,41 @@ const file_wi_core_v1_repositories_proto_rawDesc = "" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\rR\x05limit\"5\n" +
 	"\x1dSearchRepositoryFilesResponse\x12\x14\n" +
-	"\x05paths\x18\x01 \x03(\tR\x05paths*\xa4\x01\n" +
+	"\x05paths\x18\x01 \x03(\tR\x05paths\"\xe8\x02\n" +
+	"\vEnvironment\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\x12#\n" +
+	"\rmin_isolation\x18\x03 \x01(\tR\fminIsolation\x12-\n" +
+	"\x12required_isolation\x18\x04 \x01(\tR\x11requiredIsolation\x12\x14\n" +
+	"\x05hosts\x18\x05 \x03(\tR\x05hosts\x12\x1a\n" +
+	"\brevision\x18\x06 \x01(\rR\brevision\x12\x1c\n" +
+	"\tvariables\x18\a \x03(\tR\tvariables\x12)\n" +
+	"\x10secret_variables\x18\b \x03(\tR\x0fsecretVariables\x129\n" +
+	"\n" +
+	"changed_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tchangedAt\x12\x19\n" +
+	"\bitem_ids\x18\n" +
+	" \x03(\tR\aitemIds\">\n" +
+	"\x17ListEnvironmentsRequest\x12#\n" +
+	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\"W\n" +
+	"\x18ListEnvironmentsResponse\x12;\n" +
+	"\fenvironments\x18\x01 \x03(\v2\x17.wi.core.v1.EnvironmentR\fenvironments\"\xc3\x02\n" +
+	"\x15PutEnvironmentRequest\x12#\n" +
+	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
+	"\x06create\x18\x03 \x01(\bR\x06create\x12+\n" +
+	"\x11expected_revision\x18\x04 \x01(\rR\x10expectedRevision\x12%\n" +
+	"\vdescription\x18\x05 \x01(\tH\x00R\vdescription\x88\x01\x01\x12(\n" +
+	"\rmin_isolation\x18\x06 \x01(\tH\x01R\fminIsolation\x88\x01\x01\x12#\n" +
+	"\rreplace_hosts\x18\a \x01(\bR\freplaceHosts\x12\x14\n" +
+	"\x05hosts\x18\b \x03(\tR\x05hostsB\x0e\n" +
+	"\f_descriptionB\x10\n" +
+	"\x0e_min_isolation\"S\n" +
+	"\x16PutEnvironmentResponse\x129\n" +
+	"\venvironment\x18\x01 \x01(\v2\x17.wi.core.v1.EnvironmentR\venvironment\"S\n" +
+	"\x18DeleteEnvironmentRequest\x12#\n" +
+	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\x1b\n" +
+	"\x19DeleteEnvironmentResponse*\xa4\x01\n" +
 	"\bSyncMode\x12\x19\n" +
 	"\x15SYNC_MODE_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16SYNC_MODE_FAST_FORWARD\x10\x01\x12\x13\n" +
@@ -3434,7 +3936,7 @@ const file_wi_core_v1_repositories_proto_rawDesc = "" +
 	"SetupTrust\x12\x1b\n" +
 	"\x17SETUP_TRUST_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11SETUP_TRUST_NEVER\x10\x01\x12\x16\n" +
-	"\x12SETUP_TRUST_ALWAYS\x10\x022\xa4\x11\n" +
+	"\x12SETUP_TRUST_ALWAYS\x10\x022\xc3\x13\n" +
 	"\x11RepositoryService\x12b\n" +
 	"\x10ListRepositories\x12#.wi.core.v1.ListRepositoriesRequest\x1a$.wi.core.v1.ListRepositoriesResponse\"\x03\x90\x02\x01\x12Y\n" +
 	"\rGetRepository\x12 .wi.core.v1.GetRepositoryRequest\x1a!.wi.core.v1.GetRepositoryResponse\"\x03\x90\x02\x01\x12T\n" +
@@ -3456,7 +3958,10 @@ const file_wi_core_v1_repositories_proto_rawDesc = "" +
 	"\x11PutRepositoryFile\x12$.wi.core.v1.PutRepositoryFileRequest\x1a%.wi.core.v1.PutRepositoryFileResponse\x12i\n" +
 	"\x14DeleteRepositoryFile\x12'.wi.core.v1.DeleteRepositoryFileRequest\x1a(.wi.core.v1.DeleteRepositoryFileResponse\x12\\\n" +
 	"\x0eGetEnvironment\x12!.wi.core.v1.GetEnvironmentRequest\x1a\".wi.core.v1.GetEnvironmentResponse\"\x03\x90\x02\x01\x12`\n" +
-	"\x11UpdateEnvironment\x12$.wi.core.v1.UpdateEnvironmentRequest\x1a%.wi.core.v1.UpdateEnvironmentResponse\x12q\n" +
+	"\x11UpdateEnvironment\x12$.wi.core.v1.UpdateEnvironmentRequest\x1a%.wi.core.v1.UpdateEnvironmentResponse\x12b\n" +
+	"\x10ListEnvironments\x12#.wi.core.v1.ListEnvironmentsRequest\x1a$.wi.core.v1.ListEnvironmentsResponse\"\x03\x90\x02\x01\x12W\n" +
+	"\x0ePutEnvironment\x12!.wi.core.v1.PutEnvironmentRequest\x1a\".wi.core.v1.PutEnvironmentResponse\x12`\n" +
+	"\x11DeleteEnvironment\x12$.wi.core.v1.DeleteEnvironmentRequest\x1a%.wi.core.v1.DeleteEnvironmentResponse\x12q\n" +
 	"\x15SearchRepositoryFiles\x12(.wi.core.v1.SearchRepositoryFilesRequest\x1a).wi.core.v1.SearchRepositoryFilesResponse\"\x03\x90\x02\x01B0Z.github.com/regb/workitem/gen/wi/core/v1;corev1b\x06proto3"
 
 var (
@@ -3472,7 +3977,7 @@ func file_wi_core_v1_repositories_proto_rawDescGZIP() []byte {
 }
 
 var file_wi_core_v1_repositories_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_wi_core_v1_repositories_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
+var file_wi_core_v1_repositories_proto_msgTypes = make([]protoimpl.MessageInfo, 60)
 var file_wi_core_v1_repositories_proto_goTypes = []any{
 	(SyncMode)(0),                          // 0: wi.core.v1.SyncMode
 	(SetupTrust)(0),                        // 1: wi.core.v1.SetupTrust
@@ -3529,24 +4034,31 @@ var file_wi_core_v1_repositories_proto_goTypes = []any{
 	(*UpdateEnvironmentResponse)(nil),      // 52: wi.core.v1.UpdateEnvironmentResponse
 	(*SearchRepositoryFilesRequest)(nil),   // 53: wi.core.v1.SearchRepositoryFilesRequest
 	(*SearchRepositoryFilesResponse)(nil),  // 54: wi.core.v1.SearchRepositoryFilesResponse
-	(*timestamppb.Timestamp)(nil),          // 55: google.protobuf.Timestamp
-	(*Job)(nil),                            // 56: wi.core.v1.Job
+	(*Environment)(nil),                    // 55: wi.core.v1.Environment
+	(*ListEnvironmentsRequest)(nil),        // 56: wi.core.v1.ListEnvironmentsRequest
+	(*ListEnvironmentsResponse)(nil),       // 57: wi.core.v1.ListEnvironmentsResponse
+	(*PutEnvironmentRequest)(nil),          // 58: wi.core.v1.PutEnvironmentRequest
+	(*PutEnvironmentResponse)(nil),         // 59: wi.core.v1.PutEnvironmentResponse
+	(*DeleteEnvironmentRequest)(nil),       // 60: wi.core.v1.DeleteEnvironmentRequest
+	(*DeleteEnvironmentResponse)(nil),      // 61: wi.core.v1.DeleteEnvironmentResponse
+	(*timestamppb.Timestamp)(nil),          // 62: google.protobuf.Timestamp
+	(*Job)(nil),                            // 63: wi.core.v1.Job
 }
 var file_wi_core_v1_repositories_proto_depIdxs = []int32{
 	2,  // 0: wi.core.v1.Repository.upstream:type_name -> wi.core.v1.Upstream
-	55, // 1: wi.core.v1.Repository.created_at:type_name -> google.protobuf.Timestamp
+	62, // 1: wi.core.v1.Repository.created_at:type_name -> google.protobuf.Timestamp
 	3,  // 2: wi.core.v1.ListRepositoriesResponse.repositories:type_name -> wi.core.v1.Repository
 	3,  // 3: wi.core.v1.GetRepositoryResponse.repository:type_name -> wi.core.v1.Repository
 	3,  // 4: wi.core.v1.AddRepositoryResponse.repository:type_name -> wi.core.v1.Repository
-	56, // 5: wi.core.v1.AddRepositoryResponse.job:type_name -> wi.core.v1.Job
+	63, // 5: wi.core.v1.AddRepositoryResponse.job:type_name -> wi.core.v1.Job
 	3,  // 6: wi.core.v1.RenameRepositoryResponse.repository:type_name -> wi.core.v1.Repository
 	3,  // 7: wi.core.v1.ArchiveRepositoryResponse.repository:type_name -> wi.core.v1.Repository
 	3,  // 8: wi.core.v1.RestoreRepositoryResponse.repository:type_name -> wi.core.v1.Repository
 	3,  // 9: wi.core.v1.SetUpstreamResponse.repository:type_name -> wi.core.v1.Repository
-	55, // 10: wi.core.v1.GetRepositoryStatusResponse.fetched_at:type_name -> google.protobuf.Timestamp
+	62, // 10: wi.core.v1.GetRepositoryStatusResponse.fetched_at:type_name -> google.protobuf.Timestamp
 	0,  // 11: wi.core.v1.SyncRepositoryRequest.mode:type_name -> wi.core.v1.SyncMode
-	56, // 12: wi.core.v1.SyncRepositoryResponse.job:type_name -> wi.core.v1.Job
-	56, // 13: wi.core.v1.IntegrateItemResponse.job:type_name -> wi.core.v1.Job
+	63, // 12: wi.core.v1.SyncRepositoryResponse.job:type_name -> wi.core.v1.Job
+	63, // 13: wi.core.v1.IntegrateItemResponse.job:type_name -> wi.core.v1.Job
 	24, // 14: wi.core.v1.SettingValue.list_value:type_name -> wi.core.v1.StringList
 	25, // 15: wi.core.v1.RepositorySetting.effective:type_name -> wi.core.v1.SettingValue
 	26, // 16: wi.core.v1.GetRepositorySettingsResponse.settings:type_name -> wi.core.v1.RepositorySetting
@@ -3555,66 +4067,75 @@ var file_wi_core_v1_repositories_proto_depIdxs = []int32{
 	33, // 19: wi.core.v1.GetCheckoutSetupResponse.setup:type_name -> wi.core.v1.CheckoutSetup
 	33, // 20: wi.core.v1.UpdateCheckoutSetupRequest.setup:type_name -> wi.core.v1.CheckoutSetup
 	33, // 21: wi.core.v1.UpdateCheckoutSetupResponse.setup:type_name -> wi.core.v1.CheckoutSetup
-	55, // 22: wi.core.v1.RepositoryFile.modified_at:type_name -> google.protobuf.Timestamp
+	62, // 22: wi.core.v1.RepositoryFile.modified_at:type_name -> google.protobuf.Timestamp
 	38, // 23: wi.core.v1.ListRepositoryFilesResponse.files:type_name -> wi.core.v1.RepositoryFile
 	38, // 24: wi.core.v1.ReadRepositoryFileResponse.file:type_name -> wi.core.v1.RepositoryFile
 	38, // 25: wi.core.v1.PutRepositoryFileResponse.file:type_name -> wi.core.v1.RepositoryFile
-	55, // 26: wi.core.v1.StaleAgent.started_at:type_name -> google.protobuf.Timestamp
+	62, // 26: wi.core.v1.StaleAgent.started_at:type_name -> google.protobuf.Timestamp
 	47, // 27: wi.core.v1.GetEnvironmentResponse.variables:type_name -> wi.core.v1.EnvironmentVariable
-	55, // 28: wi.core.v1.GetEnvironmentResponse.changed_at:type_name -> google.protobuf.Timestamp
+	62, // 28: wi.core.v1.GetEnvironmentResponse.changed_at:type_name -> google.protobuf.Timestamp
 	48, // 29: wi.core.v1.GetEnvironmentResponse.stale_agents:type_name -> wi.core.v1.StaleAgent
 	47, // 30: wi.core.v1.UpdateEnvironmentRequest.set:type_name -> wi.core.v1.EnvironmentVariable
 	47, // 31: wi.core.v1.UpdateEnvironmentResponse.variables:type_name -> wi.core.v1.EnvironmentVariable
 	48, // 32: wi.core.v1.UpdateEnvironmentResponse.stale_agents:type_name -> wi.core.v1.StaleAgent
-	4,  // 33: wi.core.v1.RepositoryService.ListRepositories:input_type -> wi.core.v1.ListRepositoriesRequest
-	6,  // 34: wi.core.v1.RepositoryService.GetRepository:input_type -> wi.core.v1.GetRepositoryRequest
-	8,  // 35: wi.core.v1.RepositoryService.AddRepository:input_type -> wi.core.v1.AddRepositoryRequest
-	10, // 36: wi.core.v1.RepositoryService.RenameRepository:input_type -> wi.core.v1.RenameRepositoryRequest
-	12, // 37: wi.core.v1.RepositoryService.ArchiveRepository:input_type -> wi.core.v1.ArchiveRepositoryRequest
-	14, // 38: wi.core.v1.RepositoryService.RestoreRepository:input_type -> wi.core.v1.RestoreRepositoryRequest
-	16, // 39: wi.core.v1.RepositoryService.SetUpstream:input_type -> wi.core.v1.SetUpstreamRequest
-	18, // 40: wi.core.v1.RepositoryService.GetRepositoryStatus:input_type -> wi.core.v1.GetRepositoryStatusRequest
-	20, // 41: wi.core.v1.RepositoryService.SyncRepository:input_type -> wi.core.v1.SyncRepositoryRequest
-	22, // 42: wi.core.v1.RepositoryService.IntegrateItem:input_type -> wi.core.v1.IntegrateItemRequest
-	27, // 43: wi.core.v1.RepositoryService.GetRepositorySettings:input_type -> wi.core.v1.GetRepositorySettingsRequest
-	29, // 44: wi.core.v1.RepositoryService.SetRepositorySetting:input_type -> wi.core.v1.SetRepositorySettingRequest
-	31, // 45: wi.core.v1.RepositoryService.UnsetRepositorySetting:input_type -> wi.core.v1.UnsetRepositorySettingRequest
-	34, // 46: wi.core.v1.RepositoryService.GetCheckoutSetup:input_type -> wi.core.v1.GetCheckoutSetupRequest
-	36, // 47: wi.core.v1.RepositoryService.UpdateCheckoutSetup:input_type -> wi.core.v1.UpdateCheckoutSetupRequest
-	39, // 48: wi.core.v1.RepositoryService.ListRepositoryFiles:input_type -> wi.core.v1.ListRepositoryFilesRequest
-	41, // 49: wi.core.v1.RepositoryService.ReadRepositoryFile:input_type -> wi.core.v1.ReadRepositoryFileRequest
-	43, // 50: wi.core.v1.RepositoryService.PutRepositoryFile:input_type -> wi.core.v1.PutRepositoryFileRequest
-	45, // 51: wi.core.v1.RepositoryService.DeleteRepositoryFile:input_type -> wi.core.v1.DeleteRepositoryFileRequest
-	49, // 52: wi.core.v1.RepositoryService.GetEnvironment:input_type -> wi.core.v1.GetEnvironmentRequest
-	51, // 53: wi.core.v1.RepositoryService.UpdateEnvironment:input_type -> wi.core.v1.UpdateEnvironmentRequest
-	53, // 54: wi.core.v1.RepositoryService.SearchRepositoryFiles:input_type -> wi.core.v1.SearchRepositoryFilesRequest
-	5,  // 55: wi.core.v1.RepositoryService.ListRepositories:output_type -> wi.core.v1.ListRepositoriesResponse
-	7,  // 56: wi.core.v1.RepositoryService.GetRepository:output_type -> wi.core.v1.GetRepositoryResponse
-	9,  // 57: wi.core.v1.RepositoryService.AddRepository:output_type -> wi.core.v1.AddRepositoryResponse
-	11, // 58: wi.core.v1.RepositoryService.RenameRepository:output_type -> wi.core.v1.RenameRepositoryResponse
-	13, // 59: wi.core.v1.RepositoryService.ArchiveRepository:output_type -> wi.core.v1.ArchiveRepositoryResponse
-	15, // 60: wi.core.v1.RepositoryService.RestoreRepository:output_type -> wi.core.v1.RestoreRepositoryResponse
-	17, // 61: wi.core.v1.RepositoryService.SetUpstream:output_type -> wi.core.v1.SetUpstreamResponse
-	19, // 62: wi.core.v1.RepositoryService.GetRepositoryStatus:output_type -> wi.core.v1.GetRepositoryStatusResponse
-	21, // 63: wi.core.v1.RepositoryService.SyncRepository:output_type -> wi.core.v1.SyncRepositoryResponse
-	23, // 64: wi.core.v1.RepositoryService.IntegrateItem:output_type -> wi.core.v1.IntegrateItemResponse
-	28, // 65: wi.core.v1.RepositoryService.GetRepositorySettings:output_type -> wi.core.v1.GetRepositorySettingsResponse
-	30, // 66: wi.core.v1.RepositoryService.SetRepositorySetting:output_type -> wi.core.v1.SetRepositorySettingResponse
-	32, // 67: wi.core.v1.RepositoryService.UnsetRepositorySetting:output_type -> wi.core.v1.UnsetRepositorySettingResponse
-	35, // 68: wi.core.v1.RepositoryService.GetCheckoutSetup:output_type -> wi.core.v1.GetCheckoutSetupResponse
-	37, // 69: wi.core.v1.RepositoryService.UpdateCheckoutSetup:output_type -> wi.core.v1.UpdateCheckoutSetupResponse
-	40, // 70: wi.core.v1.RepositoryService.ListRepositoryFiles:output_type -> wi.core.v1.ListRepositoryFilesResponse
-	42, // 71: wi.core.v1.RepositoryService.ReadRepositoryFile:output_type -> wi.core.v1.ReadRepositoryFileResponse
-	44, // 72: wi.core.v1.RepositoryService.PutRepositoryFile:output_type -> wi.core.v1.PutRepositoryFileResponse
-	46, // 73: wi.core.v1.RepositoryService.DeleteRepositoryFile:output_type -> wi.core.v1.DeleteRepositoryFileResponse
-	50, // 74: wi.core.v1.RepositoryService.GetEnvironment:output_type -> wi.core.v1.GetEnvironmentResponse
-	52, // 75: wi.core.v1.RepositoryService.UpdateEnvironment:output_type -> wi.core.v1.UpdateEnvironmentResponse
-	54, // 76: wi.core.v1.RepositoryService.SearchRepositoryFiles:output_type -> wi.core.v1.SearchRepositoryFilesResponse
-	55, // [55:77] is the sub-list for method output_type
-	33, // [33:55] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	62, // 33: wi.core.v1.Environment.changed_at:type_name -> google.protobuf.Timestamp
+	55, // 34: wi.core.v1.ListEnvironmentsResponse.environments:type_name -> wi.core.v1.Environment
+	55, // 35: wi.core.v1.PutEnvironmentResponse.environment:type_name -> wi.core.v1.Environment
+	4,  // 36: wi.core.v1.RepositoryService.ListRepositories:input_type -> wi.core.v1.ListRepositoriesRequest
+	6,  // 37: wi.core.v1.RepositoryService.GetRepository:input_type -> wi.core.v1.GetRepositoryRequest
+	8,  // 38: wi.core.v1.RepositoryService.AddRepository:input_type -> wi.core.v1.AddRepositoryRequest
+	10, // 39: wi.core.v1.RepositoryService.RenameRepository:input_type -> wi.core.v1.RenameRepositoryRequest
+	12, // 40: wi.core.v1.RepositoryService.ArchiveRepository:input_type -> wi.core.v1.ArchiveRepositoryRequest
+	14, // 41: wi.core.v1.RepositoryService.RestoreRepository:input_type -> wi.core.v1.RestoreRepositoryRequest
+	16, // 42: wi.core.v1.RepositoryService.SetUpstream:input_type -> wi.core.v1.SetUpstreamRequest
+	18, // 43: wi.core.v1.RepositoryService.GetRepositoryStatus:input_type -> wi.core.v1.GetRepositoryStatusRequest
+	20, // 44: wi.core.v1.RepositoryService.SyncRepository:input_type -> wi.core.v1.SyncRepositoryRequest
+	22, // 45: wi.core.v1.RepositoryService.IntegrateItem:input_type -> wi.core.v1.IntegrateItemRequest
+	27, // 46: wi.core.v1.RepositoryService.GetRepositorySettings:input_type -> wi.core.v1.GetRepositorySettingsRequest
+	29, // 47: wi.core.v1.RepositoryService.SetRepositorySetting:input_type -> wi.core.v1.SetRepositorySettingRequest
+	31, // 48: wi.core.v1.RepositoryService.UnsetRepositorySetting:input_type -> wi.core.v1.UnsetRepositorySettingRequest
+	34, // 49: wi.core.v1.RepositoryService.GetCheckoutSetup:input_type -> wi.core.v1.GetCheckoutSetupRequest
+	36, // 50: wi.core.v1.RepositoryService.UpdateCheckoutSetup:input_type -> wi.core.v1.UpdateCheckoutSetupRequest
+	39, // 51: wi.core.v1.RepositoryService.ListRepositoryFiles:input_type -> wi.core.v1.ListRepositoryFilesRequest
+	41, // 52: wi.core.v1.RepositoryService.ReadRepositoryFile:input_type -> wi.core.v1.ReadRepositoryFileRequest
+	43, // 53: wi.core.v1.RepositoryService.PutRepositoryFile:input_type -> wi.core.v1.PutRepositoryFileRequest
+	45, // 54: wi.core.v1.RepositoryService.DeleteRepositoryFile:input_type -> wi.core.v1.DeleteRepositoryFileRequest
+	49, // 55: wi.core.v1.RepositoryService.GetEnvironment:input_type -> wi.core.v1.GetEnvironmentRequest
+	51, // 56: wi.core.v1.RepositoryService.UpdateEnvironment:input_type -> wi.core.v1.UpdateEnvironmentRequest
+	56, // 57: wi.core.v1.RepositoryService.ListEnvironments:input_type -> wi.core.v1.ListEnvironmentsRequest
+	58, // 58: wi.core.v1.RepositoryService.PutEnvironment:input_type -> wi.core.v1.PutEnvironmentRequest
+	60, // 59: wi.core.v1.RepositoryService.DeleteEnvironment:input_type -> wi.core.v1.DeleteEnvironmentRequest
+	53, // 60: wi.core.v1.RepositoryService.SearchRepositoryFiles:input_type -> wi.core.v1.SearchRepositoryFilesRequest
+	5,  // 61: wi.core.v1.RepositoryService.ListRepositories:output_type -> wi.core.v1.ListRepositoriesResponse
+	7,  // 62: wi.core.v1.RepositoryService.GetRepository:output_type -> wi.core.v1.GetRepositoryResponse
+	9,  // 63: wi.core.v1.RepositoryService.AddRepository:output_type -> wi.core.v1.AddRepositoryResponse
+	11, // 64: wi.core.v1.RepositoryService.RenameRepository:output_type -> wi.core.v1.RenameRepositoryResponse
+	13, // 65: wi.core.v1.RepositoryService.ArchiveRepository:output_type -> wi.core.v1.ArchiveRepositoryResponse
+	15, // 66: wi.core.v1.RepositoryService.RestoreRepository:output_type -> wi.core.v1.RestoreRepositoryResponse
+	17, // 67: wi.core.v1.RepositoryService.SetUpstream:output_type -> wi.core.v1.SetUpstreamResponse
+	19, // 68: wi.core.v1.RepositoryService.GetRepositoryStatus:output_type -> wi.core.v1.GetRepositoryStatusResponse
+	21, // 69: wi.core.v1.RepositoryService.SyncRepository:output_type -> wi.core.v1.SyncRepositoryResponse
+	23, // 70: wi.core.v1.RepositoryService.IntegrateItem:output_type -> wi.core.v1.IntegrateItemResponse
+	28, // 71: wi.core.v1.RepositoryService.GetRepositorySettings:output_type -> wi.core.v1.GetRepositorySettingsResponse
+	30, // 72: wi.core.v1.RepositoryService.SetRepositorySetting:output_type -> wi.core.v1.SetRepositorySettingResponse
+	32, // 73: wi.core.v1.RepositoryService.UnsetRepositorySetting:output_type -> wi.core.v1.UnsetRepositorySettingResponse
+	35, // 74: wi.core.v1.RepositoryService.GetCheckoutSetup:output_type -> wi.core.v1.GetCheckoutSetupResponse
+	37, // 75: wi.core.v1.RepositoryService.UpdateCheckoutSetup:output_type -> wi.core.v1.UpdateCheckoutSetupResponse
+	40, // 76: wi.core.v1.RepositoryService.ListRepositoryFiles:output_type -> wi.core.v1.ListRepositoryFilesResponse
+	42, // 77: wi.core.v1.RepositoryService.ReadRepositoryFile:output_type -> wi.core.v1.ReadRepositoryFileResponse
+	44, // 78: wi.core.v1.RepositoryService.PutRepositoryFile:output_type -> wi.core.v1.PutRepositoryFileResponse
+	46, // 79: wi.core.v1.RepositoryService.DeleteRepositoryFile:output_type -> wi.core.v1.DeleteRepositoryFileResponse
+	50, // 80: wi.core.v1.RepositoryService.GetEnvironment:output_type -> wi.core.v1.GetEnvironmentResponse
+	52, // 81: wi.core.v1.RepositoryService.UpdateEnvironment:output_type -> wi.core.v1.UpdateEnvironmentResponse
+	57, // 82: wi.core.v1.RepositoryService.ListEnvironments:output_type -> wi.core.v1.ListEnvironmentsResponse
+	59, // 83: wi.core.v1.RepositoryService.PutEnvironment:output_type -> wi.core.v1.PutEnvironmentResponse
+	61, // 84: wi.core.v1.RepositoryService.DeleteEnvironment:output_type -> wi.core.v1.DeleteEnvironmentResponse
+	54, // 85: wi.core.v1.RepositoryService.SearchRepositoryFiles:output_type -> wi.core.v1.SearchRepositoryFilesResponse
+	61, // [61:86] is the sub-list for method output_type
+	36, // [36:61] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_repositories_proto_init() }
@@ -3629,13 +4150,14 @@ func file_wi_core_v1_repositories_proto_init() {
 		(*SettingValue_IntValue)(nil),
 		(*SettingValue_ListValue)(nil),
 	}
+	file_wi_core_v1_repositories_proto_msgTypes[56].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_repositories_proto_rawDesc), len(file_wi_core_v1_repositories_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   53,
+			NumMessages:   60,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

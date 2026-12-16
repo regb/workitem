@@ -178,6 +178,8 @@ type App struct {
 	AttentionActivityReader        func(context.Context, string) (AttentionActivity, error)
 	// RepositoryEnvironment reads a repository's environment variables.
 	RepositoryEnvironment func(context.Context, string) ([]model.EnvVar, error)
+	// NamedEnvironment reads one of a repository's named environments.
+	NamedEnvironment func(ctx context.Context, repositoryID, name string) (model.RepositoryEnvironment, error)
 	// Leases is the coordinator's controller lease table; nil disables
 	// single-controller enforcement.
 	Leases ControlLeases

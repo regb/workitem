@@ -218,6 +218,9 @@ var procedures = map[string]procedure{
 	c.RepositoryServiceDeleteRepositoryFileProcedure:   changeRepo,
 	c.RepositoryServiceGetEnvironmentProcedure:         readRepo,
 	c.RepositoryServiceUpdateEnvironmentProcedure:      changeRepo,
+	c.RepositoryServiceListEnvironmentsProcedure:       readRepo,
+	c.RepositoryServicePutEnvironmentProcedure:         changeRepo,
+	c.RepositoryServiceDeleteEnvironmentProcedure:      changeRepo,
 
 	// Agent profiles.
 	c.AgentProfileServiceListAgentProfilesProcedure:      noItem,

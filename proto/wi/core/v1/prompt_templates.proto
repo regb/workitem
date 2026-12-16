@@ -63,6 +63,9 @@ message RenderedPromptTemplate {
   // placement is the placement profile the template's items are created
   // with, unless the creation names one.
   string placement = 11;
+  // environment is the repository environment the template's items are
+  // created with, unless the creation names one.
+  string environment = 12;
 }
 
 // PromptRenderSource identifies a template as read at rendering time.

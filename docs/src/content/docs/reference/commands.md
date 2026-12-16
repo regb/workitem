@@ -63,8 +63,9 @@ Single-repository commands default to the current item's registered repository w
 | `wi repo settings set [NAME] plugins.PLUGIN.OPTION VALUE` | Set a registered repository-scoped option through the daemon |
 | `wi repo settings unset [NAME] plugins.PLUGIN.OPTION` | Remove an override and restore global/default inheritance |
 | `wi repo files list\|add\|cat\|remove [NAME] [PATH]` | Manage untracked files, such as a `.env`, that Wi copies into each checkout |
-| `wi repo env list\|set\|unset [NAME] [KEY=VALUE...\|KEY]` | Manage a repository's environment variables, set for the agents and setup commands Wi starts |
-| `wi repo env set KEY --secret NAME` | Make a repository variable refer to a stored secret, whose value only the processes Wi starts get |
+| `wi env [list\|show\|set\|unset] [--env NAME \| --place PROFILE] [--repo REPO] [KEY=VALUE...\|KEY]` | Manage the environments set for the processes Wi starts for items: a repository's default, a named one, or a placement profile's |
+| `wi env set KEY --secret NAME` | Make a variable refer to a stored secret, whose value only the processes Wi starts get |
+| `wi env create\|edit\|remove NAME [--description TEXT] [--isolation LEVEL] [--host HOST]...` | Manage a repository's named environments, given to items with `wi new --env` or `wi edit --env` |
 | `wi repo upstream [NAME] URL [--branch BRANCH]` | Edit origin and integration branch tracking in Git; `--clear` removes tracking but keeps origin |
 | `wi repo status [NAME] [--fetch]` | Inspect cached ahead/behind history, optionally fetching without integrating |
 | `wi repo sync [NAME]` | Fetch and fast-forward integration, refusing divergence; defaults to the current item’s repository |

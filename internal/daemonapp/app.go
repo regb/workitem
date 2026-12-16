@@ -92,6 +92,10 @@ func withClient(ctx context.Context, local *coordinator.Client, paths xdg.Paths,
 		result, err := local.RepositoryEnvironment(ctx, id)
 		return result.Environment.Vars, err
 	}
+	a.NamedEnvironment = func(ctx context.Context, id, name string) (model.RepositoryEnvironment, error) {
+		result, err := local.NamedEnvironment(ctx, id, name)
+		return result.Environment, err
+	}
 	host.ReadRepository = func(ctx context.Context, id string) (model.RepositorySettings, error) {
 		result, err := local.RepositorySettings(ctx, id)
 		return result.Settings, err

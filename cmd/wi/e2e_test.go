@@ -747,12 +747,25 @@ func TestCLIRelayedEndToEnd(t *testing.T) {
 	f.idle(item)
 }
 
-// A profile's --env reaches the commands of items a template places with it.
+// A profile's environment (wi env --place) reaches the commands of items a
+// template places with it, and survives the profile being put again; a
+// template's named environment applies over the repository's default.
 func TestCLIPlacementEnvironmentEndToEnd(t *testing.T) {
 	f := newBinaryFixture(t)
 	var added v1.AddRepositoryResponse
 	f.json(&added, "repo", "add", "placed-env", "--from", f.source, "--local")
-	f.run("placement", "profile", "add", "reviewer", "--env", "GH_CONFIG_DIR=/bot/gh", "--env", "EMPTY=")
+	f.run("placement", "profile", "add", "reviewer")
+	f.run("env", "set", "--place", "reviewer", "GH_CONFIG_DIR=/bot/gh", "EMPTY=")
+	f.run("placement", "profile", "put", "reviewer", "--label", "Reviews")
+	if out := string(f.run("env", "show", "--place", "reviewer")); !strings.Contains(out, "GH_CONFIG_DIR=[redacted]") {
+		t.Fatalf("placement environment:\n%s", out)
+	}
+	f.run("env", "set", "--repo", added.Repository.Id, "STAGE=dev", "PORT=1")
+	f.run("env", "create", "review", "--repo", added.Repository.Id, "--description", "reviews")
+	f.run("env", "set", "--env", "review", "--repo", added.Repository.Id, "STAGE=review")
+	if out := string(f.run("env", "list", "--repo", added.Repository.Id)); !strings.Contains(out, "review — reviews") || !strings.Contains(out, "variables: STAGE") {
+		t.Fatalf("env list:\n%s", out)
+	}
 	var listed v1.ListPlacementProfilesResponse
 	f.json(&listed, "placement", "profile", "list")
 	found := false
@@ -765,7 +778,7 @@ func TestCLIPlacementEnvironmentEndToEnd(t *testing.T) {
 		t.Fatal(listed.String())
 	}
 	template := filepath.Join(f.root, "review.md")
-	if err := os.WriteFile(template, []byte("---\ntitle: Placed review\nplacement: reviewer\n---\nReview.\n"), 0o600); err != nil {
+	if err := os.WriteFile(template, []byte("---\ntitle: Placed review\nplacement: reviewer\nenvironment: review\n---\nReview.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	f.run("prompt", "add", "placed-review", "--file", template)
@@ -775,20 +788,26 @@ func TestCLIPlacementEnvironmentEndToEnd(t *testing.T) {
 	f.idle(item)
 	var shown v1.GetItemResponse
 	f.json(&shown, "show", item)
-	if shown.Item.Checkout.Claim.GetPlacement().GetProfile() != "reviewer" {
+	if shown.Item.Checkout.Claim.GetPlacement().GetProfile() != "reviewer" || shown.Item.Environment != "review" {
 		t.Fatal(shown.String())
 	}
-	running, err := f.clients.Workspaces.RunCommand(t.Context(), connect.NewRequest(&v1.RunCommandRequest{ItemId: item, Command: `echo "gh=$GH_CONFIG_DIR"`, TimeoutSeconds: 10}))
+	if out := string(f.run("show", item)); !strings.Contains(out, "Environment: review (chosen by user:operator)") {
+		t.Fatalf("show:\n%s", out)
+	}
+	if out := string(f.run("events", item)); !strings.Contains(out, "environment.delivered") {
+		t.Fatalf("events:\n%s", out)
+	}
+	running, err := f.clients.Workspaces.RunCommand(t.Context(), connect.NewRequest(&v1.RunCommandRequest{ItemId: item, Command: `echo "gh=$GH_CONFIG_DIR stage=$STAGE port=$PORT"`, TimeoutSeconds: 10}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if job := apitest.Wait(t, f.clients, running.Msg.Job); !strings.Contains(job.LogTail, "gh=/bot/gh") {
+	if job := apitest.Wait(t, f.clients, running.Msg.Job); !strings.Contains(job.LogTail, "gh=/bot/gh stage=review port=1") {
 		t.Fatal(job.String())
 	}
 }
 
 // Secrets are set from standard input and listed without values; a
-// profile's --env-secret gives their values to the agents it places, TUI or
+// profile's environment gives their values to the agents it places, TUI or
 // headless, and nothing the CLI shows, nor the tmux session, holds one.
 func TestCLISecretsEndToEnd(t *testing.T) {
 	for _, mode := range []string{"headless", "tui"} {
@@ -806,7 +825,8 @@ func testCLISecrets(t *testing.T, mode string) {
 	value := fmt.Sprintf("sk-ant-oat01-e2e-%s-%d", mode, time.Now().UnixNano())
 	var added v1.AddRepositoryResponse
 	f.json(&added, "repo", "add", "secrets", "--from", f.source, "--local")
-	f.run("placement", "profile", "add", "keyed", "--env-secret", "LOGIN_TOKEN=login")
+	f.run("placement", "profile", "add", "keyed")
+	f.run("env", "set", "--place", "keyed", "LOGIN_TOKEN", "--secret", "login")
 	var listed v1.ListPlacementProfilesResponse
 	f.json(&listed, "placement", "profile", "list")
 	if !strings.Contains(listed.String(), "LOGIN_TOKEN") || !strings.Contains(string(f.run("placement", "profile", "list")), "login") {
@@ -913,16 +933,16 @@ func testCLIRepositorySecret(t *testing.T, mode string) {
 	var added v1.AddRepositoryResponse
 	f.json(&added, "repo", "add", "envsecret", "--from", f.source, "--local")
 	repo := added.Repository.Id
-	f.run("repo", "env", "set", "--repo", repo, "PLAIN=visible")
-	f.run("repo", "env", "set", "--repo", repo, "GH_TOKEN", "--secret", "github")
-	if out, err := f.command("repo", "env", "set", "--repo", repo, "A=1", "--secret", "github"); err == nil {
+	f.run("env", "set", "--repo", repo, "PLAIN=visible")
+	f.run("env", "set", "--repo", repo, "GH_TOKEN", "--secret", "github")
+	if out, err := f.command("env", "set", "--repo", repo, "A=1", "--secret", "github"); err == nil {
 		t.Fatalf("--secret with KEY=VALUE accepted:\n%s", out)
 	}
-	if out := string(f.run("repo", "env", "list", "--repo", repo)); !strings.Contains(out, "GH_TOKEN -> secret github") || !strings.Contains(out, "PLAIN=[redacted]") {
+	if out := string(f.run("env", "show", "--repo", repo)); !strings.Contains(out, "GH_TOKEN -> secret github") || !strings.Contains(out, "PLAIN=[redacted]") {
 		t.Fatalf("list:\n%s", out)
 	}
 	var environment v1.GetEnvironmentResponse
-	f.json(&environment, "repo", "env", "list", "--repo", repo, "--show-values")
+	f.json(&environment, "env", "show", "--repo", repo, "--show-values")
 	if len(environment.Variables) != 2 || environment.Variables[1].Secret != "github" || environment.Variables[1].Value != "" {
 		t.Fatal(environment.String())
 	}
@@ -946,7 +966,7 @@ func testCLIRepositorySecret(t *testing.T, mode string) {
 	if text := history.Msg.String(); !strings.Contains(text, "GH_TOKEN="+value) || !strings.Contains(text, "PLAIN=visible") {
 		t.Fatalf("the agent's environment lacks the variables:\n%s", text)
 	}
-	for _, args := range [][]string{{"show", item, "--json"}, {"events", item, "--json"}, {"repo", "env", "list", "--repo", repo, "--show-values", "--json"}} {
+	for _, args := range [][]string{{"show", item, "--json"}, {"events", item, "--json"}, {"env", "show", "--repo", repo, "--show-values", "--json"}} {
 		if out := string(f.run(args...)); strings.Contains(out, value) {
 			t.Fatalf("wi %v shows the value:\n%s", args, out)
 		}

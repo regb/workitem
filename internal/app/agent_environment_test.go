@@ -207,7 +207,8 @@ func TestAgentRuntimeEnvironmentSkipsEnvrcWhereARepositoryTurnsLoadingOff(t *tes
 	}
 }
 
-func TestAgentRuntimeEnvironmentSetsTheRepositoryVariablesBeforeDirenv(t *testing.T) {
+// The repository's variables apply over what a plugin (direnv) sets.
+func TestAgentRuntimeEnvironmentSetsTheRepositoryVariablesOverDirenv(t *testing.T) {
 	repository := "01KZYHGDCECSFS4BJ2SNTQP49V"
 	path := t.TempDir()
 	d := &runtimeDirenv{status: direnvpkg.Status{Found: true, Allowed: true, RCPath: path + "/.envrc"}, env: map[string]string{"PORT": "from-envrc"}}
@@ -218,26 +219,27 @@ func TestAgentRuntimeEnvironmentSetsTheRepositoryVariablesBeforeDirenv(t *testin
 		return []model.EnvVar{{Key: "DATABASE_URL", Value: "postgres://db"}, {Key: "PORT", Value: "8080"}}, nil
 	}}
 	env, _, _, err := a.agentRuntimeEnvironment(context.Background(), withRepository(claimedManifest(path), repository), agent.ModeHeadless)
-	if err != nil || env["DATABASE_URL"] != "postgres://db" || env["PORT"] != "from-envrc" {
+	if err != nil || env["DATABASE_URL"] != "postgres://db" || env["PORT"] != "8080" {
 		t.Fatalf("env=%v err=%v", env, err)
 	}
 }
 
-// The placement's variables apply over direnv and the repository's.
-func TestAgentRuntimeEnvironmentSetsThePlacementVariablesLast(t *testing.T) {
+// The more specific layer wins: the repository's variables over the
+// placement's, and both over direnv.
+func TestAgentRuntimeEnvironmentSetsTheMoreSpecificLayerLast(t *testing.T) {
 	path := t.TempDir()
 	d := &runtimeDirenv{status: direnvpkg.Status{Found: true, Allowed: true, RCPath: path + "/.envrc"}, env: map[string]string{"GH_CONFIG_DIR": "from-envrc", "PORT": "from-envrc"}}
 	a := &App{Preparation: runtimeHooks(t, d), RepositoryEnvironment: func(context.Context, string) ([]model.EnvVar, error) {
 		return []model.EnvVar{{Key: "GH_CONFIG_DIR", Value: "from-repository"}}, nil
 	}}
 	m := withRepository(claimedManifest(path), "01KZYHGDCECSFS4BJ2SNTQP49V")
-	m.Checkout.Claim.Placement = &model.Placement{Profile: "reviewer", Driver: "host", Environment: map[string]string{"GH_CONFIG_DIR": "/bot/gh"}}
+	m.Checkout.Claim.Placement = &model.Placement{Profile: "reviewer", Driver: "host", Environment: map[string]string{"GH_CONFIG_DIR": "/bot/gh", "PORT": "9000"}}
 	env, _, _, err := a.agentRuntimeEnvironment(context.Background(), m, agent.ModeHeadless)
-	if err != nil || env["GH_CONFIG_DIR"] != "/bot/gh" || env["PORT"] != "from-envrc" {
+	if err != nil || env["GH_CONFIG_DIR"] != "from-repository" || env["PORT"] != "9000" {
 		t.Fatalf("env=%v err=%v", env, err)
 	}
 	names, err := a.explicitVariableNames(context.Background(), m)
-	if err != nil || !slices.Equal(names, []string{"GH_CONFIG_DIR"}) {
+	if err != nil || !slices.Equal(names, []string{"GH_CONFIG_DIR", "PORT"}) {
 		t.Fatalf("explicit=%v err=%v", names, err)
 	}
 }

@@ -55,7 +55,7 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 	}
 	fs := newFlagSet("placement profile "+action, cfg.Stderr)
 	var driver, label, checkout, isolation, reuse string
-	var settings, passEnvironment, environment, environmentSecrets repeatFlag
+	var settings, passEnvironment repeatFlag
 	var poolLimit uint
 	if action != "remove" {
 		fs.UintVar(&poolLimit, "pool-limit", 0, "most slots the profile keeps at once; 0 for no limit")
@@ -65,8 +65,6 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 		fs.StringVar(&isolation, "isolation", "", "isolation policy")
 		fs.StringVar(&reuse, "reuse", "", "slot reuse policy")
 		fs.Var(&passEnvironment, "pass-environment", "environment variable name; repeatable")
-		fs.Var(&environment, "env", "environment variable NAME=VALUE for the profile's agents and commands; repeatable")
-		fs.Var(&environmentSecrets, "env-secret", "environment variable NAME=SECRET, a stored secret's name, for the profile's agents; repeatable")
 		fs.Var(&settings, "set", "driver config KEY=VALUE; repeatable")
 	}
 	if err := rpcParse(fs, args); err != nil {
@@ -89,22 +87,6 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 		}
 		values[key] = parsed
 	}
-	env := map[string]string{}
-	for _, entry := range environment {
-		key, value, ok := strings.Cut(entry, "=")
-		if !ok || strings.TrimSpace(key) == "" {
-			return usageErr{errors.New("placement profile environment uses NAME=VALUE")}
-		}
-		env[key] = value
-	}
-	secretNames := map[string]string{}
-	for _, entry := range environmentSecrets {
-		key, value, ok := strings.Cut(entry, "=")
-		if !ok || strings.TrimSpace(key) == "" || strings.TrimSpace(value) == "" {
-			return usageErr{errors.New("placement profile environment secrets use NAME=SECRET")}
-		}
-		secretNames[key] = value
-	}
 	current, err := cfg.API.Placements.ListPlacementProfiles(ctx, rpcRequest(cfg, &v1.ListPlacementProfilesRequest{}))
 	if err != nil {
 		return err
@@ -116,12 +98,17 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 		}
 		return rpcEmit(cfg, jsonOut, value.Msg)
 	}
-	if action == "add" {
-		for _, profile := range current.Msg.Profiles {
-			if profile.Name == name {
-				return usageErr{fmt.Errorf("placement profile %q already exists; use put to replace it", name)}
-			}
+	// The profile's environment is changed with wi env --place, and kept
+	// when the profile is put again.
+	env, secretNames := map[string]string{}, map[string]string{}
+	for _, profile := range current.Msg.Profiles {
+		if profile.Name != name {
+			continue
 		}
+		if action == "add" {
+			return usageErr{fmt.Errorf("placement profile %q already exists; use put to replace it", name)}
+		}
+		env, secretNames = profile.Environment, profile.EnvironmentSecrets
 	}
 	config, err := structpb.NewStruct(values)
 	if err != nil {

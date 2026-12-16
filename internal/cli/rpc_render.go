@@ -84,6 +84,12 @@ func renderRPC(w io.Writer, message proto.Message) error {
 			fmt.Fprintf(table, "%s	%s	%s	%s	%s\n", repo.Name, repo.Id, repo.IntegrationBranch, upstream, status)
 		}
 		return table.Flush()
+	case *v1.ListEnvironmentsResponse:
+		renderEnvironments(w, value.Environments)
+		return nil
+	case *v1.PutEnvironmentResponse:
+		renderEnvironments(w, []*v1.Environment{value.Environment})
+		return nil
 	case *v1.GetEnvironmentResponse:
 		renderEnvironment(w, value.Variables)
 		fmt.Fprintf(w, "Revision: %d\n", value.Revision)
@@ -255,6 +261,9 @@ func renderItem(w io.Writer, item *v1.Item, description string) error {
 		}
 	} else {
 		fmt.Fprintln(w, "Upstream (merges into): repository integration branch (default)")
+	}
+	if item.Environment != "" {
+		fmt.Fprintf(w, "Environment: %s (chosen by %s)\n", item.Environment, item.EnvironmentChosenBy)
 	}
 	fmt.Fprintln(w, "Created from commit:", item.CreatedFromCommit)
 	if checkout := item.Checkout; checkout != nil {

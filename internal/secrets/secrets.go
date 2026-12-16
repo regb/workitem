@@ -291,7 +291,7 @@ type MissingError struct {
 }
 
 func (e *MissingError) Error() string {
-	return fmt.Sprintf("the placement maps %s to secret %q, which is not set: set it with wi secret set %s", e.Variable, e.Secret, e.Secret)
+	return fmt.Sprintf("variable %s is set from secret %q, which is not set: set it with wi secret set %s", e.Variable, e.Secret, e.Secret)
 }
 
 // Is makes a missing secret a failed precondition.

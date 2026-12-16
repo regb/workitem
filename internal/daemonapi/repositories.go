@@ -529,8 +529,9 @@ func (s *Server) staleAgents(ctx context.Context, repositoryID string, changed *
 	return out
 }
 func (s *Server) GetEnvironment(ctx context.Context, req *connect.Request[v1.GetEnvironmentRequest]) (*connect.Response[v1.GetEnvironmentResponse], error) {
-	// Values may be secrets. An item's agent already runs with its own
-	// repository's; another repository's are for a person.
+	// Values may be secrets' names and settings. An item's agent already
+	// runs with its own repository's default, and its item's environment; a
+	// named one is for those granted it, another repository's for a person.
 	if who := caller(ctx).principal; who.item() {
 		own, err := s.canonical(ctx, who.itemID, 0)
 		if err != nil {
@@ -539,21 +540,122 @@ func (s *Server) GetEnvironment(ctx context.Context, req *connect.Request[v1.Get
 		if own.Manifest.Repository.ID != req.Msg.RepositoryId {
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("reading another repository's environment is for a person, not an item's agent"))
 		}
+		if name := req.Msg.Environment; name != "" && name != model.DefaultEnvironment {
+			if err := s.requireTargetLevel(ctx, "read environment", environmentTarget(req.Msg.RepositoryId, name), model.AccessView); err != nil {
+				return nil, err
+			}
+		}
 	}
-	value, err := s.Local.RepositoryEnvironment(ctx, req.Msg.RepositoryId)
+	value, err := s.Local.NamedEnvironment(ctx, req.Msg.RepositoryId, environmentName(req.Msg.Environment))
 	return response(&v1.GetEnvironmentResponse{Variables: environmentVars(value.Environment.Vars), Revision: uint32(value.Environment.Revision), ChangedAt: optionalStamp(value.Environment.ChangedAt), StaleAgents: s.staleAgents(ctx, req.Msg.RepositoryId, value.Environment.ChangedAt)}, err)
 }
+
+// environmentName is the stored name of an environment a request names:
+// empty for the repository's default.
+func environmentName(name string) string {
+	if name == model.DefaultEnvironment {
+		return ""
+	}
+	return name
+}
+
 func (s *Server) UpdateEnvironment(ctx context.Context, req *connect.Request[v1.UpdateEnvironmentRequest]) (*connect.Response[v1.UpdateEnvironmentResponse], error) {
 	revision := uint64(req.Msg.ExpectedRevision)
 	vars := []model.EnvVar{}
 	for _, v := range req.Msg.Set {
 		vars = append(vars, model.EnvVar{Key: v.Key, Value: v.Value, Secret: v.Secret})
 	}
-	value, err := s.Local.SetRepositoryEnvironment(ctx, coordinator.SetRepositoryEnvironmentCommand{Selector: req.Msg.RepositoryId, ExpectedRevision: &revision, Replace: req.Msg.Replace, Set: vars, Unset: req.Msg.Unset})
+	value, err := s.Local.SetRepositoryEnvironment(ctx, coordinator.SetRepositoryEnvironmentCommand{Selector: req.Msg.RepositoryId, Environment: environmentName(req.Msg.Environment), ExpectedRevision: &revision, Replace: req.Msg.Replace, Set: vars, Unset: req.Msg.Unset})
 	if err != nil {
 		return nil, rpcError(err)
 	}
 	return response(&v1.UpdateEnvironmentResponse{Variables: environmentVars(value.Environment.Vars), Revision: uint32(value.Environment.Revision), StaleAgents: s.staleAgents(ctx, req.Msg.RepositoryId, value.Environment.ChangedAt)}, nil)
+}
+
+// environmentHolders maps each named environment of a repository to the
+// open items that hold it.
+func (s *Server) environmentHolders(ctx context.Context, repositoryID string) (map[string][]string, error) {
+	manifests, err := s.Local.ListManifests(ctx)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	out := map[string][]string{}
+	for _, m := range manifests {
+		if m.Environment != "" && m.State != model.StateClosed && m.Repository.ID == repositoryID {
+			out[m.Environment] = append(out[m.Environment], m.ID)
+		}
+	}
+	return out, nil
+}
+
+// environmentMessage describes an environment without its values.
+func environmentMessage(e model.RepositoryEnvironment, holders []string) *v1.Environment {
+	name := e.Name
+	if name == "" {
+		name = model.DefaultEnvironment
+	}
+	out := &v1.Environment{Name: name, Description: e.Description, MinIsolation: e.MinIsolation, RequiredIsolation: e.RequiredIsolation(), Hosts: append([]string{}, e.Hosts...), Revision: uint32(e.Revision), Variables: []string{}, SecretVariables: []string{}, ChangedAt: optionalStamp(e.ChangedAt), ItemIds: append([]string{}, holders...)}
+	for _, v := range e.Vars {
+		if v.Secret != "" {
+			out.SecretVariables = append(out.SecretVariables, v.Key)
+		} else {
+			out.Variables = append(out.Variables, v.Key)
+		}
+	}
+	return out
+}
+
+func (s *Server) ListEnvironments(ctx context.Context, req *connect.Request[v1.ListEnvironmentsRequest]) (*connect.Response[v1.ListEnvironmentsResponse], error) {
+	value, err := s.Local.ListEnvironments(ctx, req.Msg.RepositoryId)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	holders, err := s.environmentHolders(ctx, value.Repository.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := &v1.ListEnvironmentsResponse{Environments: []*v1.Environment{}}
+	for _, e := range value.Environments {
+		out.Environments = append(out.Environments, environmentMessage(e, holders[e.Name]))
+	}
+	return response(out, nil)
+}
+
+func (s *Server) PutEnvironment(ctx context.Context, req *connect.Request[v1.PutEnvironmentRequest]) (*connect.Response[v1.PutEnvironmentResponse], error) {
+	r := req.Msg
+	command := coordinator.PutEnvironmentSettingsCommand{Selector: r.RepositoryId, Name: r.Name, Create: r.Create, Description: r.Description, MinIsolation: r.MinIsolation}
+	if !r.Create {
+		revision := uint64(r.ExpectedRevision)
+		command.ExpectedRevision = &revision
+	}
+	if r.ReplaceHosts {
+		hosts := append([]string{}, r.Hosts...)
+		command.Hosts = &hosts
+	}
+	value, err := s.Local.PutEnvironmentSettings(ctx, command)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	holders, err := s.environmentHolders(ctx, value.Repository.ID)
+	if err != nil {
+		return nil, err
+	}
+	return response(&v1.PutEnvironmentResponse{Environment: environmentMessage(value.Environment, holders[value.Environment.Name])}, nil)
+}
+
+func (s *Server) DeleteEnvironment(ctx context.Context, req *connect.Request[v1.DeleteEnvironmentRequest]) (*connect.Response[v1.DeleteEnvironmentResponse], error) {
+	value, err := s.Local.NamedEnvironment(ctx, req.Msg.RepositoryId, environmentName(req.Msg.Name))
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	holders, err := s.environmentHolders(ctx, value.Repository.ID)
+	if err != nil {
+		return nil, err
+	}
+	if items := holders[req.Msg.Name]; len(items) > 0 {
+		return nil, precondition(fmt.Sprintf("environment %s is held by open items %s: give them another with wi edit --env, or none with --no-env, first", req.Msg.Name, strings.Join(items, ", ")))
+	}
+	return response(&v1.DeleteEnvironmentResponse{}, rpcError(s.Local.DeleteEnvironment(ctx, coordinator.DeleteEnvironmentCommand{Selector: req.Msg.RepositoryId, Name: req.Msg.Name})))
 }
 func (s *Server) SearchRepositoryFiles(ctx context.Context, req *connect.Request[v1.SearchRepositoryFilesRequest]) (*connect.Response[v1.SearchRepositoryFilesResponse], error) {
 	source, err := s.Local.RepositorySource(ctx, req.Msg.RepositoryId, "")

@@ -277,6 +277,8 @@ func Run(ctx context.Context, args []string, cfg Config) int {
 		err = rpcSchedule(ctx, args[1:], cfg, jsonOut)
 	case "repo":
 		err = rpcRepo(ctx, args[1:], cfg, jsonOut)
+	case "env":
+		err = rpcEnv(ctx, args[1:], cfg, jsonOut)
 	case "merge":
 		err = rpcMerge(ctx, args[1:], cfg, jsonOut)
 	case "delete":
@@ -359,6 +361,7 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	noUpstream := fs.Bool("no-upstream", false, "use the integration branch")
 	profile := fs.String("agent", "", "agent profile")
 	place := fs.String("place", "", "placement profile")
+	environment := fs.String("env", "", "a named environment of the repository")
 	slug := fs.String("slug", "", "slug")
 	start := fs.Bool("start", false, "start item")
 	force := fs.Bool("force", false, "override deep-work capacity when starting")
@@ -442,7 +445,7 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	if *noUpstream {
 		upstream = &v1.ItemUpstream{}
 	}
-	request := &v1.CreateItemRequest{Upstream: upstream, RepositoryId: repository, Title: *title, Description: content, Labels: normalized, DefaultLabels: defaults, PromptTemplate: template, AboutItemId: aboutID, DeepWork: *deep, Base: revision, AgentProfile: *profile, PlacementProfile: *place, AgentSettings: agentSettingFlags(*modelName, *reasoning), Slug: *slug, RequestId: newCommandID()}
+	request := &v1.CreateItemRequest{Upstream: upstream, RepositoryId: repository, Title: *title, Description: content, Labels: normalized, DefaultLabels: defaults, PromptTemplate: template, AboutItemId: aboutID, DeepWork: *deep, Base: revision, AgentProfile: *profile, PlacementProfile: *place, Environment: *environment, AgentSettings: agentSettingFlags(*modelName, *reasoning), Slug: *slug, RequestId: newCommandID()}
 	if *start || *prompt != "" {
 		m, err := rpcMode(*mode)
 		if err != nil {
@@ -708,6 +711,8 @@ func rpcEdit(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	owner := fs.String("owner", "", "new owner: me, or an item")
 	upstreamFlag := fs.String("upstream", "", "upstream item or branch")
 	noUpstream := fs.Bool("no-upstream", false, "clear upstream")
+	environment := fs.String("env", "", "give the item a named environment of its repository")
+	noEnvironment := fs.Bool("no-env", false, "take the item's environment away")
 	var add, remove repeatFlag
 	fs.Var(&add, "label", "add label")
 	fs.Var(&remove, "remove-label", "remove label")
@@ -742,6 +747,14 @@ func rpcEdit(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	})
 	if *noUpstream && *upstreamFlag != "" {
 		return usageErr{errors.New("--upstream and --no-upstream conflict")}
+	}
+	if *noEnvironment && *environment != "" {
+		return usageErr{errors.New("--env and --no-env conflict")}
+	}
+	if *noEnvironment {
+		r.Environment = new(string)
+	} else if *environment != "" {
+		r.Environment = environment
 	}
 	if *noUpstream {
 		r.Upstream = &v1.ItemUpstream{}

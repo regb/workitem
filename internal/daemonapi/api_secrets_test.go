@@ -159,10 +159,11 @@ func TestSecretsAreTheInstallationAdmins(t *testing.T) {
 	noValueIn(t, value, store, f.Root)
 }
 
-// A profile's environment secrets name stored secrets; the agents of items
-// placed with it start only once they are set, and get their values in
-// their environment, which nothing else of wi records: not the profile, the
-// claim, the item, a command's environment, the database or a log.
+// A profile's environment secrets name stored secrets; the checkouts and
+// agents of items placed with it are set up and start only once they are
+// set, and their processes get the values in their environment, which
+// nothing else of wi records: not the profile, the claim, the item, the
+// database or a log.
 func TestPlacementSecretsReachTheirAgentsOnly(t *testing.T) {
 	t.Parallel()
 	value := testSecret(t, "host-placement")
@@ -185,23 +186,22 @@ func TestPlacementSecretsReachTheirAgentsOnly(t *testing.T) {
 
 	item := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "keyed", PlacementProfile: "keyed"}).Item
 	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: item.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
-	apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: item.Id}).Job)
-
-	// Without its secret, the agent does not start, and says which.
-	_, err := f.Clients.Agents.StartAgent(t.Context(), connect.NewRequest(&v1.StartAgentRequest{ItemId: item.Id, Mode: v1.AgentMode_AGENT_MODE_HEADLESS}))
-	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), `"login"`) || !strings.Contains(err.Error(), "LOGIN_TOKEN") {
-		t.Fatalf("start without the secret: %v", err)
+	// Without its secret, the checkout is not set up, and says which; its
+	// agent does not start until it is.
+	setup := apitest.WaitDone(t, f.Clients, call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: item.Id}).Job)
+	if setup.State != v1.JobState_JOB_STATE_FAILED || !strings.Contains(setup.Error, `"login"`) || !strings.Contains(setup.Error, "LOGIN_TOKEN") {
+		t.Fatalf("setup without the secret: %v", setup)
 	}
-
 	call(t, f.Clients.Secrets.SetSecret, &v1.SetSecretRequest{Name: "login", Value: []byte(value)})
+	apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.SetupWorkspace, &v1.SetupWorkspaceRequest{ItemId: item.Id}).Job)
 	startAgent(t, f, item.Id)
 	send(t, f, item.Id, "run command env")
 	if env := lastAnswer(t, f, item.Id); !strings.Contains(env, "LOGIN_TOKEN="+value) {
 		t.Fatalf("the agent's environment lacks the secret:\n%s", env)
 	}
-	// A command run as the item does not get it.
-	job := apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.RunCommand, &v1.RunCommandRequest{ItemId: item.Id, Command: `echo "token=${LOGIN_TOKEN:-none}"`}).Job)
-	if !strings.Contains(job.LogTail, "token=none") {
+	// A command run as the item gets it as well.
+	job := apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.RunCommand, &v1.RunCommandRequest{ItemId: item.Id, Command: `echo "token=${LOGIN_TOKEN:+set}"`}).Job)
+	if !strings.Contains(job.LogTail, "token=set") {
 		t.Fatalf("command:\n%s", job.LogTail)
 	}
 	got := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item.Id})

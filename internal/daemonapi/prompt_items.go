@@ -147,6 +147,9 @@ func (s *Server) prepareTemplateItem(ctx context.Context, r *v1.CreateItemReques
 	if r.PlacementProfile == "" {
 		r.PlacementProfile = rendered.Placement
 	}
+	if r.Environment == "" {
+		r.Environment = rendered.Environment
+	}
 	settings := map[string]string{}
 	for key, value := range rendered.AgentSettings {
 		settings[key] = value

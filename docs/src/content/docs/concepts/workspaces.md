@@ -71,24 +71,44 @@ The command runs without the direnv environment, since it may create files an `.
 
 Setup runs once per claim; resuming an agent on the same claim does not repeat it. The daemon runs it as a job (`setup_workspace`), which keeps going if the command that started it is interrupted, and reports its phase and the end of its log. Setup runs without holding the item's lock, so the item stays usable while it runs. If it fails, the item stays active with its checkout claimed and no agent starts; its worktree shows as a problem, so the item rises in attention until setup is retried. Fix the cause and run `wi workspace setup`, which repeats setup and refuses while an agent runs in the checkout. `wi start`, `wi resume` and `wi reopen` accept `--skip-setup` to start the agent without setting up a new claim.
 
-## Environment variables
+## Environments
 
-A repository can have environment variables, kept by the daemon rather than in a file:
+An environment is a set of variables the daemon keeps, rather than a file, and sets for the processes it starts for an item: its agent (TUI and headless), setup commands, `wi run` commands and terminals. An item gets up to three, from least to most specific:
+
+- the environment of its placement profile (`wi env ... --place PROFILE`), pinned on each claim when it is made;
+- its repository's default environment (`wi env ...`), which every item of the repository gets;
+- the named environment it was given (`wi env ... --env NAME`), if any.
+
+A more specific one wins for each variable, values and secrets alike. The agent's account applies last.
 
 ```bash
-wi repo env set DATABASE_URL=postgres://localhost/app PORT=8080
-wi repo env list            # values hidden; --show-values prints them
-wi repo env unset PORT
-wi repo env set GH_TOKEN --secret github   # refers to a stored secret
+wi env set DATABASE_URL=postgres://localhost/app PORT=8080   # the repository's default
+wi env show                 # values hidden; --show-values prints them
+wi env unset PORT
+wi env set GH_TOKEN --secret github        # refers to a stored secret
+wi env set --place box GH_CONFIG_DIR=/home/wi/.config/gh
+
+wi env create deploy --description "production deploys"
+wi env set --env deploy FLY_API_TOKEN --secret fly-deploy
+wi env list                 # the default and named environments, with the items holding them
+wi new --title "Ship 1.4" --env deploy --place box
 ```
 
-Wi sets them for every agent (TUI and headless) and setup command it starts in the repository's checkouts. A repository's `.envrc`, when direnv loads it, applies after them. They are passed to the process as it starts, never written to a file, so they work the same wherever the checkout runs; a project that needs a `.env` on disk can write one in its setup command. Common `.env` loaders leave variables that are already set alone, so these take precedence over a committed `.env`. Changes apply to agents and setup started afterwards; `wi agent runtime restart` restarts an idle agent with them. Values may be secrets: history records which keys changed, never values. `WI_*` names, `TMUX` and `TMUX_PANE` are reserved.
+Variables are passed to the process as it starts, never written to a file, so they work the same wherever the checkout runs; a project that needs a `.env` on disk can write one in its setup command. Common `.env` loaders leave variables that are already set alone, so these take precedence over a committed `.env`. Changes apply to processes started afterwards; `wi agent runtime restart` restarts an idle agent with them. Values may be secrets: history records which keys changed, never values. `WI_*` names, `TMUX` and `TMUX_PANE` are reserved. Changing environments is the operator's.
 
-A variable can refer to a secret the daemon stores (`wi secret set NAME`, from standard input) instead of holding a value: `wi repo env set KEY --secret NAME`. The repository's record keeps only the secret's name, and `list` shows `KEY -> secret NAME`. The value is read as an agent runtime, a setup command or a command run in the checkout starts, and goes only into that process's environment: never into the item's tmux session, a command line, an API response or wi web, which shows such a variable read-only. A start whose secret is not set fails with a failed precondition naming the variable and the secret. Under an agent, a placement profile's `environment_secrets` and the agent's account apply over these. Setting a plain value on the key replaces the reference; like other repository variables, references are changed only by the operator.
+A variable can refer to a secret the daemon stores (`wi secret set NAME`, from standard input) instead of holding a value: `wi env set KEY --secret NAME`. The record keeps only the secret's name, and `show` prints `KEY -> secret NAME`. The value is read as an agent runtime, a setup command or a command run in the checkout starts, and goes only into that process's environment: never into the item's tmux session, a command line, an API response or wi web, which shows such a variable read-only. A start whose secret is not set fails with a failed precondition naming the variable and the secret. Setting a plain value on the key replaces the reference.
+
+### Named environments
+
+A named environment is for access only some items should have, such as a deploy token. An item is given one when it is created (`wi new --env NAME`, or a template's `environment:` frontmatter), or later with `wi edit --env NAME` (or `--no-env`) while its agent is stopped. An item holding a container or VM slot must be shelved first, since its slot may keep what the agent was given. `wi show` and wi web name the environment and who chose it, and each agent start records it in the item's events (`environment.delivered`), with its revision and the names of its secrets, never their values.
+
+Giving an environment to an item is a person's, or an agent's granted write on it: `wi access grant --item ITEM --on-env NAME --level write`. Another item's agent needs that grant too to work in, or drive, an item that holds the environment; its own item aside. An agent can read the variables of the environment its own item holds.
+
+An environment that holds a secret needs a placement with process isolation at least; `wi env create|edit NAME --isolation container` asks for more. An item is refused it, when it is given and at each start, if its placement is less isolated. `--host` records the hosts the environment's access is for, which wi does not enforce yet. `wi env remove` refuses an environment an open item holds.
 
 ### Where the rest of the environment comes from
 
-The daemon starts agents and setup commands, so they never inherit the shell that ran a `wi` command. A headless agent's environment starts from the daemon's own; a TUI agent's starts from the tmux server's global environment when a server is running, and otherwise from the daemon's. Wi removes inherited direnv state, `WI_*` context, `TMUX` and `TMUX_PANE`, adds the repository's variables, then the checkout's `.envrc` when direnv loads it, and puts the directory of the daemon's `wi` executable first on `PATH`. What the daemon itself starts with is described in [Daemon startup environment](../../reference/configuration/#daemon-startup-environment): set a variable there, or as a repository variable, rather than in the shell you run `wi` from.
+The daemon starts agents and setup commands, so they never inherit the shell that ran a `wi` command. A headless agent's environment starts from the daemon's own; a TUI agent's starts from the tmux server's global environment when a server is running, and otherwise from the daemon's. Wi removes inherited direnv state, `WI_*` context, `TMUX` and `TMUX_PANE`, adds the item's environments, runs plugin hooks such as direnv's, which may build on them (an `.envrc` that reads `$PORT` sees the environment's), sets the environments' variables again over what the hooks changed, and puts the directory of the daemon's `wi` executable first on `PATH`. What the daemon itself starts with is described in [Daemon startup environment](../../reference/configuration/#daemon-startup-environment): set a variable there, or in an environment, rather than in the shell you run `wi` from.
 
 ## Branch divergence
 

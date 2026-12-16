@@ -152,6 +152,11 @@ message Item {
   // Absent on ordinary items and items created before it was recorded.
   ItemAbout about = 26;
   PromptRenderRecord render_record = 27;
+  // environment names the repository environment the item's processes get
+  // over the repository's default; empty for none. environment_chosen_by is
+  // the principal that gave it the item.
+  string environment = 28;
+  string environment_chosen_by = 29;
 }
 
 // ItemAbout records creation context, independent of ownership and upstream.
@@ -475,6 +480,9 @@ message CreateItemRequest {
   string placement_profile = 17;
   // default_labels are inherited defaults, combined with explicit or template labels.
   repeated string default_labels = 15;
+  // environment names a repository environment to give the item. It needs
+  // write on the environment, and a placement isolated enough for it.
+  string environment = 18;
 }
 
 message CreateItemResponse {
@@ -615,6 +623,11 @@ message UpdateItemRequest {
   string owner = 12;
   // Present and empty clears the recorded upstream; absent leaves it alone.
   ItemUpstream upstream = 13;
+  // environment gives the item a repository environment, or, present and
+  // empty, takes it away. Only while its agent is stopped, and not while it
+  // holds an enclosing slot, whose files may keep what the agent read:
+  // shelve it first.
+  optional string environment = 14;
 }
 
 message UpdateItemResponse {
@@ -829,6 +842,9 @@ enum AccessTargetKind {
   // in it and syncs it. An item's agent holds write on its own repository.
   ACCESS_TARGET_KIND_REPOSITORY = 5;
   ACCESS_TARGET_KIND_PLACEMENT_PROFILE = 6;
+  // A repository's named environment (id is its name, repository_id its
+  // repository): write gives it to items.
+  ACCESS_TARGET_KIND_ENVIRONMENT = 7;
 }
 
 // AccessTarget names an item, a repository, a repository branch, an agent

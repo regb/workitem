@@ -101,6 +101,8 @@ An item's agent has write on itself: it works in its checkout and moves its bran
 
 Repositories are access targets too. An item's agent has write on its own item's repository: it sees it, lists and searches its files, syncs it, and files items in it. Other repositories it sees, reads or files work in only by a grant: view shows the repository and its files, write also files items there and syncs it. Repository and schedule lists show an agent only repositories it may view and their schedules; you are not limited. A message level means nothing on a repository and is refused. As with any target, an agent may pass view down to its delegations, never write. Access to the items in one repository is a separate grant: `wi access grant --item planner --everything --repo biskoui --level control` gives that level on every item in biskoui, existing and later ones, and on none elsewhere; it neither needs nor implies a grant on the repository itself. Like `--everything`, it is yours to grant. On host checkouts this binds what agents do through wi, not what their processes can read on disk: it becomes a boundary with sandboxed checkouts.
 
+A repository's named [environments](../../concepts/workspaces/#named-environments) are access targets as well: write on one lets an agent give it to the items it creates (`wi new --env`), and to work in or drive another item that holds it; view lets it read its variables. An agent reads the environment its own item holds without a grant. You give environments without one.
+
 Manage on a target permits granting any level there. View or message may be passed down to delegations, but write and control never pass down. Thus an agent can grant a delegation at most message on itself unless it holds manage there. Branch and every-item grants are the repository admin's. An agent's grants end when an item they join closes; yours stay. Granting again replaces the entry's level and its expiry. Old stored integrate grants become control. The CLI refuses `--level integrate`; choose control or write instead.
 
 ```bash
@@ -110,6 +112,7 @@ wi access grant --item orchestrator --on parser-fix --level control
 wi access grant --item builder --on-branch main --repo workitem --level write
 wi access grant --item builder --on-profile pi --level view
 wi access grant --item planner --on-repo biskoui --level write
+wi access grant --item deployer --on-env deploy --repo biskoui --level write
 wi access grant --item planner --everything --repo biskoui --level control
 wi access grant --item planner --on reviewer --level message --for 1h
 wi access revoke ENTRY_ID

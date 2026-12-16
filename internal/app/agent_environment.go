@@ -86,9 +86,14 @@ func (a *App) agentRuntimeEnvironment(ctx context.Context, m model.Manifest, mod
 	if err != nil {
 		return nil, scrub, warnings, err
 	}
-	if err := a.applyRepositoryEnvironment(ctx, m.Repository.ID, base); err != nil {
+	vars, err := a.resolveItemVariables(ctx, m)
+	if err != nil {
 		return nil, scrub, warnings, err
 	}
+	// Plugins (direnv) see wi's variables, so a checkout's .envrc can build
+	// on them, but apply under them: what wi was configured to set wins over
+	// what the daemon's environment or a plugin sets.
+	maps.Copy(base, vars.Values)
 	overrides, removed, runtimeWarnings, err := a.Preparation.Environment(ctx, "runtime", plugin.EnvironmentRequest{Subject: subject, Values: base})
 	warnings = append(warnings, runtimeWarnings...)
 	scrub = append(scrub, removed...)
@@ -96,11 +101,11 @@ func (a *App) agentRuntimeEnvironment(ctx context.Context, m model.Manifest, mod
 		return nil, scrub, warnings, err
 	}
 	base = overrides
-	// The placement's variables apply last: they say how anything run in
-	// this placement acts (the login gh uses, say), whatever the checkout's
-	// .envrc or the daemon's environment set.
-	for key, value := range placementEnvironment(m) {
-		base[key] = value
+	maps.Copy(base, vars.Values)
+	// A variable wi sets from a secret gets its value only in the process
+	// that starts, never here, which is also the TUI's session environment.
+	for key := range vars.Secrets {
+		delete(base, key)
 	}
 	// A long-lived tmux server may predate installation of wi. Keep the
 	// running executable discoverable without importing another item's PATH
@@ -160,20 +165,131 @@ func placementSecrets(m model.Manifest) map[string]string {
 	return nil
 }
 
-// checkPlacementSecrets confirms that every secret the item's placement
-// names is set, failing with a precondition that names the first one that
-// is not.
-func (a *App) checkPlacementSecrets(m model.Manifest) error {
-	mapping := placementSecrets(m)
-	if len(mapping) == 0 {
-		return nil
+// itemVariables is what wi sets for an item's processes, decided per key
+// across its layers: its placement's environment, its repository's default
+// environment, then the named environment the item holds. A later layer
+// wins whether it sets a value or names a secret. The agent's account
+// applies over all of them, for its driver only.
+type itemVariables struct {
+	// Values are the plain variables.
+	Values map[string]string
+	// Secrets map variables to the stored secrets whose values they take
+	// as a process starts; Sources say which layer named each.
+	Secrets map[string]string
+	Sources map[string]string
+	// Environment is the named environment the item holds, if any.
+	Environment *model.RepositoryEnvironment
+}
+
+// Names are the variables wi sets on purpose, which cross into an
+// enclosing slot.
+func (v itemVariables) Names() []string {
+	names := slices.Collect(maps.Keys(v.Values))
+	names = append(names, slices.Collect(maps.Keys(v.Secrets))...)
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+func (v *itemVariables) set(source string, vars []model.EnvVar) {
+	for _, entry := range vars {
+		if entry.Secret != "" {
+			delete(v.Values, entry.Key)
+			v.Secrets[entry.Key] = entry.Secret
+			v.Sources[entry.Key] = source
+			continue
+		}
+		delete(v.Secrets, entry.Key)
+		delete(v.Sources, entry.Key)
+		v.Values[entry.Key] = entry.Value
+	}
+}
+
+// resolveItemVariables reads the item's layers. It fails, without falling
+// back, when the environment the item holds no longer exists.
+func (a *App) resolveItemVariables(ctx context.Context, m model.Manifest) (itemVariables, error) {
+	out := itemVariables{Values: map[string]string{}, Secrets: map[string]string{}, Sources: map[string]string{}}
+	placement := "placement profile " + m.PlacementProfileName()
+	for key, value := range placementEnvironment(m) {
+		out.Values[key] = value
+	}
+	for key, secret := range placementSecrets(m) {
+		delete(out.Values, key)
+		out.Secrets[key], out.Sources[key] = secret, placement
+	}
+	if a.RepositoryEnvironment != nil && m.Repository.ID != "" {
+		vars, err := a.RepositoryEnvironment(ctx, m.Repository.ID)
+		if err != nil {
+			return out, fmt.Errorf("read the repository's environment variables: %w", err)
+		}
+		out.set("repository "+m.Repository.Name+"'s variables", vars)
+	}
+	if m.Environment != "" {
+		if a.NamedEnvironment == nil {
+			return out, apperr.Preconditionf("item %s holds environment %s, and this runtime cannot read environments", m.ID, m.Environment)
+		}
+		environment, err := a.NamedEnvironment(ctx, m.Repository.ID, m.Environment)
+		if errors.Is(err, apperr.NotFound) {
+			return out, apperr.Preconditionf("item %s holds environment %s, which repository %s no longer has: choose another with wi edit --env, or none with --no-env", m.ID, m.Environment, m.Repository.Name)
+		}
+		if err != nil {
+			return out, fmt.Errorf("read environment %s: %w", m.Environment, err)
+		}
+		out.set("environment "+m.Environment, environment.Vars)
+		out.Environment = &environment
+	}
+	return out, nil
+}
+
+// checkItemEnvironment confirms that the item may start with its variables:
+// the environment it holds exists and its placement is isolated enough, and
+// every secret its layers name is set.
+func (a *App) checkItemEnvironment(ctx context.Context, m model.Manifest) error {
+	vars, err := a.resolveItemVariables(ctx, m)
+	if err != nil {
+		return err
+	}
+	if e := vars.Environment; e != nil {
+		required := e.RequiredIsolation()
+		isolation := "none"
+		if c := m.Checkout.Claim; c != nil && c.Placement != nil && c.Placement.Isolation != "" {
+			isolation = c.Placement.Isolation
+		}
+		if model.IsolationRank(isolation) < model.IsolationRank(required) {
+			return apperr.Preconditionf("environment %s needs isolation %s at least, and item %s's placement %s has %s: place it on a more isolated profile", e.Name, required, m.ID, m.PlacementProfileName(), isolation)
+		}
+	}
+	_, err = a.secretValues(vars)
+	return err
+}
+
+// secretValues reads the values of the secrets the item's layers name.
+func (a *App) secretValues(vars itemVariables) (map[string]string, error) {
+	if len(vars.Secrets) == 0 {
+		return map[string]string{}, nil
 	}
 	if a.Secrets == nil {
-		return apperr.Preconditionf("placement profile %s names secrets, and this daemon has no secret store", m.PlacementProfileName())
+		return nil, apperr.Preconditionf("the item's variables refer to secrets, and this daemon has no secret store")
 	}
-	if err := a.Secrets.Check(mapping); err != nil {
-		return fmt.Errorf("placement profile %s: %w", m.PlacementProfileName(), err)
+	values, err := a.Secrets.Resolve(vars.Secrets)
+	var missing *secrets.MissingError
+	if errors.As(err, &missing) {
+		return nil, fmt.Errorf("%s: %w", vars.Sources[missing.Variable], err)
 	}
+	return values, err
+}
+
+// applyItemSecrets sets in env, a starting process's environment, the
+// values of the secrets the item's variables name.
+func (a *App) applyItemSecrets(ctx context.Context, m model.Manifest, env map[string]string) error {
+	vars, err := a.resolveItemVariables(ctx, m)
+	if err != nil {
+		return err
+	}
+	values, err := a.secretValues(vars)
+	if err != nil {
+		return err
+	}
+	maps.Copy(env, values)
 	return nil
 }
 
@@ -196,113 +312,36 @@ func withVariables(env []string, values map[string]string) []string {
 }
 
 // explicitVariableNames names the variables set on purpose for an item's
-// processes, which cross into an enclosing slot: its repository's and its
-// placement's.
+// processes, which cross into an enclosing slot.
 func (a *App) explicitVariableNames(ctx context.Context, m model.Manifest) ([]string, error) {
-	names, err := a.repositoryVariableNames(ctx, m.Repository.ID)
+	vars, err := a.resolveItemVariables(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	for name := range placementEnvironment(m) {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return slices.Compact(names), nil
+	return vars.Names(), nil
 }
 
-// repositoryVariableNames names a repository's environment variables, which
-// cross into an enclosing slot on purpose.
-func (a *App) repositoryVariableNames(ctx context.Context, repositoryID string) ([]string, error) {
-	if a.RepositoryEnvironment == nil || repositoryID == "" {
-		return nil, nil
-	}
-	vars, err := a.RepositoryEnvironment(ctx, repositoryID)
-	if err != nil {
-		return nil, fmt.Errorf("read the repository's environment variables: %w", err)
-	}
-	names := make([]string, 0, len(vars))
-	for _, v := range vars {
-		names = append(names, v.Key)
-	}
-	return names, nil
-}
-
-// applyRepositoryEnvironment sets the repository's environment variables in
-// env. Runtime extensions such as direnv apply after it, so a repository's
-// .envrc can build on them.
-func (a *App) applyRepositoryEnvironment(ctx context.Context, repositoryID string, env map[string]string) error {
-	if a.RepositoryEnvironment == nil || repositoryID == "" {
+// recordEnvironmentDelivery records, on an item that holds an environment,
+// that an agent start delivers it: the environment, its revision, who chose
+// it and the names of the secret variables it sets, never their values.
+func (a *App) recordEnvironmentDelivery(ctx context.Context, m model.Manifest) []string {
+	if m.Environment == "" || a.Store == nil {
 		return nil
 	}
-	vars, err := a.RepositoryEnvironment(ctx, repositoryID)
-	if err != nil {
-		return fmt.Errorf("read the repository's environment variables: %w", err)
+	vars, err := a.resolveItemVariables(ctx, m)
+	if err != nil || vars.Environment == nil {
+		return nil
 	}
-	for _, v := range vars {
-		// A variable that refers to a stored secret gets its value only in
-		// the processes that start, never in this environment, which is
-		// also the item's terminal session's.
-		if v.Secret != "" {
-			continue
+	var secretNames []string
+	for key, source := range vars.Sources {
+		if source == "environment "+m.Environment {
+			secretNames = append(secretNames, key)
 		}
-		env[v.Key] = v.Value
 	}
-	return nil
-}
-
-// repositorySecrets maps the repository's variables that refer to stored
-// secrets to those secrets' names.
-func (a *App) repositorySecrets(ctx context.Context, repositoryID string) (map[string]string, error) {
-	if a.RepositoryEnvironment == nil || repositoryID == "" {
-		return nil, nil
+	slices.Sort(secretNames)
+	data := map[string]any{"environment": m.Environment, "revision": vars.Environment.Revision, "chosen_by": m.EnvironmentChosenBy, "secrets": secretNames}
+	if err := a.Store.AppendEvent(ctx, m.ID, model.NewEventFrom(ctx, a.now(), "environment.delivered", data)); err != nil {
+		return []string{"could not record the environment's delivery: " + err.Error()}
 	}
-	vars, err := a.RepositoryEnvironment(ctx, repositoryID)
-	if err != nil {
-		return nil, fmt.Errorf("read the repository's environment variables: %w", err)
-	}
-	return model.SecretRefs(vars), nil
-}
-
-// repositorySecretError says which of the repository's variables refers to
-// a secret that is not set, as a failed precondition.
-func repositorySecretError(m model.Manifest, err error) error {
-	var missing *secrets.MissingError
-	if errors.As(err, &missing) {
-		return apperr.Preconditionf("repository %s's variable %s refers to secret %q, which is not set: set it with wi secret set %s", m.Repository.Name, missing.Variable, missing.Secret, missing.Secret)
-	}
-	return fmt.Errorf("repository %s's variables: %w", m.Repository.Name, err)
-}
-
-// checkRepositorySecrets confirms that every secret the repository's
-// variables refer to is set.
-func (a *App) checkRepositorySecrets(ctx context.Context, m model.Manifest) error {
-	mapping, err := a.repositorySecrets(ctx, m.Repository.ID)
-	if err != nil || len(mapping) == 0 {
-		return err
-	}
-	if a.Secrets == nil {
-		return apperr.Preconditionf("repository %s's variables refer to secrets, and this daemon has no secret store", m.Repository.Name)
-	}
-	if err := a.Secrets.Check(mapping); err != nil {
-		return repositorySecretError(m, err)
-	}
-	return nil
-}
-
-// applyRepositorySecrets sets in env, a starting process's environment, the
-// values of the secrets the repository's variables refer to.
-func (a *App) applyRepositorySecrets(ctx context.Context, m model.Manifest, env map[string]string) error {
-	mapping, err := a.repositorySecrets(ctx, m.Repository.ID)
-	if err != nil || len(mapping) == 0 {
-		return err
-	}
-	if a.Secrets == nil {
-		return apperr.Preconditionf("repository %s's variables refer to secrets, and this daemon has no secret store", m.Repository.Name)
-	}
-	values, err := a.Secrets.Resolve(mapping)
-	if err != nil {
-		return repositorySecretError(m, err)
-	}
-	maps.Copy(env, values)
 	return nil
 }
