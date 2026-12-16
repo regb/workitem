@@ -1,16 +1,28 @@
 # The prepared image for container and VM slots (the docker and apple slot
-# drivers): Linux with git, tmux, Nix and the agents wi's bundled drivers run,
-# Claude Code, pi and Codex, for a non-root user. wi copies its own build in at
-# each launch; agents' credentials come in through a placement profile's
-# environment_secrets (a Claude setup-token, say) or pass_environment, never
-# in the image.
+# drivers): Linux with git, tmux, Nix, the GitHub CLI, common tools and the
+# agents wi's bundled drivers run, Claude Code, pi and Codex, for a non-root
+# user. wi copies its own build in at each launch; agents' logins come from
+# their accounts, and tokens such as GH_TOKEN from an environment's secrets
+# (wi env), never in the image.
 #
 # Build it with scripts/build-slot-image.
 FROM node:22-bookworm-slim
 
+# The GitHub CLI comes from GitHub's own apt repository; the rest from
+# Debian: tools reviews and builds commonly reach for. A repository's flake
+# (Nix, below) provides anything more specific.
 RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
+ && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+      -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
+ && chmod go+r /usr/share/keyrings/githubcli-archive-keyring.gpg \
+ && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+      > /etc/apt/sources.list.d/github-cli.list \
+ && apt-get update \
  && apt-get install -y --no-install-recommends \
-      bash ca-certificates curl git less openssh-client procps ripgrep tmux xz-utils \
+      bash build-essential diffutils fd-find file gh git jq less make openssh-client \
+      patch procps python3 python3-venv ripgrep tmux tree unzip wget xz-utils zip \
+ && ln -s /usr/bin/fdfind /usr/local/bin/fd \
  && rm -rf /var/lib/apt/lists/*
 
 # Agents run as wi (uid 1000), not root: the image's node user, renamed.
