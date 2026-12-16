@@ -106,13 +106,7 @@ func rpcEnv(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 		return err
 	}
 	if action == "show" {
-		if !*showValues {
-			for _, variable := range current.Msg.Variables {
-				if variable.Secret == "" {
-					variable.Value = "[redacted]"
-				}
-			}
-		}
+		redactValues(current.Msg.Variables, *showValues)
 		return rpcEmit(cfg, jsonOut, current.Msg)
 	}
 	r := &v1.UpdateEnvironmentRequest{RepositoryId: repo, Environment: *name, ExpectedRevision: current.Msg.Revision}
@@ -128,7 +122,37 @@ func rpcEnv(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	if err != nil {
 		return err
 	}
+	// What was set is on the command line; the result names the variables
+	// without repeating values, which may be sensitive, unless asked to.
+	redactValues(value.Msg.Variables, *showValues)
 	return rpcEmit(cfg, jsonOut, value.Msg)
+}
+
+// redactValues hides the values of variables unless show is set. Secret
+// references hold no value, only the secret's name.
+func redactValues(variables []*v1.EnvironmentVariable, show bool) {
+	if show {
+		return
+	}
+	for _, variable := range variables {
+		if variable.Secret == "" {
+			variable.Value = "[redacted]"
+		}
+	}
+}
+
+// placementVariables is a placement profile's environment as a repository
+// environment reads: values, then secret references, each by key.
+func placementVariables(profile *v1.PlacementProfile, revision uint64, show bool) *v1.GetEnvironmentResponse {
+	out := &v1.GetEnvironmentResponse{Variables: []*v1.EnvironmentVariable{}, Revision: uint32(revision)}
+	for _, key := range slices.Sorted(maps.Keys(profile.Environment)) {
+		out.Variables = append(out.Variables, &v1.EnvironmentVariable{Key: key, Value: profile.Environment[key]})
+	}
+	for _, key := range slices.Sorted(maps.Keys(profile.EnvironmentSecrets)) {
+		out.Variables = append(out.Variables, &v1.EnvironmentVariable{Key: key, Secret: profile.EnvironmentSecrets[key]})
+	}
+	redactValues(out.Variables, show)
+	return out
 }
 
 // envVariables reads set's arguments: KEY=VALUE..., or one KEY with
@@ -185,19 +209,7 @@ func rpcPlacementEnv(ctx context.Context, cfg Config, jsonOut bool, action, name
 	}
 	switch action {
 	case "list", "show":
-		out := &v1.GetEnvironmentResponse{Variables: []*v1.EnvironmentVariable{}}
-		for _, key := range slices.Sorted(maps.Keys(profile.Environment)) {
-			value := profile.Environment[key]
-			if !showValues {
-				value = "[redacted]"
-			}
-			out.Variables = append(out.Variables, &v1.EnvironmentVariable{Key: key, Value: value})
-		}
-		for _, key := range slices.Sorted(maps.Keys(profile.EnvironmentSecrets)) {
-			out.Variables = append(out.Variables, &v1.EnvironmentVariable{Key: key, Secret: profile.EnvironmentSecrets[key]})
-		}
-		out.Revision = uint32(listed.Msg.Revision)
-		return rpcEmit(cfg, jsonOut, out)
+		return rpcEmit(cfg, jsonOut, placementVariables(profile, listed.Msg.Revision, showValues))
 	case "set":
 		vars, err := envVariables(args, secret)
 		if err != nil {
@@ -230,7 +242,12 @@ func rpcPlacementEnv(ctx context.Context, cfg Config, jsonOut bool, action, name
 	if err != nil {
 		return err
 	}
-	return rpcEmit(cfg, jsonOut, value.Msg)
+	for _, p := range value.Msg.Profiles {
+		if p.Name == name {
+			profile = p
+		}
+	}
+	return rpcEmit(cfg, jsonOut, placementVariables(profile, value.Msg.Revision, showValues))
 }
 
 func renderEnvironments(w io.Writer, environments []*v1.Environment) {

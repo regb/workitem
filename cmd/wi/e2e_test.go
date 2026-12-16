@@ -755,7 +755,9 @@ func TestCLIPlacementEnvironmentEndToEnd(t *testing.T) {
 	var added v1.AddRepositoryResponse
 	f.json(&added, "repo", "add", "placed-env", "--from", f.source, "--local")
 	f.run("placement", "profile", "add", "reviewer")
-	f.run("env", "set", "--place", "reviewer", "GH_CONFIG_DIR=/bot/gh", "EMPTY=")
+	if out := string(f.run("env", "set", "--place", "reviewer", "GH_CONFIG_DIR=/bot/gh", "EMPTY=")); strings.Contains(out, "/bot/gh") || !strings.Contains(out, "GH_CONFIG_DIR=[redacted]") {
+		t.Fatalf("set --place prints the value:\n%s", out)
+	}
 	f.run("placement", "profile", "put", "reviewer", "--label", "Reviews")
 	if out := string(f.run("env", "show", "--place", "reviewer")); !strings.Contains(out, "GH_CONFIG_DIR=[redacted]") {
 		t.Fatalf("placement environment:\n%s", out)
@@ -933,7 +935,9 @@ func testCLIRepositorySecret(t *testing.T, mode string) {
 	var added v1.AddRepositoryResponse
 	f.json(&added, "repo", "add", "envsecret", "--from", f.source, "--local")
 	repo := added.Repository.Id
-	f.run("env", "set", "--repo", repo, "PLAIN=visible")
+	if out := string(f.run("env", "set", "--repo", repo, "PLAIN=visible")); strings.Contains(out, "visible") || !strings.Contains(out, "PLAIN=[redacted]") {
+		t.Fatalf("set prints the value:\n%s", out)
+	}
 	f.run("env", "set", "--repo", repo, "GH_TOKEN", "--secret", "github")
 	if out, err := f.command("env", "set", "--repo", repo, "A=1", "--secret", "github"); err == nil {
 		t.Fatalf("--secret with KEY=VALUE accepted:\n%s", out)

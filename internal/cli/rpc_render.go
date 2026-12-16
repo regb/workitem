@@ -94,6 +94,13 @@ func renderRPC(w io.Writer, message proto.Message) error {
 		renderEnvironment(w, value.Variables)
 		fmt.Fprintf(w, "Revision: %d\n", value.Revision)
 		return nil
+	case *v1.UpdateEnvironmentResponse:
+		renderEnvironment(w, value.Variables)
+		fmt.Fprintf(w, "Revision: %d\n", value.Revision)
+		for _, stale := range value.StaleAgents {
+			fmt.Fprintf(w, "Started before this change: %s %s\n", stale.ItemId, stale.Title)
+		}
+		return nil
 	case *v1.GetAgentResponse:
 		if value.Agent == nil {
 			return nil
