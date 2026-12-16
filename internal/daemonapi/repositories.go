@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/regb/workitem/internal/remoteurl"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -519,9 +520,24 @@ func environmentVars(vars []model.EnvVar) []*v1.EnvironmentVariable {
 	}
 	return out
 }
-func (s *Server) staleAgents(ctx context.Context, repositoryID string, changed *time.Time) []*v1.StaleAgent {
+
+// staleAgents are the running agents of the repository that started before
+// its environment named changed: every agent for the default, those of the
+// items that hold it for a named one.
+func (s *Server) staleAgents(ctx context.Context, repositoryID, environment string, changed *time.Time) []*v1.StaleAgent {
 	out := []*v1.StaleAgent{}
+	var holders []string
+	if environment != "" {
+		all, err := s.environmentHolders(ctx, repositoryID)
+		if err != nil {
+			return out
+		}
+		holders = all[environment]
+	}
 	for _, a := range s.App.RepositoryAgents(ctx, repositoryID) {
+		if environment != "" && !slices.Contains(holders, a.WorkItemID) {
+			continue
+		}
 		if changed != nil && a.StartedAt.Before(*changed) {
 			out = append(out, &v1.StaleAgent{ItemId: a.WorkItemID, Title: a.Title, StartedAt: stamp(a.StartedAt), Busy: a.Busy})
 		}
@@ -547,7 +563,7 @@ func (s *Server) GetEnvironment(ctx context.Context, req *connect.Request[v1.Get
 		}
 	}
 	value, err := s.Local.NamedEnvironment(ctx, req.Msg.RepositoryId, environmentName(req.Msg.Environment))
-	return response(&v1.GetEnvironmentResponse{Variables: environmentVars(value.Environment.Vars), Revision: uint32(value.Environment.Revision), ChangedAt: optionalStamp(value.Environment.ChangedAt), StaleAgents: s.staleAgents(ctx, req.Msg.RepositoryId, value.Environment.ChangedAt)}, err)
+	return response(&v1.GetEnvironmentResponse{Variables: environmentVars(value.Environment.Vars), Revision: uint32(value.Environment.Revision), ChangedAt: optionalStamp(value.Environment.ChangedAt), StaleAgents: s.staleAgents(ctx, req.Msg.RepositoryId, environmentName(req.Msg.Environment), value.Environment.ChangedAt)}, err)
 }
 
 // environmentName is the stored name of an environment a request names:
@@ -569,7 +585,7 @@ func (s *Server) UpdateEnvironment(ctx context.Context, req *connect.Request[v1.
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	return response(&v1.UpdateEnvironmentResponse{Variables: environmentVars(value.Environment.Vars), Revision: uint32(value.Environment.Revision), StaleAgents: s.staleAgents(ctx, req.Msg.RepositoryId, value.Environment.ChangedAt)}, nil)
+	return response(&v1.UpdateEnvironmentResponse{Variables: environmentVars(value.Environment.Vars), Revision: uint32(value.Environment.Revision), StaleAgents: s.staleAgents(ctx, req.Msg.RepositoryId, environmentName(req.Msg.Environment), value.Environment.ChangedAt)}, nil)
 }
 
 // environmentHolders maps each named environment of a repository to the

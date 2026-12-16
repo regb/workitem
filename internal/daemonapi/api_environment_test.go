@@ -103,3 +103,23 @@ func TestNamedEnvironmentsReachTheItemsGivenThem(t *testing.T) {
 	call(t, f.Clients.Repositories.DeleteEnvironment, &v1.DeleteEnvironmentRequest{RepositoryId: repo, Name: "prod"})
 	refused(t, connect.CodeNotFound, f.Clients.Repositories.GetEnvironment, &v1.GetEnvironmentRequest{RepositoryId: repo, Environment: "prod"})
 }
+
+// A change to a named environment concerns only the running agents of the
+// items that hold it; a change to the default concerns them all.
+func TestEnvironmentChangesNameTheAgentsTheyConcern(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t, apitest.WithAgents())
+	repo := f.Repository(t, "test")
+	call(t, f.Clients.Repositories.PutEnvironment, &v1.PutEnvironmentRequest{RepositoryId: repo, Name: "prod", Create: true})
+	plain, _ := activeItem(t, f, repo, "plain")
+	startAgent(t, f, plain.Id)
+	named := call(t, f.Clients.Repositories.UpdateEnvironment, &v1.UpdateEnvironmentRequest{RepositoryId: repo, Environment: "prod", ExpectedRevision: 1, Set: []*v1.EnvironmentVariable{{Key: "A", Value: "1"}}})
+	if len(named.StaleAgents) != 0 {
+		t.Fatalf("named: %v", named.StaleAgents)
+	}
+	byDefault := call(t, f.Clients.Repositories.UpdateEnvironment, &v1.UpdateEnvironmentRequest{RepositoryId: repo, Set: []*v1.EnvironmentVariable{{Key: "A", Value: "1"}}})
+	if len(byDefault.StaleAgents) != 1 || byDefault.StaleAgents[0].ItemId != plain.Id {
+		t.Fatalf("default: %v", byDefault.StaleAgents)
+	}
+	call(t, f.Clients.Agents.StopAgent, &v1.StopAgentRequest{ItemId: plain.Id})
+}
