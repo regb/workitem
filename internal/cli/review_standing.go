@@ -51,8 +51,9 @@ func reviewerNames(ctx context.Context, cfg Config, principals []string) string 
 	return strings.Join(names, ", ")
 }
 
-// reviewerName shows an item principal by its slug, falling back to the
-// principal itself; a user principal shows its name.
+// reviewerName shows an item principal by its slug, or a closed item by its
+// quoted title, falling back to the principal; a user principal shows its
+// name.
 func reviewerName(ctx context.Context, cfg Config, principal string) string {
 	if user, ok := strings.CutPrefix(principal, "user:"); ok {
 		return user
@@ -62,10 +63,17 @@ func reviewerName(ctx context.Context, cfg Config, principal string) string {
 		return principal
 	}
 	item, err := cfg.API.Items.GetItem(ctx, rpcRequest(cfg, &v1.GetItemRequest{ItemId: id}))
-	if err != nil || item.Msg.Item.GetSlug() == "" {
+	if err != nil {
 		return principal
 	}
-	return item.Msg.Item.GetSlug()
+	// A closed item has no slug; its title still names it.
+	if slug := item.Msg.Item.GetSlug(); slug != "" {
+		return slug
+	}
+	if title := item.Msg.Item.GetTitle(); title != "" {
+		return fmt.Sprintf("%q", title)
+	}
+	return principal
 }
 
 // renderReviewIntent lists a revision's verdicts and merge requests, oldest
