@@ -7,6 +7,7 @@ import "wi/core/v1/prompt_templates.proto";
 import "google/protobuf/timestamp.proto";
 import "wi/core/v1/common.proto";
 import "wi/core/v1/placements.proto";
+import "wi/core/v1/token_usage.proto";
 
 option go_package = "github.com/regb/workitem/gen/wi/core/v1;corev1";
 
@@ -504,6 +505,8 @@ message GetItemResponse {
   string comparison_ref = 4;
   optional uint32 ahead = 5;
   optional uint32 behind = 6;
+  // usage is what models used for the item, and for what it delegated.
+  ItemTokenUsage usage = 7;
 }
 
 message ResolveItemRequest {

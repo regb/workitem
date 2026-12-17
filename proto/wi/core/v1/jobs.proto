@@ -95,6 +95,8 @@ message Job {
     CommandResult command = 19;
     PlacementCheckResult placement_check = 22;
     CollectSlotsResult collect_slots = 23;
+    // token_usage is what a rebuild_token_usage counted.
+    TokenUsageRebuildResult token_usage = 24;
   }
 }
 
@@ -110,6 +112,13 @@ message PlacementCheckResult {
   repeated PlacementCheck checks = 2;
   string os = 3;
   string arch = 4;
+}
+// TokenUsageRebuildResult is what a rebuild of token usage counted.
+message TokenUsageRebuildResult {
+  uint32 items = 1;
+  // files are the native files it read.
+  uint32 files = 2;
+  int64 requests = 3;
 }
 message CollectSlotsResult { repeated string destroyed = 1; }
 

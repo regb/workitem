@@ -71,6 +71,12 @@ var (
 )
 
 var procedures = map[string]procedure{
+	c.TokenUsageServiceGetItemTokenUsageProcedure: readItem,
+	c.TokenUsageServiceQueryTokenUsageProcedure:   noItem,
+	c.TokenUsageServiceListModelPricesProcedure:   noItem,
+	c.TokenUsageServicePutModelPricesProcedure:    noItem,
+	c.TokenUsageServiceRebuildTokenUsageProcedure: noItem,
+
 	c.SecretServiceSetSecretProcedure:    noItem,
 	c.SecretServiceListSecretsProcedure:  noItem,
 	c.SecretServiceDeleteSecretProcedure: noItem,

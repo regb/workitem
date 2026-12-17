@@ -1,0 +1,302 @@
+syntax = "proto3";
+
+package wi.core.v1;
+
+import "google/protobuf/timestamp.proto";
+import "wi/core/v1/common.proto";
+import "wi/core/v1/jobs.proto";
+
+option go_package = "github.com/regb/workitem/gen/wi/core/v1;corev1";
+
+// TokenUsageService reads what models used for work items: tokens, as each
+// harness recorded them per model request, and their price. It holds counts
+// and model names, never content. A subscription's plan headroom is
+// SystemService.GetUsage.
+service TokenUsageService {
+  // GetItemTokenUsage breaks down one item's usage, and that of the items
+  // its agent delegated. It needs view on the item.
+  rpc GetItemTokenUsage(GetItemTokenUsageRequest) returns (GetItemTokenUsageResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // QueryTokenUsage adds up usage by the dimensions asked for. The
+  // installation admin queries everything, deleted items included; an
+  // item's agent its own item and its delegations.
+  rpc QueryTokenUsage(QueryTokenUsageRequest) returns (QueryTokenUsageResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // ListModelPrices lists the prices that usage is counted at.
+  rpc ListModelPrices(ListModelPricesRequest) returns (ListModelPricesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // PutModelPrices replaces the operator's own prices, which come before
+  // the built-in ones. They price what is counted from then on;
+  // RebuildTokenUsage prices the rest again.
+  rpc PutModelPrices(PutModelPricesRequest) returns (PutModelPricesResponse);
+  // RebuildTokenUsage starts a job that counts conversations again from
+  // their native files, at the prices of now: those from before wi counted
+  // usage, and those already counted, whose totals it replaces.
+  rpc RebuildTokenUsage(RebuildTokenUsageRequest) returns (RebuildTokenUsageResponse);
+}
+
+// TokenUsage is an amount of usage. Its token classes are disjoint, so
+// input, cache read, cache write and output add up to what was processed;
+// cache_write_long and reasoning are parts of cache_write and output.
+message TokenUsage {
+  // input_tokens were sent to the model and not read from a cache.
+  int64 input_tokens = 1;
+  int64 cache_read_tokens = 2;
+  int64 cache_write_tokens = 3;
+  // cache_write_long_tokens were written with the longer lifetime, where a
+  // provider has two.
+  int64 cache_write_long_tokens = 4;
+  int64 output_tokens = 5;
+  // reasoning_tokens are output tokens the model reasoned with, where the
+  // harness tells them apart.
+  int64 reasoning_tokens = 6;
+  // requests counts model requests.
+  int64 requests = 7;
+  int64 web_searches = 8;
+  // amount_micro_usd is the usage at the price of its tokens, in millionths
+  // of a dollar.
+  int64 amount_micro_usd = 9;
+  // estimated_micro_usd is the part of the amount that is an estimate: what
+  // a subscription's use would have cost by the token. The rest is the cost
+  // of an API key account.
+  int64 estimated_micro_usd = 10;
+  // unpriced_tokens have no known price and are not in the amount.
+  int64 unpriced_tokens = 11;
+  // native_cost_micro_usd is the cost by the harness's own reckoning, for
+  // the harnesses that tell one.
+  int64 native_cost_micro_usd = 12;
+}
+
+// UsageCoverageLevel is how much of a harness's usage wi counts.
+enum UsageCoverageLevel {
+  USAGE_COVERAGE_LEVEL_UNSPECIFIED = 0;
+  USAGE_COVERAGE_LEVEL_COMPLETE = 1;
+  // PARTIAL counts too little; the notes say what is missing.
+  USAGE_COVERAGE_LEVEL_PARTIAL = 2;
+  USAGE_COVERAGE_LEVEL_NONE = 3;
+}
+
+// UsageCoverage is what the counts of one harness leave out.
+message UsageCoverage {
+  string harness = 1;
+  UsageCoverageLevel level = 2;
+  repeated string notes = 3;
+}
+
+// ItemTokenUsage is an item's usage over all time.
+message ItemTokenUsage {
+  // own is the item's, the subagents of its harness included.
+  TokenUsage own = 1;
+  // delegated is that of the items its agent delegated, of theirs, and so
+  // on, by who owns them now.
+  TokenUsage delegated = 2;
+  // delegation_count counts those items.
+  uint32 delegation_count = 3;
+  // coverage has an entry per harness that worked on these items.
+  repeated UsageCoverage coverage = 4;
+  // first_used_at and last_used_at are the times of the item's own first
+  // and last requests.
+  google.protobuf.Timestamp first_used_at = 5;
+  google.protobuf.Timestamp last_used_at = 6;
+}
+
+// UsageDimension is what usage can be grouped by.
+enum UsageDimension {
+  USAGE_DIMENSION_UNSPECIFIED = 0;
+  USAGE_DIMENSION_DAY = 1;
+  // WEEK begins on Monday.
+  USAGE_DIMENSION_WEEK = 2;
+  USAGE_DIMENSION_MONTH = 3;
+  USAGE_DIMENSION_REPOSITORY = 4;
+  USAGE_DIMENSION_ITEM = 5;
+  USAGE_DIMENSION_HARNESS = 6;
+  // PROVIDER is who bills, as accounts name it.
+  USAGE_DIMENSION_PROVIDER = 7;
+  // ACCOUNT is empty for the harness's own login. Only the installation
+  // admin may group by it.
+  USAGE_DIMENSION_ACCOUNT = 8;
+  USAGE_DIMENSION_AGENT_PROFILE = 9;
+  USAGE_DIMENSION_PLACEMENT_PROFILE = 10;
+  USAGE_DIMENSION_MODEL = 11;
+  // KIND is request, compaction, subagent, or invocation for a call outside
+  // any conversation.
+  USAGE_DIMENSION_KIND = 12;
+}
+
+// UsageKey is a group's value in one dimension.
+message UsageKey {
+  UsageDimension dimension = 1;
+  // value is the exact value: an ID for items and repositories, the first
+  // day as YYYY-MM-DD for a day, week or month. It is empty for usage
+  // without one.
+  string value = 2;
+  // label names an item or repository that still exists.
+  string label = 3;
+}
+
+// UsageRow is the usage of one group.
+message UsageRow {
+  // keys are in the order of the request's group_by.
+  repeated UsageKey keys = 1;
+  TokenUsage usage = 2;
+}
+
+// DelegationUsage is the usage of one delegated item.
+message DelegationUsage {
+  string item_id = 1;
+  string title = 2;
+  // owner_item_id is the item that owns it: the one asked about, or another
+  // delegation.
+  string owner_item_id = 3;
+  TokenUsage own = 4;
+  TokenUsage delegated = 5;
+}
+
+message GetItemTokenUsageRequest {
+  string item_id = 1;
+  // group_by breaks the item's own usage down. Dimensions about the item
+  // itself are refused.
+  repeated UsageDimension group_by = 2;
+  // include_delegations lists the delegated items.
+  bool include_delegations = 3;
+  // time_zone is an IANA name; empty is the daemon's.
+  string time_zone = 4;
+}
+
+message GetItemTokenUsageResponse {
+  ItemTokenUsage usage = 1;
+  // rows are in time order when grouped by time first, else the largest
+  // first.
+  repeated UsageRow rows = 2;
+  // delegations has owners before the items they own.
+  repeated DelegationUsage delegations = 3;
+  // hidden_delegations counts those the caller may not view. The totals
+  // include them.
+  uint32 hidden_delegations = 4;
+}
+
+// UsageFilter selects usage. Fields that are set must all match; a repeated
+// field matches any of its values.
+message UsageFilter {
+  // since and until bound the time, until excluded, to the hour. Usage older
+  // than a month is kept by the day.
+  google.protobuf.Timestamp since = 1;
+  google.protobuf.Timestamp until = 2;
+  string repository_id = 3;
+  // item_ids, owner and item_states select items that exist. Other filters
+  // also match the usage of deleted ones.
+  repeated string item_ids = 4;
+  // include_delegations adds what the items selected by item_ids delegated.
+  bool include_delegations = 5;
+  // owner is user:NAME or item:ID.
+  string owner = 6;
+  repeated ItemState item_states = 7;
+  string harness = 8;
+  string provider = 9;
+  // account is PROVIDER/NAME. Only the installation admin may name one.
+  string account = 10;
+  string agent_profile = 11;
+  string placement_profile = 12;
+  string model = 13;
+}
+
+// UsageOrder is the order of rows.
+enum UsageOrder {
+  // UNSPECIFIED is by time when grouped by time first, else by amount.
+  USAGE_ORDER_UNSPECIFIED = 0;
+  // KEYS is by the groups' values.
+  USAGE_ORDER_KEYS = 1;
+  // AMOUNT is the largest amount first, then the most tokens.
+  USAGE_ORDER_AMOUNT = 2;
+  // TOKENS is the most tokens first.
+  USAGE_ORDER_TOKENS = 3;
+}
+
+message QueryTokenUsageRequest {
+  UsageFilter filter = 1;
+  // group_by is at most four dimensions; none gives the total alone.
+  repeated UsageDimension group_by = 2;
+  UsageOrder order = 3;
+  // limit keeps the first rows. Zero keeps all.
+  uint32 limit = 4;
+  // time_zone is the zone of days, weeks and months, an IANA name; empty is
+  // the daemon's.
+  string time_zone = 5;
+}
+
+message QueryTokenUsageResponse {
+  repeated UsageRow rows = 1;
+  // total adds up every row, those beyond the limit included.
+  TokenUsage total = 2;
+  // row_count is how many rows there are without the limit.
+  uint32 row_count = 3;
+  repeated UsageCoverage coverage = 4;
+  string time_zone = 5;
+}
+
+// TokenRates are prices in US dollars per million tokens.
+message TokenRates {
+  double input = 1;
+  double cache_read = 2;
+  double cache_write = 3;
+  double cache_write_long = 4;
+  double output = 5;
+}
+
+// PriceTier is a price for requests above a prompt size.
+message PriceTier {
+  // above_tokens is the prompt size, cached tokens included, from which the
+  // tier prices the whole request.
+  int64 above_tokens = 1;
+  TokenRates rates = 2;
+}
+
+// ModelPrice is what a provider charges for a model.
+message ModelPrice {
+  // provider is who bills, as accounts name it.
+  string provider = 1;
+  // model is the model's name, or the beginning of one, ending with "*".
+  string model = 2;
+  // effective_from is when the price began; unset is always.
+  google.protobuf.Timestamp effective_from = 3;
+  TokenRates rates = 4;
+  repeated PriceTier tiers = 5;
+  // web_search is the price of a thousand web searches the provider runs.
+  double web_search = 6;
+}
+
+message ListModelPricesRequest {}
+
+message ListModelPricesResponse {
+  // prices are the operator's own, which come first.
+  repeated ModelPrice prices = 1;
+  repeated ModelPrice builtin_prices = 2;
+  // builtin_date is when the built-in prices were read, as YYYY-MM-DD, from
+  // builtin_sources.
+  string builtin_date = 3;
+  repeated string builtin_sources = 4;
+  uint64 revision = 5;
+}
+
+message PutModelPricesRequest {
+  repeated ModelPrice prices = 1;
+  // expected_revision is the list's revision the change is based on.
+  uint64 expected_revision = 2;
+}
+
+message PutModelPricesResponse {
+  repeated ModelPrice prices = 1;
+  uint64 revision = 2;
+}
+
+message RebuildTokenUsageRequest {
+  // item_ids limits the rebuild to those items; empty is every item.
+  repeated string item_ids = 1;
+}
+
+message RebuildTokenUsageResponse {
+  Job job = 1;
+}

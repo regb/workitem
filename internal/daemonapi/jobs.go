@@ -435,7 +435,7 @@ func (s *Server) jobVisible(ctx context.Context, job *v1.Job) bool {
 		level, err := s.targetAccess(ctx, caller(ctx).principal.String(), model.AccessTarget{Kind: model.AccessTargetPlacementProfile, ID: job.PlacementProfile})
 		return err == nil && level >= model.AccessView
 	}
-	if job.Kind == "collect_slots" {
+	if job.Kind == "collect_slots" || job.Kind == rebuildUsageJob {
 		return false
 	}
 	return job.ItemId == "" || len(s.viewable(ctx, []string{job.ItemId})) == 1

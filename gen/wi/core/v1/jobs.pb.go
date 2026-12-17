@@ -123,6 +123,7 @@ type Job struct {
 	//	*Job_Command
 	//	*Job_PlacementCheck
 	//	*Job_CollectSlots
+	//	*Job_TokenUsage
 	Result        isJob_Result `protobuf_oneof:"result"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -333,6 +334,15 @@ func (x *Job) GetCollectSlots() *CollectSlotsResult {
 	return nil
 }
 
+func (x *Job) GetTokenUsage() *TokenUsageRebuildResult {
+	if x != nil {
+		if x, ok := x.Result.(*Job_TokenUsage); ok {
+			return x.TokenUsage
+		}
+	}
+	return nil
+}
+
 type isJob_Result interface {
 	isJob_Result()
 }
@@ -371,6 +381,11 @@ type Job_CollectSlots struct {
 	CollectSlots *CollectSlotsResult `protobuf:"bytes,23,opt,name=collect_slots,json=collectSlots,proto3,oneof"`
 }
 
+type Job_TokenUsage struct {
+	// token_usage is what a rebuild_token_usage counted.
+	TokenUsage *TokenUsageRebuildResult `protobuf:"bytes,24,opt,name=token_usage,json=tokenUsage,proto3,oneof"`
+}
+
 func (*Job_Integration) isJob_Result() {}
 
 func (*Job_RepositorySync) isJob_Result() {}
@@ -384,6 +399,8 @@ func (*Job_Command) isJob_Result() {}
 func (*Job_PlacementCheck) isJob_Result() {}
 
 func (*Job_CollectSlots) isJob_Result() {}
+
+func (*Job_TokenUsage) isJob_Result() {}
 
 // PlacementCheck is one capability a doctor job checked in a throwaway slot.
 type PlacementCheck struct {
@@ -522,6 +539,68 @@ func (x *PlacementCheckResult) GetArch() string {
 	return ""
 }
 
+// TokenUsageRebuildResult is what a rebuild of token usage counted.
+type TokenUsageRebuildResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Items uint32                 `protobuf:"varint,1,opt,name=items,proto3" json:"items,omitempty"`
+	// files are the native files it read.
+	Files         uint32 `protobuf:"varint,2,opt,name=files,proto3" json:"files,omitempty"`
+	Requests      int64  `protobuf:"varint,3,opt,name=requests,proto3" json:"requests,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokenUsageRebuildResult) Reset() {
+	*x = TokenUsageRebuildResult{}
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokenUsageRebuildResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokenUsageRebuildResult) ProtoMessage() {}
+
+func (x *TokenUsageRebuildResult) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokenUsageRebuildResult.ProtoReflect.Descriptor instead.
+func (*TokenUsageRebuildResult) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *TokenUsageRebuildResult) GetItems() uint32 {
+	if x != nil {
+		return x.Items
+	}
+	return 0
+}
+
+func (x *TokenUsageRebuildResult) GetFiles() uint32 {
+	if x != nil {
+		return x.Files
+	}
+	return 0
+}
+
+func (x *TokenUsageRebuildResult) GetRequests() int64 {
+	if x != nil {
+		return x.Requests
+	}
+	return 0
+}
+
 type CollectSlotsResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Destroyed     []string               `protobuf:"bytes,1,rep,name=destroyed,proto3" json:"destroyed,omitempty"`
@@ -531,7 +610,7 @@ type CollectSlotsResult struct {
 
 func (x *CollectSlotsResult) Reset() {
 	*x = CollectSlotsResult{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[3]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -543,7 +622,7 @@ func (x *CollectSlotsResult) String() string {
 func (*CollectSlotsResult) ProtoMessage() {}
 
 func (x *CollectSlotsResult) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[3]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -556,7 +635,7 @@ func (x *CollectSlotsResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CollectSlotsResult.ProtoReflect.Descriptor instead.
 func (*CollectSlotsResult) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{3}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CollectSlotsResult) GetDestroyed() []string {
@@ -578,7 +657,7 @@ type CommandExecution struct {
 
 func (x *CommandExecution) Reset() {
 	*x = CommandExecution{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[4]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -590,7 +669,7 @@ func (x *CommandExecution) String() string {
 func (*CommandExecution) ProtoMessage() {}
 
 func (x *CommandExecution) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[4]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -603,7 +682,7 @@ func (x *CommandExecution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandExecution.ProtoReflect.Descriptor instead.
 func (*CommandExecution) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{4}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CommandExecution) GetClickedBy() string {
@@ -643,7 +722,7 @@ type IntegrationResult struct {
 
 func (x *IntegrationResult) Reset() {
 	*x = IntegrationResult{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[5]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -655,7 +734,7 @@ func (x *IntegrationResult) String() string {
 func (*IntegrationResult) ProtoMessage() {}
 
 func (x *IntegrationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[5]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -668,7 +747,7 @@ func (x *IntegrationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationResult.ProtoReflect.Descriptor instead.
 func (*IntegrationResult) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{5}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *IntegrationResult) GetCommit() string {
@@ -715,7 +794,7 @@ type RepositorySyncResult struct {
 
 func (x *RepositorySyncResult) Reset() {
 	*x = RepositorySyncResult{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[6]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -727,7 +806,7 @@ func (x *RepositorySyncResult) String() string {
 func (*RepositorySyncResult) ProtoMessage() {}
 
 func (x *RepositorySyncResult) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[6]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -740,7 +819,7 @@ func (x *RepositorySyncResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepositorySyncResult.ProtoReflect.Descriptor instead.
 func (*RepositorySyncResult) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{6}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RepositorySyncResult) GetChanged() bool {
@@ -784,7 +863,7 @@ type AgentStartResult struct {
 
 func (x *AgentStartResult) Reset() {
 	*x = AgentStartResult{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[7]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -796,7 +875,7 @@ func (x *AgentStartResult) String() string {
 func (*AgentStartResult) ProtoMessage() {}
 
 func (x *AgentStartResult) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[7]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -809,7 +888,7 @@ func (x *AgentStartResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentStartResult.ProtoReflect.Descriptor instead.
 func (*AgentStartResult) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{7}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AgentStartResult) GetGeneration() uint32 {
@@ -837,7 +916,7 @@ type TitleResult struct {
 
 func (x *TitleResult) Reset() {
 	*x = TitleResult{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[8]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -849,7 +928,7 @@ func (x *TitleResult) String() string {
 func (*TitleResult) ProtoMessage() {}
 
 func (x *TitleResult) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[8]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -862,7 +941,7 @@ func (x *TitleResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TitleResult.ProtoReflect.Descriptor instead.
 func (*TitleResult) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{8}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *TitleResult) GetTitle() string {
@@ -881,7 +960,7 @@ type GetJobRequest struct {
 
 func (x *GetJobRequest) Reset() {
 	*x = GetJobRequest{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[9]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -893,7 +972,7 @@ func (x *GetJobRequest) String() string {
 func (*GetJobRequest) ProtoMessage() {}
 
 func (x *GetJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[9]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -906,7 +985,7 @@ func (x *GetJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJobRequest.ProtoReflect.Descriptor instead.
 func (*GetJobRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{9}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetJobRequest) GetJobId() string {
@@ -925,7 +1004,7 @@ type GetJobResponse struct {
 
 func (x *GetJobResponse) Reset() {
 	*x = GetJobResponse{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[10]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -937,7 +1016,7 @@ func (x *GetJobResponse) String() string {
 func (*GetJobResponse) ProtoMessage() {}
 
 func (x *GetJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[10]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -950,7 +1029,7 @@ func (x *GetJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJobResponse.ProtoReflect.Descriptor instead.
 func (*GetJobResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{10}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetJobResponse) GetJob() *Job {
@@ -976,7 +1055,7 @@ type ListJobsRequest struct {
 
 func (x *ListJobsRequest) Reset() {
 	*x = ListJobsRequest{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[11]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -988,7 +1067,7 @@ func (x *ListJobsRequest) String() string {
 func (*ListJobsRequest) ProtoMessage() {}
 
 func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[11]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1001,7 +1080,7 @@ func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobsRequest.ProtoReflect.Descriptor instead.
 func (*ListJobsRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{11}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListJobsRequest) GetItemId() string {
@@ -1043,7 +1122,7 @@ type ListJobsResponse struct {
 
 func (x *ListJobsResponse) Reset() {
 	*x = ListJobsResponse{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[12]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1055,7 +1134,7 @@ func (x *ListJobsResponse) String() string {
 func (*ListJobsResponse) ProtoMessage() {}
 
 func (x *ListJobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[12]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1068,7 +1147,7 @@ func (x *ListJobsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobsResponse.ProtoReflect.Descriptor instead.
 func (*ListJobsResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{12}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListJobsResponse) GetJobs() []*Job {
@@ -1094,7 +1173,7 @@ type WatchJobRequest struct {
 
 func (x *WatchJobRequest) Reset() {
 	*x = WatchJobRequest{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[13]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1106,7 +1185,7 @@ func (x *WatchJobRequest) String() string {
 func (*WatchJobRequest) ProtoMessage() {}
 
 func (x *WatchJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[13]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1119,7 +1198,7 @@ func (x *WatchJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchJobRequest.ProtoReflect.Descriptor instead.
 func (*WatchJobRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{13}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *WatchJobRequest) GetJobId() string {
@@ -1138,7 +1217,7 @@ type WatchJobResponse struct {
 
 func (x *WatchJobResponse) Reset() {
 	*x = WatchJobResponse{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[14]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1150,7 +1229,7 @@ func (x *WatchJobResponse) String() string {
 func (*WatchJobResponse) ProtoMessage() {}
 
 func (x *WatchJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[14]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1163,7 +1242,7 @@ func (x *WatchJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchJobResponse.ProtoReflect.Descriptor instead.
 func (*WatchJobResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{14}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *WatchJobResponse) GetJob() *Job {
@@ -1182,7 +1261,7 @@ type CancelJobRequest struct {
 
 func (x *CancelJobRequest) Reset() {
 	*x = CancelJobRequest{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[15]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1194,7 +1273,7 @@ func (x *CancelJobRequest) String() string {
 func (*CancelJobRequest) ProtoMessage() {}
 
 func (x *CancelJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[15]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1207,7 +1286,7 @@ func (x *CancelJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelJobRequest.ProtoReflect.Descriptor instead.
 func (*CancelJobRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{15}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CancelJobRequest) GetJobId() string {
@@ -1226,7 +1305,7 @@ type CancelJobResponse struct {
 
 func (x *CancelJobResponse) Reset() {
 	*x = CancelJobResponse{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[16]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1238,7 +1317,7 @@ func (x *CancelJobResponse) String() string {
 func (*CancelJobResponse) ProtoMessage() {}
 
 func (x *CancelJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[16]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1251,7 +1330,7 @@ func (x *CancelJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelJobResponse.ProtoReflect.Descriptor instead.
 func (*CancelJobResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{16}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CancelJobResponse) GetJob() *Job {
@@ -1273,7 +1352,7 @@ type CommandResult struct {
 
 func (x *CommandResult) Reset() {
 	*x = CommandResult{}
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[17]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1285,7 +1364,7 @@ func (x *CommandResult) String() string {
 func (*CommandResult) ProtoMessage() {}
 
 func (x *CommandResult) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_jobs_proto_msgTypes[17]
+	mi := &file_wi_core_v1_jobs_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1298,7 +1377,7 @@ func (x *CommandResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandResult.ProtoReflect.Descriptor instead.
 func (*CommandResult) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{17}
+	return file_wi_core_v1_jobs_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CommandResult) GetExitCode() int32 {
@@ -1313,7 +1392,7 @@ var File_wi_core_v1_jobs_proto protoreflect.FileDescriptor
 const file_wi_core_v1_jobs_proto_rawDesc = "" +
 	"\n" +
 	"\x15wi/core/v1/jobs.proto\x12\n" +
-	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17wi/core/v1/common.proto\"\xbe\b\n" +
+	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17wi/core/v1/common.proto\"\x86\t\n" +
 	"\x03Job\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12*\n" +
@@ -1341,7 +1420,9 @@ const file_wi_core_v1_jobs_proto_rawDesc = "" +
 	"\x05title\x18\x12 \x01(\v2\x17.wi.core.v1.TitleResultH\x00R\x05title\x125\n" +
 	"\acommand\x18\x13 \x01(\v2\x19.wi.core.v1.CommandResultH\x00R\acommand\x12K\n" +
 	"\x0fplacement_check\x18\x16 \x01(\v2 .wi.core.v1.PlacementCheckResultH\x00R\x0eplacementCheck\x12E\n" +
-	"\rcollect_slots\x18\x17 \x01(\v2\x1e.wi.core.v1.CollectSlotsResultH\x00R\fcollectSlotsB\b\n" +
+	"\rcollect_slots\x18\x17 \x01(\v2\x1e.wi.core.v1.CollectSlotsResultH\x00R\fcollectSlots\x12F\n" +
+	"\vtoken_usage\x18\x18 \x01(\v2#.wi.core.v1.TokenUsageRebuildResultH\x00R\n" +
+	"tokenUsageB\b\n" +
 	"\x06resultJ\x04\b\b\x10\tR\bapproval\"h\n" +
 	"\x0ePlacementCheck\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x0e\n" +
@@ -1352,7 +1433,11 @@ const file_wi_core_v1_jobs_proto_rawDesc = "" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x122\n" +
 	"\x06checks\x18\x02 \x03(\v2\x1a.wi.core.v1.PlacementCheckR\x06checks\x12\x0e\n" +
 	"\x02os\x18\x03 \x01(\tR\x02os\x12\x12\n" +
-	"\x04arch\x18\x04 \x01(\tR\x04arch\"2\n" +
+	"\x04arch\x18\x04 \x01(\tR\x04arch\"a\n" +
+	"\x17TokenUsageRebuildResult\x12\x14\n" +
+	"\x05items\x18\x01 \x01(\rR\x05items\x12\x14\n" +
+	"\x05files\x18\x02 \x01(\rR\x05files\x12\x1a\n" +
+	"\brequests\x18\x03 \x01(\x03R\brequests\"2\n" +
 	"\x12CollectSlotsResult\x12\x1c\n" +
 	"\tdestroyed\x18\x01 \x03(\tR\tdestroyed\"b\n" +
 	"\x10CommandExecution\x12\x1d\n" +
@@ -1428,64 +1513,66 @@ func file_wi_core_v1_jobs_proto_rawDescGZIP() []byte {
 }
 
 var file_wi_core_v1_jobs_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_wi_core_v1_jobs_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_wi_core_v1_jobs_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_wi_core_v1_jobs_proto_goTypes = []any{
-	(JobState)(0),                 // 0: wi.core.v1.JobState
-	(*Job)(nil),                   // 1: wi.core.v1.Job
-	(*PlacementCheck)(nil),        // 2: wi.core.v1.PlacementCheck
-	(*PlacementCheckResult)(nil),  // 3: wi.core.v1.PlacementCheckResult
-	(*CollectSlotsResult)(nil),    // 4: wi.core.v1.CollectSlotsResult
-	(*CommandExecution)(nil),      // 5: wi.core.v1.CommandExecution
-	(*IntegrationResult)(nil),     // 6: wi.core.v1.IntegrationResult
-	(*RepositorySyncResult)(nil),  // 7: wi.core.v1.RepositorySyncResult
-	(*AgentStartResult)(nil),      // 8: wi.core.v1.AgentStartResult
-	(*TitleResult)(nil),           // 9: wi.core.v1.TitleResult
-	(*GetJobRequest)(nil),         // 10: wi.core.v1.GetJobRequest
-	(*GetJobResponse)(nil),        // 11: wi.core.v1.GetJobResponse
-	(*ListJobsRequest)(nil),       // 12: wi.core.v1.ListJobsRequest
-	(*ListJobsResponse)(nil),      // 13: wi.core.v1.ListJobsResponse
-	(*WatchJobRequest)(nil),       // 14: wi.core.v1.WatchJobRequest
-	(*WatchJobResponse)(nil),      // 15: wi.core.v1.WatchJobResponse
-	(*CancelJobRequest)(nil),      // 16: wi.core.v1.CancelJobRequest
-	(*CancelJobResponse)(nil),     // 17: wi.core.v1.CancelJobResponse
-	(*CommandResult)(nil),         // 18: wi.core.v1.CommandResult
-	(*PartialOutcome)(nil),        // 19: wi.core.v1.PartialOutcome
-	(*timestamppb.Timestamp)(nil), // 20: google.protobuf.Timestamp
-	(AgentMode)(0),                // 21: wi.core.v1.AgentMode
+	(JobState)(0),                   // 0: wi.core.v1.JobState
+	(*Job)(nil),                     // 1: wi.core.v1.Job
+	(*PlacementCheck)(nil),          // 2: wi.core.v1.PlacementCheck
+	(*PlacementCheckResult)(nil),    // 3: wi.core.v1.PlacementCheckResult
+	(*TokenUsageRebuildResult)(nil), // 4: wi.core.v1.TokenUsageRebuildResult
+	(*CollectSlotsResult)(nil),      // 5: wi.core.v1.CollectSlotsResult
+	(*CommandExecution)(nil),        // 6: wi.core.v1.CommandExecution
+	(*IntegrationResult)(nil),       // 7: wi.core.v1.IntegrationResult
+	(*RepositorySyncResult)(nil),    // 8: wi.core.v1.RepositorySyncResult
+	(*AgentStartResult)(nil),        // 9: wi.core.v1.AgentStartResult
+	(*TitleResult)(nil),             // 10: wi.core.v1.TitleResult
+	(*GetJobRequest)(nil),           // 11: wi.core.v1.GetJobRequest
+	(*GetJobResponse)(nil),          // 12: wi.core.v1.GetJobResponse
+	(*ListJobsRequest)(nil),         // 13: wi.core.v1.ListJobsRequest
+	(*ListJobsResponse)(nil),        // 14: wi.core.v1.ListJobsResponse
+	(*WatchJobRequest)(nil),         // 15: wi.core.v1.WatchJobRequest
+	(*WatchJobResponse)(nil),        // 16: wi.core.v1.WatchJobResponse
+	(*CancelJobRequest)(nil),        // 17: wi.core.v1.CancelJobRequest
+	(*CancelJobResponse)(nil),       // 18: wi.core.v1.CancelJobResponse
+	(*CommandResult)(nil),           // 19: wi.core.v1.CommandResult
+	(*PartialOutcome)(nil),          // 20: wi.core.v1.PartialOutcome
+	(*timestamppb.Timestamp)(nil),   // 21: google.protobuf.Timestamp
+	(AgentMode)(0),                  // 22: wi.core.v1.AgentMode
 }
 var file_wi_core_v1_jobs_proto_depIdxs = []int32{
 	0,  // 0: wi.core.v1.Job.state:type_name -> wi.core.v1.JobState
-	19, // 1: wi.core.v1.Job.partial:type_name -> wi.core.v1.PartialOutcome
-	20, // 2: wi.core.v1.Job.created_at:type_name -> google.protobuf.Timestamp
-	20, // 3: wi.core.v1.Job.started_at:type_name -> google.protobuf.Timestamp
-	20, // 4: wi.core.v1.Job.finished_at:type_name -> google.protobuf.Timestamp
-	5,  // 5: wi.core.v1.Job.command_execution:type_name -> wi.core.v1.CommandExecution
-	6,  // 6: wi.core.v1.Job.integration:type_name -> wi.core.v1.IntegrationResult
-	7,  // 7: wi.core.v1.Job.repository_sync:type_name -> wi.core.v1.RepositorySyncResult
-	8,  // 8: wi.core.v1.Job.agent_start:type_name -> wi.core.v1.AgentStartResult
-	9,  // 9: wi.core.v1.Job.title:type_name -> wi.core.v1.TitleResult
-	18, // 10: wi.core.v1.Job.command:type_name -> wi.core.v1.CommandResult
+	20, // 1: wi.core.v1.Job.partial:type_name -> wi.core.v1.PartialOutcome
+	21, // 2: wi.core.v1.Job.created_at:type_name -> google.protobuf.Timestamp
+	21, // 3: wi.core.v1.Job.started_at:type_name -> google.protobuf.Timestamp
+	21, // 4: wi.core.v1.Job.finished_at:type_name -> google.protobuf.Timestamp
+	6,  // 5: wi.core.v1.Job.command_execution:type_name -> wi.core.v1.CommandExecution
+	7,  // 6: wi.core.v1.Job.integration:type_name -> wi.core.v1.IntegrationResult
+	8,  // 7: wi.core.v1.Job.repository_sync:type_name -> wi.core.v1.RepositorySyncResult
+	9,  // 8: wi.core.v1.Job.agent_start:type_name -> wi.core.v1.AgentStartResult
+	10, // 9: wi.core.v1.Job.title:type_name -> wi.core.v1.TitleResult
+	19, // 10: wi.core.v1.Job.command:type_name -> wi.core.v1.CommandResult
 	3,  // 11: wi.core.v1.Job.placement_check:type_name -> wi.core.v1.PlacementCheckResult
-	4,  // 12: wi.core.v1.Job.collect_slots:type_name -> wi.core.v1.CollectSlotsResult
-	2,  // 13: wi.core.v1.PlacementCheckResult.checks:type_name -> wi.core.v1.PlacementCheck
-	21, // 14: wi.core.v1.AgentStartResult.mode:type_name -> wi.core.v1.AgentMode
-	1,  // 15: wi.core.v1.GetJobResponse.job:type_name -> wi.core.v1.Job
-	1,  // 16: wi.core.v1.ListJobsResponse.jobs:type_name -> wi.core.v1.Job
-	1,  // 17: wi.core.v1.WatchJobResponse.job:type_name -> wi.core.v1.Job
-	1,  // 18: wi.core.v1.CancelJobResponse.job:type_name -> wi.core.v1.Job
-	10, // 19: wi.core.v1.JobService.GetJob:input_type -> wi.core.v1.GetJobRequest
-	12, // 20: wi.core.v1.JobService.ListJobs:input_type -> wi.core.v1.ListJobsRequest
-	14, // 21: wi.core.v1.JobService.WatchJob:input_type -> wi.core.v1.WatchJobRequest
-	16, // 22: wi.core.v1.JobService.CancelJob:input_type -> wi.core.v1.CancelJobRequest
-	11, // 23: wi.core.v1.JobService.GetJob:output_type -> wi.core.v1.GetJobResponse
-	13, // 24: wi.core.v1.JobService.ListJobs:output_type -> wi.core.v1.ListJobsResponse
-	15, // 25: wi.core.v1.JobService.WatchJob:output_type -> wi.core.v1.WatchJobResponse
-	17, // 26: wi.core.v1.JobService.CancelJob:output_type -> wi.core.v1.CancelJobResponse
-	23, // [23:27] is the sub-list for method output_type
-	19, // [19:23] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	5,  // 12: wi.core.v1.Job.collect_slots:type_name -> wi.core.v1.CollectSlotsResult
+	4,  // 13: wi.core.v1.Job.token_usage:type_name -> wi.core.v1.TokenUsageRebuildResult
+	2,  // 14: wi.core.v1.PlacementCheckResult.checks:type_name -> wi.core.v1.PlacementCheck
+	22, // 15: wi.core.v1.AgentStartResult.mode:type_name -> wi.core.v1.AgentMode
+	1,  // 16: wi.core.v1.GetJobResponse.job:type_name -> wi.core.v1.Job
+	1,  // 17: wi.core.v1.ListJobsResponse.jobs:type_name -> wi.core.v1.Job
+	1,  // 18: wi.core.v1.WatchJobResponse.job:type_name -> wi.core.v1.Job
+	1,  // 19: wi.core.v1.CancelJobResponse.job:type_name -> wi.core.v1.Job
+	11, // 20: wi.core.v1.JobService.GetJob:input_type -> wi.core.v1.GetJobRequest
+	13, // 21: wi.core.v1.JobService.ListJobs:input_type -> wi.core.v1.ListJobsRequest
+	15, // 22: wi.core.v1.JobService.WatchJob:input_type -> wi.core.v1.WatchJobRequest
+	17, // 23: wi.core.v1.JobService.CancelJob:input_type -> wi.core.v1.CancelJobRequest
+	12, // 24: wi.core.v1.JobService.GetJob:output_type -> wi.core.v1.GetJobResponse
+	14, // 25: wi.core.v1.JobService.ListJobs:output_type -> wi.core.v1.ListJobsResponse
+	16, // 26: wi.core.v1.JobService.WatchJob:output_type -> wi.core.v1.WatchJobResponse
+	18, // 27: wi.core.v1.JobService.CancelJob:output_type -> wi.core.v1.CancelJobResponse
+	24, // [24:28] is the sub-list for method output_type
+	20, // [20:24] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_jobs_proto_init() }
@@ -1502,6 +1589,7 @@ func file_wi_core_v1_jobs_proto_init() {
 		(*Job_Command)(nil),
 		(*Job_PlacementCheck)(nil),
 		(*Job_CollectSlots)(nil),
+		(*Job_TokenUsage)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1509,7 +1597,7 @@ func file_wi_core_v1_jobs_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_jobs_proto_rawDesc), len(file_wi_core_v1_jobs_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   18,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

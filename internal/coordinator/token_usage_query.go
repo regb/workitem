@@ -2,6 +2,7 @@ package coordinator
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	driverprotocol "github.com/regb/workitem/agentdriver/protocol"
 	"github.com/regb/workitem/internal/apperr"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/pricing"
@@ -358,4 +360,9 @@ func (s *Server) PutModelPrices(expectedRevision uint64, prices []model.ModelPri
 		return model.ModelPrices{}, err
 	}
 	return result, nil
+}
+
+// UsageSupport is what token usage a harness's driver says it reports.
+func (s *Server) UsageSupport(ctx context.Context, harness string) driverprotocol.UsageSupport {
+	return s.conversationDecoders[harness].usageSupport(ctx)
 }

@@ -46,6 +46,7 @@ var itemLevels = map[string]model.AccessLevel{
 	corev1connect.ReviewServiceGetRevisionReviewFileProcedure:    model.AccessView,
 	corev1connect.ReviewServiceListReviewCommitsProcedure:        model.AccessView,
 	corev1connect.ReviewServiceListReviewRevisionsProcedure:      model.AccessView,
+	corev1connect.TokenUsageServiceGetItemTokenUsageProcedure:    model.AccessView,
 	corev1connect.ViewServiceGetItemViewProcedure:                model.AccessView,
 	corev1connect.WorkspaceServiceGetUncommittedChangesProcedure: model.AccessView,
 	corev1connect.WorkspaceServiceGetWorkspaceProcedure:          model.AccessView,
@@ -144,6 +145,8 @@ var usersOnly = map[string]string{
 	corev1connect.AccountServiceGetAccountSignInProcedure:            "changing accounts",
 	corev1connect.AccountServiceAnswerAccountSignInProcedure:         "changing accounts",
 	corev1connect.AccountServiceCancelAccountSignInProcedure:         "changing accounts",
+	corev1connect.TokenUsageServicePutModelPricesProcedure:           "changing model prices",
+	corev1connect.TokenUsageServiceRebuildTokenUsageProcedure:        "counting token usage again",
 }
 
 // anyItem calls have no fixed item level. Handlers enforce their resource
@@ -160,6 +163,9 @@ var anyItem = map[string]bool{
 	corev1connect.PromptTemplateServiceListPromptTemplatesProcedure:      true,
 	corev1connect.PromptTemplateServiceGetPromptTemplateProcedure:        true,
 	corev1connect.PromptTemplateServiceRenderPromptTemplateProcedure:     true,
+	// A usage query covers the agent's item and its delegations.
+	corev1connect.TokenUsageServiceQueryTokenUsageProcedure: true,
+	corev1connect.TokenUsageServiceListModelPricesProcedure: true,
 	// Integration checks target write plus source consent or source write.
 	corev1connect.RepositoryServiceIntegrateItemProcedure: true,
 	// Access handlers apply the target-dependent grant rule.

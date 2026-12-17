@@ -272,6 +272,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(corev1connect.NewViewServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewSecretServiceHandler(s, opts...))
 	mux.Handle(corev1connect.NewAccountServiceHandler(s, opts...))
+	mux.Handle(corev1connect.NewTokenUsageServiceHandler(s, opts...))
 	return mux
 }
 func invalid(message string) error {

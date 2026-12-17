@@ -461,6 +461,7 @@ func (s *Server) GetItem(ctx context.Context, req *connect.Request[v1.GetItemReq
 	if req.Msg.IncludeDescription {
 		out.Description, err = coordinator.ReadEditDescription(s.App.Store, c.Manifest.ID)
 	}
+	out.Usage = s.shownTokenUsage(ctx, c.Manifest.ID)
 	return response(out, err)
 }
 func (s *Server) summary(ctx context.Context, m model.Manifest) *v1.ItemSummary {
