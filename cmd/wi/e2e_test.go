@@ -745,6 +745,15 @@ func TestCLIRelayedEndToEnd(t *testing.T) {
 	// The agent hears of the command, through its relayed control socket.
 	f.historyReady(item, 4)
 	f.idle(item)
+	// An answer that comes at once, from an agent the message starts, is
+	// what --wait prints: the turn settles only after the host has it.
+	for i := range 5 {
+		f.run("agent", "runtime", "stop", "--item", item)
+		message := fmt.Sprintf("quick %d", i)
+		if out := string(f.run("send", item, "--wait", message)); !strings.Contains(out, "Echo: "+message) {
+			t.Fatalf("send --wait printed %q", out)
+		}
+	}
 }
 
 // A profile's environment (wi env --place) reaches the commands of items a

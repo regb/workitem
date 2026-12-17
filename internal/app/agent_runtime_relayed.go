@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -47,6 +48,43 @@ import (
 //
 // The slot holds the runtime's item credential, as any slot does, and
 // nothing else of the host's.
+
+// eventFlushTimeout bounds how long an event waits for the conversation it
+// follows. It is well within the time drivers give an event to be taken
+// (500ms for Claude): a slow copy must not lose the event.
+const eventFlushTimeout = 250 * time.Millisecond
+
+// eventReadTimeout bounds how long a connection from the slot may take to
+// send its event.
+const eventReadTimeout = 5 * time.Second
+
+// readEvent reads the event a driver's connection starts with, and returns
+// all it read, to pass on. What is not an event is left for the host's event
+// socket to refuse.
+func readEvent(stream io.ReadCloser) ([]byte, driverprotocol.RuntimeEvent) {
+	timer := time.AfterFunc(eventReadTimeout, func() { _ = stream.Close() })
+	defer timer.Stop()
+	// One byte more than the event socket accepts, so it refuses a longer one.
+	reader := bufio.NewReader(io.LimitReader(stream, 1<<20+1))
+	start, _ := reader.ReadBytes('\n')
+	var event driverprotocol.RuntimeEvent
+	_ = json.Unmarshal(start, &event)
+	rest, _ := reader.Peek(reader.Buffered())
+	return append(start, rest...), event
+}
+
+// followsConversation reports the events that say the conversation has
+// something to read: a message or a turn ended. Pi may report the end of a
+// turn by its state alone, before the turn's own event.
+func followsConversation(event driverprotocol.RuntimeEvent) bool {
+	switch event.Type {
+	case driverprotocol.EventAgentSettled, driverprotocol.EventTurnEnded, driverprotocol.EventMessageCompleted:
+		return true
+	case driverprotocol.EventRuntimeStatus:
+		return event.AgentState == "idle" || event.AgentState == "failed"
+	}
+	return false
+}
 
 // relayedRuntime is what a relayed launch needs of its slot.
 type relayedRuntime struct {
@@ -357,12 +395,20 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 			_ = m.Close()
 		}
 	}()
+	// settleConversation brings the host's conversation up to what the slot
+	// has now.
+	settleConversation := func() {}
 	if spec.ConversationDir != "" {
 		m, err := client.Mirror(r.conversation, spec.ConversationDir, budget)
 		if err != nil {
 			return err
 		}
 		mirrors = append(mirrors, m)
+		settleConversation = func() {
+			flushCtx, cancel := context.WithTimeout(ctx, eventFlushTimeout)
+			defer cancel()
+			_ = m.Flush(flushCtx)
+		}
 	}
 	if spec.LogPath != "" {
 		m, err := client.Mirror(r.logDir, filepath.Join(filepath.Dir(spec.LogPath), "slot-"+path.Base(r.base)), budget)
@@ -388,10 +434,20 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 			stop()
 		}
 	}()
-	listen := func(slotPath, hostPath string) error {
+	listen := func(slotPath, hostPath string, accept func(*slotchannel.Stream) []byte) error {
 		stop, err := client.Listen(slotPath, func(stream *slotchannel.Stream) {
+			// accept reads the start of the connection, to pass on first.
+			var start []byte
+			if accept != nil {
+				start = accept(stream)
+			}
 			conn, err := (&net.Dialer{Timeout: 5 * time.Second}).Dial("unix", hostPath)
 			if err != nil {
+				_ = stream.Close()
+				return
+			}
+			if _, err := conn.Write(start); err != nil {
+				_ = conn.Close()
 				_ = stream.Close()
 				return
 			}
@@ -402,11 +458,23 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 		}
 		return err
 	}
-	if err := listen(r.events, spec.EventSocketPath); err != nil {
+	// The driver connects once per event, after writing what the event is
+	// about. One that ends a message or a turn never overtakes the
+	// conversation: whoever sees a turn settled finds its answer in the
+	// host's history, unless the copy takes longer than eventFlushTimeout.
+	// Other events, such as those of each tool call, do not wait for it.
+	acceptEvent := func(stream *slotchannel.Stream) []byte {
+		start, event := readEvent(stream)
+		if followsConversation(event) {
+			settleConversation()
+		}
+		return start
+	}
+	if err := listen(r.events, spec.EventSocketPath, acceptEvent); err != nil {
 		return err
 	}
 	if a.APISocketPath != "" {
-		if err := listen(r.api, a.APISocketPath); err != nil {
+		if err := listen(r.api, a.APISocketPath, nil); err != nil {
 			return err
 		}
 	}
@@ -458,7 +526,7 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 			}
 		}
 		var listenErr error
-		bootstrapOnce.Do(func() { listenErr = listen(r.bootstrap, hostBootstrap) })
+		bootstrapOnce.Do(func() { listenErr = listen(r.bootstrap, hostBootstrap, nil) })
 		if listenErr != nil {
 			return listenErr
 		}

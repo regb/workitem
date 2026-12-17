@@ -102,14 +102,20 @@ func rpcSend(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	return nil
 }
 
+// answerGrace is how long history may lag behind an agent seen settled.
+const answerGrace = 3 * time.Second
+
 // awaitAnswer waits until the message is in the item's history and its
 // agent has settled, then returns the agent's last reply after it. A turn
 // that settled without a reply is reported only once the agent was seen
-// working: before that, the message may simply not have started one yet.
+// working: before that, the message may simply not have started one yet. Nor
+// is it reported at once: an agent can be seen settled shortly before history
+// has its reply, so it must stay settled without one for answerGrace.
 func awaitAnswer(ctx context.Context, cfg Config, itemID, clientMessage string, timeout time.Duration) (*v1.ConversationMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	worked := false
+	var unanswered time.Time // since when the agent is settled without a reply
 	for {
 		agent, err := cfg.API.Agents.GetAgent(ctx, rpcRequest(cfg, &v1.GetAgentRequest{ItemId: itemID}))
 		if err != nil {
@@ -120,6 +126,7 @@ func awaitAnswer(ctx context.Context, cfg Config, itemID, clientMessage string, 
 		}
 		if agent.Msg.Agent.GetStatus() == v1.AgentStatus_AGENT_STATUS_BUSY {
 			worked = true
+			unanswered = time.Time{}
 		} else {
 			history, err := cfg.API.Agents.GetHistory(ctx, rpcRequest(cfg, &v1.GetHistoryRequest{ItemId: itemID}))
 			if err != nil {
@@ -129,7 +136,10 @@ func awaitAnswer(ctx context.Context, cfg Config, itemID, clientMessage string, 
 				if answer != nil {
 					return answer, nil
 				}
-				if worked {
+				if unanswered.IsZero() {
+					unanswered = time.Now()
+				}
+				if worked && time.Since(unanswered) >= answerGrace {
 					return nil, fmt.Errorf("the agent of %s settled without answering", itemID)
 				}
 			}

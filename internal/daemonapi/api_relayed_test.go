@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/internal/apitest"
@@ -138,6 +139,46 @@ func TestRelayedAgentRunsThroughItsSlotAgent(t *testing.T) {
 	})
 	if conversations, _ := filepath.Glob(filepath.Join(f.slots, "*", "root", "conversation", "*")); len(conversations) == 0 {
 		t.Fatal("the conversation's copy left the slot")
+	}
+}
+
+// TestRelayedTurnSettlesWithItsAnswerInHistory reads history as soon as a
+// relayed agent is seen idle after its turn, the turn that starts the agent
+// included: the answer is there, though the conversation is copied from the
+// slot apart from the agent's events.
+func TestRelayedTurnSettlesWithItsAnswerInHistory(t *testing.T) {
+	f := newRelayedFixture(t, "settled")
+	item := f.start(t, "Settled work")
+	for i := range 4 {
+		// Long enough to be seen busy.
+		message := fmt.Sprintf("run command sleep 0.%d", 3+i)
+		sent := call(t, f.Clients.Agents.SendMessage, &v1.SendMessageRequest{ItemId: item.Id, Text: message, StartMode: v1.AgentMode_AGENT_MODE_HEADLESS})
+		if (sent.Job != nil) != (i%2 == 0) {
+			t.Fatalf("message %d: start job %v", i, sent.Job)
+		}
+		if sent.Job != nil {
+			apitest.Wait(t, f.Clients, sent.Job)
+		}
+		status := func() v1.AgentStatus {
+			return call(t, f.Clients.Agents.GetAgent, &v1.GetAgentRequest{ItemId: item.Id}).Agent.Status
+		}
+		eventually(t, "the turn", func() bool { return status() == v1.AgentStatus_AGENT_STATUS_BUSY })
+		deadline := time.Now().Add(apitest.AgentWait)
+		for status() != v1.AgentStatus_AGENT_STATUS_IDLE {
+			if time.Now().After(deadline) {
+				t.Fatal("the turn did not settle")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if answer := lastAnswer(t, f.Fixture, item.Id); !strings.Contains(answer, "Echo: "+message) {
+			t.Fatalf("message %d settled with %q as the latest message", i, answer)
+		}
+		if i%2 == 1 {
+			call(t, f.Clients.Agents.StopAgent, &v1.StopAgentRequest{ItemId: item.Id, Force: true})
+			eventually(t, "the agent stopped", func() bool {
+				return !call(t, f.Clients.Agents.GetAgent, &v1.GetAgentRequest{ItemId: item.Id}).Agent.Online
+			})
+		}
 	}
 }
 
