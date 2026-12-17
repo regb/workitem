@@ -38,7 +38,7 @@ Release refuses while the item's agent runs in the checkout. It also requires th
 
 ### Reusing a slot
 
-A released slot stays warm for the next item of the same repository. Each claim of a warm slot cleans its checkout first: it moves to the item's branch, runs `git reset --hard`, then `git clean -ffdx`, which removes everything Git does not track, ignored files included, except the paths the repository keeps. Nothing untracked of the previous item survives unless the repository lists it.
+A released slot stays warm for the next item of the same repository. Each claim of a warm slot cleans its checkout first: it runs `git reset --hard`, then `git clean -ffdx`, which removes everything Git does not track, ignored files included, except the paths the repository keeps, and then moves to the item's branch. Cleaning comes first, so a file the previous item left where the new branch tracks one does not stop the switch. A slot with changes to tracked files is someone's work: it is skipped, never cleaned. Nothing untracked of the previous item survives unless the repository lists it.
 
 A repository names the paths to keep in its checked-in `.config/wi.toml`, under the `[workspace]` table, not at the top level:
 

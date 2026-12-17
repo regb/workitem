@@ -100,27 +100,31 @@ func (s *hostPool) assignSlot(ctx context.Context, m model.Manifest) (slotAssign
 			warnings = append(warnings, "slot "+filepath.Base(slot.Path)+" is unavailable: "+err.Error())
 			continue
 		}
-		if strings.TrimSpace(status) != "" {
+		// Changes to tracked files are someone's work: the slot is left
+		// alone. Untracked files are what cleaning removes.
+		if trackedChanges(status) {
 			warnings = append(warnings, "slot "+filepath.Base(slot.Path)+" is dirty; skipped")
 			continue
 		}
-		// A warm slot serves the item only once cleaned: its checkout
-		// on the item's branch, holding nothing untracked but the paths
-		// the repository keeps.
+		// A warm slot serves the item only once cleaned: nothing untracked
+		// left but the paths the repository keeps, then on the item's
+		// branch. Cleaning comes first, on the slot's own HEAD, so that a
+		// file the previous item left where the new branch tracks one does
+		// not stop the switch.
 		if !keepRead {
 			if keep, err = s.keep(ctx, m); err != nil {
 				return slotAssignment{}, err
 			}
 			keepRead = true
 		}
-		source, err := s.switchExistingSlot(ctx, m, slot.Path, branch, startPoint)
-		if err != nil {
-			warnings = append(warnings, "slot "+filepath.Base(slot.Path)+" could not be assigned: "+err.Error())
-			continue
-		}
 		removed, err := s.git.CleanCheckout(ctx, slot.Path, keep)
 		if err != nil {
 			warnings = append(warnings, "slot "+filepath.Base(slot.Path)+" could not be cleaned: "+err.Error())
+			continue
+		}
+		source, err := s.switchExistingSlot(ctx, m, slot.Path, branch, startPoint)
+		if err != nil {
+			warnings = append(warnings, "slot "+filepath.Base(slot.Path)+" could not be assigned: "+err.Error())
 			continue
 		}
 		reuse := model.NewSlotReuse(removed, keep)
@@ -138,6 +142,16 @@ func (s *hostPool) assignSlot(ctx context.Context, m model.Manifest) (slotAssign
 		return slotAssignment{}, err
 	}
 	return s.finishSlotAssignment(ctx, m, path, branch, source, warnings, false)
+}
+
+// trackedChanges reports porcelain status lines other than untracked files.
+func trackedChanges(status string) bool {
+	for _, line := range strings.Split(status, "\n") {
+		if line = strings.TrimRight(line, "\r"); strings.TrimSpace(line) != "" && !strings.HasPrefix(line, "?? ") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *hostPool) finishSlotAssignment(ctx context.Context, m model.Manifest, path, branch, source string, warnings []string, reused bool) (slotAssignment, error) {

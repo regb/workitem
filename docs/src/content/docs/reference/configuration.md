@@ -204,7 +204,7 @@ All are repository-scoped, so set them with `wi repo settings set NAME plugins.s
 
 ## Kept paths
 
-When a slot another item used is claimed again, Wi cleans its checkout: it moves to the item's branch, resets it, and removes everything Git does not track, ignored files included (`git clean -ffdx`). The repository lists what survives in its checked-in `.config/wi.toml`, under the `[workspace]` table:
+When a slot another item used is claimed again, Wi cleans its checkout: it resets it and removes everything Git does not track, ignored files included (`git clean -ffdx`), then moves it to the item's branch. The repository lists what survives in its checked-in `.config/wi.toml`, under the `[workspace]` table:
 
 ```toml
 [workspace]

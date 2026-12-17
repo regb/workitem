@@ -240,8 +240,12 @@ slot is cleaned by one rule at each claim of a warm slot:
    directories (`ROOT/r`, `ROOT/c`), the uploaded wi (`ROOT/bin`, uploaded
    again when next needed: what the slot held under another claim is not
    trusted) and an interrupted clone.
-3. The checkout moves to the item's branch, `git reset --hard`, then
-   `git clean -ffdx`, sparing only the paths the repository keeps
+3. The checkout is reset (`git reset --hard`) and cleaned (`git clean
+   -ffdx`) and is on the item's branch: a worktree is cleaned on its own
+   HEAD before it switches, so that a file left where the new branch tracks
+   one does not stop the switch; a clone's fresh Git directory is pointed at
+   the branch, then reset and cleaned. Cleaning spares only the paths the
+   repository keeps
    (`[workspace] keep` in its `.config/wi.toml` on the integration branch in
    the store; see [Kept paths](src/content/docs/reference/configuration.md#kept-paths)).
    A clone keeps its objects, not its Git state: its Git directory is made

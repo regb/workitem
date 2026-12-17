@@ -605,7 +605,7 @@ func (c Client) CleanCheckout(ctx context.Context, dir string, keep []string) ([
 // CleanArgs are the arguments of the git clean that removes what a checkout
 // does not track but the keep paths, each anchored at the checkout root.
 func CleanArgs(keep []string) []string {
-	args := []string{"-c", "core.quotePath=false", "clean", "-ffdx"}
+	args := []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "clean", "-ffdx"}
 	for _, p := range keep {
 		args = append(args, "-e", "/"+p)
 	}

@@ -56,7 +56,7 @@ func TestWarmWorktreeSlotIsCleanedButForKeptPaths(t *testing.T) {
 	if first.Manifest.Checkout.Claim.Reuse != nil {
 		t.Fatalf("a new slot reports a reuse: %+v", first.Manifest.Checkout.Claim.Reuse)
 	}
-	for _, name := range []string{"node_modules/pkg/index.js", "target/debug/app", ".env", "deep/notes.txt"} {
+	for _, name := range []string{"node_modules/pkg/index.js", "target/debug/app", ".env", "generated.txt"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(slot, name)), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -64,13 +64,25 @@ func TestWarmWorktreeSlotIsCleanedButForKeptPaths(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// deep/ is untracked and not ignored: the slot is dirty, and skipped.
-	if second, err := s.hostPool().assignSlot(ctx, item("dirty")); err != nil || second.Manifest.Checkout.Claim.Path == slot {
-		t.Fatalf("a dirty slot was reused: %+v %v", second, err)
-	}
-	if err := os.RemoveAll(filepath.Join(slot, "deep")); err != nil {
+	// A change to a tracked file is someone's work: the slot is skipped.
+	if err := os.WriteFile(filepath.Join(slot, ".gitignore"), []byte("edited\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if dirty, err := s.hostPool().assignSlot(ctx, item("dirty")); err != nil || dirty.Manifest.Checkout.Claim.Path == slot {
+		t.Fatalf("a dirty slot was reused: %+v %v", dirty, err)
+	}
+	run(slot, "checkout", "--", ".gitignore")
+	// The next item's branch tracks generated.txt, which the previous item
+	// left untracked in the slot: cleaning first lets the switch proceed.
+	run(repo, "branch", "wi/second", start)
+	tracked := t.TempDir()
+	run(repo, "worktree", "add", "-q", tracked, "wi/second")
+	if err := os.WriteFile(filepath.Join(tracked, "generated.txt"), []byte("tracked\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run(tracked, "add", "generated.txt")
+	run(tracked, "commit", "-q", "-m", "track generated.txt")
+	run(repo, "worktree", "remove", tracked)
 	keep = []string{"node_modules"}
 	second, err := s.hostPool().assignSlot(ctx, item("second"))
 	if err != nil {
@@ -91,7 +103,10 @@ func TestWarmWorktreeSlotIsCleanedButForKeptPaths(t *testing.T) {
 			t.Fatalf("%s survived the cleaning: %v", name, err)
 		}
 	}
-	if claim.Reuse == nil || claim.Reuse.RemovedCount != 2 || !slices.Contains(claim.Reuse.Removed, "target/") || !slices.Contains(claim.Reuse.Removed, ".env") || !slices.Equal(claim.Reuse.Kept, []string{"node_modules"}) {
+	if data, err := os.ReadFile(filepath.Join(slot, "generated.txt")); err != nil || string(data) != "tracked\n" {
+		t.Fatalf("generated.txt is not the branch's: %q %v", data, err)
+	}
+	if claim.Reuse == nil || claim.Reuse.RemovedCount != 3 || !slices.Contains(claim.Reuse.Removed, "target/") || !slices.Contains(claim.Reuse.Removed, ".env") || !slices.Contains(claim.Reuse.Removed, "generated.txt") || !slices.Equal(claim.Reuse.Kept, []string{"node_modules"}) {
 		t.Fatalf("reuse = %+v", claim.Reuse)
 	}
 	if !slices.ContainsFunc(second.Warnings, func(w string) bool {
