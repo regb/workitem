@@ -56,6 +56,7 @@ type Service struct {
 	clone                 CloneOptions
 	slotMounts            SlotMounts
 	keepPaths             KeepPaths
+	slotEnvironment       SlotEnvironment
 }
 
 // KeepPaths returns the checkout paths a repository keeps when a warm slot

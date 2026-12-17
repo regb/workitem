@@ -142,6 +142,12 @@ func (b *Backend) Start(ctx context.Context, h json.RawMessage) error {
 	}
 	return b.Native.Start(ctx, b.Config, h)
 }
+func (b *Backend) Stop(ctx context.Context, h json.RawMessage) error {
+	if b.Client != nil {
+		return b.Client.Stop(ctx, h)
+	}
+	return b.Native.Stop(ctx, b.Config, h)
+}
 func (b *Backend) Destroy(ctx context.Context, h json.RawMessage) error {
 	if b.Client != nil {
 		return b.Client.Destroy(ctx, h)
@@ -298,16 +304,10 @@ func (r *Registry) Profile(ctx context.Context, p model.PlacementProfile) (*Back
 	if p.Reuse != "slot" && p.Reuse != "none" {
 		return nil, description, fmt.Errorf("prepared-image reuse is not implemented")
 	}
-	// A reused slot carries the previous item's home directory and caches.
-	// Milestone 7 may let a slot that resets them on release claim isolation.
-	if p.Reuse == "slot" && p.Isolation != "none" {
-		return nil, description, fmt.Errorf("slot reuse cannot claim isolation yet")
-	}
-	// Only the host worktree is reused so far: a driver's slot is destroyed
-	// at every release. Milestone 7 keeps driver slots for reuse.
-	if p.Driver != "host" && p.Reuse == "slot" {
-		return nil, description, fmt.Errorf("slot driver %q cannot reuse slots yet: its slot is destroyed at every release; use reuse none", p.Driver)
-	}
+	// A reused slot is cleaned at each claim: its processes stopped, wi's
+	// files for the previous item removed, its checkout reset. Its home
+	// directory and caches carry over: reuse is for items trusted alike,
+	// whatever isolation the slot gives the host.
 	if p.Driver == "host" && (p.Reuse != "slot" || len(p.Config) > 0) {
 		return nil, description, fmt.Errorf("host requires reuse slot and no driver settings")
 	}

@@ -55,6 +55,8 @@ This changed: before, a reused worktree kept its untracked and ignored files, so
 
 Cleaning touches only the checkout. What a tool keeps outside it (in the home directory or a cache such as `~/.cache`) serves every item that uses the slot, as on your own machine.
 
+Sandbox, container and VM slots are reused the same way when their placement profile says reuse `slot` (`wi placement profile put NAME ... --reuse slot`; the default for them is `none`, a new slot for each claim). Release then keeps the slot, stopped where its driver can, and a later claim takes it warm: what still runs in it is stopped, Wi's files for the previous item (its conversation's copy, runtime files) are removed, and the checkout is cleaned as above. A clone keeps only its Git objects: its refs, configuration and hooks are made afresh, so nothing a previous agent set in Git runs for the next item. A warm slot serves only items of the same repository, placement profile and [named environment](#named-environments) (at the same revision), and a slot made from other driver settings is destroyed rather than reused. Its home directory and caches carry over: reuse is for items you trust alike. See [Placements and slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md#slot-reuse).
+
 ## Placements
 
 A **placement profile** says where an item's checkout and agent run. The built-in `local` profile is the default: a reusable worktree on your machine, with no isolation, as described above. Other profiles select another slot driver:

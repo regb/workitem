@@ -70,18 +70,38 @@ func clonePath(root string) string {
 }
 
 // seedClone seeds a clone slot once: its base ref records a finished seed.
-func (s *Service) seedClone(ctx context.Context, m model.Manifest) error {
+// A warm slot's clone is reset for the claim first, keeping only its
+// objects, and its checkout cleaned but the repository's keep paths; the
+// claim records what that removed, and is saved.
+func (s *Service) seedClone(ctx context.Context, m model.Manifest) (model.Manifest, error) {
 	if !IsClone(m) {
-		return nil
+		return m, nil
 	}
 	slot, ok := s.slot(m).(*cloneSlot)
 	if !ok {
-		return fmt.Errorf("clone claim has no clone slot")
+		return m, fmt.Errorf("clone claim has no clone slot")
 	}
 	if base, err := slot.git().StoreRef(ctx, slot.store(), slot.refs().Base()); err != nil || base != "" {
-		return err
+		return m, err
 	}
-	return slot.Seed(ctx)
+	var keep []string
+	if m.Checkout.Claim.Placement.Reused {
+		var err error
+		if keep, err = s.keep(ctx, m); err != nil {
+			return m, err
+		}
+	}
+	removed, err := slot.Seed(ctx, keep)
+	if err != nil {
+		return m, err
+	}
+	if m.Checkout.Claim.Placement.Reused {
+		m.Checkout.Claim.Reuse = model.NewSlotReuse(removed, keep)
+		if err := s.store.SaveManifest(ctx, m); err != nil {
+			return m, err
+		}
+	}
+	return m, nil
 }
 
 func (s *Service) cloneSlotOf(m model.Manifest) (*cloneSlot, error) {

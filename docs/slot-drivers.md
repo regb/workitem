@@ -9,9 +9,9 @@ the store on the daemon's host. A slot's driver is one of:
 | Driver | Kind | Isolation | Checkout | Notes |
 | --- | --- | --- | --- | --- |
 | `host` | `host` | `none` | `worktree`, reuse `slot` | Built in; takes no settings. |
-| `seatbelt` (macOS), `bwrap` (Linux) | `sandbox` | `process` | `clone`, reuse `none` | Built in; see [Process sandboxes](#process-sandboxes). |
-| `docker`, `apple` (macOS) | `container`, `vm` | `container`, `vm` | `clone`, reuse `none` | Built in; see [Containers and VMs](#containers-and-vms). |
-| configured executable | `host` | `none` | `worktree` or `clone`, reuse `none` | Trusted operator code speaking the [protocol](#protocol). |
+| `seatbelt` (macOS), `bwrap` (Linux) | `sandbox` | `process` | `clone`, reuse `none` or `slot` | Built in; see [Process sandboxes](#process-sandboxes). |
+| `docker`, `apple` (macOS) | `container`, `vm` | `container`, `vm` | `clone`, reuse `none` or `slot` | Built in; see [Containers and VMs](#containers-and-vms). |
+| configured executable | `host` | `none` | `worktree` or `clone`, reuse `none` or `slot` | Trusted operator code speaking the [protocol](#protocol). |
 
 Configured drivers are registered in the installation configuration:
 
@@ -63,7 +63,8 @@ What a profile may say:
   level is refused. A shared worktree claims none whatever the driver.
 - Checkout mode `worktree` needs a driver that mounts host paths. `clone`
   needs none and is refused on `host`.
-- `host` requires reuse `slot`; other drivers require `none`, their default.
+- `host` requires reuse `slot`; other drivers take `none` (their default)
+  or `slot`; see [Slot reuse](#slot-reuse). `image` is not implemented.
 - `pass_environment` is validated and pinned. Enclosing slots (sandboxes,
   containers, VMs) apply it; a process in another driver's slot receives
   only the variables wi sets.
@@ -218,7 +219,84 @@ exchange with the store runs none. A clone on a non-enclosing driver is not
 a trusted project for its agent; a sandbox's is, since what the project's
 resources run has only the slot's powers. Clone slots have no host path
 (host processes start in `/`, direnv does nothing, plugins get an empty
-checkout path) and are not reused.
+checkout path). With reuse `slot` they are kept warm between items; see
+[Slot reuse](#slot-reuse).
+
+## Slot reuse
+
+A profile's `reuse` says what release does with a driver's slot: `none`
+destroys it, and each claim makes a new one; `slot` keeps it warm for a
+later claim. The built-in `host` worktrees are always reused. Every kind of
+slot is cleaned by one rule at each claim of a warm slot:
+
+1. What still runs in the slot is stopped. A container or VM is stopped and
+   started again. A sandbox ends the process groups its execs left running
+   (a server started in the background): each exec's group is tracked by
+   its ID and its members' start times, so a group ID the system has since
+   reused is never signalled; a process that started a session of its own
+   is not tracked. The `directory` test driver stops nothing.
+2. wi's own files for the previous item are removed from the slot's root:
+   the conversation's copy (`ROOT/conversation`), runtime and command
+   directories (`ROOT/r`, `ROOT/c`), the uploaded wi (`ROOT/bin`, uploaded
+   again when next needed: what the slot held under another claim is not
+   trusted) and an interrupted clone.
+3. The checkout moves to the item's branch, `git reset --hard`, then
+   `git clean -ffdx`, sparing only the paths the repository keeps
+   (`[workspace] keep` in its `.config/wi.toml` on the integration branch in
+   the store; see [Kept paths](src/content/docs/reference/configuration.md#kept-paths)).
+   A clone keeps its objects, not its Git state: its Git directory is made
+   afresh around the previous objects (no refs, configuration, hooks, index
+   or alternates of the previous item survive, so a filter, an alias,
+   `core.fsmonitor` or a hooks path an agent set never runs for the next
+   one), and the item's branches come in as a bundle, small since most
+   objects are present. wi's Git runs for this with neither the slot's
+   global nor its system configuration.
+4. The rest of the slot is left as it is: its home directory, `~/.cache`,
+   the Nix store, package caches.
+
+The claim reports what it removed (see [Reusing a
+slot](src/content/docs/concepts/workspaces.md#reusing-a-slot)).
+
+Release keeps the slot only when it passes its checks: the per-claim files
+are removed, a release marker (`ROOT/.wi-released`) is written, and the slot
+is stopped where the driver can (`stop` capability). A claim takes a warm
+slot only if it holds that marker; a slot left by a forced close or a crash
+is destroyed instead, and the claim gets a fresh one with a warning. A slot
+that cannot be parked at release is destroyed.
+
+Which warm slot a claim may take, its pool, is decided by labels the slot
+was created with (`wi.profile`, `wi.settings`, `wi.environment`, `wi.pool`,
+with `wi.repository`):
+
+- the same repository and placement profile;
+- the same named environment at the same revision, or none: a slot that ran
+  with `prod` is never handed to an item without it, nor to one with another
+  environment. Changing an environment's variables changes its revision,
+  which retires its warm slots: the next claim of that environment destroys
+  them;
+- the same driver settings and command (a digest of them): a warm slot made
+  from other settings is destroyed by the next claim of the profile, never
+  reused. Rebuilding an image under the same name does not change the
+  settings: collect the profile's warm slots to start from the new image;
+- the same mounts, which for a relayed slot include its account's login
+  directory.
+
+A shared worktree's driver slot follows its worktree: it is taken again
+with the worktree, under the same rules.
+
+A profile's pool limit counts its warm slots with the claimed ones. A claim
+that finds no slot of its pool and would exceed the limit destroys warm
+slots of other pools of the profile to make room, and is refused only when
+every slot of the profile is claimed. `wi placement collect` destroys warm
+slots like any other slot no claim names: it is how to reset a slot whose
+home went bad.
+
+What reuse does not protect: what one item left in the home directory or a
+cache, the next one uses: a changed `~/.gitconfig`, a poisoned build cache,
+a token a tool saved under `~/.config`, an agent's own history in its
+configuration directory. Reuse is for items trusted alike, which the pool
+key approximates; use reuse `none` for work that must start from nothing.
+Secrets in a slot are accepted as they are without reuse.
 
 ## Process sandboxes
 
@@ -226,7 +304,7 @@ checkout path) and are not reused.
 daemon's PATH) are built into the daemon: no `[slot_drivers]` entry is
 needed, and one of the same name replaces the built-in. Each is offered only
 on its own platform. They describe kind `sandbox` and isolation `process`,
-and accept only checkout mode `clone` with reuse `none`. `bwrap` is written
+and accept only checkout mode `clone`, with reuse `none` or `slot`. `bwrap` is written
 and unit-tested but unverified on a real Linux host: a
 profile on it that claims isolation `process` is saved only once the
 placement doctor's checks, the isolation check among them, pass on this
@@ -398,7 +476,7 @@ of the same name replaces the built-in. `docker` is offered everywhere and
 a missing one fails the operation (`wi placement doctor` reports it). They
 describe kind `container` with isolation
 `container`, and kind `vm` with isolation `vm`. They share one core and take
-checkout mode `clone` and reuse `none`.
+checkout mode `clone`, with reuse `none` or `slot`.
 
 ```
 scripts/build-slot-image --engine docker
@@ -449,7 +527,7 @@ A container shares no sockets or files with the host, so its claims are
 relayed (`transport` on the claim's placement; drivers without the `sockets`
 capability, which requires checkout mode `clone`). wi uploads its own Linux
 build into the slot (`/wi/bin/DIGEST/wi`, the `wi-linux-ARCH` built next to
-the daemon by `scripts/install-local`), once per content, and runs
+the daemon by `scripts/install-local`), once per content and claim, and runs
 `wi internal-slot-agent` over one long-lived exec. That exec carries a
 multiplexed channel (`internal/slotchannel`): processes, writes into the
 slot, connections to sockets in the slot, and connections from the slot to
@@ -626,8 +704,8 @@ operator's plugin executable stays trusted code.
 
 - Slots run on the daemon's host: as host directories, process sandboxes,
   containers or VMs. There are no remote machines.
-- Only the host worktree is reused: any other slot is destroyed at each
-  release.
+- Reuse is for items trusted alike: a warm slot's home directory and caches
+  carry over (see [Slot reuse](#slot-reuse)).
 - An item cannot move to another profile once it has held a claim.
 - An enclosed slot (sandbox, container or VM) cannot share a worktree; it
   holds a clone.

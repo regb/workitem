@@ -317,19 +317,44 @@ func (d Driver) Start(ctx context.Context, raw, h json.RawMessage) error {
 	}
 	return (directory.Driver{}).Start(ctx, lifecycle(c), h)
 }
+
+// Stop marks the slot stopped, then ends the process groups its execs left
+// running: a stopped sandbox runs nothing.
 func (d Driver) Stop(ctx context.Context, raw, h json.RawMessage) error {
 	c, err := d.config(raw)
 	if err != nil {
 		return err
 	}
-	return (directory.Driver{}).Stop(ctx, lifecycle(c), h)
+	if err := (directory.Driver{}).Stop(ctx, lifecycle(c), h); err != nil {
+		return err
+	}
+	return d.endGroups(ctx, c, h)
 }
 func (d Driver) Destroy(ctx context.Context, raw, h json.RawMessage) error {
 	c, err := d.config(raw)
 	if err != nil {
 		return err
 	}
+	if err := d.endGroups(ctx, c, h); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	return (directory.Driver{}).Destroy(ctx, lifecycle(c), h)
+}
+
+// endGroups ends the slot's tracked process groups.
+func (d Driver) endGroups(ctx context.Context, c Config, h json.RawMessage) error {
+	id, err := handleID(h)
+	if err != nil {
+		return err
+	}
+	p, err := paths(c, id)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(p.state); err != nil {
+		return err
+	}
+	return endGroups(ctx, p.state)
 }
 func (d Driver) List(ctx context.Context, raw json.RawMessage, owner string) ([]slotprotocol.Slot, error) {
 	c, err := d.config(raw)
@@ -393,7 +418,11 @@ func (d Driver) Exec(ctx context.Context, raw, h json.RawMessage, request slotpr
 	if err = ctx.Err(); err != nil {
 		return 0, err
 	}
-	return run(ctx, argv, env, dir, request, stdio)
+	return run(ctx, argv, env, dir, request, stdio, func(group int) {
+		// Untracked, a group outlives a warm slot's next claim; tracking
+		// is best effort, as the exec itself succeeded.
+		_ = trackGroup(context.WithoutCancel(ctx), p.state, group)
+	})
 }
 
 // prepareExec resolves what this exec may reach and its environment.
@@ -476,7 +505,9 @@ func firstShell(p Policy) string {
 }
 
 // run starts the enclosed process and stops it as the protocol requires.
-func run(ctx context.Context, argv, env []string, dir string, request slotprotocol.ExecRequest, stdio slotprotocol.Stdio) (int, error) {
+// run runs argv and returns its exit status. left is told of the process
+// group the process led when members of it outlive the process.
+func run(ctx context.Context, argv, env []string, dir string, request slotprotocol.ExecRequest, stdio slotprotocol.Stdio, left func(group int)) (int, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env, cmd.Dir = env, dir
 	// A process that keeps the caller's terminal stays in its process group,
@@ -530,6 +561,8 @@ func run(ctx context.Context, argv, env []string, dir string, request slotprotoc
 		if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState.Success() {
 			err = nil
 		}
+	} else if leader := group || (cmd.SysProcAttr != nil && cmd.SysProcAttr.Setsid); leader && left != nil && syscall.Kill(-cmd.Process.Pid, 0) == nil {
+		left(cmd.Process.Pid)
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() >= 0 {

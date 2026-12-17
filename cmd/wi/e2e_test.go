@@ -1404,3 +1404,77 @@ func testCLITokenUsage(t *testing.T, mode string) {
 		t.Fatalf("synced prices: %s", out)
 	}
 }
+
+// TestCLIWarmCloneSlotEndToEnd releases a clone slot of a reusing profile
+// and claims it again for another item: the checkout is cleaned but the
+// repository's keep paths, wi's files for the first item are gone, and the
+// claim says what it removed.
+func TestCLIWarmCloneSlotEndToEnd(t *testing.T) {
+	f := newBinaryFixture(t)
+	directory := apitest.Command(t, "./internal/apitest/directory")
+	f.run("daemon", "stop")
+	configPath := filepath.Join(f.root, "config", "wi", "config.toml")
+	file, err := os.OpenFile(configPath, os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = fmt.Fprintf(file, "\n[slot_drivers.directory]\ncommand = [%q]\n", directory)
+	file.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.run("daemon", "start")
+	for name, content := range map[string]string{".gitignore": "node_modules/\nbuild/\n", ".config/wi.toml": "[workspace]\nkeep = [\"node_modules\"]\n"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(f.source, name)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(f.source, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "configure"}} {
+		cmd := exec.Command("git", append([]string{"-C", f.source}, args...)...)
+		cmd.Env = f.env
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git: %v %s", err, out)
+		}
+	}
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "warm", "--from", f.source, "--local")
+	f.run("placement", "profile", "add", "warm", "--driver", "directory", "--checkout-mode", "clone", "--reuse", "slot", "--set", "dir="+filepath.Join(f.root, "warm-slots"))
+	claimOf := func(title string) (string, *v1.WorkspaceClaim) {
+		var created v1.CreateItemResponse
+		f.json(&created, "new", "--repo", added.Repository.Id, "--title", title, "--place", "warm", "--json")
+		f.run("state", "set", "active", "--item", created.Item.Id)
+		f.run("workspace", "ensure", created.Item.Id)
+		var shown v1.GetItemResponse
+		f.json(&shown, "show", created.Item.Id)
+		return created.Item.Id, shown.Item.Checkout.Claim
+	}
+	first, claim := claimOf("first")
+	root := filepath.Dir(claim.Path)
+	for _, name := range []string{filepath.Join(claim.Path, "node_modules", "kept"), filepath.Join(claim.Path, "build", "removed"), filepath.Join(root, "conversation", "copy")} {
+		if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte("first\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.run("workspace", "release", first)
+	second, reused := claimOf("second")
+	if reused.GetPlacement().GetSlotId() != claim.GetPlacement().GetSlotId() || reused.GetReuse().GetRemovedCount() != 1 {
+		t.Fatalf("the warm slot was not reused clean: %v", reused)
+	}
+	if _, err := os.Stat(filepath.Join(claim.Path, "node_modules", "kept")); err != nil {
+		t.Fatalf("kept path: %v", err)
+	}
+	for _, gone := range []string{filepath.Join(claim.Path, "build"), filepath.Join(root, "conversation")} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Fatalf("%s survived: %v", gone, err)
+		}
+	}
+	if out := string(f.run("show", second)); !strings.Contains(out, "Reused slot: removed 1 untracked paths, kept node_modules") {
+		t.Fatalf("show does not report the reuse:\n%s", out)
+	}
+}

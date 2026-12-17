@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/regb/workitem/internal/config"
@@ -29,4 +30,21 @@ func (a *App) repositoryKeepPaths(ctx context.Context, m model.Manifest) ([]stri
 		return nil, err
 	}
 	return project.Workspace.Keep, nil
+}
+
+// slotEnvironment names the item's named environment for its slot's pool:
+// "name@revision", so that a slot that ran with an environment serves only
+// items holding the same revision of it. Empty without one.
+func (a *App) slotEnvironment(ctx context.Context, m model.Manifest) (string, error) {
+	if m.Environment == "" {
+		return "", nil
+	}
+	if a.NamedEnvironment == nil {
+		return "", fmt.Errorf("item %s holds environment %s, and this runtime cannot read environments", m.ID, m.Environment)
+	}
+	environment, err := a.NamedEnvironment(ctx, m.Repository.ID, m.Environment)
+	if err != nil {
+		return "", fmt.Errorf("read environment %s: %w", m.Environment, err)
+	}
+	return fmt.Sprintf("%s@%d", environment.Name, environment.Revision), nil
 }

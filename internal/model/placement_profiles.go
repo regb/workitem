@@ -195,6 +195,15 @@ type Placement struct {
 	State     string `json:"state"`
 	OS        string `json:"os,omitempty"`
 	Arch      string `json:"arch,omitempty"`
+	// Labels are the pool labels the slot is created with, pinned at the
+	// claim: a retried create labels it as the first attempt would have.
+	Labels map[string]string `json:"labels,omitempty"`
+	// Reused: the claim took a warm slot another claim released. It is
+	// cleaned before use.
+	Reused bool `json:"reused,omitempty"`
+	// ClaimID is the claim that pinned this placement: what wi put in the
+	// slot under another claim is not trusted under this one.
+	ClaimID string `json:"claim_id,omitempty"`
 }
 
 // Transports of a placement.

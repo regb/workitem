@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/placement"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
@@ -48,101 +49,101 @@ func (s *Service) placementProfile(ctx context.Context, m model.Manifest) (model
 	}
 	return profile, nil
 }
-func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile model.PlacementProfile) error {
+
+// pinPlacement pins the profile on the new claim and reserves its driver
+// slot: a warm one of its pool when the profile reuses slots, else a new
+// one. held counts the profile's slots other items' claims hold. It returns
+// the warm slots the claim retires, already marked as being collected, for
+// the caller to destroy once it has saved the claim and released its locks.
+func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile model.PlacementProfile, held int) (retiredSlots, error) {
 	c := m.Checkout.Claim
 	config, err := json.Marshal(profile.Config)
 	if err != nil {
-		return err
+		return retiredSlots{}, err
 	}
 	path := os.Getenv("PATH")
 	if s.registry != nil && s.registry.Environment != nil {
 		path = s.registry.Environment["PATH"]
 	}
 	c.HostPath = c.Path
-	c.Placement = &model.Placement{Profile: profile.Name, Driver: profile.Driver, Kind: "host", Isolation: profile.Isolation, CheckoutMode: profile.CheckoutMode, Reuse: profile.Reuse, Config: config, PassEnvironment: append([]string(nil), profile.PassEnvironment...), Environment: maps.Clone(profile.Environment), EnvironmentSecrets: maps.Clone(profile.EnvironmentSecrets), DriverPath: path, SlotID: c.Slot, State: "ready", OS: runtime.GOOS, Arch: runtime.GOARCH}
+	c.Placement = &model.Placement{Profile: profile.Name, Driver: profile.Driver, Kind: "host", Isolation: profile.Isolation, CheckoutMode: profile.CheckoutMode, Reuse: profile.Reuse, Config: config, PassEnvironment: append([]string(nil), profile.PassEnvironment...), Environment: maps.Clone(profile.Environment), EnvironmentSecrets: maps.Clone(profile.EnvironmentSecrets), DriverPath: path, SlotID: c.Slot, State: "ready", OS: runtime.GOOS, Arch: runtime.GOARCH, ClaimID: c.ID}
 	if profile.Driver == "host" {
-		return nil
+		return retiredSlots{}, nil
 	}
 	backend, description, err := s.registry.Profile(ctx, profile)
 	if err != nil {
-		return err
-	}
-	sum := sha256.Sum256([]byte(c.RepositoryKey + "\x00" + profile.Name + "\x00" + c.Slot))
-	c.Placement.SlotID = "wi-" + hex.EncodeToString(sum[:12])
-	// No-reuse placements reserve a fresh resource for each claim. A forced
-	// release may have left the previous resource alive for collection.
-	if profile.Reuse == "none" {
-		c.Placement.SlotID = "wi-" + strings.ToLower(c.ID)
-	}
-	c.Placement.Kind = description.Kind
-	c.Placement.Transport = model.TransportDirect
-	if !description.Capabilities.Sockets {
-		c.Placement.Transport = model.TransportRelayed
-	}
-	c.Placement.DriverCommand = backend.Command
-	c.Placement.State = "creating"
-	return nil
-}
-
-// poolLocks serializes the claims of each pool-limited profile, by name.
-var poolLocks sync.Map
-
-// holdPoolLimit takes a pool-limited profile's lock and refuses a claim
-// beyond its limit: the slots its claims hold, in every repository, other
-// than the item's own. The caller releases the lock once the claim is saved
-// or refused.
-func (s *Service) holdPoolLimit(m model.Manifest, profile model.PlacementProfile) (func(), error) {
-	if profile.PoolLimit <= 0 || profile.Driver == "host" {
-		return func() {}, nil
-	}
-	value, _ := poolLocks.LoadOrStore(profile.Name, &sync.Mutex{})
-	lock := value.(*sync.Mutex)
-	lock.Lock()
-	items, errs := s.store.ListManifests()
-	if len(errs) > 0 {
-		lock.Unlock()
-		return nil, errs[0]
-	}
-	held := 0
-	for _, item := range items {
-		if item.ID == m.ID {
-			continue
-		}
-		if c := item.Checkout.Claim; c != nil && c.Placement != nil && c.Placement.Profile == profile.Name && c.Placement.Driver != "host" {
-			held++
-		}
-	}
-	if held >= profile.PoolLimit {
-		lock.Unlock()
-		return nil, fmt.Errorf("placement profile %q already holds its pool limit of %d slots; close or shelve an item placed with it, or raise the limit", profile.Name, profile.PoolLimit)
-	}
-	return lock.Unlock, nil
-}
-
-// ensurePlacement persists its reservation before create. A failed create is
-// retryable by the same slot identity and uses only the claim's pinned settings.
-func (s *Service) ensurePlacement(ctx context.Context, m model.Manifest) (model.Manifest, error) {
-	c := m.Checkout.Claim
-	if c == nil || c.Placement == nil || c.Placement.Driver == "host" {
-		return m, nil
-	}
-	if s.registry == nil {
-		return m, fmt.Errorf("placement registry is not configured")
+		return retiredSlots{}, err
 	}
 	p := c.Placement
-	if p.State == "destroying" {
-		return m, fmt.Errorf("slot %s is being destroyed; retry release before claiming it again", p.SlotID)
+	p.Kind = description.Kind
+	p.Transport = model.TransportDirect
+	if !description.Capabilities.Sockets {
+		p.Transport = model.TransportRelayed
 	}
-	backend, err := s.registry.Driver(p.Driver, p.Config, p.DriverCommand, p.DriverPath)
+	p.DriverCommand = backend.Command
+	p.State = "creating"
+	// No-reuse placements reserve a fresh resource for each claim. A forced
+	// release may have left the previous resource alive for collection.
+	p.SlotID = "wi-" + strings.ToLower(c.ID)
+	if profile.Reuse != "slot" {
+		return retiredSlots{}, nil
+	}
+	environment := ""
+	if s.slotEnvironment != nil {
+		if environment, err = s.slotEnvironment(ctx, *m); err != nil {
+			return retiredSlots{}, err
+		}
+	}
+	mounts, err := s.createMounts(ctx, *m, backend)
 	if err != nil {
-		return m, err
+		return retiredSlots{}, err
 	}
-	if p.State == "ready" && len(p.Handle) > 0 {
-		return m, nil
+	p.Labels = poolLabels(c.RepositoryKey, p, environment, mounts)
+	// A worktree's driver slot follows its worktree and its pool.
+	want := ""
+	if p.CheckoutMode != "clone" {
+		sum := sha256.Sum256([]byte(c.RepositoryKey + "\x00" + profile.Name + "\x00" + c.Slot + "\x00" + p.Labels[labelPool]))
+		p.SlotID = "wi-" + hex.EncodeToString(sum[:12])
+		want = p.SlotID
 	}
-	if err := s.store.SaveManifest(ctx, m); err != nil {
-		return m, err
+	choice, err := s.chooseWarmSlot(ctx, *m, profile, backend, p.Labels, want, held)
+	if err != nil {
+		return retiredSlots{}, err
 	}
+	if choice.chosen != nil {
+		p.SlotID, p.Handle, p.Reused = choice.chosen.SlotID, choice.chosen.Handle, true
+	}
+	retired := retiredSlots{backend: backend, slots: choice.retire}
+	for _, slot := range choice.retire {
+		retired.done = append(retired.done, BeginCollect(slot.SlotID))
+	}
+	return retired, nil
+}
+
+// retiredSlots are warm slots a claim destroys once saved.
+type retiredSlots struct {
+	backend *placement.Backend
+	slots   []slotprotocol.Slot
+	done    []func()
+}
+
+// destroy destroys them, or, when the claim was not saved, only unmarks them.
+func (r retiredSlots) destroy(ctx context.Context, s *Service, saved bool) []string {
+	if !saved || r.backend == nil {
+		for _, done := range r.done {
+			done()
+		}
+		return nil
+	}
+	return s.retireSlots(ctx, r.backend, r.slots, r.done)
+}
+
+// createMounts are the host paths a claim's driver slot mounts: its worktree
+// and the store for a shared worktree, none for a clone, and for a relayed
+// slot whose driver mounts host paths, those its item's agent shares.
+func (s *Service) createMounts(ctx context.Context, m model.Manifest, backend *placement.Backend) ([]slotprotocol.Mount, error) {
+	c := m.Checkout.Claim
+	p := c.Placement
 	// A clone shares no files with the host: nothing is mounted.
 	mounts := []slotprotocol.Mount{{Path: c.HostPath}, {Path: m.Repository.OperationalRoot()}}
 	if p.CheckoutMode == "clone" {
@@ -154,28 +155,128 @@ func (s *Service) ensurePlacement(ctx context.Context, m model.Manifest) (model.
 	if p.Relayed() && s.slotMounts != nil {
 		description, err := backend.Describe(ctx)
 		if err != nil {
-			return m, fmt.Errorf("create slot %s: %w", p.SlotID, err)
+			return nil, err
 		}
 		if description.Capabilities.Mount {
 			extra, err := s.slotMounts(ctx, m)
 			if err != nil {
-				return m, fmt.Errorf("create slot %s: %w", p.SlotID, err)
+				return nil, err
 			}
 			mounts = append(mounts, extra...)
 		}
 	}
-	placed, err := backend.Create(ctx, slotprotocol.CreateRequest{SlotID: p.SlotID, Owner: s.registry.Owner, Mounts: mounts, Labels: map[string]string{slotprotocol.LabelRepository: repositoryKey(m.Repository)}})
+	return mounts, nil
+}
+
+// poolLocks serializes the claims of each pool-limited profile, by name.
+var poolLocks sync.Map
+
+// holdPoolLimit takes a pool-limited profile's lock and refuses a claim
+// beyond its limit: the slots its claims hold, in every repository, other
+// than the item's own. The caller releases the lock once the claim is saved
+// or refused.
+func (s *Service) holdPoolLimit(m model.Manifest, profile model.PlacementProfile) (func(), int, error) {
+	if profile.PoolLimit <= 0 || profile.Driver == "host" {
+		return func() {}, 0, nil
+	}
+	value, _ := poolLocks.LoadOrStore(profile.Name, &sync.Mutex{})
+	lock := value.(*sync.Mutex)
+	lock.Lock()
+	items, errs := s.store.ListManifests()
+	if len(errs) > 0 {
+		lock.Unlock()
+		return nil, 0, errs[0]
+	}
+	held := 0
+	for _, item := range items {
+		if item.ID == m.ID {
+			continue
+		}
+		if c := item.Checkout.Claim; c != nil && c.Placement != nil && c.Placement.Profile == profile.Name && c.Placement.Driver != "host" {
+			held++
+		}
+	}
+	// A reusing profile's warm slots count too: choosing among them decides.
+	if held >= profile.PoolLimit && profile.Reuse != "slot" {
+		lock.Unlock()
+		return nil, 0, fmt.Errorf("placement profile %q already holds its pool limit of %d slots; close or shelve an item placed with it, or raise the limit", profile.Name, profile.PoolLimit)
+	}
+	return lock.Unlock, held, nil
+}
+
+// ensurePlacement persists its reservation before create. A failed create is
+// retryable by the same slot identity and uses only the claim's pinned
+// settings. A reserved warm slot is taken (see takeWarmSlot); one that cannot
+// be is destroyed, and the claim reserves a fresh slot instead, which a
+// warning reports.
+func (s *Service) ensurePlacement(ctx context.Context, m model.Manifest) (model.Manifest, []string, error) {
+	c := m.Checkout.Claim
+	if c == nil || c.Placement == nil || c.Placement.Driver == "host" {
+		return m, nil, nil
+	}
+	if s.registry == nil {
+		return m, nil, fmt.Errorf("placement registry is not configured")
+	}
+	p := c.Placement
+	if p.State == "destroying" {
+		return m, nil, fmt.Errorf("slot %s is being destroyed; retry release before claiming it again", p.SlotID)
+	}
+	backend, err := s.registry.Driver(p.Driver, p.Config, p.DriverCommand, p.DriverPath)
 	if err != nil {
-		return m, fmt.Errorf("create slot %s: %w", p.SlotID, err)
+		return m, nil, err
+	}
+	if p.State == "ready" && len(p.Handle) > 0 {
+		return m, nil, nil
+	}
+	if err := s.store.SaveManifest(ctx, m); err != nil {
+		return m, nil, err
+	}
+	mounts, err := s.createMounts(ctx, m, backend)
+	if err != nil {
+		return m, nil, fmt.Errorf("create slot %s: %w", p.SlotID, err)
+	}
+	labels := maps.Clone(p.Labels)
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	labels[slotprotocol.LabelRepository] = repositoryKey(m.Repository)
+	request := slotprotocol.CreateRequest{SlotID: p.SlotID, Owner: s.registry.Owner, Mounts: mounts, Labels: labels}
+	var warnings []string
+	var placed slotprotocol.Slot
+	taken := false
+	if p.Reused {
+		placed, taken, err = s.takeWarmSlot(ctx, m, backend, request)
+		if err != nil {
+			return m, nil, fmt.Errorf("take warm slot %s: %w", p.SlotID, err)
+		}
+		if !taken {
+			warnings = append(warnings, fmt.Sprintf("warm slot %s was not released through its checks; destroyed it and made a fresh slot", p.SlotID))
+			// A worktree's driver slot keeps its ID, which the destroy
+			// freed; a clone's fresh slot is named by its claim.
+			if p.CheckoutMode == "clone" {
+				p.SlotID = "wi-" + strings.ToLower(c.ID)
+			}
+			p.Reused, p.Handle = false, nil
+			request.SlotID = p.SlotID
+			if err := s.store.SaveManifest(ctx, m); err != nil {
+				return m, warnings, err
+			}
+		}
+	}
+	if !taken {
+		placed, err = backend.Create(ctx, request)
+		if err != nil {
+			return m, warnings, fmt.Errorf("create slot %s: %w", p.SlotID, err)
+		}
 	}
 	// A relayed slot runs wi's build of its platform; a direct one runs
 	// this host's executables. The platform names a host file: only wi's
 	// own are accepted, whatever the driver reports.
 	if err := placed.Platform.Validate(); err != nil {
-		return m, fmt.Errorf("create slot %s: %w", p.SlotID, err)
+		return m, warnings, fmt.Errorf("create slot %s: %w", p.SlotID, err)
 	}
 	if !p.Relayed() && (placed.Platform.OS != runtime.GOOS || placed.Platform.Arch != runtime.GOARCH) {
-		return m, fmt.Errorf("a direct host slot must run on this host's platform")
+		return m, warnings, fmt.Errorf("a direct host slot must run on this host's platform")
 	}
 	p.Handle, p.Root, p.OS, p.Arch, p.State = placed.Handle, placed.Root, placed.Platform.OS, placed.Platform.Arch, "ready"
 	if p.CheckoutMode == "clone" {
@@ -184,9 +285,9 @@ func (s *Service) ensurePlacement(ctx context.Context, m model.Manifest) (model.
 		c.Path, c.HostPath = clonePath(placed.Root), ""
 	}
 	if err := s.store.SaveManifest(ctx, m); err != nil {
-		return m, err
+		return m, warnings, err
 	}
-	return m, nil
+	return m, warnings, nil
 }
 
 // PlacementReleaseError means the checkout was releasable, but its driver
@@ -202,6 +303,22 @@ func (e *PlacementReleaseError) Unwrap() error { return e.Err }
 func SlotDestroying(m model.Manifest) bool {
 	c := m.Checkout.Claim
 	return c != nil && c.Placement != nil && c.Placement.Driver != "host" && c.Placement.State == "destroying"
+}
+
+// releasePlacement parks a reusable driver slot for the next claim, or
+// destroys the slot of a profile that does not reuse.
+func (s *Service) releasePlacement(ctx context.Context, m model.Manifest) ([]string, error) {
+	c := m.Checkout.Claim
+	if c == nil || c.Placement == nil || c.Placement.Driver == "host" {
+		return nil, nil
+	}
+	if s.registry == nil {
+		return nil, fmt.Errorf("placement registry is not configured")
+	}
+	if c.Placement.Reuse == "slot" && c.Placement.State == "ready" {
+		return s.parkPlacement(ctx, m)
+	}
+	return nil, s.destroyPlacement(ctx, m)
 }
 
 func (s *Service) destroyPlacement(ctx context.Context, m model.Manifest) error {

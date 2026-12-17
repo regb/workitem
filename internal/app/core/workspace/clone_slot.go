@@ -439,6 +439,12 @@ type refPair struct{ Source, Target string }
 // slot's refs at them. It returns each source's commit; absent store refs
 // are skipped.
 func (s *cloneSlot) sendRefs(ctx context.Context, pairs []refPair) (map[string]string, error) {
+	return s.sendRefsHaving(ctx, pairs, nil)
+}
+
+// sendRefsHaving is sendRefs with what the slot holds known: the commits
+// its refs named before a reset. Nil asks the slot.
+func (s *cloneSlot) sendRefsHaving(ctx context.Context, pairs []refPair, have []string) (map[string]string, error) {
 	g, store := s.git(), s.store()
 	resolved := map[string]string{}
 	var sources, args []string
@@ -495,7 +501,10 @@ func (s *cloneSlot) sendRefs(ctx context.Context, pairs []refPair) (map[string]s
 		}
 		return nil
 	}
-	if err := send(s.slotHave(ctx)); err != nil {
+	if have == nil {
+		have = s.slotHave(ctx)
+	}
+	if err := send(have); err != nil {
 		// The slot may lack what it claims; send everything once.
 		if err := send(nil); err != nil {
 			return nil, fmt.Errorf("import into slot: %w", err)
@@ -567,15 +576,63 @@ func (s *cloneSlot) storeExclude() []byte {
 	return data
 }
 
+// resetCloneScript gives a warm slot's clone a fresh Git directory that
+// keeps only the previous one's objects: no refs, configuration, hooks,
+// index or state of the item before. Git runs only on the fresh directory.
+// A Git directory that is not a plain directory is replaced whole.
+const resetCloneScript = `set -e
+dir=$1 branch=$2
+cd "$dir"
+rm -rf ../objects.wi-keep
+if [ -d .git ] && [ ! -L .git ] && [ -d .git/objects ] && [ ! -L .git/objects ]; then
+	mv .git/objects ../objects.wi-keep
+fi
+rm -rf .git
+git init -q --template= .
+if [ -d ../objects.wi-keep ]; then
+	rm -rf .git/objects
+	mv ../objects.wi-keep .git/objects
+	rm -f .git/objects/info/alternates .git/objects/info/http-alternates
+fi
+git symbolic-ref HEAD "refs/heads/$branch"`
+
+// cleanCloneScript makes the checkout the branch's tree and removes what
+// Git does not track but the keep paths, which follow the branch and head.
+const cleanCloneScript = `set -e
+g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+branch=$1 head=$2; shift 2
+g update-ref "refs/heads/$branch" "$head"
+g symbolic-ref HEAD "refs/heads/$branch"
+g reset -q --hard
+g "$@"`
+
 // Seed creates the slot's clone at claim, or completes an interrupted seed.
-// A reused or retried slot receives only what it lacks.
-func (s *cloneSlot) Seed(ctx context.Context) error {
+// A retried seed receives only what it lacks. A warm slot's clone (its
+// placement reused) is reset first: it keeps only its objects, which make
+// the bundle small, and its checkout is cleaned but the keep paths. Seed
+// then returns what the cleaning removed.
+func (s *cloneSlot) Seed(ctx context.Context, keep []string) ([]string, error) {
 	if _, err := s.direct.host.current(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	branch := s.branch()
 	if branch == "" {
-		return fmt.Errorf("clone seed requires the item's branch")
+		return nil, fmt.Errorf("clone seed requires the item's branch")
+	}
+	reused := s.claim().Placement.Reused
+	var have []string
+	if reused {
+		// The objects the slot claims to hold, read before its refs go.
+		// Its own Git runs with no configuration of the slot's: a global
+		// one in the slot's home is ignored too.
+		have = s.slotHave(ctx)
+		env := slotGitEnvironment("GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		if err := s.run(ctx, true, []string{"sh", "-c", `[ -d "$1" ] && [ ! -L "$1" ] || { rm -rf "$1"; mkdir "$1"; }`, "sh", CloneCheckoutDir}, env, nil, nil); err != nil {
+			return nil, fmt.Errorf("reset clone: %w", err)
+		}
+		if err := s.run(ctx, true, []string{"sh", "-c", resetCloneScript, "sh", CloneCheckoutDir, branch}, env, nil, nil); err != nil {
+			return nil, fmt.Errorf("reset clone: %w", err)
+		}
 	}
 	const seedScript = `set -e
 dir=$1 branch=$2
@@ -585,19 +642,29 @@ git init -q --template= "$dir.partial"
 git -C "$dir.partial" symbolic-ref HEAD "refs/heads/$branch"
 mv "$dir.partial" "$dir"`
 	if err := s.run(ctx, true, []string{"sh", "-c", seedScript, "sh", CloneCheckoutDir, branch}, slotGitEnvironment(), nil, nil); err != nil {
-		return fmt.Errorf("create clone: %w", err)
+		return nil, fmt.Errorf("create clone: %w", err)
 	}
 	refs, err := s.readOnlyRefs(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	resolved, err := s.sendRefs(ctx, refs)
+	resolved, err := s.sendRefsHaving(ctx, refs, have)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	head := resolved["refs/heads/"+branch]
 	if head == "" {
-		return fmt.Errorf("item branch %s is not in the store", branch)
+		return nil, fmt.Errorf("item branch %s is not in the store", branch)
+	}
+	var removed []string
+	if reused {
+		out := &limitedWriter{limit: 4 << 20}
+		argv := append([]string{"sh", "-c", cleanCloneScript, "sh", branch, head}, gitpkg.CleanArgs(keep)...)
+		env := slotGitEnvironment("GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		if err := s.run(ctx, false, argv, env, nil, out); err != nil {
+			return nil, fmt.Errorf("clean clone: %w", err)
+		}
+		removed = gitpkg.ParseCleanOutput(out.String())
 	}
 	// A fresh clone gets its branch and files; a seeded one keeps its own.
 	const checkoutScript = `set -e
@@ -608,23 +675,23 @@ g update-ref "refs/heads/$branch" "$head" ""
 g symbolic-ref HEAD "refs/heads/$branch"
 g reset -q --hard`
 	if err := s.run(ctx, false, []string{"sh", "-c", checkoutScript, "sh", branch, head}, slotGitEnvironment(), nil, nil); err != nil {
-		return fmt.Errorf("check out clone: %w", err)
+		return nil, fmt.Errorf("check out clone: %w", err)
 	}
 	const excludeScript = `set -e
 d=$(git rev-parse --git-dir)
 mkdir -p "$d/info"
 cat > "$d/info/exclude"`
 	if err := s.run(ctx, false, []string{"sh", "-c", excludeScript}, slotGitEnvironment(), bytes.NewReader(s.storeExclude()), nil); err != nil {
-		return fmt.Errorf("write clone excludes: %w", err)
+		return nil, fmt.Errorf("write clone excludes: %w", err)
 	}
 	base, err := s.git().StoreRef(ctx, s.store(), s.refs().Base())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if base == "" {
-		return s.git().UpdateStoreRefs(ctx, s.store(), []gitpkg.RefUpdate{{Ref: s.refs().Base(), New: head, Old: gitpkg.RefAbsent}})
+		return removed, s.git().UpdateStoreRefs(ctx, s.store(), []gitpkg.RefUpdate{{Ref: s.refs().Base(), New: head, Old: gitpkg.RefAbsent}})
 	}
-	return nil
+	return removed, nil
 }
 
 // ExportResult says what an export did. Moved: the item's branch moved to

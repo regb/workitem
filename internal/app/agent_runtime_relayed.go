@@ -241,7 +241,9 @@ func uploadExecutable(ctx context.Context, slot slotExec, p *model.Placement, lo
 	}
 	// Its own directory, so that the slot finds it by its name on PATH.
 	remote := path.Join(p.Root, "bin", digest, name)
-	present := p.SlotID + "\x00" + remote
+	// What a slot held under another claim is not trusted: a warm slot's
+	// bin is removed when it is claimed, and the upload made again.
+	present := p.SlotID + "\x00" + p.ClaimID + "\x00" + remote
 	if _, ok := slotExecutables.Load(present); ok {
 		return remote, nil
 	}
@@ -278,10 +280,9 @@ type slotExec interface {
 	Exec(context.Context, workspacecore.ExecRequest) (int, error)
 }
 
-// slotExecutables remembers the executables put in each slot, by slot ID
-// and path, so that a file operation does not check for wi again. A slot's
-// ID is not reused for another slot of other content: a slot of a profile
-// with reuse none is named by its claim.
+// slotExecutables remembers the executables put in each slot, by slot ID,
+// claim and path, so that a file operation does not check for wi again. A
+// warm slot taken by another claim is checked, and uploaded to, again.
 var slotExecutables sync.Map
 
 // executableDigests caches the content digests of host executables, by path,

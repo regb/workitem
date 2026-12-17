@@ -90,11 +90,16 @@ func TestDriverProfileConstraints(t *testing.T) {
 	if _, _, err := describingDriver(t, "host", "none").Profile(context.Background(), profile); err != nil {
 		t.Fatal(err)
 	}
-	// Only the host worktree is reused so far.
+	// A driver's slots are reused like the host's worktrees; prepared
+	// images are not implemented.
 	reused := profile
 	reused.Reuse = "slot"
-	if _, _, err := describingDriver(t, "host", "none").Profile(context.Background(), reused); err == nil || !strings.Contains(err.Error(), "cannot reuse slots yet") {
+	if _, _, err := describingDriver(t, "host", "none").Profile(context.Background(), reused); err != nil {
 		t.Fatalf("driver slot reuse: %v", err)
+	}
+	reused.Reuse = "image"
+	if _, _, err := describingDriver(t, "host", "none").Profile(context.Background(), reused); err == nil {
+		t.Fatal("prepared-image reuse accepted")
 	}
 	// A profile cannot claim more isolation than its driver enforces, even
 	// where the model would allow the claim.
@@ -153,7 +158,7 @@ func TestSandboxProfileConstraints(t *testing.T) {
 	for what, change := range map[string]func(*model.PlacementProfile){
 		"worktree":       func(p *model.PlacementProfile) { p.CheckoutMode = "worktree" },
 		"container":      func(p *model.PlacementProfile) { p.Isolation = "container" },
-		"reuse":          func(p *model.PlacementProfile) { p.Reuse = "slot" },
+		"image reuse":    func(p *model.PlacementProfile) { p.Reuse = "image" },
 		"unknown config": func(p *model.PlacementProfile) { p.Config = map[string]any{"dir": t.TempDir(), "mounts": []any{"/"}} },
 		"broad read": func(p *model.PlacementProfile) {
 			p.Config = map[string]any{"dir": t.TempDir(), "read": []any{"/Users"}}
