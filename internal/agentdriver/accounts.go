@@ -13,14 +13,18 @@ const (
 	KindLogin     = "login"
 )
 
-// AccountSupport is what a driver declares about one provider's accounts:
+// AccountSupport is what a driver declares about one provider's accounts.
+// A provider is who bills for the agents (a subscription or an API key),
+// never the harness: several drivers may use one provider's accounts, as
+// Codex and Pi a ChatGPT subscription, each with logins of its own. It says
 // the credential kinds it accepts, the environment variable that carries an
 // account's token, the one that names a configuration directory of the
 // account's own on the host, and the file a login directory holds.
 type AccountSupport struct {
 	// Driver is the agent driver whose agents use the provider's accounts.
 	Driver string
-	// Provider is the accounts' provider, the PROVIDER of PROVIDER/NAME.
+	// Provider is the accounts' provider, the PROVIDER of PROVIDER/NAME:
+	// who bills for them.
 	Provider string
 	// Kinds are the credential kinds the driver accepts for the provider.
 	Kinds []string
@@ -69,7 +73,10 @@ func piToken(provider, variable, usage string) AccountSupport {
 	return AccountSupport{Driver: "pi", Provider: provider, Kinds: []string{KindNative, KindToken}, TokenVariable: variable, ConfigDirVariable: "PI_CODING_AGENT_DIR", UsageProvider: usage, HostLogin: true}
 }
 
-// accountSupport is every provider some driver supports accounts of.
+// accountSupport is every provider some driver supports accounts of, by
+// driver. A provider names who bills, so it is the same whichever harness
+// uses it: chatgpt is a ChatGPT subscription, for Codex and Pi alike, and
+// openai-api an OpenAI API key.
 //
 // Claude reads a setup-token from CLAUDE_CODE_OAUTH_TOKEN and keeps its
 // login, settings and sessions in CLAUDE_CONFIG_DIR, whose Keychain entry
@@ -77,7 +84,9 @@ func piToken(provider, variable, usage string) AccountSupport {
 //
 // Codex's driver logs Codex in with an API key from CODEX_API_KEY, and
 // takes the login (auth.json) and config.toml of a Codex home from
-// CODEX_HOME, running Codex in an overlay home of the runtime's own.
+// CODEX_HOME, running Codex in an overlay home of the runtime's own. A
+// ChatGPT sign-in is a Codex home's (native or a configuration directory);
+// an API key is openai-api's.
 //
 // Pi names the provider of a limit as Pi does, but anthropic as claude and
 // openai-codex as codex. Pi reads API keys from provider variables and keeps every login in
@@ -88,13 +97,19 @@ func piToken(provider, variable, usage string) AccountSupport {
 // (anthropic-api); ANTHROPIC_API_KEY is the variable Pi reads last, after
 // the OAuth ones, which wi never sets.
 //
+// Codex and Pi cannot share one ChatGPT login: their files differ, and a
+// refresh rotates the refresh token, so a copy one of them refreshed is
+// spent for the other. Each signs in on its own, under one account whose
+// quota they share.
+//
 // Antigravity (agy) keeps its Google sign-in in
 // ~/.gemini/antigravity-cli/antigravity-oauth-token, without a lock; Google
 // does not rotate its refresh token, so each slot gets a copy.
 var accountSupport = []AccountSupport{
 	{Driver: "claude", Provider: "claude", Kinds: []string{KindNative, KindToken, KindConfigDir}, TokenVariable: "CLAUDE_CODE_OAUTH_TOKEN", ConfigDirVariable: "CLAUDE_CONFIG_DIR", UsageProvider: "claude", QuotaProvider: "claude", HostLogin: true},
-	{Driver: "codex", Provider: "codex", Kinds: []string{KindNative, KindToken, KindConfigDir}, TokenVariable: "CODEX_API_KEY", ConfigDirVariable: "CODEX_HOME", UsageProvider: "codex", QuotaProvider: "codex", HostLogin: true},
-	piToken("openai", "OPENAI_API_KEY", "openai"),
+	{Driver: "codex", Provider: "chatgpt", Kinds: []string{KindNative, KindConfigDir}, ConfigDirVariable: "CODEX_HOME", UsageProvider: "codex", QuotaProvider: "codex", HostLogin: true},
+	{Driver: "codex", Provider: "openai-api", Kinds: []string{KindNative, KindToken, KindConfigDir}, TokenVariable: "CODEX_API_KEY", ConfigDirVariable: "CODEX_HOME", UsageProvider: "codex", HostLogin: true},
+	piToken("openai-api", "OPENAI_API_KEY", "openai"),
 	piToken("anthropic-api", "ANTHROPIC_API_KEY", "claude"),
 	piToken("gemini", "GEMINI_API_KEY", "google"),
 	piToken("openrouter", "OPENROUTER_API_KEY", "openrouter"),
@@ -117,14 +132,40 @@ func Accounts(driver string) []AccountSupport {
 	return out
 }
 
-// AccountProvider reports whether some driver supports a provider's
-// accounts, and its support.
-func AccountProvider(provider string) (AccountSupport, bool) {
-	at := slices.IndexFunc(accountSupport, func(s AccountSupport) bool { return s.Provider == provider })
+// ProviderDrivers reports each driver's support of a provider's accounts:
+// none when no driver supports it, several when several harnesses bill to
+// it, as Codex and Pi to chatgpt.
+func ProviderDrivers(provider string) []AccountSupport {
+	out := []AccountSupport{}
+	for _, support := range accountSupport {
+		if support.Provider == provider {
+			out = append(out, support)
+		}
+	}
+	return out
+}
+
+// AccountSupportFor reports a driver's support of a provider's accounts.
+func AccountSupportFor(driver, provider string) (AccountSupport, bool) {
+	at := slices.IndexFunc(accountSupport, func(s AccountSupport) bool { return s.Driver == driver && s.Provider == provider })
 	if at < 0 {
 		return AccountSupport{}, false
 	}
 	return accountSupport[at], true
+}
+
+// SharedProvider reports whether more than one driver uses the provider's
+// accounts: their credentials then say which driver they are for, and
+// the directories wi keeps for them are each driver's own.
+func SharedProvider(provider string) bool { return len(ProviderDrivers(provider)) > 1 }
+
+// ProviderDriverNames names the drivers that use a provider's accounts.
+func ProviderDriverNames(provider string) []string {
+	names := []string{}
+	for _, support := range ProviderDrivers(provider) {
+		names = append(names, support.Driver)
+	}
+	return names
 }
 
 // DriverProviders names the providers a driver supports accounts of, sorted.

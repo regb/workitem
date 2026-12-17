@@ -61,10 +61,10 @@ type AccountServiceClient interface {
 	// It fails with FAILED_PRECONDITION while an agent profile names it.
 	DeleteAccount(context.Context, *connect.Request[v1.DeleteAccountRequest]) (*connect.Response[v1.DeleteAccountResponse], error)
 	// SetAccountCredential sets how an account is proven on a placement
-	// profile, replacing what it had there.
+	// profile for a driver, replacing what it had there.
 	SetAccountCredential(context.Context, *connect.Request[v1.SetAccountCredentialRequest]) (*connect.Response[v1.SetAccountCredentialResponse], error)
 	// DeleteAccountCredential removes an account's credential on a placement
-	// profile, and the secret stored through it.
+	// profile for a driver, and the secret stored through it.
 	DeleteAccountCredential(context.Context, *connect.Request[v1.DeleteAccountCredentialRequest]) (*connect.Response[v1.DeleteAccountCredentialResponse], error)
 }
 
@@ -158,10 +158,10 @@ type AccountServiceHandler interface {
 	// It fails with FAILED_PRECONDITION while an agent profile names it.
 	DeleteAccount(context.Context, *connect.Request[v1.DeleteAccountRequest]) (*connect.Response[v1.DeleteAccountResponse], error)
 	// SetAccountCredential sets how an account is proven on a placement
-	// profile, replacing what it had there.
+	// profile for a driver, replacing what it had there.
 	SetAccountCredential(context.Context, *connect.Request[v1.SetAccountCredentialRequest]) (*connect.Response[v1.SetAccountCredentialResponse], error)
 	// DeleteAccountCredential removes an account's credential on a placement
-	// profile, and the secret stored through it.
+	// profile for a driver, and the secret stored through it.
 	DeleteAccountCredential(context.Context, *connect.Request[v1.DeleteAccountCredentialRequest]) (*connect.Response[v1.DeleteAccountCredentialResponse], error)
 }
 

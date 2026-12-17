@@ -94,14 +94,17 @@ type Account struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// name is PROVIDER/NAME, such as claude/second.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// provider is the account's provider, such as claude: the driver that
-	// supports it says which.
+	// provider is the account's provider, who bills, such as claude or
+	// chatgpt.
 	Provider    string                 `protobuf:"bytes,2,opt,name=provider,proto3" json:"provider,omitempty"`
 	Label       string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
 	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	Credentials []*AccountCredential   `protobuf:"bytes,5,rep,name=credentials,proto3" json:"credentials,omitempty"`
 	// profiles names the agent profiles that use the account.
-	Profiles      []string `protobuf:"bytes,6,rep,name=profiles,proto3" json:"profiles,omitempty"`
+	Profiles []string `protobuf:"bytes,6,rep,name=profiles,proto3" json:"profiles,omitempty"`
+	// drivers names the agent drivers that can use the account, such as
+	// codex and pi for a chatgpt account.
+	Drivers       []string `protobuf:"bytes,7,rep,name=drivers,proto3" json:"drivers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -178,6 +181,13 @@ func (x *Account) GetProfiles() []string {
 	return nil
 }
 
+func (x *Account) GetDrivers() []string {
+	if x != nil {
+		return x.Drivers
+	}
+	return nil
+}
+
 // AccountCredential is how an account is proven on one placement profile.
 type AccountCredential struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
@@ -199,7 +209,10 @@ type AccountCredential struct {
 	LoginDir string `protobuf:"bytes,9,opt,name=login_dir,json=loginDir,proto3" json:"login_dir,omitempty"`
 	// login_set says a login credential's directory holds its login file; a
 	// start fails until it does.
-	LoginSet      bool `protobuf:"varint,10,opt,name=login_set,json=loginSet,proto3" json:"login_set,omitempty"`
+	LoginSet bool `protobuf:"varint,10,opt,name=login_set,json=loginSet,proto3" json:"login_set,omitempty"`
+	// driver is the agent driver the credential is for; empty, every driver
+	// that uses the account (an API key, or an account one driver uses).
+	Driver        string `protobuf:"bytes,11,opt,name=driver,proto3" json:"driver,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -302,6 +315,13 @@ func (x *AccountCredential) GetLoginSet() bool {
 		return x.LoginSet
 	}
 	return false
+}
+
+func (x *AccountCredential) GetDriver() string {
+	if x != nil {
+		return x.Driver
+	}
+	return ""
 }
 
 type ListAccountsRequest struct {
@@ -582,7 +602,12 @@ type SetAccountCredentialRequest struct {
 	//	*SetAccountCredentialRequest_ConfigDir
 	//	*SetAccountCredentialRequest_Native
 	//	*SetAccountCredentialRequest_Login
-	Credential    isSetAccountCredentialRequest_Credential `protobuf_oneof:"credential"`
+	Credential isSetAccountCredentialRequest_Credential `protobuf_oneof:"credential"`
+	// driver is the agent driver the credential is for, such as codex or pi
+	// on a chatgpt account. A sign-in is one driver's own, so it is required
+	// when several drivers use the account; empty otherwise, or for a token
+	// every driver takes.
+	Driver        string `protobuf:"bytes,8,opt,name=driver,proto3" json:"driver,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -681,6 +706,13 @@ func (x *SetAccountCredentialRequest) GetLogin() *LoginCredential {
 		}
 	}
 	return nil
+}
+
+func (x *SetAccountCredentialRequest) GetDriver() string {
+	if x != nil {
+		return x.Driver
+	}
+	return ""
 }
 
 type isSetAccountCredentialRequest_Credential interface {
@@ -816,9 +848,12 @@ func (x *SetAccountCredentialResponse) GetAccount() *Account {
 }
 
 type DeleteAccountCredentialRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Account       string                 `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
-	Placement     string                 `protobuf:"bytes,2,opt,name=placement,proto3" json:"placement,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Account   string                 `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
+	Placement string                 `protobuf:"bytes,2,opt,name=placement,proto3" json:"placement,omitempty"`
+	// driver is the credential's driver; empty, the only credential on the
+	// placement or the one for every driver.
+	Driver        string `protobuf:"bytes,3,opt,name=driver,proto3" json:"driver,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -863,6 +898,13 @@ func (x *DeleteAccountCredentialRequest) GetAccount() string {
 func (x *DeleteAccountCredentialRequest) GetPlacement() string {
 	if x != nil {
 		return x.Placement
+	}
+	return ""
+}
+
+func (x *DeleteAccountCredentialRequest) GetDriver() string {
+	if x != nil {
+		return x.Driver
 	}
 	return ""
 }
@@ -916,7 +958,7 @@ var File_wi_core_v1_accounts_proto protoreflect.FileDescriptor
 const file_wi_core_v1_accounts_proto_rawDesc = "" +
 	"\n" +
 	"\x19wi/core/v1/accounts.proto\x12\n" +
-	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe7\x01\n" +
+	"wi.core.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x81\x02\n" +
 	"\aAccount\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x14\n" +
@@ -924,7 +966,8 @@ const file_wi_core_v1_accounts_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12?\n" +
 	"\vcredentials\x18\x05 \x03(\v2\x1d.wi.core.v1.AccountCredentialR\vcredentials\x12\x1a\n" +
-	"\bprofiles\x18\x06 \x03(\tR\bprofiles\"\xe0\x02\n" +
+	"\bprofiles\x18\x06 \x03(\tR\bprofiles\x12\x18\n" +
+	"\adrivers\x18\a \x03(\tR\adrivers\"\xf8\x02\n" +
 	"\x11AccountCredential\x12\x1c\n" +
 	"\tplacement\x18\x01 \x01(\tR\tplacement\x125\n" +
 	"\x04kind\x18\x02 \x01(\x0e2!.wi.core.v1.AccountCredentialKindR\x04kind\x12\x16\n" +
@@ -938,7 +981,8 @@ const file_wi_core_v1_accounts_proto_rawDesc = "" +
 	"\x06set_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x05setAt\x12\x1b\n" +
 	"\tlogin_dir\x18\t \x01(\tR\bloginDir\x12\x1b\n" +
 	"\tlogin_set\x18\n" +
-	" \x01(\bR\bloginSet\"\x15\n" +
+	" \x01(\bR\bloginSet\x12\x16\n" +
+	"\x06driver\x18\v \x01(\tR\x06driver\"\x15\n" +
 	"\x13ListAccountsRequest\"c\n" +
 	"\x14ListAccountsResponse\x12/\n" +
 	"\baccounts\x18\x01 \x03(\v2\x13.wi.core.v1.AccountR\baccounts\x12\x1a\n" +
@@ -950,7 +994,7 @@ const file_wi_core_v1_accounts_proto_rawDesc = "" +
 	"\aaccount\x18\x01 \x01(\v2\x13.wi.core.v1.AccountR\aaccount\"0\n" +
 	"\x14DeleteAccountRequest\x12\x18\n" +
 	"\aaccount\x18\x01 \x01(\tR\aaccount\"\x17\n" +
-	"\x15DeleteAccountResponse\"\x85\x02\n" +
+	"\x15DeleteAccountResponse\"\x9d\x02\n" +
 	"\x1bSetAccountCredentialRequest\x12\x18\n" +
 	"\aaccount\x18\x01 \x01(\tR\aaccount\x12\x1c\n" +
 	"\tplacement\x18\x02 \x01(\tR\tplacement\x12\x16\n" +
@@ -959,16 +1003,18 @@ const file_wi_core_v1_accounts_proto_rawDesc = "" +
 	"\n" +
 	"config_dir\x18\x05 \x01(\tH\x00R\tconfigDir\x12\x18\n" +
 	"\x06native\x18\x06 \x01(\bH\x00R\x06native\x123\n" +
-	"\x05login\x18\a \x01(\v2\x1b.wi.core.v1.LoginCredentialH\x00R\x05loginB\f\n" +
+	"\x05login\x18\a \x01(\v2\x1b.wi.core.v1.LoginCredentialH\x00R\x05login\x12\x16\n" +
+	"\x06driver\x18\b \x01(\tR\x06driverB\f\n" +
 	"\n" +
 	"credential\"+\n" +
 	"\x0fLoginCredential\x12\x18\n" +
 	"\acontent\x18\x01 \x01(\fR\acontent\"M\n" +
 	"\x1cSetAccountCredentialResponse\x12-\n" +
-	"\aaccount\x18\x01 \x01(\v2\x13.wi.core.v1.AccountR\aaccount\"X\n" +
+	"\aaccount\x18\x01 \x01(\v2\x13.wi.core.v1.AccountR\aaccount\"p\n" +
 	"\x1eDeleteAccountCredentialRequest\x12\x18\n" +
 	"\aaccount\x18\x01 \x01(\tR\aaccount\x12\x1c\n" +
-	"\tplacement\x18\x02 \x01(\tR\tplacement\"P\n" +
+	"\tplacement\x18\x02 \x01(\tR\tplacement\x12\x16\n" +
+	"\x06driver\x18\x03 \x01(\tR\x06driver\"P\n" +
 	"\x1fDeleteAccountCredentialResponse\x12-\n" +
 	"\aaccount\x18\x01 \x01(\v2\x13.wi.core.v1.AccountR\aaccount*\xd2\x01\n" +
 	"\x15AccountCredentialKind\x12'\n" +

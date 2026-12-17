@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/regb/workitem/internal/apperr"
@@ -22,16 +23,18 @@ const (
 
 // ChangeAccountCommand changes the accounts: Put adds one or replaces its
 // label, Remove deletes one, SetCredential sets one account's credential on
-// a placement, and RemoveCredential removes it. Account names its target
-// for every change but Put.
+// a placement for a driver, and RemoveCredential removes the one on a
+// placement for RemoveCredentialDriver. Account names its target for every
+// change but Put.
 type ChangeAccountCommand struct {
-	ExpectedRevision *uint64                  `json:"expected_revision,omitempty"`
-	Put              *model.Account           `json:"put,omitempty"`
-	Remove           string                   `json:"remove,omitempty"`
-	Account          string                   `json:"account,omitempty"`
-	SetCredential    *model.AccountCredential `json:"set_credential,omitempty"`
-	RemoveCredential string                   `json:"remove_credential,omitempty"`
-	Actor            string                   `json:"actor,omitempty"`
+	ExpectedRevision       *uint64                  `json:"expected_revision,omitempty"`
+	Put                    *model.Account           `json:"put,omitempty"`
+	Remove                 string                   `json:"remove,omitempty"`
+	Account                string                   `json:"account,omitempty"`
+	SetCredential          *model.AccountCredential `json:"set_credential,omitempty"`
+	RemoveCredential       string                   `json:"remove_credential,omitempty"`
+	RemoveCredentialDriver string                   `json:"remove_credential_driver,omitempty"`
+	Actor                  string                   `json:"actor,omitempty"`
 }
 
 func (c *Client) Accounts(ctx context.Context) (model.Accounts, error) {
@@ -112,7 +115,7 @@ func (d *Database) ChangeAccount(command ChangeAccountCommand) (model.Accounts, 
 			}
 			return at, nil
 		}
-		name, action, placement := "", "", ""
+		name, action, placement, driver := "", "", "", ""
 		switch {
 		case command.Put != nil:
 			name, action = command.Put.ID(), "put"
@@ -135,14 +138,14 @@ func (d *Database) ChangeAccount(command ChangeAccountCommand) (model.Accounts, 
 			}
 			accounts.Accounts = slices.Delete(accounts.Accounts, at, at+1)
 		case command.SetCredential != nil:
-			name, action, placement = command.Account, "set_credential", command.SetCredential.Placement
+			name, action, placement, driver = command.Account, "set_credential", command.SetCredential.Placement, command.SetCredential.Driver
 			at, err := find(name)
 			if err != nil {
 				return err
 			}
 			account := &accounts.Accounts[at]
 			credential := *command.SetCredential
-			if i := slices.IndexFunc(account.Credentials, func(c model.AccountCredential) bool { return c.Placement == placement }); i >= 0 {
+			if i := slices.IndexFunc(account.Credentials, func(c model.AccountCredential) bool { return c.Placement == placement && c.Driver == driver }); i >= 0 {
 				account.Credentials[i] = credential
 			} else {
 				if len(account.Credentials) >= model.MaxAccountCredentials {
@@ -157,17 +160,17 @@ func (d *Database) ChangeAccount(command ChangeAccountCommand) (model.Accounts, 
 				case a.Placement > b.Placement:
 					return 1
 				}
-				return 0
+				return strings.Compare(a.Driver, b.Driver)
 			})
 		default:
-			name, action, placement = command.Account, "remove_credential", command.RemoveCredential
+			name, action, placement, driver = command.Account, "remove_credential", command.RemoveCredential, command.RemoveCredentialDriver
 			at, err := find(name)
 			if err != nil {
 				return err
 			}
 			account := &accounts.Accounts[at]
 			before := len(account.Credentials)
-			account.Credentials = slices.DeleteFunc(account.Credentials, func(c model.AccountCredential) bool { return c.Placement == placement })
+			account.Credentials = slices.DeleteFunc(account.Credentials, func(c model.AccountCredential) bool { return c.Placement == placement && c.Driver == driver })
 			if len(account.Credentials) == before {
 				return apperr.NotFoundf("account %s has no credential on placement %s", name, placement)
 			}
@@ -195,6 +198,9 @@ func (d *Database) ChangeAccount(command ChangeAccountCommand) (model.Accounts, 
 		event := map[string]any{"account": name, "change": action, "revision": accounts.Revision}
 		if placement != "" {
 			event["placement"] = placement
+		}
+		if driver != "" {
+			event["driver"] = driver
 		}
 		if command.SetCredential != nil {
 			event["kind"] = command.SetCredential.Kind

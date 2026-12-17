@@ -1180,14 +1180,14 @@ func testCLIPiAccounts(t *testing.T, mode string) {
 		}
 	}
 
-	f.run("account", "add", "openai/api")
+	f.run("account", "add", "openai-api/api")
 	f.run("account", "add", "chatgpt/work")
-	f.run("agent", "profile", "put", "pi-api", "--driver", "pi", "--account", "openai/api")
+	f.run("agent", "profile", "put", "pi-api", "--driver", "pi", "--account", "openai-api/api")
 	f.run("agent", "profile", "put", "pi-work", "--driver", "pi", "--account", "chatgpt/work")
 	if out, err := f.command("agent", "profile", "put", "pi-claude", "--driver", "pi", "--account", "claude/x"); err == nil {
 		t.Fatalf("a Pi profile named a Claude account: %s", out)
 	}
-	login := exec.Command(f.wi, "account", "login", "openai/api", "--place", "local")
+	login := exec.Command(f.wi, "account", "login", "openai-api/api", "--place", "local")
 	login.Env, login.Dir, login.Stdin = env, f.root, strings.NewReader(key+"\n")
 	if out, err := login.CombinedOutput(); err != nil || strings.Contains(string(out), key) {
 		t.Fatalf("API key login: %v\n%s", err, out)
@@ -1212,11 +1212,12 @@ func testCLIPiAccounts(t *testing.T, mode string) {
 	f.json(&accounts, "account", "list")
 	loginDir := ""
 	for _, account := range accounts.Accounts {
-		if account.Name == "chatgpt/work" && len(account.Credentials) == 1 && account.Credentials[0].LoginSet {
+		// The sign-in wi ran is Pi's, so the login is Pi's own.
+		if account.Name == "chatgpt/work" && len(account.Credentials) == 1 && account.Credentials[0].LoginSet && account.Credentials[0].Driver == "pi" {
 			loginDir = account.Credentials[0].LoginDir
 		}
 	}
-	suffix := filepath.Join("logins", "local", "chatgpt", "work")
+	suffix := filepath.Join("logins", "local", "chatgpt", "work", "pi")
 	if !strings.HasPrefix(loginDir, filepath.Join(f.root, "state", "wi")+string(filepath.Separator)) || !strings.HasSuffix(loginDir, string(filepath.Separator)+suffix) {
 		t.Fatal(accounts.String())
 	}
@@ -1241,11 +1242,11 @@ func testCLIPiAccounts(t *testing.T, mode string) {
 		text := history.Msg.String()
 		switch profile {
 		case "pi-api":
-			if !strings.Contains(text, "OPENAI_API_KEY="+key) || !strings.Contains(text, "PI_CODING_AGENT_DIR="+filepath.Join(stateRoot, "accounts", "openai", "api")) || strings.Contains(text, "WI_ACCOUNT_LOGIN=") {
+			if !strings.Contains(text, "OPENAI_API_KEY="+key) || !strings.Contains(text, "PI_CODING_AGENT_DIR="+filepath.Join(stateRoot, "accounts", "openai-api", "api", "pi")) || strings.Contains(text, "WI_ACCOUNT_LOGIN=") {
 				t.Fatalf("API-key agent environment:\n%s", text)
 			}
 		case "pi-work":
-			if strings.Contains(text, key) || !strings.Contains(text, "WI_ACCOUNT_LOGIN="+filepath.Join(loginDir, "auth.json")) || !strings.Contains(text, "PI_CODING_AGENT_DIR="+filepath.Join(stateRoot, "accounts", "chatgpt", "work")) {
+			if strings.Contains(text, key) || !strings.Contains(text, "WI_ACCOUNT_LOGIN="+filepath.Join(loginDir, "auth.json")) || !strings.Contains(text, "PI_CODING_AGENT_DIR="+filepath.Join(stateRoot, "accounts", "chatgpt", "work", "pi")) {
 				t.Fatalf("ChatGPT agent environment:\n%s", text)
 			}
 		}

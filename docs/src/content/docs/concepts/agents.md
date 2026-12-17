@@ -19,7 +19,17 @@ Each item has at most one primary conversation, and its agent is that conversati
 
 ## Accounts
 
-An account is a subscription of a model provider that pays for agents, named `PROVIDER/NAME`, such as `claude/main` or `claude/second`. A profile names the account its agents use with `--account`; a profile without one uses whatever login its agent finds, as before. Two accounts and two models make four profiles, whatever the number of placements, because the account's credential, not the profile, depends on where the item runs. Claude uses `claude` accounts and Codex `codex` accounts; Pi uses API-key accounts (`openai`, `anthropic-api`, `gemini`, `openrouter`, `xai`, `groq`, `mistral`, `deepseek`) and ChatGPT subscriptions (`chatgpt`); Antigravity uses `antigravity` accounts. A profile names only an account of its driver's providers.
+An account is what pays for agents, named `PROVIDER/NAME`: a subscription, such as `claude/main` or `chatgpt/me`, or an API key, such as `openai-api/work`. The provider names who bills, never the harness: Codex and Pi agents on one ChatGPT plan use the same `chatgpt` account, and share its quota. A profile names the account its agents use with `--account`, and its driver is the harness; a profile without an account uses whatever login its agent finds, as before. Two accounts and two models make four profiles, whatever the number of placements, because the account's credential, not the profile, depends on where the item runs.
+
+| Provider | Pays | Harnesses |
+|---|---|---|
+| `claude` | Claude subscription | Claude Code |
+| `chatgpt` | ChatGPT subscription | Codex, Pi |
+| `openai-api` | OpenAI API key | Codex, Pi |
+| `anthropic-api`, `gemini`, `openrouter`, `xai`, `groq`, `mistral`, `deepseek` | API key | Pi |
+| `antigravity` | Antigravity's Google sign-in | Antigravity |
+
+A profile names only an account its driver uses.
 
 ```bash
 wi account add claude/second
@@ -31,14 +41,14 @@ wi agent profile put claude-second --driver claude --account claude/second
 wi account list
 ```
 
-A credential is how an account is proven on one placement profile:
+A credential is how an account is proven on one placement profile. When several harnesses use an account, each signs in on its own, so a sign-in names its harness with `--driver` (`wi account login chatgpt/me --place local --driver codex --native`); an API key, which any harness takes, needs none, and wi infers the harness when it runs the sign-in itself. Codex and Pi cannot share one ChatGPT login: their files differ, and a refresh rotates the refresh token, so a copy one of them refreshed is spent for the other. Kinds:
 
 - a **token** (a Claude setup-token), stored as a secret of the account's own (`acct-claude-second-box`) and given to the agent in `CLAUDE_CODE_OAUTH_TOKEN`, on every placement. On a placement without isolation, such as `local`, the agent also gets a Claude configuration directory of the account's own under wi's state directory (`accounts/claude/NAME`), so it never reads or writes `~/.claude`: its settings, sessions and Keychain entry are its own. `--secret NAME` binds a secret stored with `wi secret set` instead;
 - a **configuration directory** (`--config-dir DIR`), one you logged in with (`CLAUDE_CONFIG_DIR=DIR claude`, then `/login`), for placements without isolation;
 - **native** (`--native`): the login the agent finds where it runs; on the host, your own;
 - a **login** (`--login`): a writable directory wi keeps on the daemon's host for the account on one placement (`logins/PLACEMENT/PROVIDER/NAME` under wi's state directory), holding the agent's own login file, which every agent of the placement shares. `--login` runs the agent's sign-in once on your machine, in a private temporary directory it removes, and sends the login to the daemon; `--login-file FILE` sends a login file the agent already wrote.
 
-For a `codex` account, the token is an OpenAI API key, given to the agent in `CODEX_API_KEY`, which the driver uses to log Codex in, and a configuration directory is a Codex home (`CODEX_HOME=DIR codex login`). A ChatGPT login is a host login: use `--config-dir` or `--native` on host placements, and an API key in enclosed ones.
+For Codex, a `chatgpt` account's credential is a Codex home signed in to ChatGPT: `--native` (your own `~/.codex`) or `--config-dir` (`CODEX_HOME=DIR codex login`), on host placements; in enclosed ones Codex takes an `openai-api` account, whose token is an OpenAI API key, given to the agent in `CODEX_API_KEY`, which the driver uses to log Codex in. The directories wi keeps for an account several harnesses use are each harness's own (`accounts/chatgpt/NAME/pi`, `logins/PLACEMENT/chatgpt/NAME/pi`).
 
 wi prepares an account's configuration directory as it prepares an enclosed slot's: onboarding done, the checkout trusted when wi says it may be, and the permission prompt of `--dangerously-skip-permissions` accepted. Claude OAuth logins rotate their refresh tokens, so one cannot be copied to another host; a setup-token is never refreshed.
 
@@ -50,18 +60,20 @@ A usage limit blocks only the item whose agent hit it, and the blocker waits on 
 
 Pi's API-key accounts are tokens: the key is stored as the account's secret and given in the provider's variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, ...). Pi on an Anthropic account takes an API key (`anthropic-api`), never a Claude subscription's login, which Anthropic's terms keep to Claude's own apps.
 
-A ChatGPT subscription (`chatgpt`, Pi's `openai-codex`) is a login. Its OAuth refresh rotates the refresh token, so copies of a login on several hosts log each other out; one shared file does not. Pi locks its `auth.json` (a lock directory next to the resolved file) and re-reads it under the lock before refreshing, so the agents of a placement that share the file refresh once between them.
+For Pi, a ChatGPT subscription (`chatgpt`, Pi's `openai-codex`) is a login. Its OAuth refresh rotates the refresh token, so copies of a login on several hosts log each other out; one shared file does not. Pi locks its `auth.json` (a lock directory next to the resolved file) and re-reads it under the lock before refreshing, so the agents of a placement that share the file refresh once between them.
 
 ```bash
 wi account add chatgpt/work
 wi account login chatgpt/work --place box --login    # runs pi auth login openai-codex --no-browser: a device code
 wi account login chatgpt/work --place local --login  # one sign-in per placement
+wi account login chatgpt/work --place local --driver codex --native  # Codex's own sign-in, same plan
 wi agent profile put pi-work --driver pi --account chatgpt/work
-wi account add openai/api
-wi account login openai/api --place box              # paste the API key
+wi agent profile put codex-work --driver codex --account chatgpt/work
+wi account add openai-api/api
+wi account login openai-api/api --place box          # paste the API key, for Pi and Codex alike
 ```
 
-The driver links Pi's `auth.json` to the login file: in an enclosed slot, the slot's own `~/.pi/agent/auth.json` (a file already there is kept aside, renamed); on a placement without isolation, Pi gets an agent directory of the account's own (`PI_CODING_AGENT_DIR=accounts/PROVIDER/NAME` under wi's state directory), as for an API key there, so it never reads or writes `~/.pi/agent`, and does not see your settings, extensions or `models.json` there either. A process sandbox is granted the login directory; a container or VM slot mounts its item's account's login directory, and no other account's, when it is made (a slot made before, or for another account, cannot reach it: release the item's workspace and start it again) (see [slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md)). The agent gets the login file's path, never its content.
+The driver links Pi's `auth.json` to the login file: in an enclosed slot, the slot's own `~/.pi/agent/auth.json` (a file already there is kept aside, renamed); on a placement without isolation, Pi gets an agent directory of the account's own (`PI_CODING_AGENT_DIR=accounts/PROVIDER/NAME`, or `accounts/PROVIDER/NAME/pi` for an account Codex uses too, under wi's state directory), as for an API key there, so it never reads or writes `~/.pi/agent`, and does not see your settings, extensions or `models.json` there either. A process sandbox is granted the login directory; a container or VM slot mounts its item's account's login directory, and no other account's, when it is made (a slot made before, or for another account, cannot reach it: release the item's workspace and start it again) (see [slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md)). The agent gets the login file's path, never its content.
 
 ### Antigravity accounts
 
@@ -160,7 +172,7 @@ The bundled `codex` driver runs OpenAI's Codex CLI through its app server (`code
 
 - **Modes.** Headless, the driver speaks to the app server over its standard input and output. In a terminal, the app server listens on a socket in the runtime's directory, the driver joins it, and Codex's own TUI joins it too (`codex resume THREAD --remote`), in the agent's pane: both are structured clients of one thread, so wi's messages, steering, stop and answers work as headless, appear in the TUI, and what you type in the TUI is the conversation's too. A question can be answered in either; the first answer wins. A model or reasoning level chosen in the TUI is reported as the agent's setting. Quitting the TUI stops the agent. wi sets the TUI's first-run notices aside in the runtime's Codex home and trusts the checkout when wi says it may; otherwise Codex asks in the pane. Codex marks remote TUIs experimental.
 - **Login.** Without an account, Codex uses the login it finds in `$CODEX_HOME` or `~/.codex` (`codex login`). wi never writes that directory: each runtime runs Codex in a Codex home of its own, a temporary directory holding the account's `config.toml` merged with what wi needs (no update check, the checkout trusted), and links to the account's `auth.json` and `auth.lock`, so a ChatGPT login Codex refreshes stays one login. A `codex` account's token is an OpenAI API key, with which the driver logs Codex in inside its own home; `--config-dir` names a Codex home you logged in with (`CODEX_HOME=DIR codex login`). See [Accounts](#accounts).
-- **Placements.** In a container or VM slot (`docker`, `apple`), the prepared slot image carries Codex, and the conversation is mirrored back to the item as it grows, as for any relayed agent; an account proves itself there with an API key (`wi account login codex/NAME --place box --secret NAME`), in both modes. A ChatGPT login stays on the host: its refresh token rotates, so it is never copied into a slot. In a process sandbox (`seatbelt`), Codex runs headless only, as its TUI listens on a socket under `/tmp` the sandbox denies; the driver gives Codex the certificate bundle the daemon names (`NIX_SSL_CERT_FILE`), or the system's, in place of the trust store the sandbox hides.
+- **Placements.** In a container or VM slot (`docker`, `apple`), the prepared slot image carries Codex, and the conversation is mirrored back to the item as it grows, as for any relayed agent; an account proves itself there with an API key (`wi account login openai-api/NAME --place box --secret NAME`), in both modes. A ChatGPT login stays on the host: its refresh token rotates, so it is never copied into a slot. In a process sandbox (`seatbelt`), Codex runs headless only, as its TUI listens on a socket under `/tmp` the sandbox denies; the driver gives Codex the certificate bundle the daemon names (`NIX_SSL_CERT_FILE`), or the system's, in place of the trust store the sandbox hides.
 - **Conversations.** Codex writes each thread to a rollout file in its home. The driver keeps a line-for-line copy of it as the conversation (`sessions/codex/*/conversation.jsonl` in the item directory), with the thread it belongs to beside it (`codex.json`); wi shows its history from that copy. A new runtime puts the copy back into its own Codex home and resumes the thread with `thread/resume`, so a conversation does not depend on any Codex home surviving.
 - **Instructions and skills.** `agent.append_system_prompt` and wi's instructions are Codex's developer instructions; the bundled `wi` skill and repository skills are extra skill roots.
 - **Messages.** A message sent during a turn steers it; a follow-up waits for the turn to end. Stop interrupts the turn.

@@ -42,12 +42,12 @@ These commands are read-only. They show the daemon's effective configuration, as
 | Command | Purpose |
 | --- | --- |
 | `wi account [list]` | List provider accounts, their credentials by placement, and the profiles that use them |
-| `wi account add PROVIDER/NAME [--label LABEL]` | Add an account, such as `claude/second` |
+| `wi account add PROVIDER/NAME [--label LABEL]` | Add an account, such as `claude/second` or `chatgpt/me`; the provider names who bills (`claude`, `chatgpt`, `openai-api`, ...), never the harness |
 | `wi account remove PROVIDER/NAME` | Remove an account no profile names, with the secrets stored through it |
-| `wi account login PROVIDER/NAME --place PLACEMENT [--secret NAME \| --config-dir DIR \| --native \| --login \| --login-file FILE]` | Set how the account is proven on a placement profile; without an option, read a token (a Claude setup-token, an API key) on standard input; `--login` runs the agent's sign-in once for the placement (Pi's ChatGPT device code) and keeps the login for its agents |
-| `wi account logout PROVIDER/NAME --place PLACEMENT` | Remove the account's credential on a placement profile |
+| `wi account login PROVIDER/NAME --place PLACEMENT [--driver DRIVER] [--secret NAME \| --config-dir DIR \| --native \| --login \| --login-file FILE]` | Set how the account is proven on a placement profile, for one harness (`--driver`) when several use the account, as Codex and Pi a `chatgpt` one; without an option, read a token (a Claude setup-token, an API key) on standard input; `--login` runs the agent's sign-in once for the placement (Pi's ChatGPT device code) and keeps the login for its agents |
+| `wi account logout PROVIDER/NAME --place PLACEMENT [--driver DRIVER]` | Remove the account's credential on a placement profile, for one harness when it has several there |
 
-An agent profile names its account with `wi agent profile put NAME --driver claude --account claude/second`, or `--driver pi --account chatgpt/work`. See [Accounts](../../concepts/agents/#accounts).
+An agent profile names its account with `wi agent profile put NAME --driver claude --account claude/second`, or `--driver pi --account chatgpt/work`; a Codex profile may name the same `chatgpt/work`. See [Accounts](../../concepts/agents/#accounts).
 
 ## Repositories
 

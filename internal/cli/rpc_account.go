@@ -14,7 +14,7 @@ import (
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 )
 
-const accountUsageText = "usage: wi account list | wi account add ACCOUNT [--label LABEL] | wi account remove ACCOUNT | wi account login ACCOUNT --place PLACEMENT [--secret NAME | --config-dir DIR | --native | --login | --login-file FILE] | wi account logout ACCOUNT --place PLACEMENT | wi account usage [ACCOUNT] [--refresh]"
+const accountUsageText = "usage: wi account list | wi account add ACCOUNT [--label LABEL] | wi account remove ACCOUNT | wi account login ACCOUNT --place PLACEMENT [--driver DRIVER] [--secret NAME | --config-dir DIR | --native | --login | --login-file FILE] | wi account logout ACCOUNT --place PLACEMENT [--driver DRIVER] | wi account usage [ACCOUNT] [--refresh]"
 
 // rpcAccount manages provider accounts. A token is read from standard
 // input, never from the command line, where other processes could read it.
@@ -71,6 +71,7 @@ func rpcAccount(ctx context.Context, args []string, cfg Config, jsonOut bool) er
 	case "login":
 		fs := newFlagSet("account login", cfg.Stderr)
 		place := fs.String("place", "", "placement profile")
+		driver := fs.String("driver", "", "the agent driver the credential is for")
 		secret := fs.String("secret", "", "bind a stored secret")
 		configDir := fs.String("config-dir", "", "host configuration directory")
 		native := fs.Bool("native", false, "use the login the agent finds where it runs")
@@ -91,13 +92,16 @@ func rpcAccount(ctx context.Context, args []string, cfg Config, jsonOut bool) er
 		if chosen > 1 {
 			return usageErr{errors.New("give one of --secret, --config-dir, --native and --login, or a token on standard input")}
 		}
-		request := &v1.SetAccountCredentialRequest{Account: fs.Arg(0), Placement: *place}
+		request := &v1.SetAccountCredentialRequest{Account: fs.Arg(0), Placement: *place, Driver: *driver}
 		var token []byte
 		switch {
 		case *signIn || *loginFile != "":
-			content, err := accountLoginContent(ctx, cfg, fs.Arg(0), *loginFile)
+			content, signedIn, err := accountLoginContent(ctx, cfg, fs.Arg(0), *driver, *loginFile)
 			if err != nil {
 				return err
+			}
+			if request.Driver == "" {
+				request.Driver = signedIn
 			}
 			token = content
 			request.Credential = &v1.SetAccountCredentialRequest_Login{Login: &v1.LoginCredential{Content: content}}
@@ -127,25 +131,26 @@ func rpcAccount(ctx context.Context, args []string, cfg Config, jsonOut bool) er
 		if jsonOut {
 			return rpcEmit(cfg, jsonOut, value.Msg)
 		}
-		_, err = fmt.Fprintf(cfg.Stdout, "account %s logs in on placement %s\n", value.Msg.Account.GetName(), *place)
+		_, err = fmt.Fprintf(cfg.Stdout, "account %s logs in on placement %s%s\n", value.Msg.Account.GetName(), *place, forDriver(request.Driver))
 		return err
 	case "logout":
 		fs := newFlagSet("account logout", cfg.Stderr)
 		place := fs.String("place", "", "placement profile")
+		driver := fs.String("driver", "", "the agent driver the credential is for")
 		if err := rpcParse(fs, args); err != nil {
 			return err
 		}
 		if fs.NArg() != 1 || *place == "" {
 			return usage
 		}
-		value, err := cfg.API.Accounts.DeleteAccountCredential(ctx, rpcRequest(cfg, &v1.DeleteAccountCredentialRequest{Account: fs.Arg(0), Placement: *place}))
+		value, err := cfg.API.Accounts.DeleteAccountCredential(ctx, rpcRequest(cfg, &v1.DeleteAccountCredentialRequest{Account: fs.Arg(0), Placement: *place, Driver: *driver}))
 		if err != nil {
 			return err
 		}
 		if jsonOut {
 			return rpcEmit(cfg, jsonOut, value.Msg)
 		}
-		_, err = fmt.Fprintf(cfg.Stdout, "account %s has no credential on placement %s\n", fs.Arg(0), *place)
+		_, err = fmt.Fprintf(cfg.Stdout, "account %s has no credential on placement %s%s\n", fs.Arg(0), *place, forDriver(*driver))
 		return err
 	case "usage":
 		fs := newFlagSet("account usage", cfg.Stderr)
@@ -211,6 +216,9 @@ func renderAccounts(cfg Config, accounts []*v1.Account) error {
 		if len(account.Profiles) > 0 {
 			profiles = "profiles " + strings.Join(account.Profiles, ", ")
 		}
+		if len(account.Drivers) > 0 {
+			profiles = "for " + strings.Join(account.Drivers, ", ") + "; " + profiles
+		}
 		fmt.Fprintf(cfg.Stdout, "%s\t%s\n", name, profiles)
 		if len(account.Credentials) == 0 {
 			fmt.Fprintln(cfg.Stdout, "  no credentials: wi account login "+account.Name+" --place PLACEMENT")
@@ -225,18 +233,29 @@ func renderAccounts(cfg Config, accounts []*v1.Account) error {
 			case c.LoginDir != "":
 				detail += " " + c.LoginDir
 			}
-			fmt.Fprintf(cfg.Stdout, "  %s\t%s\n", c.Placement, detail)
+			driver := c.Driver
+			if driver == "" {
+				driver = "any"
+				if len(account.Drivers) == 1 {
+					driver = account.Drivers[0]
+				}
+			}
+			fmt.Fprintf(cfg.Stdout, "  %s\t%s\t%s\n", c.Placement, driver, detail)
 		}
 	}
 	for _, account := range accounts {
 		for _, c := range account.Credentials {
+			place := c.Placement
+			if c.Driver != "" {
+				place += " --driver " + c.Driver
+			}
 			switch {
 			case c.Secret != "" && !c.SecretSet:
-				fmt.Fprintf(cfg.Stderr, "warning: account %s's token on placement %s (secret %s) is not set: run wi account login %s --place %s\n", account.Name, c.Placement, c.Secret, account.Name, c.Placement)
+				fmt.Fprintf(cfg.Stderr, "warning: account %s's token on placement %s (secret %s) is not set: run wi account login %s --place %s\n", account.Name, c.Placement, c.Secret, account.Name, place)
 			case c.Kind == v1.AccountCredentialKind_ACCOUNT_CREDENTIAL_KIND_LOGIN && !c.LoginSet:
-				fmt.Fprintf(cfg.Stderr, "warning: account %s has no login on placement %s yet: run wi account login %s --place %s --login\n", account.Name, c.Placement, account.Name, c.Placement)
+				fmt.Fprintf(cfg.Stderr, "warning: account %s has no login on placement %s yet: run wi account login %s --place %s --login\n", account.Name, c.Placement, account.Name, place)
 			case c.Old:
-				fmt.Fprintf(cfg.Stderr, "warning: account %s's token on placement %s was set more than eleven months ago; a setup-token lasts a year: replace it with wi account login %s --place %s\n", account.Name, c.Placement, account.Name, c.Placement)
+				fmt.Fprintf(cfg.Stderr, "warning: account %s's token on placement %s was set more than eleven months ago; a setup-token lasts a year: replace it with wi account login %s --place %s\n", account.Name, c.Placement, account.Name, place)
 			}
 		}
 	}
@@ -284,9 +303,17 @@ type accountSignIn struct {
 	file     string
 }
 
-var accountSignIns = map[string]accountSignIn{
+// accountSignIns are the sign-ins wi runs, by provider and driver.
+var accountSignIns = map[string]map[string]accountSignIn{
 	// Pi's device-code sign-in to ChatGPT, saved in auth.json.
-	"chatgpt": {command: []string{"pi", "auth", "login", "openai-codex", "--no-browser"}, variable: "PI_CODING_AGENT_DIR", file: "auth.json"},
+	"chatgpt": {"pi": {command: []string{"pi", "auth", "login", "openai-codex", "--no-browser"}, variable: "PI_CODING_AGENT_DIR", file: "auth.json"}},
+}
+
+func forDriver(driver string) string {
+	if driver == "" {
+		return ""
+	}
+	return " for " + driver
 }
 
 // maxLoginFile bounds a login file the client sends.
@@ -295,26 +322,33 @@ const maxLoginFile = 64 << 10
 // accountLoginContent is the login file to send for an account: the file
 // given, or the one its agent's sign-in writes in a private temporary
 // directory, which is removed after. The daemon keeps it; the client
-// keeps no copy.
-func accountLoginContent(ctx context.Context, cfg Config, account, file string) ([]byte, error) {
+// keeps no copy. It names the driver whose sign-in it ran.
+func accountLoginContent(ctx context.Context, cfg Config, account, driver, file string) ([]byte, string, error) {
 	if file != "" {
 		if !filepath.IsAbs(file) {
 			file = filepath.Join(cfg.CWD, file)
 		}
-		return readLoginFile(file)
+		content, err := readLoginFile(file)
+		return content, "", err
 	}
 	provider, _, _ := strings.Cut(account, "/")
-	signIn, ok := accountSignIns[provider]
+	signIns := accountSignIns[provider]
+	if driver == "" && len(signIns) == 1 {
+		for name := range signIns {
+			driver = name
+		}
+	}
+	signIn, ok := signIns[driver]
 	if !ok {
-		return nil, usageErr{fmt.Errorf("wi cannot run a sign-in for %s accounts: give the login file the agent wrote with --login-file FILE", provider)}
+		return nil, "", usageErr{fmt.Errorf("wi cannot run a sign-in for %s accounts%s: give the login file the agent wrote with --login-file FILE", provider, forDriver(driver))}
 	}
 	dir, err := os.MkdirTemp("", "wi-account-login-")
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer os.RemoveAll(dir)
 	if err := os.Chmod(dir, 0o700); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	fmt.Fprintf(cfg.Stderr, "Signing in for %s with %s; wi keeps the login for the placement.\n", account, strings.Join(signIn.command, " "))
 	command := exec.CommandContext(ctx, signIn.command[0], signIn.command[1:]...)
@@ -322,9 +356,10 @@ func accountLoginContent(ctx context.Context, cfg Config, account, file string) 
 	command.Dir = dir
 	command.Stdin, command.Stdout, command.Stderr = cfg.Stdin, cfg.Stderr, cfg.Stderr
 	if err := command.Run(); err != nil {
-		return nil, fmt.Errorf("sign in with %s: %w", signIn.command[0], err)
+		return nil, "", fmt.Errorf("sign in with %s: %w", signIn.command[0], err)
 	}
-	return readLoginFile(filepath.Join(dir, signIn.file))
+	content, err := readLoginFile(filepath.Join(dir, signIn.file))
+	return content, driver, err
 }
 
 func readLoginFile(path string) ([]byte, error) {

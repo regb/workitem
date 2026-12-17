@@ -6,10 +6,14 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/regb/workitem/gen/wi/core/v1;corev1";
 
-// AccountService keeps model provider accounts: the subscriptions that pay
-// for agents, such as claude/main and claude/second. An agent profile names
-// the account it uses; an account's credentials say how it is proven on
-// each placement profile, so profiles do not multiply by placements. No
+// AccountService keeps model provider accounts: what pays for agents, a
+// subscription such as claude/main or chatgpt/me, or an API key such as
+// openai-api/work. An account's provider names who bills, never the
+// harness: Codex and Pi agents both use chatgpt accounts and share their
+// quota. An agent profile names the account it uses; an account's
+// credentials say how it is proven on each placement profile, to each
+// harness that signs in on its own, so profiles do not multiply by
+// placements. No
 // response carries a credential's value: a token is stored as a secret
 // (see SecretService) and reaches only an agent's environment. Every call is
 // a person's; changes are the installation admin's.
@@ -25,10 +29,10 @@ service AccountService {
   // It fails with FAILED_PRECONDITION while an agent profile names it.
   rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
   // SetAccountCredential sets how an account is proven on a placement
-  // profile, replacing what it had there.
+  // profile for a driver, replacing what it had there.
   rpc SetAccountCredential(SetAccountCredentialRequest) returns (SetAccountCredentialResponse);
   // DeleteAccountCredential removes an account's credential on a placement
-  // profile, and the secret stored through it.
+  // profile for a driver, and the secret stored through it.
   rpc DeleteAccountCredential(DeleteAccountCredentialRequest) returns (DeleteAccountCredentialResponse);
 }
 
@@ -36,14 +40,17 @@ service AccountService {
 message Account {
   // name is PROVIDER/NAME, such as claude/second.
   string name = 1;
-  // provider is the account's provider, such as claude: the driver that
-  // supports it says which.
+  // provider is the account's provider, who bills, such as claude or
+  // chatgpt.
   string provider = 2;
   string label = 3;
   google.protobuf.Timestamp created_at = 4;
   repeated AccountCredential credentials = 5;
   // profiles names the agent profiles that use the account.
   repeated string profiles = 6;
+  // drivers names the agent drivers that can use the account, such as
+  // codex and pi for a chatgpt account.
+  repeated string drivers = 7;
 }
 
 enum AccountCredentialKind {
@@ -87,6 +94,9 @@ message AccountCredential {
   // login_set says a login credential's directory holds its login file; a
   // start fails until it does.
   bool login_set = 10;
+  // driver is the agent driver the credential is for; empty, every driver
+  // that uses the account (an API key, or an account one driver uses).
+  string driver = 11;
 }
 
 message ListAccountsRequest {}
@@ -130,6 +140,11 @@ message SetAccountCredentialRequest {
     // login keeps a login directory for the account on the placement.
     LoginCredential login = 7;
   }
+  // driver is the agent driver the credential is for, such as codex or pi
+  // on a chatgpt account. A sign-in is one driver's own, so it is required
+  // when several drivers use the account; empty otherwise, or for a token
+  // every driver takes.
+  string driver = 8;
 }
 
 // LoginCredential sets a login credential.
@@ -147,6 +162,9 @@ message SetAccountCredentialResponse {
 message DeleteAccountCredentialRequest {
   string account = 1;
   string placement = 2;
+  // driver is the credential's driver; empty, the only credential on the
+  // placement or the one for every driver.
+  string driver = 3;
 }
 
 message DeleteAccountCredentialResponse {

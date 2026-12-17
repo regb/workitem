@@ -70,7 +70,11 @@ the rollout fixture from a real run, then the constants and the image.
   atomically; a hard-linked file is refused. Writers lock
   `CODEX_HOME/auth.lock`, which the overlay links to the account's, and
   `compare_and_save` refuses to commit over credentials another process
-  changed: runtimes and the person's own Codex coordinate their refreshes.
+  changed: runtimes and the person's own Codex coordinate the write of a
+  refresh, not the refresh itself. Codex's refresh lock is within one
+  process and network requests never hold `auth.lock`, so two runtimes
+  can send the same refresh token at once; Codex reloads the file before
+  refreshing, which keeps that window small.
 - Every socket the app server listens on lives in `/tmp/codex-daemon-UID`
   (codex-rs/uds/src/daemon_directory.rs), whatever `TMPDIR` or
   `CODEX_HOME` say, behind a link at the requested path. A process sandbox

@@ -40,9 +40,9 @@ var credentialKinds = map[string]v1.AccountCredentialKind{
 // accountAPI is an account as the API says it: its credentials by name and
 // kind, whether each one's secret is set, and the profiles that use it.
 func (s *Server) accountAPI(account model.Account, profiles model.AgentProfiles, now time.Time) *v1.Account {
-	out := &v1.Account{Name: account.ID(), Provider: account.Provider, Label: account.Label, CreatedAt: stamp(account.CreatedAt), Credentials: []*v1.AccountCredential{}, Profiles: []string{}}
+	out := &v1.Account{Name: account.ID(), Provider: account.Provider, Label: account.Label, CreatedAt: stamp(account.CreatedAt), Credentials: []*v1.AccountCredential{}, Profiles: []string{}, Drivers: agentdriver.ProviderDriverNames(account.Provider)}
 	for _, c := range account.Credentials {
-		row := &v1.AccountCredential{Placement: c.Placement, Kind: credentialKinds[c.Kind], Secret: c.Secret, OwnedSecret: c.Owned, ConfigDir: c.ConfigDir, SetAt: stamp(c.SetAt)}
+		row := &v1.AccountCredential{Placement: c.Placement, Driver: c.Driver, Kind: credentialKinds[c.Kind], Secret: c.Secret, OwnedSecret: c.Owned, ConfigDir: c.ConfigDir, SetAt: stamp(c.SetAt)}
 		if c.Kind == model.CredentialToken && s.App != nil && s.App.Secrets != nil {
 			if info, err := s.App.Secrets.Info(c.Secret); err == nil {
 				row.SecretSet = true
@@ -50,8 +50,8 @@ func (s *Server) accountAPI(account model.Account, profiles model.AgentProfiles,
 			}
 		}
 		if c.Kind == model.CredentialLogin && s.App != nil {
-			row.LoginDir = s.App.AccountLoginDir(c.Placement, account.Provider, account.Name)
-			if support, ok := agentdriver.AccountProvider(account.Provider); ok && row.LoginDir != "" {
+			row.LoginDir = s.App.AccountLoginDir(c.Placement, account.Provider, account.Name, c.Driver)
+			if support, ok := credentialSupport(account.Provider, c.Driver); ok && row.LoginDir != "" {
 				row.LoginSet = accountlogin.Present(row.LoginDir, support)
 			}
 		}
@@ -109,10 +109,48 @@ func parseAccount(id string) (string, string, error) {
 	if err != nil {
 		return "", "", invalid(err.Error())
 	}
-	if _, ok := agentdriver.AccountProvider(provider); !ok {
-		return "", "", invalid(fmt.Sprintf("no agent driver supports %s accounts", provider))
+	if len(agentdriver.ProviderDrivers(provider)) == 0 {
+		return "", "", invalid(fmt.Sprintf("no agent driver supports %s accounts; a provider names who bills: claude, chatgpt (Codex and Pi), openai-api, anthropic-api, gemini, ...", provider))
 	}
 	return provider, name, nil
+}
+
+// credentialSupport is the support of a credential's driver, or for one of
+// every driver, the first driver's: what every driver shares, such as the
+// provider's quota.
+func credentialSupport(provider, driver string) (agentdriver.AccountSupport, bool) {
+	if driver != "" {
+		return agentdriver.AccountSupportFor(driver, provider)
+	}
+	supports := agentdriver.ProviderDrivers(provider)
+	if len(supports) == 0 {
+		return agentdriver.AccountSupport{}, false
+	}
+	return supports[0], true
+}
+
+// credentialDriver is the driver a credential of a kind is for: none for a
+// provider only one driver uses, which the driver named must be; the one
+// named, which must use the provider, when several do; and none for a
+// token every one of them takes. A sign-in is one driver's own, so on a
+// provider several drivers use, it must name one.
+func credentialDriver(provider, driver, kind string) (string, []agentdriver.AccountSupport, error) {
+	supports := agentdriver.ProviderDrivers(provider)
+	names := agentdriver.ProviderDriverNames(provider)
+	if driver != "" {
+		support, ok := agentdriver.AccountSupportFor(driver, provider)
+		if !ok {
+			return "", nil, invalid(fmt.Sprintf("%s accounts are for %s, not %s", provider, strings.Join(names, " and "), driver))
+		}
+		if len(supports) == 1 {
+			driver = ""
+		}
+		return driver, []agentdriver.AccountSupport{support}, nil
+	}
+	if len(supports) > 1 && kind != model.CredentialToken {
+		return "", nil, invalid(fmt.Sprintf("%s accounts are for %s, each signing in on its own: name which with --driver", provider, strings.Join(names, " and ")))
+	}
+	return "", supports, nil
 }
 
 func (s *Server) PutAccount(ctx context.Context, req *connect.Request[v1.PutAccountRequest]) (*connect.Response[v1.PutAccountResponse], error) {
@@ -187,7 +225,7 @@ func (s *Server) removeLogin(account model.Account, c model.AccountCredential) {
 	if c.Kind != model.CredentialLogin || s.App == nil {
 		return
 	}
-	if dir := s.App.AccountLoginDir(c.Placement, account.Provider, account.Name); dir != "" {
+	if dir := s.App.AccountLoginDir(c.Placement, account.Provider, account.Name, c.Driver); dir != "" {
 		if err := os.RemoveAll(dir); err != nil {
 			fmt.Fprintf(os.Stderr, "wi: remove account %s's login on placement %s: %v\n", account.ID(), c.Placement, err)
 		}
@@ -202,7 +240,6 @@ func (s *Server) SetAccountCredential(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, err
 	}
-	support, _ := agentdriver.AccountProvider(provider)
 	if !model.ValidPlacementProfileName(req.Msg.Placement) {
 		return nil, invalid(fmt.Sprintf("invalid placement profile name %q", req.Msg.Placement))
 	}
@@ -222,8 +259,18 @@ func (s *Server) SetAccountCredential(ctx context.Context, req *connect.Request[
 	if !ok {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("no account %s: add it with wi account add %s", req.Msg.Account, req.Msg.Account))
 	}
-	previous, hadPrevious := account.Credential(placement.Name)
-	credential := model.AccountCredential{Placement: placement.Name, SetAt: time.Now().UTC()}
+	kind := ""
+	switch req.Msg.Credential.(type) {
+	case *v1.SetAccountCredentialRequest_Token, *v1.SetAccountCredentialRequest_Secret:
+		kind = model.CredentialToken
+	}
+	driver, supports, err := credentialDriver(provider, req.Msg.Driver, kind)
+	if err != nil {
+		return nil, err
+	}
+	support := supports[0]
+	previous, hadPrevious := account.Credential(placement.Name, driver)
+	credential := model.AccountCredential{Placement: placement.Name, Driver: driver, SetAt: time.Now().UTC()}
 	switch value := req.Msg.Credential.(type) {
 	case *v1.SetAccountCredentialRequest_Native:
 		if !value.Native {
@@ -253,7 +300,7 @@ func (s *Server) SetAccountCredential(ctx context.Context, req *connect.Request[
 		if s.App == nil || s.App.Secrets == nil {
 			return nil, connect.NewError(connect.CodeUnavailable, errors.New("the secret store is not configured"))
 		}
-		secret := model.AccountSecretName(provider, name, placement.Name)
+		secret := model.AccountSecretName(provider, name, placement.Name, driver)
 		if hadPrevious && previous.Kind == model.CredentialToken && !previous.Owned && previous.Secret == secret {
 			return nil, precondition(fmt.Sprintf("secret %s is bound to the account and not its own; delete the credential first", secret))
 		}
@@ -270,14 +317,16 @@ func (s *Server) SetAccountCredential(ctx context.Context, req *connect.Request[
 	default:
 		return nil, invalid("a credential is a token, a secret, a configuration directory, a login, or native")
 	}
-	if !support.Accepts(credential.Kind) {
-		return nil, invalid(fmt.Sprintf("%s accounts take %s credentials, not %s", provider, strings.Join(support.Kinds, ", "), credential.Kind))
+	for _, support := range supports {
+		if !support.Accepts(credential.Kind) {
+			return nil, invalid(fmt.Sprintf("%s takes %s credentials for %s accounts, not %s", support.Driver, strings.Join(support.Kinds, ", "), provider, credential.Kind))
+		}
 	}
 	if login := req.Msg.GetLogin(); len(login.GetContent()) > 0 {
 		if s.App == nil {
 			return nil, connect.NewError(connect.CodeUnavailable, errors.New("the daemon keeps no login directories"))
 		}
-		dir := s.App.AccountLoginDir(placement.Name, provider, name)
+		dir := s.App.AccountLoginDir(placement.Name, provider, name, driver)
 		if dir == "" {
 			return nil, connect.NewError(connect.CodeUnavailable, errors.New("the daemon has no state directory for logins"))
 		}
@@ -313,18 +362,62 @@ func (s *Server) DeleteAccountCredential(ctx context.Context, req *connect.Reque
 	if !ok {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("no account %s", req.Msg.Account))
 	}
-	previous, ok := account.Credential(req.Msg.Placement)
+	previous, ok := removedCredential(account, req.Msg.Placement, req.Msg.Driver)
+	if drivers := placementDrivers(account, req.Msg.Placement); !ok && req.Msg.Driver == "" && len(drivers) > 1 {
+		return nil, invalid(fmt.Sprintf("account %s has credentials on placement %s for %s: name which with --driver", account.ID(), req.Msg.Placement, strings.Join(drivers, " and ")))
+	}
 	if !ok {
-		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("account %s has no credential on placement %s", account.ID(), req.Msg.Placement))
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("account %s has no credential on placement %s%s", account.ID(), req.Msg.Placement, forDriver(req.Msg.Driver)))
 	}
 	revision := accounts.Revision
-	out, err := s.changeAccount(ctx, account.ID(), coordinator.ChangeAccountCommand{ExpectedRevision: &revision, Account: account.ID(), RemoveCredential: req.Msg.Placement})
+	out, err := s.changeAccount(ctx, account.ID(), coordinator.ChangeAccountCommand{ExpectedRevision: &revision, Account: account.ID(), RemoveCredential: req.Msg.Placement, RemoveCredentialDriver: previous.Driver})
 	if err != nil {
 		return nil, err
 	}
 	s.removeOwnedSecret(previous)
 	s.removeLogin(account, previous)
 	return connect.NewResponse(&v1.DeleteAccountCredentialResponse{Account: out}), nil
+}
+
+// removedCredential is the credential a logout names: the one for the
+// driver named, or for a provider one driver uses, its one; without a
+// driver, the one for every driver, or the placement's only one.
+func removedCredential(account model.Account, placement, driver string) (model.AccountCredential, bool) {
+	if driver != "" && !agentdriver.SharedProvider(account.Provider) {
+		driver = ""
+	}
+	if c, ok := account.Credential(placement, driver); ok || driver != "" {
+		return c, ok
+	}
+	found := []model.AccountCredential{}
+	for _, c := range account.Credentials {
+		if c.Placement == placement {
+			found = append(found, c)
+		}
+	}
+	if len(found) != 1 {
+		return model.AccountCredential{}, false
+	}
+	return found[0], true
+}
+
+// placementDrivers names the drivers of an account's credentials on a
+// placement.
+func placementDrivers(account model.Account, placement string) []string {
+	out := []string{}
+	for _, c := range account.Credentials {
+		if c.Placement == placement {
+			out = append(out, c.Driver)
+		}
+	}
+	return out
+}
+
+func forDriver(driver string) string {
+	if driver == "" {
+		return ""
+	}
+	return " for " + driver
 }
 
 // checkProfileAccount checks an agent profile's account: it exists, and
@@ -341,7 +434,7 @@ func (s *Server) checkProfileAccount(ctx context.Context, p model.AgentProfile) 
 	if len(providers) == 0 {
 		return invalid(fmt.Sprintf("driver %s does not support accounts yet", p.Driver))
 	}
-	if support, ok := agentdriver.AccountProvider(provider); !ok || support.Driver != p.Driver {
+	if _, ok := agentdriver.AccountSupportFor(p.Driver, provider); !ok {
 		return invalid(fmt.Sprintf("driver %s uses accounts of %s, not %s", p.Driver, strings.Join(providers, ", "), p.Account))
 	}
 	accounts, err := s.Local.Accounts(ctx)

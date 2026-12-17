@@ -64,14 +64,25 @@ func (a *App) ItemAccount(m model.Manifest) string {
 	return account
 }
 
+// accountDriverDir is the part of an account's directory that is a
+// driver's own: its name when several drivers use the account, whose
+// configurations differ (Codex's home and Pi's agent directory), and none
+// when one driver does, so that an account's directory stays where it was.
+func accountDriverDir(provider, driver string) string {
+	if driver == "" || !agentdriver.SharedProvider(provider) {
+		return ""
+	}
+	return driver
+}
+
 // AccountConfigDir is the configuration directory wi keeps for an account
-// whose token runs agents on the host, so that they never use the user's
-// own configuration.
-func (a *App) AccountConfigDir(provider, name string) string {
+// whose token or login runs a driver's agents on the host, so that they
+// never use the user's own configuration.
+func (a *App) AccountConfigDir(provider, name, driver string) string {
 	if a.AgentRuntimeStateRoot == "" {
 		return ""
 	}
-	return filepath.Join(a.AgentRuntimeStateRoot, "accounts", provider, name)
+	return filepath.Join(a.AgentRuntimeStateRoot, "accounts", provider, name, accountDriverDir(provider, driver))
 }
 
 // AccountLoginRoot is the directory a placement profile's login
@@ -84,13 +95,13 @@ func (a *App) AccountLoginRoot(placement string) string {
 }
 
 // AccountLoginDir is the directory of an account's login credential on a
-// placement profile.
-func (a *App) AccountLoginDir(placement, provider, name string) string {
+// placement profile for a driver.
+func (a *App) AccountLoginDir(placement, provider, name, driver string) string {
 	root := a.AccountLoginRoot(placement)
 	if root == "" {
 		return ""
 	}
-	return filepath.Join(root, provider, name)
+	return filepath.Join(root, provider, name, accountDriverDir(provider, driver))
 }
 
 // SlotLoginMounts are the directories an item's relayed slot mounts for
@@ -101,7 +112,7 @@ func (a *App) AccountLoginDir(placement, provider, name string) string {
 // A slot made before its account's login, or for another account, cannot
 // reach it: its driver says to release the workspace and start again.
 func (a *App) SlotLoginMounts(ctx context.Context, m model.Manifest) ([]slotprotocol.Mount, error) {
-	_, id := a.itemAccount(m)
+	profile, id := a.itemAccount(m)
 	if id == "" {
 		return nil, nil
 	}
@@ -109,7 +120,7 @@ func (a *App) SlotLoginMounts(ctx context.Context, m model.Manifest) ([]slotprot
 	if err != nil {
 		return nil, nil
 	}
-	if support, ok := agentdriver.AccountProvider(provider); !ok || !support.Accepts(model.CredentialLogin) {
+	if support, ok := agentdriver.AccountSupportFor(profile.Driver, provider); !ok || !support.Accepts(model.CredentialLogin) {
 		return nil, nil
 	}
 	accounts, err := a.accounts(ctx)
@@ -121,10 +132,11 @@ func (a *App) SlotLoginMounts(ctx context.Context, m model.Manifest) ([]slotprot
 		return nil, nil
 	}
 	placement := m.PlacementProfileName()
-	if credential, ok := account.Credential(placement); !ok || credential.Kind != model.CredentialLogin {
+	credential, ok := account.CredentialFor(placement, profile.Driver)
+	if !ok || credential.Kind != model.CredentialLogin {
 		return nil, nil
 	}
-	dir := a.AccountLoginDir(placement, provider, name)
+	dir := a.AccountLoginDir(placement, provider, name, profile.Driver)
 	if dir == "" {
 		return nil, nil
 	}
@@ -147,8 +159,8 @@ func (a *App) agentLogin(ctx context.Context, m model.Manifest) (*agentLogin, er
 	if err != nil {
 		return nil, apperr.Preconditionf("agent profile %s: %v", profile.Name, err)
 	}
-	support, ok := agentdriver.AccountProvider(provider)
-	if !ok || support.Driver != profile.Driver {
+	support, ok := agentdriver.AccountSupportFor(profile.Driver, provider)
+	if !ok {
 		if providers := agentdriver.DriverProviders(profile.Driver); len(providers) > 0 {
 			return nil, apperr.Preconditionf("agent profile %s names account %s, and its driver %s uses accounts of %s", profile.Name, id, profile.Driver, strings.Join(providers, ", "))
 		}
@@ -163,9 +175,9 @@ func (a *App) agentLogin(ctx context.Context, m model.Manifest) (*agentLogin, er
 		return nil, apperr.Preconditionf("agent profile %s names account %s, which does not exist: add it with wi account add %s", profile.Name, id, id)
 	}
 	placement := m.PlacementProfileName()
-	credential, ok := account.Credential(placement)
+	credential, ok := account.CredentialFor(placement, profile.Driver)
 	if !ok {
-		return nil, apperr.Preconditionf("account %s has no credential on placement %s: run wi account login %s --place %s", id, placement, id, placement)
+		return nil, apperr.Preconditionf("account %s has no credential on placement %s for %s: run wi account login %s --place %s%s", id, placement, profile.Driver, id, placement, driverFlag(provider, profile.Driver))
 	}
 	enclosed := m.Checkout.Claim != nil && workspacecore.Enclosing(*m.Checkout.Claim)
 	login := &agentLogin{Account: id, Placement: placement, Support: support, Credential: credential, Secrets: map[string]string{}, Variables: map[string]string{}, Launch: map[string]string{}}
@@ -179,7 +191,7 @@ func (a *App) agentLogin(ctx context.Context, m model.Manifest) (*agentLogin, er
 		// On the host, a configuration directory of the account's own
 		// keeps the agent off the user's login, settings and sessions.
 		if !enclosed && support.ConfigDirVariable != "" {
-			dir := a.AccountConfigDir(provider, name)
+			dir := a.AccountConfigDir(provider, name, profile.Driver)
 			if dir == "" {
 				return nil, fmt.Errorf("account %s: no state directory for its configuration", id)
 			}
@@ -190,7 +202,7 @@ func (a *App) agentLogin(ctx context.Context, m model.Manifest) (*agentLogin, er
 		if !enclosed && !support.HostLogin {
 			return nil, apperr.Preconditionf("account %s's login on placement %s is for enclosed placements: %s keeps a host login of the user's own", id, placement, profile.Driver)
 		}
-		dir := a.AccountLoginDir(placement, provider, name)
+		dir := a.AccountLoginDir(placement, provider, name, profile.Driver)
 		if dir == "" {
 			return nil, fmt.Errorf("account %s: no state directory for its login", id)
 		}
@@ -199,7 +211,7 @@ func (a *App) agentLogin(ctx context.Context, m model.Manifest) (*agentLogin, er
 		// On the host, the driver's configuration directory is the
 		// account's own, which the driver links the login file into.
 		if !enclosed && support.ConfigDirVariable != "" {
-			config := a.AccountConfigDir(provider, name)
+			config := a.AccountConfigDir(provider, name, profile.Driver)
 			if config == "" {
 				return nil, fmt.Errorf("account %s: no state directory for its configuration", id)
 			}
@@ -218,6 +230,15 @@ func (a *App) agentLogin(ctx context.Context, m model.Manifest) (*agentLogin, er
 	return login, nil
 }
 
+// driverFlag is the --driver a wi account login command for a driver
+// needs: none when the account's provider has one driver.
+func driverFlag(provider, driver string) string {
+	if !agentdriver.SharedProvider(provider) {
+		return ""
+	}
+	return " --driver " + driver
+}
+
 // checkAgentLogins confirms, before an agent starts, that its account has a
 // credential on the item's placement and that every secret the placement
 // and the account name is set.
@@ -231,7 +252,8 @@ func (a *App) checkAgentLogins(ctx context.Context, m model.Manifest) error {
 	}
 	if login != nil && login.LoginDir != "" {
 		if !accountlogin.Present(login.LoginDir, login.Support) {
-			return apperr.Preconditionf("account %s has no login on placement %s yet: run wi account login %s --place %s --login", login.Account, login.Placement, login.Account, login.Placement)
+			provider, _, _ := model.ParseAccountID(login.Account)
+			return apperr.Preconditionf("account %s has no login on placement %s yet: run wi account login %s --place %s%s --login", login.Account, login.Placement, login.Account, login.Placement, driverFlag(provider, login.Support.Driver))
 		}
 	}
 	if login == nil || len(login.Secrets) == 0 {

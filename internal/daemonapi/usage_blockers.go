@@ -126,8 +126,10 @@ func (s *Server) blockOnUsage(ctx context.Context, m model.Manifest, observation
 			// An agent names the provider whose limit it hit as the usage
 			// plugin does, which an account's provider declares.
 			if accountProvider, _, err := model.ParseAccountID(id); err == nil {
-				if support, ok := agentdriver.AccountProvider(accountProvider); ok && support.UsageProvider == provider {
-					account = id
+				for _, support := range agentdriver.ProviderDrivers(accountProvider) {
+					if support.UsageProvider == provider {
+						account = id
+					}
 				}
 			}
 		}

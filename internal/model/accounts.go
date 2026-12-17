@@ -11,16 +11,19 @@ import (
 	"time"
 )
 
-// Account is a subscription of a model provider that pays for agents, such
-// as claude/second. Agent profiles name the account they use; its
-// credentials say how it is proven on each placement profile. An account
-// holds no credential value: a token is a stored secret it names.
+// Account is what pays for agents: a subscription, such as claude/second or
+// chatgpt/me, or an API key, such as openai-api/work. Its provider names
+// who bills, never the harness: Codex and Pi agents both use a chatgpt
+// account, and share its quota. Agent profiles name the account they use;
+// its credentials say how each harness is proven on each placement
+// profile. An account holds no credential value: a token is a stored
+// secret it names.
 type Account struct {
 	Provider  string    `json:"provider"`
 	Name      string    `json:"name"`
 	Label     string    `json:"label,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
-	// Credentials has at most one entry per placement profile.
+	// Credentials has at most one entry per placement profile and driver.
 	Credentials []AccountCredential `json:"credentials,omitempty"`
 }
 
@@ -43,9 +46,13 @@ const (
 	CredentialLogin = "login"
 )
 
-// AccountCredential is how an account is proven on one placement profile.
+// AccountCredential is how an account is proven on one placement profile,
+// to one driver's agents. Driver is empty when it serves every driver that
+// uses the account: always for a provider only one driver uses, and for an
+// API key, which any harness takes. A sign-in is one harness's own.
 type AccountCredential struct {
 	Placement string `json:"placement"`
+	Driver    string `json:"driver,omitempty"`
 	Kind      string `json:"kind"`
 	// Secret names the stored secret of a token credential.
 	Secret string `json:"secret,omitempty"`
@@ -72,8 +79,9 @@ const MaxAccounts = 256
 const MaxAccountCredentials = 64
 
 var (
-	accountProvider = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
-	accountName     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}$`)
+	accountProvider  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	accountName      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}$`)
+	credentialDriver = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 )
 
 // ID is the account's name with its provider, such as claude/second.
@@ -97,13 +105,23 @@ func (a Accounts) Find(id string) (Account, bool) {
 	return a.Accounts[at], true
 }
 
-// Credential returns the account's credential on a placement profile.
-func (a Account) Credential(placement string) (AccountCredential, bool) {
-	at := slices.IndexFunc(a.Credentials, func(c AccountCredential) bool { return c.Placement == placement })
+// Credential returns the account's credential on a placement profile for
+// a driver, exactly: an empty driver is the one for every driver.
+func (a Account) Credential(placement, driver string) (AccountCredential, bool) {
+	at := slices.IndexFunc(a.Credentials, func(c AccountCredential) bool { return c.Placement == placement && c.Driver == driver })
 	if at < 0 {
 		return AccountCredential{}, false
 	}
 	return a.Credentials[at], true
+}
+
+// CredentialFor returns the credential a driver's agents use on a
+// placement profile: the driver's own, else the one for every driver.
+func (a Account) CredentialFor(placement, driver string) (AccountCredential, bool) {
+	if c, ok := a.Credential(placement, driver); ok {
+		return c, true
+	}
+	return a.Credential(placement, "")
 }
 
 // Validate checks an account on its own.
@@ -119,10 +137,10 @@ func (a Account) Validate() error {
 	}
 	seen := map[string]bool{}
 	for _, c := range a.Credentials {
-		if seen[c.Placement] {
-			return fmt.Errorf("account %s has two credentials on placement %s", a.ID(), c.Placement)
+		if seen[c.Placement+"/"+c.Driver] {
+			return fmt.Errorf("account %s has two credentials on placement %s for %s", a.ID(), c.Placement, c.Driver)
 		}
-		seen[c.Placement] = true
+		seen[c.Placement+"/"+c.Driver] = true
 		if err := c.Validate(); err != nil {
 			return fmt.Errorf("account %s: %w", a.ID(), err)
 		}
@@ -135,6 +153,9 @@ func (a Account) Validate() error {
 func (c AccountCredential) Validate() error {
 	if !ValidPlacementProfileName(c.Placement) {
 		return fmt.Errorf("invalid placement profile name %q", c.Placement)
+	}
+	if c.Driver != "" && !credentialDriver.MatchString(c.Driver) {
+		return fmt.Errorf("invalid driver name %q", c.Driver)
 	}
 	switch c.Kind {
 	case CredentialNative:
@@ -166,13 +187,19 @@ func (c AccountCredential) Validate() error {
 }
 
 // AccountSecretName is the name of the secret an account's token is stored
-// under for a placement: acct-PROVIDER-NAME-PLACEMENT, shortened with a
-// digest past the 64 characters a secret's name may have.
-func AccountSecretName(provider, name, placement string) string {
+// under for a placement: acct-PROVIDER-NAME-PLACEMENT, with -DRIVER for a
+// token one driver's own, shortened with a digest past the 64 characters
+// a secret's name may have.
+func AccountSecretName(provider, name, placement, driver string) string {
 	full := "acct-" + provider + "-" + name + "-" + placement
+	key := provider + "/" + name + "@" + placement
+	if driver != "" {
+		full += "-" + driver
+		key += "/" + driver
+	}
 	if len(full) <= 64 {
 		return full
 	}
-	digest := sha256.Sum256([]byte(provider + "/" + name + "@" + placement))
+	digest := sha256.Sum256([]byte(key))
 	return full[:55] + "-" + hex.EncodeToString(digest[:])[:8]
 }

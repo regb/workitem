@@ -114,7 +114,7 @@ func TestAccountTokenReachesOnlyTheAgentsDriver(t *testing.T) {
 			if !slices.Contains(*driverEnv, "CLAUDE_CODE_OAUTH_TOKEN="+value) {
 				t.Fatalf("the driver's environment lacks the token: %v", *driverEnv)
 			}
-			dir := application.AccountConfigDir("claude", "second")
+			dir := application.AccountConfigDir("claude", "second", "claude")
 			if !slices.Contains(*driverEnv, "CLAUDE_CONFIG_DIR="+dir) {
 				t.Fatalf("the driver's environment lacks the account's configuration directory %s: %v", dir, *driverEnv)
 			}

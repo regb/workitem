@@ -14,7 +14,14 @@ import (
 
 func support(t *testing.T, provider string) agentdriver.AccountSupport {
 	t.Helper()
-	s, ok := agentdriver.AccountProvider(provider)
+	// The driver whose sign-in wi keeps as a login file.
+	var s agentdriver.AccountSupport
+	ok := false
+	for _, each := range agentdriver.ProviderDrivers(provider) {
+		if each.LoginFile != "" {
+			s, ok = each, true
+		}
+	}
 	if !ok {
 		t.Fatalf("no provider %s", provider)
 	}

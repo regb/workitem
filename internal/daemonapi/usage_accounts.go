@@ -21,7 +21,9 @@ const noticesOnlyNote = "none of this account's credentials can read its plan's 
 // with on its own host, for the whole account, since all its credentials
 // share its quota: a native or configuration directory one on a host
 // placement without isolation, else a login whose file the usage plugin
-// reads (agy's). A token cannot read usage.
+// reads (agy's). A token cannot read usage. Every driver of the account
+// reads the same quota, so a Codex login on the host reads it for Pi
+// agents of the account too.
 func usageCredential(account model.Account, support agentdriver.AccountSupport, placements model.PlacementProfiles) (model.AccountCredential, bool) {
 	for _, c := range account.Credentials {
 		if c.Kind != model.CredentialNative && c.Kind != model.CredentialConfigDir {
@@ -58,7 +60,7 @@ func (s *Server) checkAccountUsage(ctx context.Context, spec plugin.Spec, refres
 	}
 	out := []*v1.UsageQuota{}
 	for _, account := range accounts.Accounts {
-		support, ok := agentdriver.AccountProvider(account.Provider)
+		support, ok := credentialSupport(account.Provider, "")
 		if !ok {
 			continue
 		}
@@ -73,6 +75,11 @@ func (s *Server) checkAccountUsage(ctx context.Context, spec plugin.Spec, refres
 		if !ok {
 			unknown(noticesOnlyNote)
 			continue
+		}
+		// The variables of the credential's driver, cleared but for its own
+		// directory, which the usage plugin reads as that driver's.
+		if own, ok := credentialSupport(account.Provider, credential.Driver); ok {
+			support.TokenVariable, support.ConfigDirVariable = own.TokenVariable, own.ConfigDirVariable
 		}
 		set := map[string]string{}
 		for _, variable := range []string{support.TokenVariable, support.ConfigDirVariable} {
@@ -100,7 +107,7 @@ func (s *Server) checkAccountUsage(ctx context.Context, spec plugin.Spec, refres
 			}
 			// agy's sign-in file in the login directory, read as the usage
 			// plugin reads agy's own; only the account's agents renew it.
-			set[providers.AntigravityLoginVariable] = s.App.AccountLoginDir(credential.Placement, account.Provider, account.Name)
+			set[providers.AntigravityLoginVariable] = s.App.AccountLoginDir(credential.Placement, account.Provider, account.Name, credential.Driver)
 		default:
 			continue
 		}

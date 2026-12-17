@@ -57,13 +57,13 @@ func TestPiAPIKeyAccount(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			const value = "sk-proj-pi-account-test-value"
 			ctx := context.Background()
-			application, m, driverEnv, launch := piAccountItem(t, byte(110+2*i), "openai/api")
+			application, m, driverEnv, launch := piAccountItem(t, byte(110+2*i), "openai-api/api")
 			resolve := app.ResolveOptions{Selector: m.ID}
-			setCredential(application, "openai/api", model.AccountCredential{Placement: "local", Kind: model.CredentialToken, Secret: "acct-openai-api-local", Owned: true})
-			if err := application.CheckAgentLogins(ctx, resolve); !errors.Is(err, apperr.Precondition) || !strings.Contains(err.Error(), "wi account login openai/api --place local") {
+			setCredential(application, "openai-api/api", model.AccountCredential{Placement: "local", Kind: model.CredentialToken, Secret: "acct-openai-api-api-local", Owned: true})
+			if err := application.CheckAgentLogins(ctx, resolve); !errors.Is(err, apperr.Precondition) || !strings.Contains(err.Error(), "wi account login openai-api/api --place local") {
 				t.Fatalf("start without the key: %v", err)
 			}
-			if _, err := application.Secrets.Set("acct-openai-api-local", []byte(value)); err != nil {
+			if _, err := application.Secrets.Set("acct-openai-api-api-local", []byte(value)); err != nil {
 				t.Fatal(err)
 			}
 			started, err := application.EnsureAgentRuntime(ctx, resolve, mode)
@@ -76,7 +76,7 @@ func TestPiAPIKeyAccount(t *testing.T) {
 			if !slices.Contains(*driverEnv, "OPENAI_API_KEY="+value) {
 				t.Fatalf("the driver's environment lacks the key")
 			}
-			if dir := application.AccountConfigDir("openai", "api"); envValue(*driverEnv, "PI_CODING_AGENT_DIR") != dir {
+			if dir := application.AccountConfigDir("openai-api", "api", "pi"); envValue(*driverEnv, "PI_CODING_AGENT_DIR") != dir {
 				t.Fatalf("Pi's agent directory = %q, want the account's %s", envValue(*driverEnv, "PI_CODING_AGENT_DIR"), dir)
 			}
 			if strings.Contains(fmt.Sprint(launch()), value) {
@@ -95,12 +95,12 @@ func TestPiLoginAccount(t *testing.T) {
 			ctx := context.Background()
 			application, m, driverEnv, launch := piAccountItem(t, byte(120+2*i), "chatgpt/work")
 			resolve := app.ResolveOptions{Selector: m.ID}
-			setCredential(application, "chatgpt/work", model.AccountCredential{Placement: "local", Kind: model.CredentialLogin})
-			if err := application.CheckAgentLogins(ctx, resolve); !errors.Is(err, apperr.Precondition) || !strings.Contains(err.Error(), "wi account login chatgpt/work --place local --login") {
+			setCredential(application, "chatgpt/work", model.AccountCredential{Placement: "local", Driver: "pi", Kind: model.CredentialLogin})
+			if err := application.CheckAgentLogins(ctx, resolve); !errors.Is(err, apperr.Precondition) || !strings.Contains(err.Error(), "wi account login chatgpt/work --place local --driver pi --login") {
 				t.Fatalf("start before signing in: %v", err)
 			}
-			support, _ := agentdriver.AccountProvider("chatgpt")
-			dir := application.AccountLoginDir("local", "chatgpt", "work")
+			support, _ := agentdriver.AccountSupportFor("pi", "chatgpt")
+			dir := application.AccountLoginDir("local", "chatgpt", "work", "pi")
 			if dir == "" || !strings.HasPrefix(dir, application.AccountLoginRoot("local")+string(filepath.Separator)) {
 				t.Fatalf("login directory %q is not under the placement's login root", dir)
 			}
@@ -118,7 +118,7 @@ func TestPiLoginAccount(t *testing.T) {
 			if got := launch()[agentdriver.AccountLoginVariable]; got != filepath.Join(dir, "auth.json") {
 				t.Fatalf("login file = %q", got)
 			}
-			if envValue(*driverEnv, "PI_CODING_AGENT_DIR") != application.AccountConfigDir("chatgpt", "work") {
+			if envValue(*driverEnv, "PI_CODING_AGENT_DIR") != application.AccountConfigDir("chatgpt", "work", "pi") {
 				t.Fatalf("Pi's agent directory is not the account's: %q", envValue(*driverEnv, "PI_CODING_AGENT_DIR"))
 			}
 			if strings.Contains(fmt.Sprint(launch(), *driverEnv, started), refresh) {
@@ -133,9 +133,9 @@ func TestPiLoginAccount(t *testing.T) {
 // does not take is refused too.
 func TestLoginKindsByProvider(t *testing.T) {
 	ctx := context.Background()
-	application, m, _, _ := piAccountItem(t, 130, "openai/api")
+	application, m, _, _ := piAccountItem(t, 130, "openai-api/api")
 	resolve := app.ResolveOptions{Selector: m.ID}
-	setCredential(application, "openai/api", model.AccountCredential{Placement: "local", Kind: model.CredentialLogin})
+	setCredential(application, "openai-api/api", model.AccountCredential{Placement: "local", Driver: "pi", Kind: model.CredentialLogin})
 	if err := application.CheckAgentLogins(ctx, resolve); !errors.Is(err, apperr.Precondition) || !strings.Contains(err.Error(), "do not take") {
 		t.Fatalf("login for an API-key provider: %v", err)
 	}
@@ -154,16 +154,16 @@ func TestSlotMountsOnlyItsAccountsLogin(t *testing.T) {
 	ctx := context.Background()
 	application, m, _, _ := piAccountItem(t, 140, "chatgpt/a")
 	application.StaticAccounts.Accounts = append(application.StaticAccounts.Accounts, model.Account{Provider: "chatgpt", Name: "b"}, model.Account{Provider: "openai", Name: "api"})
-	setCredential(application, "chatgpt/a", model.AccountCredential{Placement: "local", Kind: model.CredentialLogin})
-	setCredential(application, "chatgpt/b", model.AccountCredential{Placement: "local", Kind: model.CredentialLogin})
-	setCredential(application, "openai/api", model.AccountCredential{Placement: "local", Kind: model.CredentialToken, Secret: "acct-openai-api-local", Owned: true})
+	setCredential(application, "chatgpt/a", model.AccountCredential{Placement: "local", Driver: "pi", Kind: model.CredentialLogin})
+	setCredential(application, "chatgpt/b", model.AccountCredential{Placement: "local", Driver: "pi", Kind: model.CredentialLogin})
+	setCredential(application, "openai-api/api", model.AccountCredential{Placement: "local", Kind: model.CredentialToken, Secret: "acct-openai-api-api-local", Owned: true})
 
 	mounts, err := application.SlotLoginMounts(ctx, m)
-	own := application.AccountLoginDir("local", "chatgpt", "a")
+	own := application.AccountLoginDir("local", "chatgpt", "a", "pi")
 	if err != nil || len(mounts) != 1 || mounts[0].Path != own || mounts[0].ReadOnly {
 		t.Fatalf("slot mounts = %v, %v; want only %s", mounts, err, own)
 	}
-	other := application.AccountLoginDir("local", "chatgpt", "b")
+	other := application.AccountLoginDir("local", "chatgpt", "b", "pi")
 	for _, mount := range mounts {
 		if mount.Path == application.AccountLoginRoot("local") || strings.HasPrefix(other, mount.Path+string(filepath.Separator)) || mount.Path == other {
 			t.Fatalf("the slot of an item on chatgpt/a reaches chatgpt/b's login through %s", mount.Path)
@@ -176,7 +176,7 @@ func TestSlotMountsOnlyItsAccountsLogin(t *testing.T) {
 	// An account with a token on the placement, and no account at all,
 	// mount nothing.
 	profiles := application.StaticAgentProfiles.Profiles
-	profiles[len(profiles)-1].Account = "openai/api"
+	profiles[len(profiles)-1].Account = "openai-api/api"
 	if mounts, err := application.SlotLoginMounts(ctx, m); err != nil || len(mounts) != 0 {
 		t.Fatalf("token account mounts = %v, %v", mounts, err)
 	}
