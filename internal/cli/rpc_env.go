@@ -28,9 +28,6 @@ func rpcEnv(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	secret := fs.String("secret", "", "with set, the stored secret KEY refers to")
 	description := fs.String("description", "", "with create or edit, what the environment is for")
 	isolation := fs.String("isolation", "", "with create or edit, the least isolation an item's placement needs: none, process, container or vm")
-	var hosts repeatFlag
-	fs.Var(&hosts, "host", "with create or edit, a host the environment's access is for; repeatable")
-	noHosts := fs.Bool("no-hosts", false, "with edit, remove the environment's hosts")
 	if err := rpcParse(fs, args); err != nil {
 		return err
 	}
@@ -75,9 +72,6 @@ func rpcEnv(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 		}
 		if set["isolation"] {
 			r.MinIsolation = isolation
-		}
-		if len(hosts) > 0 || *noHosts {
-			r.ReplaceHosts, r.Hosts = true, hosts
 		}
 		if action == "edit" {
 			current, err := rpcFindEnvironment(ctx, cfg, repo, fs.Arg(0))
@@ -264,11 +258,8 @@ func renderEnvironments(w io.Writer, environments []*v1.Environment) {
 		if len(variables) > 0 {
 			fmt.Fprintf(w, "  variables: %s\n", strings.Join(variables, ", "))
 		}
-		if e.RequiredIsolation != "" && e.RequiredIsolation != "none" {
-			fmt.Fprintf(w, "  isolation: %s at least\n", e.RequiredIsolation)
-		}
-		if len(e.Hosts) > 0 {
-			fmt.Fprintf(w, "  hosts: %s\n", strings.Join(e.Hosts, ", "))
+		if e.MinIsolation != "" && e.MinIsolation != "none" {
+			fmt.Fprintf(w, "  isolation: %s at least\n", e.MinIsolation)
 		}
 		if len(e.ItemIds) > 0 {
 			fmt.Fprintf(w, "  items: %s\n", strings.Join(e.ItemIds, ", "))

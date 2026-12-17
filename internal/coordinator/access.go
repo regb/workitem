@@ -64,6 +64,31 @@ func pruneExpiredAccess(tx *bolt.Tx, now time.Time) error {
 	return nil
 }
 
+// deleteTargetAccessTx deletes every entry on a target that is deleted.
+func deleteTargetAccessTx(tx *bolt.Tx, target model.AccessTarget) error {
+	bucket := tx.Bucket(bucketProjections).Bucket([]byte(AccessProjection))
+	if bucket == nil {
+		return nil
+	}
+	keys := [][]byte{}
+	err := bucket.ForEach(func(key, raw []byte) error {
+		var entry model.AccessEntry
+		if json.Unmarshal(raw, &entry) == nil && entry.Target == target {
+			keys = append(keys, append([]byte(nil), key...))
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if err := bucket.Delete(key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // AccessEntries lists the entries in force, oldest first: an entry whose
 // expiry has passed grants nothing and is left out.
 func (d *Database) AccessEntries() ([]model.AccessEntry, error) {

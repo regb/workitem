@@ -33,8 +33,8 @@ type PlacementProfile struct {
 	Isolation       string                 `protobuf:"bytes,7,opt,name=isolation,proto3" json:"isolation,omitempty"`
 	Reuse           string                 `protobuf:"bytes,8,opt,name=reuse,proto3" json:"reuse,omitempty"`
 	// environment sets variables for the agents and commands of items placed
-	// with this profile, over every other source, direnv included. Pinned on
-	// each claim when it is made. Values are visible to whoever may view the
+	// with this profile, over direnv's and under the repository's
+	// environments. Pinned on each claim when it is made. Values are visible to whoever may view the
 	// profile: name paths, not secrets.
 	Environment map[string]string `protobuf:"bytes,9,rep,name=environment,proto3" json:"environment,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// pool_limit is the most slots the profile keeps at once, running and
@@ -42,9 +42,9 @@ type PlacementProfile struct {
 	// with FAILED_PRECONDITION until another item's slot is released.
 	PoolLimit uint32 `protobuf:"varint,10,opt,name=pool_limit,json=poolLimit,proto3" json:"pool_limit,omitempty"`
 	// environment_secrets maps environment variables to the names of secrets
-	// the daemon stores (SecretService): the agents of items placed with this
-	// profile get each secret's value in their environment, read when their
-	// runtime starts. Only names are kept here, and pinned on each claim; a
+	// the daemon stores (SecretService): the agents and commands of items
+	// placed with this profile get each secret's value in their environment,
+	// read when they start. Only names are kept here, and pinned on each claim; a
 	// value is never in a profile, a claim or a response. Starting an agent
 	// whose mapping names a secret not set fails with FAILED_PRECONDITION.
 	EnvironmentSecrets map[string]string `protobuf:"bytes,11,rep,name=environment_secrets,json=environmentSecrets,proto3" json:"environment_secrets,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`

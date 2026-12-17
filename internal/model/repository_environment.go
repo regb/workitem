@@ -19,12 +19,9 @@ type RepositoryEnvironment struct {
 	Description string `json:"description,omitempty"`
 	// MinIsolation is the least isolation (none, process, container, vm) a
 	// placement must have for an item that holds the environment to start.
-	MinIsolation string `json:"min_isolation,omitempty"`
-	// Hosts are the hosts its access is for. Recorded, not yet enforced:
-	// that needs a placement whose network goes through wi's proxy.
-	Hosts    []string `json:"hosts,omitempty"`
-	Revision uint64   `json:"revision"`
-	Vars     []EnvVar `json:"vars"`
+	MinIsolation string   `json:"min_isolation,omitempty"`
+	Revision     uint64   `json:"revision"`
+	Vars         []EnvVar `json:"vars"`
 	// ChangedAt is when the variables last changed; agents started earlier
 	// run with the previous ones.
 	ChangedAt *time.Time `json:"changed_at,omitempty"`
@@ -144,11 +141,6 @@ func ValidEnvironmentName(name string) bool {
 	return environmentName.MatchString(name) && name != DefaultEnvironment
 }
 
-// ValidHost accepts a host name an environment's access is for.
-func ValidHost(host string) bool {
-	return host != "" && len(host) <= 253 && strings.TrimSpace(host) == host && !strings.ContainsAny(host, "/:@ \t\n\r\x00") && strings.Contains(host, ".")
-}
-
 // Validate checks a named environment's settings.
 func (e RepositoryEnvironment) ValidateSettings() error {
 	if e.Name != "" && !ValidEnvironmentName(e.Name) {
@@ -160,25 +152,14 @@ func (e RepositoryEnvironment) ValidateSettings() error {
 	if e.MinIsolation != "" && IsolationRank(e.MinIsolation) < 0 {
 		return fmt.Errorf("unknown isolation %q: use none, process, container or vm", e.MinIsolation)
 	}
-	if len(e.Hosts) > 64 {
-		return fmt.Errorf("an environment names at most 64 hosts")
-	}
-	for _, host := range e.Hosts {
-		if !ValidHost(host) {
-			return fmt.Errorf("invalid host %q: name a host such as logs.example.com", host)
-		}
-	}
 	return nil
 }
 
 // RequiredIsolation is the least isolation an item holding the environment
-// needs: its own setting, or process when it holds a secret.
+// needs: its own setting, or none. Holding secrets asks for nothing more.
 func (e RepositoryEnvironment) RequiredIsolation() string {
 	if e.MinIsolation != "" {
 		return e.MinIsolation
-	}
-	if len(SecretRefs(e.Vars)) > 0 {
-		return "process"
 	}
 	return "none"
 }

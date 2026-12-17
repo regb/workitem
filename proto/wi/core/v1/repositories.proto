@@ -461,12 +461,10 @@ message Environment {
   string name = 1;
   string description = 2;
   // min_isolation is the least isolation (none, process, container, vm) an
-  // item's placement needs to start with it; required_isolation is what
-  // applies: min_isolation, or process when the environment holds a secret.
+  // item's placement needs to start with it; empty asks for none.
   string min_isolation = 3;
-  string required_isolation = 4;
-  // hosts are the hosts its access is for: recorded, not yet enforced.
-  repeated string hosts = 5;
+  reserved 4, 5;
+  reserved "required_isolation", "hosts";
   uint32 revision = 6;
   repeated string variables = 7;
   repeated string secret_variables = 8;
@@ -491,9 +489,8 @@ message PutEnvironmentRequest {
   uint32 expected_revision = 4;
   optional string description = 5;
   optional string min_isolation = 6;
-  // replace_hosts makes hosts the environment's hosts.
-  bool replace_hosts = 7;
-  repeated string hosts = 8;
+  reserved 7, 8;
+  reserved "replace_hosts", "hosts";
 }
 
 message PutEnvironmentResponse {

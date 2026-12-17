@@ -72,11 +72,12 @@ What a profile may say:
 
 ## Profile environment
 
-A profile's `environment` (`--env NAME=VALUE`, repeatable) sets variables for
-the agents and `wi run` commands of items placed with it, whatever the driver,
-the built-in `host` included. They apply last, over the daemon's environment,
-the repository's variables and direnv, and cross into an enclosing slot like
-the repository's. They are pinned on each claim when it is made: editing the
+A profile's environment (`wi env set --place PROFILE NAME=VALUE`) sets
+variables for the agents, setup commands, `wi run` commands and terminals of
+items placed with it, whatever the driver, the built-in `host` included. They
+apply over the daemon's environment and direnv, and under the repository's
+default environment and the item's named one, and cross into an enclosing slot
+like those. They are pinned on each claim when it is made: editing the
 profile changes later claims only. Changing a profile's environment is the
 installation admin's, since it acts on every item placed with it. Values are
 visible to whoever may view the profile: name paths, not secrets.
@@ -85,7 +86,8 @@ For example, items placed with a reviewer profile can run `gh` as a bot,
 whose token a service keeps fresh in its own gh configuration directory:
 
 ```bash
-wi placement profile add reviewer --env GH_CONFIG_DIR=$HOME/.config/reviewer/gh
+wi placement profile add reviewer --driver host
+wi env set --place reviewer GH_CONFIG_DIR=$HOME/.config/reviewer/gh
 ```
 
 A prompt template's `placement: reviewer` frontmatter creates its items
@@ -109,15 +111,17 @@ wi placement profile put box --driver docker --checkout-mode clone --reuse none 
 wi agent profile put claude-box --driver claude --account claude/box
 ```
 
-A profile's `environment_secrets` (`--env-secret NAME=SECRET`, repeatable)
-are for the other tokens the agents of items placed with it need, such as a
-GitHub token: each gives them the value of a secret the daemon stores, in
-variable `NAME`:
+A profile's `environment_secrets` (`wi env set --place PROFILE NAME --secret
+SECRET`) are for the other tokens everything placed with it needs, such as a
+GitHub token: each gives it the value of a secret the daemon stores, in
+variable `NAME`. A token for one kind of work rather than one place belongs in
+a [named environment](src/content/docs/concepts/workspaces.md#named-environments):
 
 ```bash
 wi secret set gh-bot            # paste it; read from standard input, not echoed
 wi placement profile put box --driver docker --checkout-mode clone --reuse none \
-  --set image=wi-slot --env-secret GH_TOKEN=gh-bot
+  --set image=wi-slot
+wi env set --place box GH_TOKEN --secret gh-bot
 ```
 
 They apply under the account's token when both set the same variable. A
@@ -145,8 +149,8 @@ A profile holds only the secret's name, pinned on each claim like its
 is read by the agent's runtime host as it starts the agent, and goes only
 into the agent driver's environment, which the agent inherits: not the
 claim, the runtime's record, its log, a tmux session or a command line.
-It is not given to `wi run` commands. In an enclosed slot the variable
-crosses like the profile's `environment`; over the relayed transport the
+Setup commands, `wi run` commands and terminals get it the same way. In an
+enclosed slot the variable crosses like the profile's `environment`; over the relayed transport the
 value travels on the slot channel into the agent's process, and is written
 nowhere in the slot. Starting an agent whose placement names a secret not
 set fails with `FAILED_PRECONDITION`, naming the variable and the secret.

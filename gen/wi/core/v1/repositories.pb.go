@@ -3233,12 +3233,8 @@ type Environment struct {
 	Name        string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
 	// min_isolation is the least isolation (none, process, container, vm) an
-	// item's placement needs to start with it; required_isolation is what
-	// applies: min_isolation, or process when the environment holds a secret.
-	MinIsolation      string `protobuf:"bytes,3,opt,name=min_isolation,json=minIsolation,proto3" json:"min_isolation,omitempty"`
-	RequiredIsolation string `protobuf:"bytes,4,opt,name=required_isolation,json=requiredIsolation,proto3" json:"required_isolation,omitempty"`
-	// hosts are the hosts its access is for: recorded, not yet enforced.
-	Hosts           []string               `protobuf:"bytes,5,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	// item's placement needs to start with it; empty asks for none.
+	MinIsolation    string                 `protobuf:"bytes,3,opt,name=min_isolation,json=minIsolation,proto3" json:"min_isolation,omitempty"`
 	Revision        uint32                 `protobuf:"varint,6,opt,name=revision,proto3" json:"revision,omitempty"`
 	Variables       []string               `protobuf:"bytes,7,rep,name=variables,proto3" json:"variables,omitempty"`
 	SecretVariables []string               `protobuf:"bytes,8,rep,name=secret_variables,json=secretVariables,proto3" json:"secret_variables,omitempty"`
@@ -3298,20 +3294,6 @@ func (x *Environment) GetMinIsolation() string {
 		return x.MinIsolation
 	}
 	return ""
-}
-
-func (x *Environment) GetRequiredIsolation() string {
-	if x != nil {
-		return x.RequiredIsolation
-	}
-	return ""
-}
-
-func (x *Environment) GetHosts() []string {
-	if x != nil {
-		return x.Hosts
-	}
-	return nil
 }
 
 func (x *Environment) GetRevision() uint32 {
@@ -3446,11 +3428,8 @@ type PutEnvironmentRequest struct {
 	ExpectedRevision uint32  `protobuf:"varint,4,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
 	Description      *string `protobuf:"bytes,5,opt,name=description,proto3,oneof" json:"description,omitempty"`
 	MinIsolation     *string `protobuf:"bytes,6,opt,name=min_isolation,json=minIsolation,proto3,oneof" json:"min_isolation,omitempty"`
-	// replace_hosts makes hosts the environment's hosts.
-	ReplaceHosts  bool     `protobuf:"varint,7,opt,name=replace_hosts,json=replaceHosts,proto3" json:"replace_hosts,omitempty"`
-	Hosts         []string `protobuf:"bytes,8,rep,name=hosts,proto3" json:"hosts,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *PutEnvironmentRequest) Reset() {
@@ -3523,20 +3502,6 @@ func (x *PutEnvironmentRequest) GetMinIsolation() string {
 		return *x.MinIsolation
 	}
 	return ""
-}
-
-func (x *PutEnvironmentRequest) GetReplaceHosts() bool {
-	if x != nil {
-		return x.ReplaceHosts
-	}
-	return false
-}
-
-func (x *PutEnvironmentRequest) GetHosts() []string {
-	if x != nil {
-		return x.Hosts
-	}
-	return nil
 }
 
 type PutEnvironmentResponse struct {
@@ -3890,35 +3855,31 @@ const file_wi_core_v1_repositories_proto_rawDesc = "" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\rR\x05limit\"5\n" +
 	"\x1dSearchRepositoryFilesResponse\x12\x14\n" +
-	"\x05paths\x18\x01 \x03(\tR\x05paths\"\xe8\x02\n" +
+	"\x05paths\x18\x01 \x03(\tR\x05paths\"\xca\x02\n" +
 	"\vEnvironment\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12#\n" +
-	"\rmin_isolation\x18\x03 \x01(\tR\fminIsolation\x12-\n" +
-	"\x12required_isolation\x18\x04 \x01(\tR\x11requiredIsolation\x12\x14\n" +
-	"\x05hosts\x18\x05 \x03(\tR\x05hosts\x12\x1a\n" +
+	"\rmin_isolation\x18\x03 \x01(\tR\fminIsolation\x12\x1a\n" +
 	"\brevision\x18\x06 \x01(\rR\brevision\x12\x1c\n" +
 	"\tvariables\x18\a \x03(\tR\tvariables\x12)\n" +
 	"\x10secret_variables\x18\b \x03(\tR\x0fsecretVariables\x129\n" +
 	"\n" +
 	"changed_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tchangedAt\x12\x19\n" +
 	"\bitem_ids\x18\n" +
-	" \x03(\tR\aitemIds\">\n" +
+	" \x03(\tR\aitemIdsJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06R\x12required_isolationR\x05hosts\">\n" +
 	"\x17ListEnvironmentsRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\"W\n" +
 	"\x18ListEnvironmentsResponse\x12;\n" +
-	"\fenvironments\x18\x01 \x03(\v2\x17.wi.core.v1.EnvironmentR\fenvironments\"\xc3\x02\n" +
+	"\fenvironments\x18\x01 \x03(\v2\x17.wi.core.v1.EnvironmentR\fenvironments\"\xaa\x02\n" +
 	"\x15PutEnvironmentRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
 	"\x06create\x18\x03 \x01(\bR\x06create\x12+\n" +
 	"\x11expected_revision\x18\x04 \x01(\rR\x10expectedRevision\x12%\n" +
 	"\vdescription\x18\x05 \x01(\tH\x00R\vdescription\x88\x01\x01\x12(\n" +
-	"\rmin_isolation\x18\x06 \x01(\tH\x01R\fminIsolation\x88\x01\x01\x12#\n" +
-	"\rreplace_hosts\x18\a \x01(\bR\freplaceHosts\x12\x14\n" +
-	"\x05hosts\x18\b \x03(\tR\x05hostsB\x0e\n" +
+	"\rmin_isolation\x18\x06 \x01(\tH\x01R\fminIsolation\x88\x01\x01B\x0e\n" +
 	"\f_descriptionB\x10\n" +
-	"\x0e_min_isolation\"S\n" +
+	"\x0e_min_isolationJ\x04\b\a\x10\bJ\x04\b\b\x10\tR\rreplace_hostsR\x05hosts\"S\n" +
 	"\x16PutEnvironmentResponse\x129\n" +
 	"\venvironment\x18\x01 \x01(\v2\x17.wi.core.v1.EnvironmentR\venvironment\"S\n" +
 	"\x18DeleteEnvironmentRequest\x12#\n" +

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -53,19 +52,19 @@ type SetRepositoryEnvironmentCommand struct {
 }
 
 // PutEnvironmentSettingsCommand creates a named environment, or changes its
-// description, isolation requirement and hosts; a nil field is unchanged.
+// description and isolation requirement; a nil field is unchanged.
 type PutEnvironmentSettingsCommand struct {
-	Selector         string    `json:"selector"`
-	Name             string    `json:"name"`
-	Create           bool      `json:"create,omitempty"`
-	ExpectedRevision *uint64   `json:"expected_revision,omitempty"`
-	Description      *string   `json:"description,omitempty"`
-	MinIsolation     *string   `json:"min_isolation,omitempty"`
-	Hosts            *[]string `json:"hosts,omitempty"`
+	Selector         string  `json:"selector"`
+	Name             string  `json:"name"`
+	Create           bool    `json:"create,omitempty"`
+	ExpectedRevision *uint64 `json:"expected_revision,omitempty"`
+	Description      *string `json:"description,omitempty"`
+	MinIsolation     *string `json:"min_isolation,omitempty"`
 }
 
-// DeleteEnvironmentCommand deletes a named environment. Callers refuse first
-// when open items name it.
+// DeleteEnvironmentCommand deletes a named environment, the access granted
+// on it and its name on closed items. It is refused while an open item holds
+// the environment.
 type DeleteEnvironmentCommand struct {
 	Selector string `json:"selector"`
 	Name     string `json:"name"`
@@ -263,9 +262,6 @@ func (d *Database) PutEnvironmentSettings(command PutEnvironmentSettingsCommand)
 		if command.MinIsolation != nil {
 			environment.MinIsolation = *command.MinIsolation
 		}
-		if command.Hosts != nil {
-			environment.Hosts = slices.Compact(slices.Sorted(slices.Values(*command.Hosts)))
-		}
 		if err := environment.ValidateSettings(); err != nil {
 			return apperr.Invalidf("%s", err.Error())
 		}
@@ -281,13 +277,22 @@ func (d *Database) PutEnvironmentSettings(command PutEnvironmentSettingsCommand)
 			kind = "repository.environment_created"
 		}
 		payload, _ := json.Marshal(map[string]any{"repository_id": id, "environment": command.Name, "revision": environment.Revision})
-		_, err = appendDomainEventTx(tx, DomainEvent{ID: fmt.Sprintf("repository-environment-%s-%s-%d", id, command.Name, environment.Revision), Type: kind, Timestamp: now, Actor: model.OperatorUser, Payload: payload})
+		_, err = appendDomainEventTx(tx, DomainEvent{ID: namedEnvironmentEventID(id, command.Name, environment.Revision, now), Type: kind, Timestamp: now, Actor: model.OperatorUser, Payload: payload})
 		return err
 	})
 	return result, err
 }
 
-// DeleteEnvironment deletes a named environment.
+// namedEnvironmentEventID identifies a change to a named environment. It
+// holds the time because an environment created again under a deleted one's
+// name starts again at revision 1.
+func namedEnvironmentEventID(repositoryID, name string, revision uint64, at time.Time) string {
+	return fmt.Sprintf("repository-environment-%s-%s-%d-%d", repositoryID, name, revision, at.UnixNano())
+}
+
+// DeleteEnvironment deletes a named environment, with what refers to it: an
+// environment created later under its name is another one, so neither the
+// access granted on this one nor a closed item, once reopened, may reach it.
 func (d *Database) DeleteEnvironment(command DeleteEnvironmentCommand) error {
 	if !model.ValidEnvironmentName(command.Name) {
 		return apperr.Invalidf("the default environment cannot be deleted; name a named environment")
@@ -302,14 +307,59 @@ func (d *Database) DeleteEnvironment(command DeleteEnvironmentCommand) error {
 		if err != nil {
 			return err
 		}
+		now := time.Now().UTC()
+		if err := releaseEnvironmentTx(tx, id, command.Name, now); err != nil {
+			return err
+		}
+		if err := deleteTargetAccessTx(tx, model.AccessTarget{Kind: model.AccessTargetEnvironment, ID: command.Name, RepositoryID: id}); err != nil {
+			return err
+		}
 		if err := tx.Bucket(bucketProjections).Bucket([]byte(RepositoryEnvironmentProjection)).Delete(environmentKey(id, command.Name)); err != nil {
 			return err
 		}
-		now := time.Now().UTC()
 		payload, _ := json.Marshal(map[string]any{"repository_id": id, "environment": command.Name, "revision": environment.Revision})
 		_, err = appendDomainEventTx(tx, DomainEvent{ID: fmt.Sprintf("repository-environment-%s-%s-deleted-%d", id, command.Name, now.UnixNano()), Type: "repository.environment_deleted", Timestamp: now, Actor: model.OperatorUser, Payload: payload})
 		return err
 	})
+}
+
+// releaseEnvironmentTx takes a named environment away from the closed items
+// that hold it, and refuses when an open one does.
+func releaseEnvironmentTx(tx *bolt.Tx, repositoryID, name string, now time.Time) error {
+	projection := tx.Bucket(bucketProjections).Bucket([]byte(ManifestProjection))
+	if projection == nil {
+		return nil
+	}
+	manifests, err := manifestsFromProjection(projection)
+	if err != nil {
+		return err
+	}
+	var open []string
+	var closed []model.Manifest
+	for _, m := range manifests {
+		switch {
+		case m.Repository.ID != repositoryID || m.Environment != name:
+		case m.State == model.StateClosed:
+			closed = append(closed, m)
+		default:
+			open = append(open, m.ID)
+		}
+	}
+	if len(open) > 0 {
+		return apperr.Preconditionf("environment %s is held by open items %s: give them another with wi edit --env, or none with --no-env, first", name, strings.Join(open, ", "))
+	}
+	payload, err := json.Marshal(map[string]any{"fields": []string{"environment"}, "environment": ""})
+	if err != nil {
+		return err
+	}
+	for _, m := range closed {
+		m.Environment, m.EnvironmentChosenBy = "", ""
+		cause := fmt.Sprintf("environment-deleted-%s-%d", m.ID, now.UnixNano())
+		if _, _, err := commitManifestEvents(tx, m, cause, model.Origin{Actor: model.OperatorUser}, now, []commandEvent{{Type: "work_item.edited", Payload: payload}}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func countNamedEnvironmentsTx(tx *bolt.Tx, id string) (int, error) {
@@ -395,7 +445,7 @@ func (d *Database) SetRepositoryEnvironment(command SetRepositoryEnvironmentComm
 		payload, _ := json.Marshal(map[string]any{"repository_id": id, "environment": command.Environment, "keys": changed, "revision": environment.Revision})
 		eventID := fmt.Sprintf("repository-environment-%s-%d", id, environment.Revision)
 		if command.Environment != "" {
-			eventID = fmt.Sprintf("repository-environment-%s-%s-%d", id, command.Environment, environment.Revision)
+			eventID = namedEnvironmentEventID(id, command.Environment, environment.Revision, now)
 		}
 		_, err = appendDomainEventTx(tx, DomainEvent{ID: eventID, Type: "repository.environment_changed", Timestamp: now, Actor: model.OperatorUser, Payload: payload})
 		return err

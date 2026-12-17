@@ -28,8 +28,8 @@ message PlacementProfile {
   string isolation = 7;
   string reuse = 8;
   // environment sets variables for the agents and commands of items placed
-  // with this profile, over every other source, direnv included. Pinned on
-  // each claim when it is made. Values are visible to whoever may view the
+  // with this profile, over direnv's and under the repository's
+  // environments. Pinned on each claim when it is made. Values are visible to whoever may view the
   // profile: name paths, not secrets.
   map<string, string> environment = 9;
   // pool_limit is the most slots the profile keeps at once, running and
@@ -37,9 +37,9 @@ message PlacementProfile {
   // with FAILED_PRECONDITION until another item's slot is released.
   uint32 pool_limit = 10;
   // environment_secrets maps environment variables to the names of secrets
-  // the daemon stores (SecretService): the agents of items placed with this
-  // profile get each secret's value in their environment, read when their
-  // runtime starts. Only names are kept here, and pinned on each claim; a
+  // the daemon stores (SecretService): the agents and commands of items
+  // placed with this profile get each secret's value in their environment,
+  // read when they start. Only names are kept here, and pinned on each claim; a
   // value is never in a profile, a claim or a response. Starting an agent
   // whose mapping names a secret not set fails with FAILED_PRECONDITION.
   map<string, string> environment_secrets = 11;

@@ -610,7 +610,7 @@ func environmentMessage(e model.RepositoryEnvironment, holders []string) *v1.Env
 	if name == "" {
 		name = model.DefaultEnvironment
 	}
-	out := &v1.Environment{Name: name, Description: e.Description, MinIsolation: e.MinIsolation, RequiredIsolation: e.RequiredIsolation(), Hosts: append([]string{}, e.Hosts...), Revision: uint32(e.Revision), Variables: []string{}, SecretVariables: []string{}, ChangedAt: optionalStamp(e.ChangedAt), ItemIds: append([]string{}, holders...)}
+	out := &v1.Environment{Name: name, Description: e.Description, MinIsolation: e.MinIsolation, Revision: uint32(e.Revision), Variables: []string{}, SecretVariables: []string{}, ChangedAt: optionalStamp(e.ChangedAt), ItemIds: append([]string{}, holders...)}
 	for _, v := range e.Vars {
 		if v.Secret != "" {
 			out.SecretVariables = append(out.SecretVariables, v.Key)
@@ -644,10 +644,6 @@ func (s *Server) PutEnvironment(ctx context.Context, req *connect.Request[v1.Put
 		revision := uint64(r.ExpectedRevision)
 		command.ExpectedRevision = &revision
 	}
-	if r.ReplaceHosts {
-		hosts := append([]string{}, r.Hosts...)
-		command.Hosts = &hosts
-	}
 	value, err := s.Local.PutEnvironmentSettings(ctx, command)
 	if err != nil {
 		return nil, rpcError(err)
@@ -660,17 +656,6 @@ func (s *Server) PutEnvironment(ctx context.Context, req *connect.Request[v1.Put
 }
 
 func (s *Server) DeleteEnvironment(ctx context.Context, req *connect.Request[v1.DeleteEnvironmentRequest]) (*connect.Response[v1.DeleteEnvironmentResponse], error) {
-	value, err := s.Local.NamedEnvironment(ctx, req.Msg.RepositoryId, environmentName(req.Msg.Name))
-	if err != nil {
-		return nil, rpcError(err)
-	}
-	holders, err := s.environmentHolders(ctx, value.Repository.ID)
-	if err != nil {
-		return nil, err
-	}
-	if items := holders[req.Msg.Name]; len(items) > 0 {
-		return nil, precondition(fmt.Sprintf("environment %s is held by open items %s: give them another with wi edit --env, or none with --no-env, first", req.Msg.Name, strings.Join(items, ", ")))
-	}
 	return response(&v1.DeleteEnvironmentResponse{}, rpcError(s.Local.DeleteEnvironment(ctx, coordinator.DeleteEnvironmentCommand{Selector: req.Msg.RepositoryId, Name: req.Msg.Name})))
 }
 func (s *Server) SearchRepositoryFiles(ctx context.Context, req *connect.Request[v1.SearchRepositoryFilesRequest]) (*connect.Response[v1.SearchRepositoryFilesResponse], error) {
