@@ -257,94 +257,25 @@ func parseUsageTime(now time.Time, value string, zone *time.Location) (time.Time
 	return time.Time{}, fmt.Errorf("%q: use days or weeks such as 30d or 4w, a duration such as 12h, a date such as 2026-10-20, or all", value)
 }
 
-const usagePricesUsage = "usage: wi usage prices [list] | wi usage prices set PROVIDER/MODEL --input USD --output USD [--cache-read USD] [--cache-write USD] [--cache-write-long USD] [--from DATE] | wi usage prices unset PROVIDER/MODEL [--from DATE]"
-
 func rpcUsagePrices(ctx context.Context, args []string, cfg Config, jsonOut bool) error {
-	action := "list"
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		action, args = args[0], args[1:]
+	if len(args) > 0 && args[0] == "list" {
+		args = args[1:]
 	}
-	fs := newFlagSet("usage prices "+action, cfg.Stderr)
-	rates := map[string]*string{}
-	for _, name := range []string{"input", "output", "cache-read", "cache-write", "cache-write-long"} {
-		rates[name] = fs.String(name, "", "USD per million tokens")
-	}
-	from := fs.String("from", "", "first day of the price")
+	fs := newFlagSet("usage prices", cfg.Stderr)
 	if err := rpcParse(fs, args); err != nil {
 		return err
 	}
-	set := action == "set"
-	given := false
-	for _, rate := range rates {
-		given = given || *rate != ""
-	}
-	switch {
-	case action == "list" && fs.NArg() == 0 && !given && *from == "":
-	case set && fs.NArg() == 1 && *rates["input"] != "" && *rates["output"] != "":
-	case action == "unset" && fs.NArg() == 1 && !given:
-	default:
-		return usageErr{errors.New(usagePricesUsage)}
+	if fs.NArg() != 0 {
+		return usageErr{errors.New("usage: wi usage prices [list]; wi reads the prices from a public catalog, and nobody sets them")}
 	}
 	listed, err := cfg.API.TokenUsage.ListModelPrices(ctx, rpcRequest(cfg, &v1.ListModelPricesRequest{}))
 	if err != nil {
 		return err
 	}
-	if action == "list" {
-		if jsonOut {
-			return rpcEmit(cfg, true, listed.Msg)
-		}
-		return renderModelPrices(cfg.Stdout, listed.Msg)
-	}
-	provider, name, ok := strings.Cut(fs.Arg(0), "/")
-	if !ok || provider == "" || name == "" {
-		return usageErr{errors.New("name the price PROVIDER/MODEL, such as claude/claude-opus-5-5")}
-	}
-	price := &v1.ModelPrice{Provider: provider, Model: name}
-	if *from != "" {
-		at, err := time.ParseInLocation(time.DateOnly, *from, time.Local)
-		if err != nil {
-			return usageErr{fmt.Errorf("--from %q: use a date such as 2026-10-20", *from)}
-		}
-		price.EffectiveFrom = timestamppb.New(at)
-	}
-	if set {
-		parsed := map[string]float64{}
-		for name, rate := range rates {
-			if *rate == "" {
-				continue
-			}
-			value, err := strconv.ParseFloat(strings.TrimPrefix(*rate, "$"), 64)
-			if err != nil || value < 0 {
-				return usageErr{fmt.Errorf("--%s %q: use USD per million tokens, such as 2.50", name, *rate)}
-			}
-			parsed[name] = value
-		}
-		// A cache price not given is the price without a cache, never zero.
-		for _, fallback := range [][2]string{{"cache-read", "input"}, {"cache-write", "input"}, {"cache-write-long", "cache-write"}} {
-			if _, ok := parsed[fallback[0]]; !ok {
-				parsed[fallback[0]] = parsed[fallback[1]]
-			}
-		}
-		price.Rates = &v1.TokenRates{Input: parsed["input"], Output: parsed["output"], CacheRead: parsed["cache-read"], CacheWrite: parsed["cache-write"], CacheWriteLong: parsed["cache-write-long"]}
-	}
-	before := len(listed.Msg.Prices)
-	prices := slices.DeleteFunc(listed.Msg.Prices, func(p *v1.ModelPrice) bool {
-		return p.Provider == price.Provider && p.Model == price.Model && p.EffectiveFrom.AsTime().Equal(price.EffectiveFrom.AsTime())
-	})
-	if set {
-		prices = append(prices, price)
-	} else if len(prices) == before {
-		return fmt.Errorf("no price of yours for %s; see wi usage prices", fs.Arg(0))
-	}
-	saved, err := cfg.API.TokenUsage.PutModelPrices(ctx, rpcRequest(cfg, &v1.PutModelPricesRequest{Prices: prices, ExpectedRevision: listed.Msg.Revision}))
-	if err != nil {
-		return err
-	}
 	if jsonOut {
-		return rpcEmit(cfg, true, saved.Msg)
+		return rpcEmit(cfg, true, listed.Msg)
 	}
-	fmt.Fprintln(cfg.Stdout, "Saved. New usage is counted at this price; wi usage rebuild prices the rest again.")
-	return nil
+	return renderModelPrices(cfg.Stdout, listed.Msg)
 }
 
 // tokenCount writes a number of tokens with three digits at most.
@@ -581,32 +512,29 @@ func renderUsageNotes(w io.Writer, usages []*v1.TokenUsage, coverage []*v1.Usage
 
 func renderModelPrices(w io.Writer, value *v1.ListModelPricesResponse) error {
 	table := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(table, "MODEL\tFROM\tINPUT\tCACHE READ\tCACHE WRITE\tLONG WRITE\tOUTPUT\tSET BY")
+	fmt.Fprintln(table, "MODEL\tFROM\tINPUT\tCACHE READ\tCACHE WRITE\tLONG WRITE\tOUTPUT")
 	rate := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
-	row := func(name, from, by string, r *v1.TokenRates) {
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", name, from, rate(r.GetInput()), rate(r.GetCacheRead()), rate(r.GetCacheWrite()), rate(r.GetCacheWriteLong()), rate(r.GetOutput()), by)
+	row := func(name, from string, r *v1.TokenRates) {
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", name, from, rate(r.GetInput()), rate(r.GetCacheRead()), rate(r.GetCacheWrite()), rate(r.GetCacheWriteLong()), rate(r.GetOutput()))
 	}
-	for _, list := range []struct {
-		by     string
-		prices []*v1.ModelPrice
-	}{{"you", value.Prices}, {"wi", value.BuiltinPrices}} {
-		for _, p := range list.prices {
-			from := ""
-			if p.EffectiveFrom != nil {
-				from = p.EffectiveFrom.AsTime().Local().Format(time.DateOnly)
-			}
-			row(p.Provider+"/"+p.Model, from, list.by, p.Rates)
-			for _, tier := range p.Tiers {
-				row("  above "+tokenCount(tier.AboveTokens)+" in", "", list.by, tier.Rates)
-			}
+	for _, p := range value.Prices {
+		from := ""
+		if p.EffectiveFrom != nil {
+			from = p.EffectiveFrom.AsTime().Local().Format(time.DateOnly)
+		}
+		row(p.Provider+"/"+p.Model, from, p.Rates)
+		for _, tier := range p.Tiers {
+			row("  above "+tokenCount(tier.AboveTokens)+" in", "", tier.Rates)
 		}
 	}
 	if err := table.Flush(); err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "\nUSD per million tokens. wi's prices were read on %s from:\n", value.BuiltinDate)
-	for _, source := range value.BuiltinSources {
-		fmt.Fprintln(w, " ", source)
+	fmt.Fprintf(w, "\nUSD per million tokens, from %s.\n", value.Source)
+	if value.SyncedAt != nil {
+		fmt.Fprintf(w, "Last synced %s.\n", value.SyncedAt.AsTime().Local().Format("2006-01-02 15:04"))
+	} else {
+		fmt.Fprintf(w, "Not synced yet: these are the prices this build of wi carries, read on %s.\n", value.SnapshotAt.AsTime().Local().Format(time.DateOnly))
 	}
 	return nil
 }

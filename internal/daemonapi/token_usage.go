@@ -514,37 +514,12 @@ func modelPrices(prices []model.ModelPrice) []*v1.ModelPrice {
 	return out
 }
 
-func (s *Server) ListModelPrices(ctx context.Context, _ *connect.Request[v1.ListModelPricesRequest]) (*connect.Response[v1.ListModelPricesResponse], error) {
-	own, err := s.Core.Database().ModelPrices()
+func (s *Server) ListModelPrices(context.Context, *connect.Request[v1.ListModelPricesRequest]) (*connect.Response[v1.ListModelPricesResponse], error) {
+	prices, err := s.Core.Database().ModelPrices()
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	return response(&v1.ListModelPricesResponse{Prices: modelPrices(own.Prices), Revision: own.Revision, BuiltinPrices: modelPrices(pricing.Builtin()), BuiltinDate: pricing.TableDate, BuiltinSources: slices.Clone(pricing.Sources)}, nil)
-}
-
-func (s *Server) PutModelPrices(ctx context.Context, req *connect.Request[v1.PutModelPricesRequest]) (*connect.Response[v1.PutModelPricesResponse], error) {
-	if !s.installationAdmin(caller(ctx).principal) {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("changing model prices is the installation admin's"))
-	}
-	rates := func(r *v1.TokenRates) model.TokenRates {
-		return model.TokenRates{Input: r.GetInput(), CacheRead: r.GetCacheRead(), CacheWrite: r.GetCacheWrite(), CacheWriteLong: r.GetCacheWriteLong(), Output: r.GetOutput()}
-	}
-	prices := []model.ModelPrice{}
-	for _, p := range req.Msg.Prices {
-		if p.Rates == nil {
-			return nil, invalid("a model price needs rates")
-		}
-		price := model.ModelPrice{Provider: p.Provider, Model: p.Model, Rates: rates(p.Rates), WebSearch: p.WebSearch}
-		if p.EffectiveFrom != nil {
-			price.EffectiveFrom = p.EffectiveFrom.AsTime()
-		}
-		for _, tier := range p.Tiers {
-			price.Tiers = append(price.Tiers, model.PriceTier{AboveInputTokens: tier.AboveTokens, Rates: rates(tier.Rates)})
-		}
-		prices = append(prices, price)
-	}
-	saved, err := s.Core.PutModelPrices(req.Msg.ExpectedRevision, prices)
-	return response(&v1.PutModelPricesResponse{Prices: modelPrices(saved.Prices), Revision: saved.Revision}, err)
+	return response(&v1.ListModelPricesResponse{Prices: modelPrices(prices.Prices), Source: prices.Source, SyncedAt: stamp(prices.SyncedAt), SnapshotAt: stamp(pricing.Builtin().TakenAt)}, nil)
 }
 
 // rebuildUsageJob counts the whole installation's usage: its job is the

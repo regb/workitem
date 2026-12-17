@@ -43,10 +43,8 @@ These commands are read-only. They show the daemon's effective configuration, as
 | --- | --- |
 | `wi usage item [ITEM] [--by DIMENSION[,...]] [--tree] [--time-zone ZONE]` | Break down the tokens and cost of one item, by model by default; `--tree` lists what it delegated |
 | `wi usage stats [--by DIMENSION[,...]] [--since WHEN] [--until WHEN] [--repo REPO] [--item ITEM]... [--include-delegations] [--state STATE] [--account ACCOUNT] [--provider NAME] [--harness NAME] [--model NAME] [--profile NAME] [--place NAME] [--sort keys\|amount\|tokens] [--top N] [--time-zone ZONE]` | Add up the usage of all the items you may query, over the last 30 days and by day by default |
-| `wi usage prices [list]` | List the model prices, yours before wi's own |
-| `wi usage prices set PROVIDER/MODEL --input USD --output USD [--cache-read USD] [--cache-write USD] [--cache-write-long USD] [--from DATE]` | Add or replace a price, in dollars per million tokens |
-| `wi usage prices unset PROVIDER/MODEL [--from DATE]` | Remove one of your prices |
-| `wi usage rebuild [ITEM]...` | Count conversations again from their files, at the prices of now |
+| `wi usage prices [list]` | List the model prices, in dollars per million tokens, with their source and when they were last synced |
+| `wi usage rebuild [ITEM]...` | Count conversations again from their files, each request at the price known for its time |
 
 A dimension is `day`, `week`, `month`, `repository`, `item`, `harness`, `provider`, `account`, `profile`, `placement`, `model` or `kind`. `WHEN` is an age such as `30d`, `4w` or `12h`, a date, or `all`. These commands use the daemon's API and need no plugin. `≈` marks an estimate: what a subscription's use would have cost by the token. See [Token usage and cost](../../concepts/token-usage/).
 

@@ -1308,9 +1308,10 @@ type ModelPrice struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// provider is who bills, as accounts name it.
 	Provider string `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
-	// model is the model's name, or the beginning of one, ending with "*".
+	// model is the model's name.
 	Model string `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
-	// effective_from is when the price began; unset is always.
+	// effective_from is when the price was first seen, after another one;
+	// unset is always.
 	EffectiveFrom *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=effective_from,json=effectiveFrom,proto3" json:"effective_from,omitempty"`
 	Rates         *TokenRates            `protobuf:"bytes,4,opt,name=rates,proto3" json:"rates,omitempty"`
 	Tiers         []*PriceTier           `protobuf:"bytes,5,rep,name=tiers,proto3" json:"tiers,omitempty"`
@@ -1430,16 +1431,18 @@ func (*ListModelPricesRequest) Descriptor() ([]byte, []int) {
 
 type ListModelPricesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// prices are the operator's own, which come first.
-	Prices        []*ModelPrice `protobuf:"bytes,1,rep,name=prices,proto3" json:"prices,omitempty"`
-	BuiltinPrices []*ModelPrice `protobuf:"bytes,2,rep,name=builtin_prices,json=builtinPrices,proto3" json:"builtin_prices,omitempty"`
-	// builtin_date is when the built-in prices were read, as YYYY-MM-DD, from
-	// builtin_sources.
-	BuiltinDate    string   `protobuf:"bytes,3,opt,name=builtin_date,json=builtinDate,proto3" json:"builtin_date,omitempty"`
-	BuiltinSources []string `protobuf:"bytes,4,rep,name=builtin_sources,json=builtinSources,proto3" json:"builtin_sources,omitempty"`
-	Revision       uint64   `protobuf:"varint,5,opt,name=revision,proto3" json:"revision,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// prices are the prices of each model, with the earlier ones of those
+	// that changed, by provider, model and time.
+	Prices []*ModelPrice `protobuf:"bytes,1,rep,name=prices,proto3" json:"prices,omitempty"`
+	// source is the URL of the public catalog the prices were read from.
+	Source string `protobuf:"bytes,6,opt,name=source,proto3" json:"source,omitempty"`
+	// synced_at is when the daemon last read the catalog. Unset, it has not
+	// yet, and the prices are the snapshot its build carries.
+	SyncedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=synced_at,json=syncedAt,proto3" json:"synced_at,omitempty"`
+	// snapshot_at is when the build's snapshot was read.
+	SnapshotAt    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=snapshot_at,json=snapshotAt,proto3" json:"snapshot_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListModelPricesResponse) Reset() {
@@ -1479,137 +1482,25 @@ func (x *ListModelPricesResponse) GetPrices() []*ModelPrice {
 	return nil
 }
 
-func (x *ListModelPricesResponse) GetBuiltinPrices() []*ModelPrice {
+func (x *ListModelPricesResponse) GetSource() string {
 	if x != nil {
-		return x.BuiltinPrices
-	}
-	return nil
-}
-
-func (x *ListModelPricesResponse) GetBuiltinDate() string {
-	if x != nil {
-		return x.BuiltinDate
+		return x.Source
 	}
 	return ""
 }
 
-func (x *ListModelPricesResponse) GetBuiltinSources() []string {
+func (x *ListModelPricesResponse) GetSyncedAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.BuiltinSources
+		return x.SyncedAt
 	}
 	return nil
 }
 
-func (x *ListModelPricesResponse) GetRevision() uint64 {
+func (x *ListModelPricesResponse) GetSnapshotAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.Revision
-	}
-	return 0
-}
-
-type PutModelPricesRequest struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Prices []*ModelPrice          `protobuf:"bytes,1,rep,name=prices,proto3" json:"prices,omitempty"`
-	// expected_revision is the list's revision the change is based on.
-	ExpectedRevision uint64 `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *PutModelPricesRequest) Reset() {
-	*x = PutModelPricesRequest{}
-	mi := &file_wi_core_v1_token_usage_proto_msgTypes[16]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PutModelPricesRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PutModelPricesRequest) ProtoMessage() {}
-
-func (x *PutModelPricesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_token_usage_proto_msgTypes[16]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PutModelPricesRequest.ProtoReflect.Descriptor instead.
-func (*PutModelPricesRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_token_usage_proto_rawDescGZIP(), []int{16}
-}
-
-func (x *PutModelPricesRequest) GetPrices() []*ModelPrice {
-	if x != nil {
-		return x.Prices
+		return x.SnapshotAt
 	}
 	return nil
-}
-
-func (x *PutModelPricesRequest) GetExpectedRevision() uint64 {
-	if x != nil {
-		return x.ExpectedRevision
-	}
-	return 0
-}
-
-type PutModelPricesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Prices        []*ModelPrice          `protobuf:"bytes,1,rep,name=prices,proto3" json:"prices,omitempty"`
-	Revision      uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PutModelPricesResponse) Reset() {
-	*x = PutModelPricesResponse{}
-	mi := &file_wi_core_v1_token_usage_proto_msgTypes[17]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PutModelPricesResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PutModelPricesResponse) ProtoMessage() {}
-
-func (x *PutModelPricesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_token_usage_proto_msgTypes[17]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PutModelPricesResponse.ProtoReflect.Descriptor instead.
-func (*PutModelPricesResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_token_usage_proto_rawDescGZIP(), []int{17}
-}
-
-func (x *PutModelPricesResponse) GetPrices() []*ModelPrice {
-	if x != nil {
-		return x.Prices
-	}
-	return nil
-}
-
-func (x *PutModelPricesResponse) GetRevision() uint64 {
-	if x != nil {
-		return x.Revision
-	}
-	return 0
 }
 
 type RebuildTokenUsageRequest struct {
@@ -1622,7 +1513,7 @@ type RebuildTokenUsageRequest struct {
 
 func (x *RebuildTokenUsageRequest) Reset() {
 	*x = RebuildTokenUsageRequest{}
-	mi := &file_wi_core_v1_token_usage_proto_msgTypes[18]
+	mi := &file_wi_core_v1_token_usage_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1634,7 +1525,7 @@ func (x *RebuildTokenUsageRequest) String() string {
 func (*RebuildTokenUsageRequest) ProtoMessage() {}
 
 func (x *RebuildTokenUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_token_usage_proto_msgTypes[18]
+	mi := &file_wi_core_v1_token_usage_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1647,7 +1538,7 @@ func (x *RebuildTokenUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RebuildTokenUsageRequest.ProtoReflect.Descriptor instead.
 func (*RebuildTokenUsageRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_token_usage_proto_rawDescGZIP(), []int{18}
+	return file_wi_core_v1_token_usage_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RebuildTokenUsageRequest) GetItemIds() []string {
@@ -1666,7 +1557,7 @@ type RebuildTokenUsageResponse struct {
 
 func (x *RebuildTokenUsageResponse) Reset() {
 	*x = RebuildTokenUsageResponse{}
-	mi := &file_wi_core_v1_token_usage_proto_msgTypes[19]
+	mi := &file_wi_core_v1_token_usage_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1678,7 +1569,7 @@ func (x *RebuildTokenUsageResponse) String() string {
 func (*RebuildTokenUsageResponse) ProtoMessage() {}
 
 func (x *RebuildTokenUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_token_usage_proto_msgTypes[19]
+	mi := &file_wi_core_v1_token_usage_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1691,7 +1582,7 @@ func (x *RebuildTokenUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RebuildTokenUsageResponse.ProtoReflect.Descriptor instead.
 func (*RebuildTokenUsageResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_token_usage_proto_rawDescGZIP(), []int{19}
+	return file_wi_core_v1_token_usage_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RebuildTokenUsageResponse) GetJob() *Job {
@@ -1806,19 +1697,13 @@ const file_wi_core_v1_token_usage_proto_rawDesc = "" +
 	"\x05tiers\x18\x05 \x03(\v2\x15.wi.core.v1.PriceTierR\x05tiers\x12\x1d\n" +
 	"\n" +
 	"web_search\x18\x06 \x01(\x01R\twebSearch\"\x18\n" +
-	"\x16ListModelPricesRequest\"\xf0\x01\n" +
+	"\x16ListModelPricesRequest\"\x96\x02\n" +
 	"\x17ListModelPricesResponse\x12.\n" +
-	"\x06prices\x18\x01 \x03(\v2\x16.wi.core.v1.ModelPriceR\x06prices\x12=\n" +
-	"\x0ebuiltin_prices\x18\x02 \x03(\v2\x16.wi.core.v1.ModelPriceR\rbuiltinPrices\x12!\n" +
-	"\fbuiltin_date\x18\x03 \x01(\tR\vbuiltinDate\x12'\n" +
-	"\x0fbuiltin_sources\x18\x04 \x03(\tR\x0ebuiltinSources\x12\x1a\n" +
-	"\brevision\x18\x05 \x01(\x04R\brevision\"t\n" +
-	"\x15PutModelPricesRequest\x12.\n" +
-	"\x06prices\x18\x01 \x03(\v2\x16.wi.core.v1.ModelPriceR\x06prices\x12+\n" +
-	"\x11expected_revision\x18\x02 \x01(\x04R\x10expectedRevision\"d\n" +
-	"\x16PutModelPricesResponse\x12.\n" +
-	"\x06prices\x18\x01 \x03(\v2\x16.wi.core.v1.ModelPriceR\x06prices\x12\x1a\n" +
-	"\brevision\x18\x02 \x01(\x04R\brevision\"5\n" +
+	"\x06prices\x18\x01 \x03(\v2\x16.wi.core.v1.ModelPriceR\x06prices\x12\x16\n" +
+	"\x06source\x18\x06 \x01(\tR\x06source\x127\n" +
+	"\tsynced_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bsyncedAt\x12;\n" +
+	"\vsnapshot_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"snapshotAtJ\x04\b\x02\x10\x06R\x0ebuiltin_pricesR\fbuiltin_dateR\x0fbuiltin_sourcesR\brevision\"5\n" +
 	"\x18RebuildTokenUsageRequest\x12\x19\n" +
 	"\bitem_ids\x18\x01 \x03(\tR\aitemIds\">\n" +
 	"\x19RebuildTokenUsageResponse\x12!\n" +
@@ -1848,12 +1733,11 @@ const file_wi_core_v1_token_usage_proto_rawDesc = "" +
 	"\x17USAGE_ORDER_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10USAGE_ORDER_KEYS\x10\x01\x12\x16\n" +
 	"\x12USAGE_ORDER_AMOUNT\x10\x02\x12\x16\n" +
-	"\x12USAGE_ORDER_TOKENS\x10\x032\xf7\x03\n" +
+	"\x12USAGE_ORDER_TOKENS\x10\x032\x9e\x03\n" +
 	"\x11TokenUsageService\x12e\n" +
 	"\x11GetItemTokenUsage\x12$.wi.core.v1.GetItemTokenUsageRequest\x1a%.wi.core.v1.GetItemTokenUsageResponse\"\x03\x90\x02\x01\x12_\n" +
 	"\x0fQueryTokenUsage\x12\".wi.core.v1.QueryTokenUsageRequest\x1a#.wi.core.v1.QueryTokenUsageResponse\"\x03\x90\x02\x01\x12_\n" +
-	"\x0fListModelPrices\x12\".wi.core.v1.ListModelPricesRequest\x1a#.wi.core.v1.ListModelPricesResponse\"\x03\x90\x02\x01\x12W\n" +
-	"\x0ePutModelPrices\x12!.wi.core.v1.PutModelPricesRequest\x1a\".wi.core.v1.PutModelPricesResponse\x12`\n" +
+	"\x0fListModelPrices\x12\".wi.core.v1.ListModelPricesRequest\x1a#.wi.core.v1.ListModelPricesResponse\"\x03\x90\x02\x01\x12`\n" +
 	"\x11RebuildTokenUsage\x12$.wi.core.v1.RebuildTokenUsageRequest\x1a%.wi.core.v1.RebuildTokenUsageResponseB0Z.github.com/regb/workitem/gen/wi/core/v1;corev1b\x06proto3"
 
 var (
@@ -1869,7 +1753,7 @@ func file_wi_core_v1_token_usage_proto_rawDescGZIP() []byte {
 }
 
 var file_wi_core_v1_token_usage_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_wi_core_v1_token_usage_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_wi_core_v1_token_usage_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_wi_core_v1_token_usage_proto_goTypes = []any{
 	(UsageCoverageLevel)(0),           // 0: wi.core.v1.UsageCoverageLevel
 	(UsageDimension)(0),               // 1: wi.core.v1.UsageDimension
@@ -1890,21 +1774,19 @@ var file_wi_core_v1_token_usage_proto_goTypes = []any{
 	(*ModelPrice)(nil),                // 16: wi.core.v1.ModelPrice
 	(*ListModelPricesRequest)(nil),    // 17: wi.core.v1.ListModelPricesRequest
 	(*ListModelPricesResponse)(nil),   // 18: wi.core.v1.ListModelPricesResponse
-	(*PutModelPricesRequest)(nil),     // 19: wi.core.v1.PutModelPricesRequest
-	(*PutModelPricesResponse)(nil),    // 20: wi.core.v1.PutModelPricesResponse
-	(*RebuildTokenUsageRequest)(nil),  // 21: wi.core.v1.RebuildTokenUsageRequest
-	(*RebuildTokenUsageResponse)(nil), // 22: wi.core.v1.RebuildTokenUsageResponse
-	(*timestamppb.Timestamp)(nil),     // 23: google.protobuf.Timestamp
-	(ItemState)(0),                    // 24: wi.core.v1.ItemState
-	(*Job)(nil),                       // 25: wi.core.v1.Job
+	(*RebuildTokenUsageRequest)(nil),  // 19: wi.core.v1.RebuildTokenUsageRequest
+	(*RebuildTokenUsageResponse)(nil), // 20: wi.core.v1.RebuildTokenUsageResponse
+	(*timestamppb.Timestamp)(nil),     // 21: google.protobuf.Timestamp
+	(ItemState)(0),                    // 22: wi.core.v1.ItemState
+	(*Job)(nil),                       // 23: wi.core.v1.Job
 }
 var file_wi_core_v1_token_usage_proto_depIdxs = []int32{
 	0,  // 0: wi.core.v1.UsageCoverage.level:type_name -> wi.core.v1.UsageCoverageLevel
 	3,  // 1: wi.core.v1.ItemTokenUsage.own:type_name -> wi.core.v1.TokenUsage
 	3,  // 2: wi.core.v1.ItemTokenUsage.delegated:type_name -> wi.core.v1.TokenUsage
 	4,  // 3: wi.core.v1.ItemTokenUsage.coverage:type_name -> wi.core.v1.UsageCoverage
-	23, // 4: wi.core.v1.ItemTokenUsage.first_used_at:type_name -> google.protobuf.Timestamp
-	23, // 5: wi.core.v1.ItemTokenUsage.last_used_at:type_name -> google.protobuf.Timestamp
+	21, // 4: wi.core.v1.ItemTokenUsage.first_used_at:type_name -> google.protobuf.Timestamp
+	21, // 5: wi.core.v1.ItemTokenUsage.last_used_at:type_name -> google.protobuf.Timestamp
 	1,  // 6: wi.core.v1.UsageKey.dimension:type_name -> wi.core.v1.UsageDimension
 	6,  // 7: wi.core.v1.UsageRow.keys:type_name -> wi.core.v1.UsageKey
 	3,  // 8: wi.core.v1.UsageRow.usage:type_name -> wi.core.v1.TokenUsage
@@ -1914,9 +1796,9 @@ var file_wi_core_v1_token_usage_proto_depIdxs = []int32{
 	5,  // 12: wi.core.v1.GetItemTokenUsageResponse.usage:type_name -> wi.core.v1.ItemTokenUsage
 	7,  // 13: wi.core.v1.GetItemTokenUsageResponse.rows:type_name -> wi.core.v1.UsageRow
 	8,  // 14: wi.core.v1.GetItemTokenUsageResponse.delegations:type_name -> wi.core.v1.DelegationUsage
-	23, // 15: wi.core.v1.UsageFilter.since:type_name -> google.protobuf.Timestamp
-	23, // 16: wi.core.v1.UsageFilter.until:type_name -> google.protobuf.Timestamp
-	24, // 17: wi.core.v1.UsageFilter.item_states:type_name -> wi.core.v1.ItemState
+	21, // 15: wi.core.v1.UsageFilter.since:type_name -> google.protobuf.Timestamp
+	21, // 16: wi.core.v1.UsageFilter.until:type_name -> google.protobuf.Timestamp
+	22, // 17: wi.core.v1.UsageFilter.item_states:type_name -> wi.core.v1.ItemState
 	11, // 18: wi.core.v1.QueryTokenUsageRequest.filter:type_name -> wi.core.v1.UsageFilter
 	1,  // 19: wi.core.v1.QueryTokenUsageRequest.group_by:type_name -> wi.core.v1.UsageDimension
 	2,  // 20: wi.core.v1.QueryTokenUsageRequest.order:type_name -> wi.core.v1.UsageOrder
@@ -1924,29 +1806,26 @@ var file_wi_core_v1_token_usage_proto_depIdxs = []int32{
 	3,  // 22: wi.core.v1.QueryTokenUsageResponse.total:type_name -> wi.core.v1.TokenUsage
 	4,  // 23: wi.core.v1.QueryTokenUsageResponse.coverage:type_name -> wi.core.v1.UsageCoverage
 	14, // 24: wi.core.v1.PriceTier.rates:type_name -> wi.core.v1.TokenRates
-	23, // 25: wi.core.v1.ModelPrice.effective_from:type_name -> google.protobuf.Timestamp
+	21, // 25: wi.core.v1.ModelPrice.effective_from:type_name -> google.protobuf.Timestamp
 	14, // 26: wi.core.v1.ModelPrice.rates:type_name -> wi.core.v1.TokenRates
 	15, // 27: wi.core.v1.ModelPrice.tiers:type_name -> wi.core.v1.PriceTier
 	16, // 28: wi.core.v1.ListModelPricesResponse.prices:type_name -> wi.core.v1.ModelPrice
-	16, // 29: wi.core.v1.ListModelPricesResponse.builtin_prices:type_name -> wi.core.v1.ModelPrice
-	16, // 30: wi.core.v1.PutModelPricesRequest.prices:type_name -> wi.core.v1.ModelPrice
-	16, // 31: wi.core.v1.PutModelPricesResponse.prices:type_name -> wi.core.v1.ModelPrice
-	25, // 32: wi.core.v1.RebuildTokenUsageResponse.job:type_name -> wi.core.v1.Job
-	9,  // 33: wi.core.v1.TokenUsageService.GetItemTokenUsage:input_type -> wi.core.v1.GetItemTokenUsageRequest
-	12, // 34: wi.core.v1.TokenUsageService.QueryTokenUsage:input_type -> wi.core.v1.QueryTokenUsageRequest
-	17, // 35: wi.core.v1.TokenUsageService.ListModelPrices:input_type -> wi.core.v1.ListModelPricesRequest
-	19, // 36: wi.core.v1.TokenUsageService.PutModelPrices:input_type -> wi.core.v1.PutModelPricesRequest
-	21, // 37: wi.core.v1.TokenUsageService.RebuildTokenUsage:input_type -> wi.core.v1.RebuildTokenUsageRequest
-	10, // 38: wi.core.v1.TokenUsageService.GetItemTokenUsage:output_type -> wi.core.v1.GetItemTokenUsageResponse
-	13, // 39: wi.core.v1.TokenUsageService.QueryTokenUsage:output_type -> wi.core.v1.QueryTokenUsageResponse
-	18, // 40: wi.core.v1.TokenUsageService.ListModelPrices:output_type -> wi.core.v1.ListModelPricesResponse
-	20, // 41: wi.core.v1.TokenUsageService.PutModelPrices:output_type -> wi.core.v1.PutModelPricesResponse
-	22, // 42: wi.core.v1.TokenUsageService.RebuildTokenUsage:output_type -> wi.core.v1.RebuildTokenUsageResponse
-	38, // [38:43] is the sub-list for method output_type
-	33, // [33:38] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	21, // 29: wi.core.v1.ListModelPricesResponse.synced_at:type_name -> google.protobuf.Timestamp
+	21, // 30: wi.core.v1.ListModelPricesResponse.snapshot_at:type_name -> google.protobuf.Timestamp
+	23, // 31: wi.core.v1.RebuildTokenUsageResponse.job:type_name -> wi.core.v1.Job
+	9,  // 32: wi.core.v1.TokenUsageService.GetItemTokenUsage:input_type -> wi.core.v1.GetItemTokenUsageRequest
+	12, // 33: wi.core.v1.TokenUsageService.QueryTokenUsage:input_type -> wi.core.v1.QueryTokenUsageRequest
+	17, // 34: wi.core.v1.TokenUsageService.ListModelPrices:input_type -> wi.core.v1.ListModelPricesRequest
+	19, // 35: wi.core.v1.TokenUsageService.RebuildTokenUsage:input_type -> wi.core.v1.RebuildTokenUsageRequest
+	10, // 36: wi.core.v1.TokenUsageService.GetItemTokenUsage:output_type -> wi.core.v1.GetItemTokenUsageResponse
+	13, // 37: wi.core.v1.TokenUsageService.QueryTokenUsage:output_type -> wi.core.v1.QueryTokenUsageResponse
+	18, // 38: wi.core.v1.TokenUsageService.ListModelPrices:output_type -> wi.core.v1.ListModelPricesResponse
+	20, // 39: wi.core.v1.TokenUsageService.RebuildTokenUsage:output_type -> wi.core.v1.RebuildTokenUsageResponse
+	36, // [36:40] is the sub-list for method output_type
+	32, // [32:36] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_token_usage_proto_init() }
@@ -1962,7 +1841,7 @@ func file_wi_core_v1_token_usage_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_token_usage_proto_rawDesc), len(file_wi_core_v1_token_usage_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   20,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

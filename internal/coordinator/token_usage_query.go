@@ -13,7 +13,6 @@ import (
 	driverprotocol "github.com/regb/workitem/agentdriver/protocol"
 	"github.com/regb/workitem/internal/apperr"
 	"github.com/regb/workitem/internal/model"
-	"github.com/regb/workitem/internal/pricing"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -319,48 +318,6 @@ func compareCounters(a, b model.TokenCounters) int {
 
 // CompareUsage orders rows by amount, then by tokens.
 func CompareUsage(a, b TokenUsageRow) int { return compareCounters(a.Counters, b.Counters) }
-
-func readModelPricesTx(tx *bolt.Tx) (model.ModelPrices, error) {
-	prices := model.ModelPrices{Prices: []model.ModelPrice{}}
-	_, err := readProjectionTx(tx, UsageMetaProjection, usagePricesKey, &prices)
-	return prices, err
-}
-
-// ModelPrices are the operator's own prices.
-func (d *Database) ModelPrices() (model.ModelPrices, error) {
-	var prices model.ModelPrices
-	err := d.db.View(func(tx *bolt.Tx) (err error) {
-		prices, err = readModelPricesTx(tx)
-		return err
-	})
-	return prices, err
-}
-
-// PutModelPrices replaces the operator's own prices. They price the usage
-// counted from then on; a rebuild prices the rest.
-func (s *Server) PutModelPrices(expectedRevision uint64, prices []model.ModelPrice) (model.ModelPrices, error) {
-	if err := pricing.Validate(prices); err != nil {
-		return model.ModelPrices{}, apperr.Invalidf("%s", err.Error())
-	}
-	s.domainMu.Lock()
-	defer s.domainMu.Unlock()
-	var result model.ModelPrices
-	err := s.database.db.Update(func(tx *bolt.Tx) error {
-		current, err := readModelPricesTx(tx)
-		if err != nil {
-			return err
-		}
-		if current.Revision != expectedRevision {
-			return apperr.Stalef("the model prices changed since they were read; reload and try again")
-		}
-		result = model.ModelPrices{Revision: current.Revision + 1, Prices: append([]model.ModelPrice{}, prices...)}
-		return putProjectionValue(tx, UsageMetaProjection, usagePricesKey, result)
-	})
-	if err != nil {
-		return model.ModelPrices{}, err
-	}
-	return result, nil
-}
 
 // UsageSupport is what token usage a harness's driver says it reports.
 func (s *Server) UsageSupport(ctx context.Context, harness string) driverprotocol.UsageSupport {

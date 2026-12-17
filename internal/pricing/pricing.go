@@ -1,55 +1,60 @@
 // Package pricing turns token counts into amounts: what a model request
-// costs by the token, from a built-in price table and the operator's own
-// prices. It knows nothing of accounts: whether an amount is a cost or an
-// estimate is for readers to say.
+// costs by the token. Its prices are wi's own representation, whatever
+// catalog they were read from (see modelsdev). It knows nothing of accounts:
+// whether an amount is a cost or an estimate is for readers to say.
 package pricing
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/regb/workitem/internal/model"
 )
 
-// Find is the price of a provider's model at a time: the operator's when one
-// matches, else the built-in table's. Among several matches the most
-// specific model wins, then the latest in effect.
-func Find(overrides []model.ModelPrice, provider, name string, at time.Time) (model.ModelPrice, bool) {
-	for _, table := range [][]model.ModelPrice{overrides, builtin} {
-		for _, candidate := range candidates(name) {
-			if price, ok := find(table, provider, candidate, at); ok {
+// Table finds prices. It is immutable, so it may be shared.
+type Table struct {
+	// prices has each model's prices, the latest first.
+	prices map[tableKey][]model.ModelPrice
+}
+
+type tableKey struct{ provider, model string }
+
+// NewTable makes a table of prices.
+func NewTable(prices []model.ModelPrice) *Table {
+	t := &Table{prices: map[tableKey][]model.ModelPrice{}}
+	for _, price := range prices {
+		key := tableKey{price.Provider, price.Model}
+		t.prices[key] = append(t.prices[key], price)
+	}
+	for _, versions := range t.prices {
+		slices.SortStableFunc(versions, func(a, b model.ModelPrice) int { return b.EffectiveFrom.Compare(a.EffectiveFrom) })
+	}
+	return t
+}
+
+// formerProviders are providers that usage was recorded under before
+// accounts named who bills, with the ones that bill it now.
+var formerProviders = map[string]string{"codex": "chatgpt", "openai": "openai-api"}
+
+// Find is the price of a provider's model at a time.
+func (t *Table) Find(provider, name string, at time.Time) (model.ModelPrice, bool) {
+	if now := formerProviders[provider]; now != "" {
+		provider = now
+	}
+	for _, candidate := range candidates(name) {
+		for _, price := range t.prices[tableKey{provider, candidate}] {
+			if !price.EffectiveFrom.After(at) {
 				return price, true
 			}
 		}
 	}
 	return model.ModelPrice{}, false
-}
-
-func find(table []model.ModelPrice, provider, name string, at time.Time) (model.ModelPrice, bool) {
-	var best model.ModelPrice
-	found := false
-	for _, price := range table {
-		if price.Provider != provider || !matches(price.Model, name) || price.EffectiveFrom.After(at) {
-			continue
-		}
-		if !found || len(price.Model) > len(best.Model) || len(price.Model) == len(best.Model) && price.EffectiveFrom.After(best.EffectiveFrom) {
-			best, found = price, true
-		}
-	}
-	return best, found
-}
-
-// matches reports whether a pattern names a model: exactly, or by prefix
-// when it ends with "*".
-func matches(pattern, name string) bool {
-	if prefix, ok := strings.CutSuffix(pattern, "*"); ok {
-		return strings.HasPrefix(name, prefix)
-	}
-	return pattern == name
 }
 
 var (
@@ -97,51 +102,94 @@ func Cost(price model.ModelPrice, c model.TokenCounters) int64 {
 	return int64(math.Round(total))
 }
 
-// MaxPrices bounds the operator's prices.
-const MaxPrices = 1000
+// maxVersions bounds the history of one model's price.
+const maxVersions = 50
 
-// Validate checks the operator's prices.
-func Validate(prices []model.ModelPrice) error {
-	if len(prices) > MaxPrices {
-		return fmt.Errorf("at most %d model prices", MaxPrices)
+// Update is a price history brought up to a catalog read at a time. A price
+// that differs from the model's last one applies from that time, so that
+// earlier usage keeps its price. A model without any gets it for all time:
+// nothing better is known of its past. One the catalog no longer has keeps
+// its prices.
+func Update(history, catalog []model.ModelPrice, at time.Time) []model.ModelPrice {
+	versions := map[tableKey][]model.ModelPrice{}
+	for _, price := range history {
+		key := tableKey{price.Provider, price.Model}
+		versions[key] = append(versions[key], price)
 	}
-	seen := map[string]bool{}
-	for _, p := range prices {
-		for _, name := range []string{p.Provider, p.Model} {
-			if name == "" || len(name) > 200 || strings.ContainsAny(name, " \t\r\n\x00") {
-				return fmt.Errorf("a model price needs a provider and a model of at most 200 characters without spaces")
+	for _, price := range catalog {
+		key := tableKey{price.Provider, price.Model}
+		known := versions[key]
+		price.EffectiveFrom = time.Time{}
+		if len(known) > 0 {
+			last := slices.MaxFunc(known, func(a, b model.ModelPrice) int { return a.EffectiveFrom.Compare(b.EffectiveFrom) })
+			if samePrice(last, price) {
+				continue
+			}
+			price.EffectiveFrom = at.UTC()
+			// After the last one, even if the clock went back.
+			if !price.EffectiveFrom.After(last.EffectiveFrom) {
+				price.EffectiveFrom = last.EffectiveFrom.Add(time.Nanosecond)
 			}
 		}
-		if at := strings.IndexByte(p.Model, '*'); at >= 0 && at != len(p.Model)-1 {
-			return fmt.Errorf("model %q: \"*\" may only end a model name", p.Model)
+		known = append(known, price)
+		slices.SortFunc(known, func(a, b model.ModelPrice) int { return a.EffectiveFrom.Compare(b.EffectiveFrom) })
+		if extra := len(known) - maxVersions; extra > 0 {
+			known = slices.Clone(known[extra:])
+			known[0].EffectiveFrom = time.Time{}
 		}
-		key := p.Provider + "\x00" + p.Model + "\x00" + p.EffectiveFrom.UTC().Format(time.RFC3339Nano)
-		if seen[key] {
-			return fmt.Errorf("%s/%s has two prices from the same time", p.Provider, p.Model)
+		versions[key] = known
+	}
+	out := []model.ModelPrice{}
+	for _, known := range versions {
+		out = append(out, known...)
+	}
+	Sort(out)
+	return out
+}
+
+func samePrice(a, b model.ModelPrice) bool {
+	return a.Rates == b.Rates && a.WebSearch == b.WebSearch && slices.Equal(a.Tiers, b.Tiers)
+}
+
+// Sort orders prices by provider, model and time.
+func Sort(prices []model.ModelPrice) {
+	slices.SortFunc(prices, func(a, b model.ModelPrice) int {
+		return cmp.Or(cmp.Compare(a.Provider, b.Provider), cmp.Compare(a.Model, b.Model), a.EffectiveFrom.Compare(b.EffectiveFrom))
+	})
+}
+
+const (
+	// maxPrice bounds a price, in USD per million tokens or thousand
+	// searches: what is above is a mistake.
+	maxPrice = 10_000
+	maxTiers = 8
+)
+
+// Validate checks one price.
+func Validate(p model.ModelPrice) error {
+	for _, name := range []string{p.Provider, p.Model} {
+		if name == "" || len(name) > 200 || strings.ContainsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }) {
+			return fmt.Errorf("a model price needs a provider and a model of at most 200 characters without spaces")
 		}
-		seen[key] = true
-		rates := []model.TokenRates{p.Rates}
-		if len(p.Tiers) > 8 {
-			return fmt.Errorf("%s/%s has more than 8 tiers", p.Provider, p.Model)
+	}
+	if len(p.Tiers) > maxTiers {
+		return fmt.Errorf("%s/%s has more than %d tiers", p.Provider, p.Model, maxTiers)
+	}
+	rates := []model.TokenRates{p.Rates}
+	for _, tier := range p.Tiers {
+		if tier.AboveInputTokens <= 0 {
+			return fmt.Errorf("%s/%s: a tier starts above a number of input tokens", p.Provider, p.Model)
 		}
-		for _, tier := range p.Tiers {
-			if tier.AboveInputTokens <= 0 {
-				return fmt.Errorf("%s/%s: a tier starts above a number of input tokens", p.Provider, p.Model)
-			}
-			rates = append(rates, tier.Rates)
-		}
-		values := []float64{p.WebSearch}
-		for _, r := range rates {
-			values = append(values, r.Input, r.CacheRead, r.CacheWrite, r.CacheWriteLong, r.Output)
-		}
-		for _, v := range values {
-			if math.IsNaN(v) || v < 0 || v > 100_000 {
-				return fmt.Errorf("%s/%s: a price is between 0 and 100000 USD", p.Provider, p.Model)
-			}
+		rates = append(rates, tier.Rates)
+	}
+	values := []float64{p.WebSearch}
+	for _, r := range rates {
+		values = append(values, r.Input, r.CacheRead, r.CacheWrite, r.CacheWriteLong, r.Output)
+	}
+	for _, v := range values {
+		if math.IsNaN(v) || v < 0 || v > maxPrice {
+			return fmt.Errorf("%s/%s: a price is between 0 and %d USD", p.Provider, p.Model, maxPrice)
 		}
 	}
 	return nil
 }
-
-// Builtin is the table this build carries, for display.
-func Builtin() []model.ModelPrice { return slices.Clone(builtin) }

@@ -42,9 +42,6 @@ const (
 	// TokenUsageServiceListModelPricesProcedure is the fully-qualified name of the TokenUsageService's
 	// ListModelPrices RPC.
 	TokenUsageServiceListModelPricesProcedure = "/wi.core.v1.TokenUsageService/ListModelPrices"
-	// TokenUsageServicePutModelPricesProcedure is the fully-qualified name of the TokenUsageService's
-	// PutModelPrices RPC.
-	TokenUsageServicePutModelPricesProcedure = "/wi.core.v1.TokenUsageService/PutModelPrices"
 	// TokenUsageServiceRebuildTokenUsageProcedure is the fully-qualified name of the
 	// TokenUsageService's RebuildTokenUsage RPC.
 	TokenUsageServiceRebuildTokenUsageProcedure = "/wi.core.v1.TokenUsageService/RebuildTokenUsage"
@@ -59,14 +56,11 @@ type TokenUsageServiceClient interface {
 	// installation admin queries everything, deleted items included; an
 	// item's agent its own item and its delegations.
 	QueryTokenUsage(context.Context, *connect.Request[v1.QueryTokenUsageRequest]) (*connect.Response[v1.QueryTokenUsageResponse], error)
-	// ListModelPrices lists the prices that usage is counted at.
+	// ListModelPrices lists the prices that usage is counted at. The daemon
+	// reads them from a public catalog; nobody sets them.
 	ListModelPrices(context.Context, *connect.Request[v1.ListModelPricesRequest]) (*connect.Response[v1.ListModelPricesResponse], error)
-	// PutModelPrices replaces the operator's own prices, which come before
-	// the built-in ones. They price what is counted from then on;
-	// RebuildTokenUsage prices the rest again.
-	PutModelPrices(context.Context, *connect.Request[v1.PutModelPricesRequest]) (*connect.Response[v1.PutModelPricesResponse], error)
 	// RebuildTokenUsage starts a job that counts conversations again from
-	// their native files, at the prices of now: those from before wi counted
+	// their native files, at the prices known now of their time: those from before wi counted
 	// usage, and those already counted, whose totals it replaces.
 	RebuildTokenUsage(context.Context, *connect.Request[v1.RebuildTokenUsageRequest]) (*connect.Response[v1.RebuildTokenUsageResponse], error)
 }
@@ -103,12 +97,6 @@ func NewTokenUsageServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
-		putModelPrices: connect.NewClient[v1.PutModelPricesRequest, v1.PutModelPricesResponse](
-			httpClient,
-			baseURL+TokenUsageServicePutModelPricesProcedure,
-			connect.WithSchema(tokenUsageServiceMethods.ByName("PutModelPrices")),
-			connect.WithClientOptions(opts...),
-		),
 		rebuildTokenUsage: connect.NewClient[v1.RebuildTokenUsageRequest, v1.RebuildTokenUsageResponse](
 			httpClient,
 			baseURL+TokenUsageServiceRebuildTokenUsageProcedure,
@@ -123,7 +111,6 @@ type tokenUsageServiceClient struct {
 	getItemTokenUsage *connect.Client[v1.GetItemTokenUsageRequest, v1.GetItemTokenUsageResponse]
 	queryTokenUsage   *connect.Client[v1.QueryTokenUsageRequest, v1.QueryTokenUsageResponse]
 	listModelPrices   *connect.Client[v1.ListModelPricesRequest, v1.ListModelPricesResponse]
-	putModelPrices    *connect.Client[v1.PutModelPricesRequest, v1.PutModelPricesResponse]
 	rebuildTokenUsage *connect.Client[v1.RebuildTokenUsageRequest, v1.RebuildTokenUsageResponse]
 }
 
@@ -142,11 +129,6 @@ func (c *tokenUsageServiceClient) ListModelPrices(ctx context.Context, req *conn
 	return c.listModelPrices.CallUnary(ctx, req)
 }
 
-// PutModelPrices calls wi.core.v1.TokenUsageService.PutModelPrices.
-func (c *tokenUsageServiceClient) PutModelPrices(ctx context.Context, req *connect.Request[v1.PutModelPricesRequest]) (*connect.Response[v1.PutModelPricesResponse], error) {
-	return c.putModelPrices.CallUnary(ctx, req)
-}
-
 // RebuildTokenUsage calls wi.core.v1.TokenUsageService.RebuildTokenUsage.
 func (c *tokenUsageServiceClient) RebuildTokenUsage(ctx context.Context, req *connect.Request[v1.RebuildTokenUsageRequest]) (*connect.Response[v1.RebuildTokenUsageResponse], error) {
 	return c.rebuildTokenUsage.CallUnary(ctx, req)
@@ -161,14 +143,11 @@ type TokenUsageServiceHandler interface {
 	// installation admin queries everything, deleted items included; an
 	// item's agent its own item and its delegations.
 	QueryTokenUsage(context.Context, *connect.Request[v1.QueryTokenUsageRequest]) (*connect.Response[v1.QueryTokenUsageResponse], error)
-	// ListModelPrices lists the prices that usage is counted at.
+	// ListModelPrices lists the prices that usage is counted at. The daemon
+	// reads them from a public catalog; nobody sets them.
 	ListModelPrices(context.Context, *connect.Request[v1.ListModelPricesRequest]) (*connect.Response[v1.ListModelPricesResponse], error)
-	// PutModelPrices replaces the operator's own prices, which come before
-	// the built-in ones. They price what is counted from then on;
-	// RebuildTokenUsage prices the rest again.
-	PutModelPrices(context.Context, *connect.Request[v1.PutModelPricesRequest]) (*connect.Response[v1.PutModelPricesResponse], error)
 	// RebuildTokenUsage starts a job that counts conversations again from
-	// their native files, at the prices of now: those from before wi counted
+	// their native files, at the prices known now of their time: those from before wi counted
 	// usage, and those already counted, whose totals it replaces.
 	RebuildTokenUsage(context.Context, *connect.Request[v1.RebuildTokenUsageRequest]) (*connect.Response[v1.RebuildTokenUsageResponse], error)
 }
@@ -201,12 +180,6 @@ func NewTokenUsageServiceHandler(svc TokenUsageServiceHandler, opts ...connect.H
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
-	tokenUsageServicePutModelPricesHandler := connect.NewUnaryHandler(
-		TokenUsageServicePutModelPricesProcedure,
-		svc.PutModelPrices,
-		connect.WithSchema(tokenUsageServiceMethods.ByName("PutModelPrices")),
-		connect.WithHandlerOptions(opts...),
-	)
 	tokenUsageServiceRebuildTokenUsageHandler := connect.NewUnaryHandler(
 		TokenUsageServiceRebuildTokenUsageProcedure,
 		svc.RebuildTokenUsage,
@@ -221,8 +194,6 @@ func NewTokenUsageServiceHandler(svc TokenUsageServiceHandler, opts ...connect.H
 			tokenUsageServiceQueryTokenUsageHandler.ServeHTTP(w, r)
 		case TokenUsageServiceListModelPricesProcedure:
 			tokenUsageServiceListModelPricesHandler.ServeHTTP(w, r)
-		case TokenUsageServicePutModelPricesProcedure:
-			tokenUsageServicePutModelPricesHandler.ServeHTTP(w, r)
 		case TokenUsageServiceRebuildTokenUsageProcedure:
 			tokenUsageServiceRebuildTokenUsageHandler.ServeHTTP(w, r)
 		default:
@@ -244,10 +215,6 @@ func (UnimplementedTokenUsageServiceHandler) QueryTokenUsage(context.Context, *c
 
 func (UnimplementedTokenUsageServiceHandler) ListModelPrices(context.Context, *connect.Request[v1.ListModelPricesRequest]) (*connect.Response[v1.ListModelPricesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.TokenUsageService.ListModelPrices is not implemented"))
-}
-
-func (UnimplementedTokenUsageServiceHandler) PutModelPrices(context.Context, *connect.Request[v1.PutModelPricesRequest]) (*connect.Response[v1.PutModelPricesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.TokenUsageService.PutModelPrices is not implemented"))
 }
 
 func (UnimplementedTokenUsageServiceHandler) RebuildTokenUsage(context.Context, *connect.Request[v1.RebuildTokenUsageRequest]) (*connect.Response[v1.RebuildTokenUsageResponse], error) {

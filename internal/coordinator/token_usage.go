@@ -38,11 +38,13 @@ const (
 	// UsageRuntimesProjection holds the profile, account and placement of
 	// each item's last runtimes.
 	UsageRuntimesProjection = "usage_runtimes"
-	// UsageMetaProjection holds the ledger's own state and the prices.
+	// UsageMetaProjection holds the ledger's own state and the synced prices.
 	UsageMetaProjection = "usage_meta"
 
 	usageLedgerKey = "ledger"
-	usagePricesKey = "prices"
+	usagePricesKey = "model_prices"
+	// formerPricesKey held prices the operator had set.
+	formerPricesKey = "prices"
 )
 
 const (
@@ -174,9 +176,9 @@ type usageBatch struct {
 	Entries []usageEntry
 }
 
-// foldUsageTx counts a batch. now dates records without a time, and loc is
+// foldUsageTx counts a batch at prices. now dates records without a time, and loc is
 // the zone old usage is grouped by day in.
-func foldUsageTx(tx *bolt.Tx, b usageBatch, now time.Time, loc *time.Location) error {
+func foldUsageTx(tx *bolt.Tx, b usageBatch, prices *pricing.Table, now time.Time, loc *time.Location) error {
 	var source usageSource
 	found, err := readProjectionTx(tx, UsageSourcesProjection, b.Source, &source)
 	if err != nil {
@@ -203,7 +205,6 @@ func foldUsageTx(tx *bolt.Tx, b usageBatch, now time.Time, loc *time.Location) e
 		return err
 	}
 	var attribution *usageAttribution
-	var prices model.ModelPrices
 	for _, entry := range b.Entries {
 		record := entry.UsageRecord
 		if record.Kind == driverprotocol.UsageModel {
@@ -215,9 +216,6 @@ func foldUsageTx(tx *bolt.Tx, b usageBatch, now time.Time, loc *time.Location) e
 		}
 		if attribution == nil {
 			if attribution, err = readUsageAttribution(tx, b); err != nil {
-				return err
-			}
-			if prices, err = readModelPricesTx(tx); err != nil {
 				return err
 			}
 		}
@@ -263,7 +261,7 @@ func foldUsageTx(tx *bolt.Tx, b usageBatch, now time.Time, loc *time.Location) e
 				dims.Kind = driverprotocol.UsageSubagent
 			}
 			start, grain := usageTime(at, ledger.DaysBefore, loc)
-			request := usageRequestKey{Key: key, Start: start, Grain: grain, UsageDimensions: dims, Counted: priced(counters, prices.Prices, dims, at)}
+			request := usageRequestKey{Key: key, Start: start, Grain: grain, UsageDimensions: dims, Counted: priced(counters, prices, dims, at)}
 			changes.add(start, grain, dims, request.Counted)
 			source.remember(request)
 			if source.First.IsZero() || at.Before(source.First) {
@@ -278,7 +276,7 @@ func foldUsageTx(tx *bolt.Tx, b usageBatch, now time.Time, loc *time.Location) e
 		request := &source.Keys[known]
 		merged := request.Counted
 		merged.Max(counters)
-		merged = priced(merged, prices.Prices, request.UsageDimensions, at)
+		merged = priced(merged, prices, request.UsageDimensions, at)
 		more, less := merged, request.Counted
 		more.Subtract(request.Counted)
 		less.Subtract(merged)
@@ -326,9 +324,9 @@ func recordCounters(r driverprotocol.UsageRecord) model.TokenCounters {
 
 // priced sets the counters' amount: wi's price for the model, else the
 // harness's own; tokens with neither are counted as unpriced.
-func priced(c model.TokenCounters, prices []model.ModelPrice, dims model.UsageDimensions, at time.Time) model.TokenCounters {
+func priced(c model.TokenCounters, prices *pricing.Table, dims model.UsageDimensions, at time.Time) model.TokenCounters {
 	c.CostNanoUSD, c.UnpricedTokens = 0, 0
-	if price, ok := pricing.Find(prices, dims.Provider, dims.Model, at); ok {
+	if price, ok := prices.Find(dims.Provider, dims.Model, at); ok {
 		c.CostNanoUSD = pricing.Cost(price, c)
 	} else if c.NativeCostMicroUSD > 0 {
 		c.CostNanoUSD = min(c.NativeCostMicroUSD, math.MaxInt64/1000) * 1000
@@ -677,7 +675,7 @@ func (s *Server) RecordModelUsage(itemID, harness, provider string, records []dr
 				return err
 			}
 		}
-		return foldUsageTx(tx, batch, time.Now(), time.Local)
+		return foldUsageTx(tx, batch, s.database.prices(), time.Now(), time.Local)
 	})
 }
 

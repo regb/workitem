@@ -55,15 +55,17 @@ Amounts are the tokens at the provider's API prices. What they mean depends on w
 - An [account](../agents/#accounts) that is an API key pays by the token: the amount is the cost, shown as `$41.20`.
 - A subscription does not. The amount is an estimate of what the same use would have cost by the token, shown as `≈ $41.20`. So is that of a harness's own login, which wi cannot tell apart.
 
-wi has a table of list prices for Anthropic, OpenAI and Google models; `wi usage prices` shows it, with the date and pages it comes from. The daemon never fetches prices. Add your own for other models or negotiated rates, in dollars per million tokens:
+A model without a known price is counted at the harness's own figure when it has one, as Pi often does. Otherwise its tokens are reported as `unpriced`, not as free.
 
-```bash
-wi usage prices set my-gateway/vendor/some-model --input 0.5 --output 2
-```
+### Where the prices come from
 
-The part before the first `/` is the provider, who bills, as [accounts](../agents/#accounts) name it. Your prices come before the table's. A model that has no price in either is counted at the harness's own figure when it has one, as Pi often does. Otherwise its tokens are reported as `unpriced`, not as free.
+Prices come from [models.dev](https://models.dev), a public catalog of models and what their providers charge. Nobody sets them in wi. `wi usage prices` lists them, with when they were last synced.
 
-A price applies to what is counted from then on. `wi usage rebuild` prices the rest again.
+The daemon reads the catalog when it starts, and then daily. The request says nothing about you or your installation. When the catalog cannot be read, the daemon keeps the last prices and tries again later. Until the first sync, it uses the prices its build carries, so it also works offline. To never read the catalog, or to read a copy of it, set `WI_MODEL_PRICES_URL` to `off` or to the copy's URL in the daemon's environment.
+
+A price that changes applies from when wi saw the change: usage from before keeps the price it had, also after `wi usage rebuild`. A model that the catalog drops keeps its last price.
+
+The catalog has the list prices by the token of Anthropic, OpenAI and Google, which also give the estimates for their subscriptions, and those of the other providers Pi uses with an API key. wi adds two prices of Anthropic's that the catalog lacks: a write to the one-hour cache costs twice the input, and a thousand web searches cost $10.
 
 ## Count earlier conversations
 
@@ -87,4 +89,4 @@ Totals are kept for good. 90 days after an item closes, its own breakdown by day
 
 Anyone who may [view](../access/) an item sees its usage, with the total of its delegations. `wi usage item --tree` names only the delegations you may view, and says how many others there are.
 
-`wi usage stats` covers everything for the installation admin, for another person the items they may view, and for an item's agent its own item and its delegations. Only the installation admin sees account names; others see the provider. Setting prices and rebuilding are the installation admin's.
+`wi usage stats` covers everything for the installation admin, for another person the items they may view, and for an item's agent its own item and its delegations. Only the installation admin sees account names; others see the provider. Everyone sees the prices. Rebuilding is the installation admin's.

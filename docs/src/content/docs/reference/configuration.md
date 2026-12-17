@@ -431,6 +431,7 @@ Use command help to see variables accepted by a specific command. Common variabl
 | `WI_REPOSITORY` | Owned bare Git store in Wi-created tmux shells; not guaranteed in every headless driver |
 | `WI_API_SOCKET` | The daemon's socket mounted at another path, as in a sandbox; never auto-started |
 | `WI_ITEM_CREDENTIAL_FILE` | Set by wi for an agent: its commands act as its item |
+| `WI_MODEL_PRICES_URL` | Read by the daemon as it starts: another URL of the models.dev catalog to sync [model prices](../../concepts/token-usage/#where-the-prices-come-from) from, or `off` to not sync them |
 | `WI_CLIENT_ID` | Client name the CLI gives the daemon for control leases (default `cli`) |
 
 Agents also receive `WI_AGENT_RUNTIME_ID`, `WI_AGENT_MODE`, `WI_AGENT_CONTROL_SOCKET`, and `WI_AGENT_EVENT_SOCKET`. Tmux panes receive `TMUX` and `TMUX_PANE`; headless agents do not require them. Driver-specific variables are implementation details.

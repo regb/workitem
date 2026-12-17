@@ -177,7 +177,6 @@ var webRefused = map[string]string{
 	corev1connect.SecretServiceSetSecretProcedure:                  "secrets belong to the command line",
 	corev1connect.SecretServiceListSecretsProcedure:                "secrets belong to the command line",
 	corev1connect.SecretServiceDeleteSecretProcedure:               "secrets belong to the command line",
-	corev1connect.TokenUsageServicePutModelPricesProcedure:         "model prices belong to the command line",
 	corev1connect.TokenUsageServiceRebuildTokenUsageProcedure:      "counting usage again belongs to the command line",
 	corev1connect.WorkspaceServiceEnsureWorkspaceProcedure:         "plumbing or operator command the page does not use",
 	corev1connect.WorkspaceServiceGetWorkspaceProcedure:            "plumbing or operator command the page does not use",

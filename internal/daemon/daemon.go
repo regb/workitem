@@ -67,19 +67,27 @@ func New(ctx context.Context, o Options) (*Daemon, error) {
 	return &Daemon{Core: core, App: application, API: api, options: o}, nil
 }
 
-// Serve answers API requests and runs plugin jobs until ctx ends or the
+// Serve answers API requests, runs plugin jobs and syncs model prices until ctx ends or the
 // coordinator closes.
 func (d *Daemon) Serve(ctx context.Context) error {
-	pluginCtx, cancelPlugins := context.WithCancel(ctx)
-	defer cancelPlugins()
+	background, cancelBackground := context.WithCancel(ctx)
+	defer cancelBackground()
 	pluginsDone := make(chan struct{})
 	go func() {
 		defer close(pluginsDone)
-		plugin.Runner{Host: d.options.Host, WiPath: d.options.Self, LogDir: filepath.Join(d.options.Paths.DataStateRoot, "plugins")}.Run(pluginCtx)
+		plugin.Runner{Host: d.options.Host, WiPath: d.options.Self, LogDir: filepath.Join(d.options.Paths.DataStateRoot, "plugins")}.Run(background)
+	}()
+	pricesDone := make(chan struct{})
+	go func() {
+		defer close(pricesDone)
+		if source, ok := priceSource(d.options.Env); ok {
+			newPriceSync(source, d.Core.SyncModelPrices).run(background)
+		}
 	}()
 	err := d.Core.ServeAPI(ctx, d.API.Handler())
-	cancelPlugins()
+	cancelBackground()
 	<-pluginsDone
+	<-pricesDone
 	return err
 }
 

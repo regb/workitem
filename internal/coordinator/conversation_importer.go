@@ -372,7 +372,7 @@ func importConversationFile(ctx context.Context, database *Database, from import
 		if !reset {
 			batch.Prior = committed.Offset
 		}
-		count := func(tx *bolt.Tx) error { return foldUsageTx(tx, batch, time.Now(), time.Local) }
+		count := func(tx *bolt.Tx) error { return foldUsageTx(tx, batch, database.prices(), time.Now(), time.Local) }
 		checkpoint.Offset = offset
 		// The size vouches that nothing is left to read, so that the next
 		// import skips the file: until the last commit, only for what this

@@ -145,7 +145,6 @@ var usersOnly = map[string]string{
 	corev1connect.AccountServiceGetAccountSignInProcedure:            "changing accounts",
 	corev1connect.AccountServiceAnswerAccountSignInProcedure:         "changing accounts",
 	corev1connect.AccountServiceCancelAccountSignInProcedure:         "changing accounts",
-	corev1connect.TokenUsageServicePutModelPricesProcedure:           "changing model prices",
 	corev1connect.TokenUsageServiceRebuildTokenUsageProcedure:        "counting token usage again",
 }
 

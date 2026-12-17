@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1375,20 +1377,30 @@ func testCLITokenUsage(t *testing.T, mode string) {
 		t.Fatalf("stats: %s", out)
 	}
 
-	// The operator's own price applies from now on, and to the rest after a
-	// rebuild.
-	f.run("usage", "prices", "set", "test/test-*", "--input", "10", "--output", "100", "--cache-read", "1")
-	if out := string(f.run("usage", "prices")); !strings.Contains(out, "test/test-*") || !strings.Contains(out, "claude/claude-opus-5-5") {
+	// Nobody sets prices: they are the build's until the daemon syncs them.
+	if out := string(f.run("usage", "prices")); !strings.Contains(out, "claude/claude-opus-5-5") || !strings.Contains(out, "Not synced yet") {
 		t.Fatalf("prices: %s", out)
 	}
-	f.run("usage", "rebuild", item)
-	var priced v1.GetItemTokenUsageResponse
-	f.json(&priced, "usage", "item", item, "--by", "day")
-	if own := priced.Usage.Own; own.AmountMicroUsd != 2*3000 || len(priced.Rows) != 1 {
-		t.Fatalf("priced again: %v", &priced)
+	if out, err := f.command("usage", "prices", "set", "test/test-model", "--input", "10", "--output", "100"); err == nil {
+		t.Fatalf("a price was set: %s", out)
 	}
-	f.run("usage", "prices", "unset", "test/test-*")
-	if out, err := f.command("usage", "prices", "unset", "test/test-*"); err == nil {
-		t.Fatalf("unset twice: %s", out)
+	catalog := httptest.NewServer(http.FileServer(http.Dir("../../internal/pricing/modelsdev/testdata")))
+	defer catalog.Close()
+	f.run("daemon", "stop")
+	f.env = append(f.env, "WI_MODEL_PRICES_URL="+catalog.URL+"/catalog.json")
+	f.run("daemon", "start")
+	var prices v1.ListModelPricesResponse
+	for deadline := time.Now().Add(10 * time.Second); prices.SyncedAt == nil; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the daemon did not sync model prices")
+		}
+		prices.Reset()
+		f.json(&prices, "usage", "prices")
+	}
+	if prices.Source != catalog.URL+"/catalog.json" {
+		t.Fatalf("source: %s", prices.Source)
+	}
+	if out := string(f.run("usage", "prices", "list")); !strings.Contains(out, "Last synced") {
+		t.Fatalf("synced prices: %s", out)
 	}
 }

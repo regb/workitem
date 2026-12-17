@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Reads the model prices that builds carry from models.dev. The daemon reads
+# them itself later; these are for before it has, or when it cannot.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+go run ./internal/pricing/modelsdev/snapshot internal/pricing/snapshot.json

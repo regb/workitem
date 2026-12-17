@@ -11,9 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync/atomic"
 	"time"
 
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/pricing"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -47,6 +49,8 @@ type Database struct {
 	// observations holds when reconciliation last confirmed each stored agent
 	// observation that it did not need to rewrite.
 	observations observationClock
+	// priceTable is the stored model prices, or those of the build.
+	priceTable atomic.Pointer[pricing.Table]
 }
 
 type DatabaseStatus struct {
@@ -147,6 +151,10 @@ func OpenDatabase(dataRoot string) (*Database, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := result.loadModelPrices(); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := os.Chmod(path, 0o600); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("secure coordinator database: %w", err)
@@ -232,6 +240,9 @@ func (d *Database) initialize() error {
 		}
 		if err := migrateSchedules(tx); err != nil {
 			return fmt.Errorf("migrate schedules: %w", err)
+		}
+		if err := removeFormerPricesTx(tx); err != nil {
+			return err
 		}
 		return removeIntegrationBranchDefaults(tx)
 	})

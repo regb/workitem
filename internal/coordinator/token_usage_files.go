@@ -162,8 +162,8 @@ type TokenUsageRebuild struct {
 
 // RebuildTokenUsage counts again the usage of the items' conversations, all
 // of them without items, from their native files: those imported before wi
-// counted usage, those an item had before its current one, and, with the
-// prices of now, those already counted. Usage whose file is gone and the
+// counted usage, those an item had before its current one, and those already
+// counted. Each request gets the price known now of its own time. Usage whose file is gone and the
 // totals of items closed long ago stay as they are.
 func (s *Server) RebuildTokenUsage(ctx context.Context, items []string, progress func(done, total int)) (TokenUsageRebuild, error) {
 	var report TokenUsageRebuild
@@ -310,7 +310,7 @@ func (s *Server) rebuildFileUsage(ctx context.Context, from importedFile, driver
 				return nil
 			}
 			return s.database.db.Update(func(tx *bolt.Tx) error {
-				if err := foldUsageTx(tx, batch, time.Now(), time.Local); err != nil {
+				if err := foldUsageTx(tx, batch, s.database.prices(), time.Now(), time.Local); err != nil {
 					return err
 				}
 				return nil
@@ -414,10 +414,7 @@ func (s *Server) repriceInvocations(items []string) error {
 		if sources == nil {
 			return nil
 		}
-		prices, err := readModelPricesTx(tx)
-		if err != nil {
-			return err
-		}
+		prices := s.database.prices()
 		owners := map[string]string{}
 		if err := sources.ForEach(func(key, _ []byte) error {
 			name := string(key)
@@ -435,7 +432,7 @@ func (s *Server) repriceInvocations(items []string) error {
 			if err := eachUsageBucket(tx, name, func(_ []byte, bucket usageBucket) error {
 				if bucket.Grain != usageTotal {
 					changes.subtract(bucket.Start, bucket.Grain, bucket.UsageDimensions, bucket.Counters)
-					changes.add(bucket.Start, bucket.Grain, bucket.UsageDimensions, priced(bucket.Counters, prices.Prices, bucket.UsageDimensions, time.Unix(bucket.Start, 0)))
+					changes.add(bucket.Start, bucket.Grain, bucket.UsageDimensions, priced(bucket.Counters, prices, bucket.UsageDimensions, time.Unix(bucket.Start, 0)))
 				}
 				return nil
 			}); err != nil {

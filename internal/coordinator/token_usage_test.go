@@ -590,17 +590,8 @@ func TestPricesAndInvocations(t *testing.T) {
 	if err := f.RecordModelUsage("01KZYHGDCECSFS4BJ2SNTQP49W", "claude", "claude", call); !errors.Is(err, apperr.NotFound) {
 		t.Fatalf("an unknown item: %v", err)
 	}
-	prices := []model.ModelPrice{{Provider: "claude", Model: "new-*", Rates: model.TokenRates{Input: 1}}}
-	put, err := f.PutModelPrices(0, prices)
-	if err != nil || put.Revision != 1 {
-		t.Fatalf("%+v %v", put, err)
-	}
-	if _, err := f.PutModelPrices(0, nil); !errors.Is(err, apperr.Stale) {
-		t.Fatalf("a stale change: %v", err)
-	}
-	if _, err := f.PutModelPrices(1, []model.ModelPrice{{}}); !errors.Is(err, apperr.Invalid) {
-		t.Fatalf("an invalid price: %v", err)
-	}
+	// A model the catalog did not have before is priced for all time.
+	f.syncPrices(time.Now(), model.ModelPrice{Provider: "claude", Model: "new-model", Rates: model.TokenRates{Input: 1}})
 	f.rebuild()
 	if got := f.totals(); got.Input != 1500 || got.CostNanoUSD != 1_500_000 || got.UnpricedTokens != 0 || got.Requests != 2 {
 		t.Fatalf("after pricing again: %+v", got)
@@ -611,5 +602,103 @@ func TestPricesAndInvocations(t *testing.T) {
 	rows, err := f.database.QueryTokenUsage(TokenUsageQuery{})
 	if err != nil || rows[0].Counters.Input != 2000 {
 		t.Fatalf("%+v %v", rows, err)
+	}
+}
+
+func (f usageFixture) syncPrices(at time.Time, prices ...model.ModelPrice) {
+	f.t.Helper()
+	if err := f.SyncModelPrices("https://prices.example/api.json", prices, at); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestSyncedPricesApplyFromThenOn(t *testing.T) {
+	price := func(input float64) model.ModelPrice {
+		return model.ModelPrice{Provider: "claude", Model: "claude-opus-5-5", Rates: model.TokenRates{Input: input}}
+	}
+	f := newUsageFixture(t, usageLine("a", "claude-opus-5-5", usageAt, 1000, 0))
+	f.imports()
+	if before, err := f.database.ModelPrices(); err != nil || !before.SyncedAt.IsZero() || before.Source == "" || len(before.Prices) == 0 {
+		t.Fatalf("before any sync: %+v %v", before, err)
+	}
+	// The build's $4 per million stay the price of what was used before.
+	f.syncPrices(usageAt.Add(time.Hour), price(10))
+	f.append(f.path, usageLine("b", "claude-opus-5-5", usageAt.Add(30*time.Minute), 1000, 0)+usageLine("c", "claude-opus-5-5", usageAt.Add(2*time.Hour), 1000, 0))
+	f.imports()
+	want := func(nanoUSD int64) {
+		t.Helper()
+		if got := f.totals().CostNanoUSD; got != nanoUSD {
+			t.Fatalf("%d, want %d", got, nanoUSD)
+		}
+	}
+	want(1000 * (4000 + 4000 + 10000))
+	f.rebuild()
+	want(1000 * (4000 + 4000 + 10000))
+
+	// They survive a restart, with the models this catalog lacked.
+	if err := f.database.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := OpenDatabase(f.dataRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	f.database = db
+	f.rebuild()
+	want(1000 * (4000 + 4000 + 10000))
+	after, err := db.ModelPrices()
+	if err != nil || after.Source != "https://prices.example/api.json" || !after.SyncedAt.Equal(usageAt.Add(time.Hour)) {
+		t.Fatalf("%q %v %v", after.Source, after.SyncedAt, err)
+	}
+	if _, ok := db.prices().Find("claude", "claude-haiku-5-5", time.Now()); !ok {
+		t.Fatal("a model the catalog dropped lost its price")
+	}
+
+	for name, bad := range map[string][]model.ModelPrice{"none": nil, "an invalid one": {{Provider: "claude"}}} {
+		if err := f.SyncModelPrices("x", bad, time.Now()); !errors.Is(err, apperr.Invalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if kept, _ := db.ModelPrices(); !reflect.DeepEqual(kept, after) {
+		t.Fatal("a refused sync changed the prices")
+	}
+}
+
+// Opening the database drops the prices operators set with earlier versions,
+// and synced ones it cannot read.
+func TestOpeningDropsFormerAndUnreadablePrices(t *testing.T) {
+	root := t.TempDir()
+	db, err := OpenDatabase(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.Update(func(tx *bolt.Tx) error {
+		if err := putProjectionValue(tx, UsageMetaProjection, formerPricesKey, map[string]any{"revision": 1, "prices": []model.ModelPrice{{Provider: "claude", Model: "claude-*"}}}); err != nil {
+			return err
+		}
+		return putProjectionValue(tx, UsageMetaProjection, usagePricesKey, "not prices")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if db, err = OpenDatabase(root); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if price, ok := db.prices().Find("claude", "claude-opus-5-5", time.Now()); !ok || price.Rates.Input != 4 {
+		t.Fatalf("%+v", price)
+	}
+	if err := db.db.View(func(tx *bolt.Tx) error {
+		for _, key := range []string{formerPricesKey, usagePricesKey} {
+			if found, err := readProjectionTx(tx, UsageMetaProjection, key, new(any)); found || err != nil {
+				t.Errorf("%s: %v %v", key, found, err)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

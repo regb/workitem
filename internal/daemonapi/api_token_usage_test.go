@@ -1,6 +1,7 @@
 package daemonapi_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -117,29 +118,30 @@ func TestUsageFollowsDelegationsAndAccess(t *testing.T) {
 	}
 }
 
-func TestModelPricesAndRebuildAreTheOperators(t *testing.T) {
+func TestModelPricesAreReadAndRebuildIsTheOperators(t *testing.T) {
 	t.Parallel()
 	f := apitest.New(t)
 	item, _ := activeItem(t, f, f.Repository(t, "prices"), "priced")
 	recordUsage(t, f, item.Id, "house-model", time.Now(), 1_000_000)
-	listed := call(t, f.Clients.TokenUsage.ListModelPrices, &v1.ListModelPricesRequest{})
-	if len(listed.Prices) != 0 || len(listed.BuiltinPrices) == 0 || listed.BuiltinDate == "" || len(listed.BuiltinSources) == 0 {
-		t.Fatalf("prices: %v", listed)
-	}
-	price := &v1.ModelPrice{Provider: "claude", Model: "house-*", Rates: &v1.TokenRates{Input: 3}, Tiers: []*v1.PriceTier{{AboveTokens: 2_000_000, Rates: &v1.TokenRates{Input: 6}}}}
-	put := call(t, f.Clients.TokenUsage.PutModelPrices, &v1.PutModelPricesRequest{Prices: []*v1.ModelPrice{price}, ExpectedRevision: listed.Revision})
-	if len(put.Prices) != 1 || put.Prices[0].Tiers[0].AboveTokens != 2_000_000 || put.Revision == listed.Revision {
-		t.Fatalf("put: %v", put)
-	}
-	refused(t, connect.CodeAborted, f.Clients.TokenUsage.PutModelPrices, &v1.PutModelPricesRequest{ExpectedRevision: listed.Revision})
-	refused(t, connect.CodeInvalidArgument, f.Clients.TokenUsage.PutModelPrices, &v1.PutModelPricesRequest{Prices: []*v1.ModelPrice{{Provider: "claude", Model: "x"}}, ExpectedRevision: put.Revision})
-	refused(t, connect.CodeNotFound, f.Clients.TokenUsage.RebuildTokenUsage, &v1.RebuildTokenUsageRequest{ItemIds: []string{"01KZYHGDCECSFS4BJ2SNTQP49W"}})
-
 	agent, _ := f.AgentClients(t, item.Id)
-	if prices := call(t, agent.TokenUsage.ListModelPrices, &v1.ListModelPricesRequest{}); len(prices.Prices) != 1 {
-		t.Fatalf("an agent's prices: %v", prices)
+	listed := call(t, agent.TokenUsage.ListModelPrices, &v1.ListModelPricesRequest{})
+	if len(listed.Prices) == 0 || listed.Source == "" || listed.SyncedAt != nil || listed.SnapshotAt == nil {
+		t.Fatalf("before a sync: %d prices from %q, synced %v, snapshot %v", len(listed.Prices), listed.Source, listed.SyncedAt, listed.SnapshotAt)
 	}
-	refused(t, connect.CodePermissionDenied, agent.TokenUsage.PutModelPrices, &v1.PutModelPricesRequest{ExpectedRevision: put.Revision})
+	at := time.Now()
+	price := model.ModelPrice{Provider: "claude", Model: "house-model", Rates: model.TokenRates{Input: 3}, Tiers: []model.PriceTier{{AboveInputTokens: 2_000_000, Rates: model.TokenRates{Input: 6}}}}
+	if err := f.Core().SyncModelPrices("https://prices.example/api.json", []model.ModelPrice{price}, at); err != nil {
+		t.Fatal(err)
+	}
+	synced := call(t, agent.TokenUsage.ListModelPrices, &v1.ListModelPricesRequest{})
+	if len(synced.Prices) != len(listed.Prices)+1 || synced.Source != "https://prices.example/api.json" || !synced.SyncedAt.AsTime().Equal(at) {
+		t.Fatalf("after a sync: %d prices from %q, synced %v", len(synced.Prices), synced.Source, synced.SyncedAt)
+	}
+	found := slices.IndexFunc(synced.Prices, func(p *v1.ModelPrice) bool { return p.Model == "house-model" })
+	if found < 0 || synced.Prices[found].Tiers[0].AboveTokens != 2_000_000 || synced.Prices[found].EffectiveFrom != nil {
+		t.Fatalf("the new price: %v", synced.Prices[max(0, found)])
+	}
+	refused(t, connect.CodeNotFound, f.Clients.TokenUsage.RebuildTokenUsage, &v1.RebuildTokenUsageRequest{ItemIds: []string{"01KZYHGDCECSFS4BJ2SNTQP49W"}})
 	refused(t, connect.CodePermissionDenied, agent.TokenUsage.RebuildTokenUsage, &v1.RebuildTokenUsageRequest{})
 
 	job := apitest.Wait(t, f.Clients, call(t, f.Clients.TokenUsage.RebuildTokenUsage, &v1.RebuildTokenUsageRequest{}).Job)

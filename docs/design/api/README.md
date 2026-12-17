@@ -189,7 +189,7 @@ What `wi web`'s credential may call is a table in the daemon, `internal/daemonap
 | `ReviewService` | everything the review panel does | `GetRevisionPatch` (unused) |
 | `RepositoryService` | list, add, files, checkout setup, environment, `IntegrateItem` | `ReadRepositoryFile` (stored files can hold secrets); `ArchiveRepository`, `RestoreRepository` (irreversible for the page's purposes); renaming, upstream, sync and raw settings (operator commands) |
 | `AgentProfileService`, `ScheduleService` | all | |
-| `TokenUsageService` | `GetItemTokenUsage`, `QueryTokenUsage`, `ListModelPrices` | `PutModelPrices`, `RebuildTokenUsage` (operator commands) |
+| `TokenUsageService` | `GetItemTokenUsage`, `QueryTokenUsage`, `ListModelPrices` | `RebuildTokenUsage` (operator command) |
 | `SystemService` | `GetInfo`, `GetHealth`, `GetUsage` | `GetConfig` (configuration can hold secrets), `ListPlugins`, `RunDiagnostics`, `Shutdown` (operator's, from a terminal) |
 
 The table in code is the reference; this summary groups it.

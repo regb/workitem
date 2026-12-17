@@ -101,8 +101,7 @@ type PriceTier struct {
 	Rates            TokenRates `json:"rates"`
 }
 
-// ModelPrice is what a provider charges for a model from a time on. Model is
-// a name, or a prefix ending with "*".
+// ModelPrice is what a provider charges for a model from a time on.
 type ModelPrice struct {
 	Provider      string      `json:"provider"`
 	Model         string      `json:"model"`
@@ -113,9 +112,11 @@ type ModelPrice struct {
 	WebSearch float64 `json:"web_search,omitempty"`
 }
 
-// ModelPrices are the operator's own prices, which go before the built-in
-// ones. Revision fences a change made from an older read.
+// ModelPrices are the prices usage is counted at, with those that applied
+// before. They were last read from Source at SyncedAt; without it, they are
+// the build's own, read when it was made.
 type ModelPrices struct {
-	Revision uint64       `json:"revision"`
+	Source   string       `json:"source"`
+	SyncedAt time.Time    `json:"synced_at,omitzero"`
 	Prices   []ModelPrice `json:"prices"`
 }

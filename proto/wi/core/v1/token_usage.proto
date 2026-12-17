@@ -24,16 +24,13 @@ service TokenUsageService {
   rpc QueryTokenUsage(QueryTokenUsageRequest) returns (QueryTokenUsageResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
-  // ListModelPrices lists the prices that usage is counted at.
+  // ListModelPrices lists the prices that usage is counted at. The daemon
+  // reads them from a public catalog; nobody sets them.
   rpc ListModelPrices(ListModelPricesRequest) returns (ListModelPricesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
-  // PutModelPrices replaces the operator's own prices, which come before
-  // the built-in ones. They price what is counted from then on;
-  // RebuildTokenUsage prices the rest again.
-  rpc PutModelPrices(PutModelPricesRequest) returns (PutModelPricesResponse);
   // RebuildTokenUsage starts a job that counts conversations again from
-  // their native files, at the prices of now: those from before wi counted
+  // their native files, at the prices known now of their time: those from before wi counted
   // usage, and those already counted, whose totals it replaces.
   rpc RebuildTokenUsage(RebuildTokenUsageRequest) returns (RebuildTokenUsageResponse);
 }
@@ -258,9 +255,10 @@ message PriceTier {
 message ModelPrice {
   // provider is who bills, as accounts name it.
   string provider = 1;
-  // model is the model's name, or the beginning of one, ending with "*".
+  // model is the model's name.
   string model = 2;
-  // effective_from is when the price began; unset is always.
+  // effective_from is when the price was first seen, after another one;
+  // unset is always.
   google.protobuf.Timestamp effective_from = 3;
   TokenRates rates = 4;
   repeated PriceTier tiers = 5;
@@ -271,25 +269,18 @@ message ModelPrice {
 message ListModelPricesRequest {}
 
 message ListModelPricesResponse {
-  // prices are the operator's own, which come first.
+  reserved 2 to 5;
+  reserved "builtin_prices", "builtin_date", "builtin_sources", "revision";
+  // prices are the prices of each model, with the earlier ones of those
+  // that changed, by provider, model and time.
   repeated ModelPrice prices = 1;
-  repeated ModelPrice builtin_prices = 2;
-  // builtin_date is when the built-in prices were read, as YYYY-MM-DD, from
-  // builtin_sources.
-  string builtin_date = 3;
-  repeated string builtin_sources = 4;
-  uint64 revision = 5;
-}
-
-message PutModelPricesRequest {
-  repeated ModelPrice prices = 1;
-  // expected_revision is the list's revision the change is based on.
-  uint64 expected_revision = 2;
-}
-
-message PutModelPricesResponse {
-  repeated ModelPrice prices = 1;
-  uint64 revision = 2;
+  // source is the URL of the public catalog the prices were read from.
+  string source = 6;
+  // synced_at is when the daemon last read the catalog. Unset, it has not
+  // yet, and the prices are the snapshot its build carries.
+  google.protobuf.Timestamp synced_at = 7;
+  // snapshot_at is when the build's snapshot was read.
+  google.protobuf.Timestamp snapshot_at = 8;
 }
 
 message RebuildTokenUsageRequest {
