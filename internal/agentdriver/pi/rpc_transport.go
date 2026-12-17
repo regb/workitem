@@ -13,7 +13,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -98,6 +100,9 @@ func runNativeRPC(ctx context.Context, path string, args, env []string, spec Exe
 	if err != nil {
 		return err
 	}
+	// stderr keeps the end of what Pi reports, so a start that fails, such as
+	// for want of a login, says why rather than only that Pi stopped.
+	var stderr stderrTail
 	var log *os.File
 	if strings.TrimSpace(spec.LogPath) != "" {
 		if err := os.MkdirAll(filepath.Dir(spec.LogPath), 0o700); err != nil {
@@ -108,9 +113,9 @@ func runNativeRPC(ctx context.Context, path string, args, env []string, spec Exe
 			return err
 		}
 		defer log.Close()
-		cmd.Stderr = log
+		cmd.Stderr = io.MultiWriter(log, &stderr)
 	} else {
-		cmd.Stderr = os.Stderr
+		cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
 	}
 	if err := cmd.Start(); err != nil {
 		return err
@@ -165,7 +170,7 @@ func runNativeRPC(ctx context.Context, path string, args, env []string, spec Exe
 	waitingForReady := []agent.ControlSocketRequest{}
 	defer func() {
 		for _, request := range waitingForReady {
-			request.Respond(fmt.Errorf("RPC runtime stopped before becoming ready"))
+			request.Respond(notReady(&stderr))
 		}
 	}()
 
@@ -175,6 +180,12 @@ func runNativeRPC(ctx context.Context, path string, args, env []string, spec Exe
 		if processExited && lines == nil {
 			if transport.stopping && isExpectedProcessExit(processExit) {
 				return nil
+			}
+			if !transport.ready && !transport.stopping {
+				if processExit != nil {
+					return fmt.Errorf("%w (%v)", notReady(&stderr), processExit)
+				}
+				return notReady(&stderr)
 			}
 			return processExit
 		}
@@ -219,6 +230,58 @@ func runNativeRPC(ctx context.Context, path string, args, env []string, spec Exe
 		}
 	}
 }
+
+// notReady says that Pi stopped before it was ready, with the last lines it
+// wrote to its error output when it wrote any.
+func notReady(stderr *stderrTail) error {
+	if reason := stderr.Summary(); reason != "" {
+		return fmt.Errorf("Pi stopped before becoming ready: %s", reason)
+	}
+	return fmt.Errorf("RPC runtime stopped before becoming ready")
+}
+
+// stderrTail keeps the last bytes written to it.
+type stderrTail struct {
+	mu   sync.Mutex
+	tail []byte
+}
+
+const stderrTailSize = 4096
+
+func (t *stderrTail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.tail = append(t.tail, p...)
+	if extra := len(t.tail) - stderrTailSize; extra > 0 {
+		t.tail = append(t.tail[:0], t.tail[extra:]...)
+	}
+	return len(p), nil
+}
+
+// Summary returns the last few non-empty lines, without terminal escapes,
+// joined into one line of at most 600 characters.
+func (t *stderrTail) Summary() string {
+	t.mu.Lock()
+	text := string(t.tail)
+	t.mu.Unlock()
+	text = ansiEscape.ReplaceAllString(text, "")
+	lines := []string{}
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) > 3 {
+		lines = lines[len(lines)-3:]
+	}
+	summary := strings.Join(lines, " ")
+	if runes := []rune(summary); len(runes) > 600 {
+		summary = "…" + string(runes[len(runes)-599:])
+	}
+	return summary
+}
+
+var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)`)
 
 func (t *nativeRPCTransport) handleControlRequest(request agent.ControlSocketRequest) {
 	if !t.ready || t.stopping || t.shutdownPending {

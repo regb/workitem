@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -327,5 +328,38 @@ done
 		if event.Type == agent.EventCommandAccepted && event.CommandID == "command-abort" && event.ReasonCode != agent.ReasonAbortAccepted {
 			t.Fatalf("abort published as work: %+v", event)
 		}
+	}
+}
+
+func TestNativeRPCTransportSaysWhyPiStoppedBeforeReady(t *testing.T) {
+	dir := testutil.ShortTempDir(t)
+	fakePi := filepath.Join(dir, "fake-pi")
+	testutil.WriteScript(t, fakePi, `read -r line
+printf 'starting\n' >&2
+printf '\033[31mError: Model "gpt" is ambiguous across providers\033[0m\n' >&2
+printf 'No matching provider is authenticated.\n' >&2
+exit 1
+`)
+	events := recordEvents(t, filepath.Join(dir, "events.sock"))
+	err := runNativeRPC(context.Background(), fakePi, nil, os.Environ(), ExecSpec{
+		CWD: dir, WorkItemID: "01K00000000000000000000000", RuntimeID: "rpc-test",
+		ControlSocketPath: filepath.Join(dir, "control.sock"), EventSocketPath: events.path, LogPath: filepath.Join(dir, "runtime.log"),
+	})
+	want := `Pi stopped before becoming ready: starting Error: Model "gpt" is ambiguous across providers No matching provider is authenticated.`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("error = %v, want it to contain %q", err, want)
+	}
+	if log, _ := os.ReadFile(filepath.Join(dir, "runtime.log")); !strings.Contains(string(log), "No matching provider") {
+		t.Fatalf("log lost Pi's error output: %q", log)
+	}
+}
+
+func TestStderrTailKeepsTheLastLines(t *testing.T) {
+	var tail stderrTail
+	for i := 0; i < 2000; i++ {
+		fmt.Fprintf(&tail, "line %d\n", i)
+	}
+	if got := tail.Summary(); got != "line 1997 line 1998 line 1999" {
+		t.Fatalf("summary = %q", got)
 	}
 }
