@@ -26,7 +26,9 @@ func transcriptUsage() []string {
 		assistant(4, "msg_3", "req_3", "claude-opus-4-8", `{"input_tokens":5,"output_tokens":6}`),
 		assistant(5, "msg_4", "", syntheticModel, `{"input_tokens":0,"output_tokens":0}`),
 		`{"type":"system","subtype":"compact_boundary","uuid":"c1","timestamp":"2026-12-01T10:00:06Z","compactMetadata":{"preTokens":1}}`,
-		strings.Replace(assistant(7, "msg_5", "req_5", "claude-haiku-5-5", `{"input_tokens":1,"output_tokens":1}`), `"type":"assistant"`, `"type":"assistant","isSidechain":true`, 1),
+		strings.Replace(assistant(7, "msg_5", "req_5", "claude-haiku-5-5", `{"input_tokens":1,"output_tokens":1}`), `"type":"assistant"`, `"type":"assistant","parentUuid":"a1","isSidechain":true`, 1),
+		// The launching message, copied to a subagent's transcript.
+		strings.Replace(assistant(8, "msg_1", "req_1", "claude-opus-5-5", fmt.Sprintf(full, 50, "standard")), `"type":"assistant"`, `"type":"assistant","parentUuid":null,"isSidechain":true`, 1),
 	}
 }
 

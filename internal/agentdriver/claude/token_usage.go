@@ -8,12 +8,13 @@ import (
 )
 
 // usageSupport declares what usage a transcript holds. Claude writes no
-// usage for the request that summarizes a conversation, and keeps each
-// subagent's requests in a file of its own.
+// usage for the request that summarizes a conversation, nor for helper
+// requests of its own, such as naming the session, and keeps each subagent's
+// requests in a file of its own.
 func usageSupport() *protocol.UsageSupport {
 	return &protocol.UsageSupport{
 		Coverage:      protocol.UsageCoveragePartial,
-		Note:          "Claude does not record the tokens of compaction requests",
+		Note:          "Claude does not record the tokens of compaction requests, nor those of the small requests it makes in the background",
 		Files:         "{name}/subagents/agent-*.jsonl",
 		Conversations: "sessions/claude/*.jsonl",
 	}
@@ -31,6 +32,7 @@ func usageRecord(line uint64, data []byte) (protocol.UsageRecord, bool) {
 		Type      string    `json:"type"`
 		Subtype   string    `json:"subtype"`
 		UUID      string    `json:"uuid"`
+		Parent    *string   `json:"parentUuid"`
 		Timestamp time.Time `json:"timestamp"`
 		Sidechain bool      `json:"isSidechain"`
 		RequestID string    `json:"requestId"`
@@ -63,6 +65,12 @@ func usageRecord(line uint64, data []byte) (protocol.UsageRecord, bool) {
 	}
 	usage := entry.Message.Usage
 	if entry.Type != "assistant" || usage == nil || entry.Message.Model == syntheticModel {
+		return protocol.UsageRecord{}, false
+	}
+	// A subagent that continues its parent's context begins with a copy of
+	// the message that launched it, which its parent's file holds too. Any
+	// other reply follows something.
+	if entry.Sidechain && entry.Parent == nil {
 		return protocol.UsageRecord{}, false
 	}
 	record := protocol.UsageRecord{
