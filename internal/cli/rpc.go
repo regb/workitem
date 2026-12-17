@@ -313,6 +313,8 @@ func Run(ctx context.Context, args []string, cfg Config) int {
 		} else {
 			err = usageErr{errors.New("the usage plugin, which shows subscriptions' quotas, is not enabled; wi usage item, stats, prices and rebuild are about tokens")}
 		}
+	case "web":
+		err = runWeb(ctx, args[1:], cfg, jsonOut)
 	case "plugin":
 		if len(args) > 1 && args[1] == "list" {
 			value, e := cfg.API.System.ListPlugins(ctx, rpcRequest(cfg, &v1.ListPluginsRequest{}))
