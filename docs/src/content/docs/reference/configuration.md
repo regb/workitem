@@ -189,7 +189,7 @@ The daemon checks schema permissions and a settings revision on each mutation, d
 
 Commands do not load `.envrc` files: `WI_LIST_LABELS` and `WI_ITEM_DEFAULT_LABELS` come only from the command's own environment.
 
-Checked-in `.config/wi.toml` cannot configure plugins or enable executables. It may declare a setup command under `[workspace.setup] run`, which runs only once the operator enables it, as described below. The former `[direnv] auto_trust_repositories` path allowlist and `[repositories.ID...]` user-config tables are rejected with actionable errors. Copy any intended overrides aside, remove those tables, then apply them explicitly using `wi repo settings set`. Wi does not infer or migrate approvals from files or paths.
+Checked-in `.config/wi.toml` cannot configure plugins or enable executables. It may declare a setup command under `[workspace.setup] run`, which runs only once the operator enables it, as described below, and the checkout paths a warm slot keeps for the next item under `[workspace] keep` (see below). The former `[direnv] auto_trust_repositories` path allowlist and `[repositories.ID...]` user-config tables are rejected with actionable errors. Copy any intended overrides aside, remove those tables, then apply them explicitly using `wi repo settings set`. Wi does not infer or migrate approvals from files or paths.
 
 ## Workspace setup
 
@@ -201,6 +201,22 @@ Two more bundled plugins set up each new checkout claim before its agent starts;
 - `plugins.setup.timeout_seconds`: how long setup may take, 600 by default.
 
 All are repository-scoped, so set them with `wi repo settings set NAME plugins.setup.run '...'`.
+
+## Kept paths
+
+When a slot another item used is claimed again, Wi cleans its checkout: it moves to the item's branch, resets it, and removes everything Git does not track, ignored files included (`git clean -ffdx`). The repository lists what survives in its checked-in `.config/wi.toml`, under the `[workspace]` table:
+
+```toml
+[workspace]
+keep = ["node_modules"]
+```
+
+- Read from the repository's integration branch in its owned store, never from a slot or an item's branch.
+- Each entry is a plain path relative to the checkout root, such as `node_modules` or `web/node_modules`: no wildcards (`*`, `?`, `[`), no `!`, `#` or `\`, no leading or trailing space, no `.` or `..` component, nothing named `.git`. A trailing `/` is ignored and duplicates are dropped. At most 64 entries.
+- An invalid list makes the file invalid: a warm slot is not claimed until it is fixed.
+- Without the key, nothing untracked survives.
+
+See [Reusing a slot](../../concepts/workspaces/#reusing-a-slot).
 
 ## Initial agent message
 

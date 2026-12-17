@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"fmt"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 	"strings"
 	"time"
@@ -28,6 +29,9 @@ type Git interface {
 	Switch(context.Context, string, string, string, bool) error
 	CommitAll(context.Context, string, string) (string, error)
 	CommitAllExcept(context.Context, string, string, []string) (string, error)
+	// CleanCheckout resets a checkout to its HEAD and removes what Git
+	// does not track but the keep paths; it returns what it removed.
+	CleanCheckout(context.Context, string, []string) ([]string, error)
 }
 
 type Tmux interface {
@@ -51,6 +55,26 @@ type Service struct {
 	now                   func() time.Time
 	clone                 CloneOptions
 	slotMounts            SlotMounts
+	keepPaths             KeepPaths
+}
+
+// KeepPaths returns the checkout paths a repository keeps when a warm slot
+// is cleaned for an item of it: its checked-in list, validated.
+type KeepPaths func(ctx context.Context, m model.Manifest) ([]string, error)
+
+// WithKeepPaths supplies the keep lists of repositories.
+func (s *Service) WithKeepPaths(keep KeepPaths) *Service { s.keepPaths = keep; return s }
+
+// keep reads the item's repository's keep list.
+func (s *Service) keep(ctx context.Context, m model.Manifest) ([]string, error) {
+	if s.keepPaths == nil {
+		return nil, nil
+	}
+	keep, err := s.keepPaths(ctx, m)
+	if err != nil {
+		return nil, fmt.Errorf("read the repository's keep list: %w", err)
+	}
+	return keep, nil
 }
 
 // SlotMounts are the host directories an item's relayed slot mounts besides

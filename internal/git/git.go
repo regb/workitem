@@ -585,3 +585,40 @@ func (c Client) output(ctx context.Context, dir string, args ...string) (string,
 	}
 	return b, nil
 }
+
+// CleanCheckout makes a checkout its HEAD's tree: it resets the index and
+// the work tree, then removes everything Git does not track, ignored files
+// included, but the keep paths (plain paths relative to the checkout,
+// already validated). It returns what it removed, as Git names it: a
+// directory once, with a trailing slash.
+func (c Client) CleanCheckout(ctx context.Context, dir string, keep []string) ([]string, error) {
+	if _, err := c.output(ctx, dir, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "reset", "-q", "--hard"); err != nil {
+		return nil, err
+	}
+	out, err := c.output(ctx, dir, CleanArgs(keep)...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCleanOutput(out), nil
+}
+
+// CleanArgs are the arguments of the git clean that removes what a checkout
+// does not track but the keep paths, each anchored at the checkout root.
+func CleanArgs(keep []string) []string {
+	args := []string{"-c", "core.quotePath=false", "clean", "-ffdx"}
+	for _, p := range keep {
+		args = append(args, "-e", "/"+p)
+	}
+	return args
+}
+
+// ParseCleanOutput reads the paths git clean reports removing.
+func ParseCleanOutput(out string) []string {
+	removed := []string{}
+	for _, line := range strings.Split(out, "\n") {
+		if p, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), "Removing "); ok && p != "" {
+			removed = append(removed, p)
+		}
+	}
+	return removed
+}

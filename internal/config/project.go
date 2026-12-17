@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -64,5 +65,56 @@ func ReadProject(reader io.Reader) (ProjectConfig, []string, error) {
 	if command := cfg.Workspace.Setup.Run; len(command) > 4096 || strings.ContainsRune(command, 0) {
 		return cfg, nil, fmt.Errorf("project workspace.setup.run must be text of at most 4096 bytes")
 	}
+	keep, err := NormalizeKeep(cfg.Workspace.Keep)
+	if err != nil {
+		return cfg, nil, fmt.Errorf("project workspace.keep: %w", err)
+	}
+	cfg.Workspace.Keep = keep
 	return cfg, nil, nil
+}
+
+// MaxKeepPaths bounds a repository's keep list.
+const MaxKeepPaths = 64
+
+// NormalizeKeep checks a keep list: plain relative paths inside the
+// checkout, without wildcards, outside its Git directory. A trailing slash
+// is dropped. Duplicates are removed; the order is kept.
+func NormalizeKeep(paths []string) ([]string, error) {
+	if len(paths) > MaxKeepPaths {
+		return nil, fmt.Errorf("at most %d paths", MaxKeepPaths)
+	}
+	out := []string{}
+	seen := map[string]bool{}
+	for _, raw := range paths {
+		p := strings.TrimSuffix(raw, "/")
+		if err := validKeepPath(p); err != nil {
+			return nil, fmt.Errorf("%q: %w", raw, err)
+		}
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func validKeepPath(p string) error {
+	switch {
+	case p == "" || len(p) > 1024:
+		return fmt.Errorf("must be a path of 1 to 1024 bytes")
+	case strings.HasPrefix(p, "/"):
+		return fmt.Errorf("must be relative to the checkout")
+	case path.Clean(p) != p || p == "." || !filepath.IsLocal(p):
+		return fmt.Errorf("must be a clean path inside the checkout")
+	case strings.ContainsAny(p, "*?[]\\!#\x00\n\r\t"):
+		return fmt.Errorf("must name a path, without wildcards, escapes or control characters")
+	case strings.TrimSpace(p) != p:
+		return fmt.Errorf("must not start or end with a space")
+	}
+	for _, part := range strings.Split(p, "/") {
+		if strings.EqualFold(part, ".git") {
+			return fmt.Errorf("must not name Git's own directory")
+		}
+	}
+	return nil
 }

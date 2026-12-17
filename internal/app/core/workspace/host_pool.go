@@ -19,10 +19,11 @@ type hostPool struct {
 	store   Store
 	git     Git
 	prepare PrepareCheckout
+	keep    func(context.Context, model.Manifest) ([]string, error)
 }
 
 func (s *Service) hostPool() *hostPool {
-	return &hostPool{store: s.store, git: s.git, prepare: s.prepare}
+	return &hostPool{store: s.store, git: s.git, prepare: s.prepare, keep: s.keep}
 }
 func (s *Service) ensureCheckoutBranch(ctx context.Context, m model.Manifest) error {
 	if IsClone(m) {
@@ -45,6 +46,16 @@ type slotAssignment struct {
 	Manifest model.Manifest
 	Source   string
 	Warnings []string
+}
+
+// reuseWarning reports what claiming a warm slot removed, if anything.
+func reuseWarning(m model.Manifest, slot string) []string {
+	if c := m.Checkout.Claim; c != nil {
+		if summary := c.Reuse.Summary(slot); summary != "" {
+			return []string{summary}
+		}
+	}
+	return nil
 }
 
 type CheckoutRelease struct {
@@ -78,6 +89,8 @@ func (s *hostPool) assignSlot(ctx context.Context, m model.Manifest) (slotAssign
 		return slotAssignment{}, err
 	}
 	warnings := []string{}
+	var keep []string
+	keepRead := false
 	for _, slot := range slots {
 		if assigned[slot.Path] {
 			continue
@@ -91,12 +104,32 @@ func (s *hostPool) assignSlot(ctx context.Context, m model.Manifest) (slotAssign
 			warnings = append(warnings, "slot "+filepath.Base(slot.Path)+" is dirty; skipped")
 			continue
 		}
+		// A warm slot serves the item only once cleaned: its checkout
+		// on the item's branch, holding nothing untracked but the paths
+		// the repository keeps.
+		if !keepRead {
+			if keep, err = s.keep(ctx, m); err != nil {
+				return slotAssignment{}, err
+			}
+			keepRead = true
+		}
 		source, err := s.switchExistingSlot(ctx, m, slot.Path, branch, startPoint)
 		if err != nil {
 			warnings = append(warnings, "slot "+filepath.Base(slot.Path)+" could not be assigned: "+err.Error())
 			continue
 		}
-		return s.finishSlotAssignment(ctx, m, slot.Path, branch, source, warnings, true)
+		removed, err := s.git.CleanCheckout(ctx, slot.Path, keep)
+		if err != nil {
+			warnings = append(warnings, "slot "+filepath.Base(slot.Path)+" could not be cleaned: "+err.Error())
+			continue
+		}
+		reuse := model.NewSlotReuse(removed, keep)
+		assigned, err := s.finishSlotAssignment(ctx, m, slot.Path, branch, source, warnings, true)
+		if err == nil {
+			assigned.Manifest.Checkout.Claim.Reuse = reuse
+			assigned.Warnings = append(assigned.Warnings, reuseWarning(assigned.Manifest, filepath.Base(slot.Path))...)
+		}
+		return assigned, err
 	}
 
 	path := filepath.Join(slotsRoot, fmt.Sprintf("slot-%04d", maxIndex+1))

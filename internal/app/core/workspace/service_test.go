@@ -24,6 +24,10 @@ func (fakeGit) CommitAllExcept(context.Context, string, string, []string) (strin
 	return "", nil
 }
 
+func (fakeGit) CleanCheckout(context.Context, string, []string) ([]string, error) {
+	return nil, nil
+}
+
 type recordingStore struct {
 	saved  model.Manifest
 	events []model.Event

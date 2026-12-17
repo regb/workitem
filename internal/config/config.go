@@ -91,6 +91,10 @@ type ProjectConfig struct {
 // nothing: the operator enables it with plugins.setup.trust.
 type ProjectWorkspaceConfig struct {
 	Setup ProjectSetupConfig `json:"setup"`
+	// Keep lists the checkout paths, relative to its root, that survive
+	// when a warm slot is cleaned for another item: everything else Git
+	// does not track is removed.
+	Keep []string `json:"keep,omitempty"`
 }
 type ProjectSetupConfig struct {
 	Run string `json:"run,omitempty"`

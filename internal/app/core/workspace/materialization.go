@@ -132,7 +132,11 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 	if err := s.store.SaveManifest(ctx, m); err != nil {
 		return CheckoutCreateResult{}, err
 	}
-	if err := s.store.AppendEvent(ctx, m.ID, model.NewEvent(now, "checkout.assigned", "wi", map[string]any{"claim_id": m.Checkout.Claim.ID, "claim_generation": m.Checkout.Claim.Generation, "executor": m.Checkout.Claim.Executor, "path": s.slot(m).Path(), "source": assigned.Source, "branch": m.Checkout.Specification.Branch})); err != nil {
+	assignedEvent := map[string]any{"claim_id": m.Checkout.Claim.ID, "claim_generation": m.Checkout.Claim.Generation, "executor": m.Checkout.Claim.Executor, "path": s.slot(m).Path(), "source": assigned.Source, "branch": m.Checkout.Specification.Branch}
+	if reuse := m.Checkout.Claim.Reuse; reuse != nil {
+		assignedEvent["reused"], assignedEvent["removed_count"] = true, reuse.RemovedCount
+	}
+	if err := s.store.AppendEvent(ctx, m.ID, model.NewEvent(now, "checkout.assigned", "wi", assignedEvent)); err != nil {
 		warnings = append(warnings, "could not append checkout.assigned event: "+err.Error())
 	}
 	return CheckoutCreateResult{WorkItemID: m.ID, Checkout: m.Checkout, Source: assigned.Source, Manifest: m, Warnings: warnings}, nil

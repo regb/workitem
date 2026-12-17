@@ -221,6 +221,10 @@ func (f *fakeGit) CommitAllExcept(ctx context.Context, dir, message string, excl
 	return f.CommitAll(ctx, dir, message)
 }
 
+func (f *fakeGit) CleanCheckout(context.Context, string, []string) ([]string, error) {
+	return nil, nil
+}
+
 func (f *fakeGit) CommitAll(ctx context.Context, dir, message string) (string, error) {
 	f.commits = append(f.commits, dir)
 	f.status = ""

@@ -36,7 +36,24 @@ wi workspace release add-pagination
 
 Release refuses while the item's agent runs in the checkout. It also requires the recorded implementation branch and a clean worktree. The slot directory is retained for reuse, and the task branch survives release.
 
-A reused slot keeps its untracked and ignored files, such as `node_modules` or build caches, so it starts warm. A setup command that wants a fresh slot can run `git clean` itself.
+### Reusing a slot
+
+A released slot stays warm for the next item of the same repository. Each claim of a warm slot cleans its checkout first: it moves to the item's branch, runs `git reset --hard`, then `git clean -ffdx`, which removes everything Git does not track, ignored files included, except the paths the repository keeps. Nothing untracked of the previous item survives unless the repository lists it.
+
+A repository names the paths to keep in its checked-in `.config/wi.toml`, under the `[workspace]` table, not at the top level:
+
+```toml
+[workspace]
+keep = ["node_modules", ".direnv"]
+```
+
+Wi reads this file from the repository's integration branch in its owned store, never from the slot or the item's branch, so an item cannot widen what survives for the next one. Each entry is a plain path relative to the checkout root: no wildcards, no `..`, nothing inside `.git`, at most 64 entries. A trailing `/` is ignored. A list that breaks these rules is refused, and so is the claim of a warm slot, until the file is fixed. A repository without the file keeps nothing.
+
+The claim reports what it removed: a warning on the claim (`wi workspace ensure`, `wi start`), a line at the top of the setup log, the claim's `reuse` field in the API, and `Reused slot:` in `wi show`. Repository files and the setup command then run as for a new slot, with `WI_SLOT_REUSED=1`.
+
+This changed: before, a reused worktree kept its untracked and ignored files, so a `node_modules` or `target` directory survived by accident. List what a repository relies on in `keep`, or let setup rebuild it.
+
+Cleaning touches only the checkout. What a tool keeps outside it (in the home directory or a cache such as `~/.cache`) serves every item that uses the slot, as on your own machine.
 
 ## Placements
 

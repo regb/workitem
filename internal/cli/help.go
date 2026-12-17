@@ -762,7 +762,7 @@ var helpDocs = map[string]helpDoc{
 	"workspace release": {
 		Summary:     "Release a clean repository worktree",
 		Usage:       []string{"wi workspace release [--item <selector>] [item]"},
-		Description: []string{"Releases only the workspace claim. Managed slots are retained for reuse. Active agent runtimes and terminal sessions must be stopped explicitly first."},
+		Description: []string{"Releases only the workspace claim. Managed slots are retained for reuse: the next claim of a slot moves it to its item's branch and removes everything Git does not track, ignored files included, but the paths listed under [workspace] keep in the repository's .config/wi.toml on its integration branch, and reports what it removed. Active agent runtimes and terminal sessions must be stopped explicitly first."},
 		Options:     []helpOption{{"--item <selector>", "Select an item explicitly."}},
 	},
 	"terminal": {

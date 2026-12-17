@@ -208,6 +208,45 @@ type WorkspaceClaim struct {
 	RepositoryKey string     `json:"repository_key,omitempty"`
 	Slot          string     `json:"slot,omitempty"`
 	Path          string     `json:"path"`
+	// Reuse says what claiming a warm slot removed from it. It is absent
+	// for a new slot.
+	Reuse *SlotReuse `json:"reuse,omitempty"`
+}
+
+// SlotReuse is what cleaning a warm slot for a new claim did: the untracked
+// paths of its checkout it removed (the first MaxReportedRemovals of them;
+// RemovedCount counts them all) and the keep paths it spared.
+type SlotReuse struct {
+	Removed      []string `json:"removed,omitempty"`
+	RemovedCount int      `json:"removed_count,omitempty"`
+	Kept         []string `json:"kept,omitempty"`
+}
+
+// MaxReportedRemovals bounds the removed paths a claim records.
+const MaxReportedRemovals = 50
+
+// NewSlotReuse records a cleaning that removed removed and spared keep.
+func NewSlotReuse(removed, keep []string) *SlotReuse {
+	r := &SlotReuse{RemovedCount: len(removed), Kept: append([]string(nil), keep...)}
+	r.Removed = append([]string(nil), removed[:min(len(removed), MaxReportedRemovals)]...)
+	return r
+}
+
+// Summary says what the cleaning removed, for logs and warnings; empty when
+// it removed nothing.
+func (r *SlotReuse) Summary(slot string) string {
+	if r == nil || r.RemovedCount == 0 {
+		return ""
+	}
+	listed := strings.Join(r.Removed, ", ")
+	if more := r.RemovedCount - len(r.Removed); more > 0 {
+		listed += fmt.Sprintf(" and %d more", more)
+	}
+	kept := "nothing was kept: list paths to keep under [workspace] keep in the repository's .config/wi.toml"
+	if len(r.Kept) > 0 {
+		kept = "kept " + strings.Join(r.Kept, ", ")
+	}
+	return fmt.Sprintf("reused slot %s: removed untracked %s; %s", slot, listed, kept)
 }
 
 // UnmarshalJSON rejects obsolete flat records rather than silently dropping

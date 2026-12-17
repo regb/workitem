@@ -95,6 +95,15 @@ func (a *App) SetupWorkspace(ctx context.Context, opts ResolveOptions, rerun boo
 	return result, err
 }
 
+// claimSlotName names a claim's slot for people: its worktree slot, or its
+// driver's slot.
+func claimSlotName(c model.WorkspaceClaim) string {
+	if c.Placement != nil && c.Placement.Driver != "host" && c.Placement.SlotID != "" {
+		return c.Placement.SlotID
+	}
+	return c.Slot
+}
+
 // ensureWorkspaceSetup keeps an agent from starting on a claim whose setup
 // has not succeeded, running it now if needed.
 func (a *App) ensureWorkspaceSetup(ctx context.Context, m model.Manifest) ([]string, error) {
@@ -144,6 +153,13 @@ func (a *App) setupClaim(ctx context.Context, m model.Manifest, rerun bool) (Set
 	}
 	defer log.Close()
 	fmt.Fprintf(log, "== setup of %s in %s at %s\n", m.ID, slot.Path(), now.Format(time.RFC3339))
+	if claim.Reuse != nil {
+		summary := claim.Reuse.Summary(claimSlotName(*claim))
+		if summary == "" {
+			summary = "reused slot " + claimSlotName(*claim) + ": its checkout held nothing untracked to remove"
+		}
+		fmt.Fprintf(log, "== %s\n", summary)
+	}
 	warnings, setupErr := a.runSetupHooks(ctx, m, *claim, io.Writer(log))
 	finished := a.Clock.Now().UTC()
 	run.FinishedAt, run.Warnings, run.Status = &finished, warnings, SetupSucceeded
@@ -195,7 +211,7 @@ func (a *App) runSetupHooks(ctx context.Context, m model.Manifest, claim model.W
 		return warnings, err
 	}
 	maps.Copy(env, values)
-	reused := false
+	reused := claim.Reuse != nil
 	if previous, err := slot.SetupClaim(ctx); err == nil && previous != claim.ID {
 		reused = true
 	}

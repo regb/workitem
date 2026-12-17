@@ -279,6 +279,13 @@ func renderItem(w io.Writer, item *v1.Item, description string) error {
 			fmt.Fprintln(w, "Checkout: absent")
 		} else {
 			fmt.Fprintln(w, "Checkout: present\nCheckout path:", checkout.Claim.Path)
+			if reuse := checkout.Claim.Reuse; reuse != nil {
+				line := fmt.Sprintf("Reused slot: removed %d untracked paths", reuse.RemovedCount)
+				if len(reuse.Kept) > 0 {
+					line += ", kept " + strings.Join(reuse.Kept, ", ")
+				}
+				fmt.Fprintln(w, line)
+			}
 		}
 	}
 	if conversation := item.Conversation; conversation != nil {

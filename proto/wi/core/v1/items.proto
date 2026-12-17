@@ -210,6 +210,21 @@ message WorkspaceClaim {
   // host_path is empty when the checkout is not on the daemon host.
   string host_path = 5;
   Placement placement = 6;
+  // reuse is set when the claim took a warm slot another claim used
+  // before: what cleaning its checkout removed and kept.
+  SlotReuse reuse = 7;
+}
+
+// SlotReuse is what cleaning a warm slot's checkout for a new claim did.
+// Everything untracked is removed but the paths the repository keeps
+// ([workspace] keep in its .config/wi.toml on the integration branch).
+message SlotReuse {
+  // removed lists the first removed paths, as Git names them: a directory
+  // once, with a trailing slash. removed_count counts them all.
+  repeated string removed = 1;
+  uint32 removed_count = 2;
+  // kept lists the repository's keep paths.
+  repeated string kept = 3;
 }
 
 // ConversationRef identifies the item's primary agent conversation. Its
