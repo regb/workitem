@@ -1,32 +1,36 @@
 # wi
 
-> Short-lived development tasks with durable local records. Give each item one bounded objective, review the result, and archive it; file independent follow-ups separately.
+> Work items for AI-assisted development. One item is one bounded task and the single record of its issue, its change (a branch in a managed checkout), its agent conversation and its review. Items delegate to other items, and each agent acts as its item under explicit access levels.
 
 ## Start here
 
-- [Overview](https://regb.github.io/workitem/): What wi is and the basic workflow.
-- [Quick start](https://regb.github.io/workitem/getting-started/quick-start/): Create, start, merge, and archive an item.
-- [Work items](https://regb.github.io/workitem/concepts/work-items/): Task scope, completion criteria, and retained history.
-- [Lifecycle](https://regb.github.io/workitem/concepts/lifecycle/): Backlog, working, waiting, and archived.
+- [Overview](https://regb.github.io/workitem/): What wi is and why the item is one record.
+- [Quick start](https://regb.github.io/workitem/getting-started/quick-start/): Create, start, merge, and close an item.
+- [Work items](https://regb.github.io/workitem/concepts/work-items/): What an item holds, task scope, and retained history.
+- [Lifecycle](https://regb.github.io/workitem/concepts/lifecycle/): Backlog, active and closed, and waiting through blockers.
 
 ## Concepts
 
 - [Repositories](https://regb.github.io/workitem/concepts/repositories/): Independent bare stores, repository names, and starting commits.
-- [Workspaces](https://regb.github.io/workitem/concepts/workspaces/): Managed slots, claims, and persistent task branches.
-- [Agents and conversations](https://regb.github.io/workitem/concepts/agents/): Durable conversations, TUI, and headless runtimes.
+- [Workspaces](https://regb.github.io/workitem/concepts/workspaces/): Managed checkouts, claims, placements, and persistent task branches.
+- [Agents and conversations](https://regb.github.io/workitem/concepts/agents/): Durable conversations, TUI and headless modes, control.
 - [Attention](https://regb.github.io/workitem/concepts/attention/): How wi ranks work that needs a human.
+- [Ownership and access](https://regb.github.io/workitem/concepts/access/): Delegations, notices, messages between agents, access levels and grants.
 
 ## Workflows
 
-- [Everyday workflow](https://regb.github.io/workitem/guides/everyday-workflow/): Capture, supervise, integrate, and archive work.
-- [Delegate work](https://regb.github.io/workitem/guides/delegation/): Descriptions, startup messages, and unattached TUI or headless agents.
-- [Review agent work](https://regb.github.io/workitem/guides/review-and-follow-up/): Inspect changes and send corrections.
+- [Everyday workflow](https://regb.github.io/workitem/guides/everyday-workflow/): Capture, supervise, merge, and close work.
+- [Delegate work](https://regb.github.io/workitem/guides/delegation/): Descriptions, startup messages, and delegations that merge into their parent.
+- [Review agent work](https://regb.github.io/workitem/guides/review-and-follow-up/): Revisions, comments, verdicts, and corrections.
+- [Merge completed work](https://regb.github.io/workitem/guides/merging/): Merge requests, upstreams, and required approvals.
 - [Use tmux](https://regb.github.io/workitem/guides/tmux/): Navigation bindings and prompt-only creation popup.
-- [Merge completed work](https://regb.github.io/workitem/guides/merging/): Fast-forward a local target, rebasing when needed.
+- [Write prompt templates](https://regb.github.io/workitem/guides/prompt-templates/): Reusable prompts with inputs and defaults.
+- [Schedule recurring work](https://regb.github.io/workitem/guides/schedules/): Start items on a cron schedule or once.
 
 ## Reference
 
 - [Command map](https://regb.github.io/workitem/reference/commands/): Commands grouped by responsibility.
 - [Configuration](https://regb.github.io/workitem/reference/configuration/): Config files and environment variables.
+- [Daemon API](https://regb.github.io/workitem/reference/api/): The wi.core.v1 API, credentials, and conventions.
 - [Data and diagnostics](https://regb.github.io/workitem/reference/data-and-diagnostics/): Durable data, paths, and daemon diagnostics.
 - [Troubleshooting](https://regb.github.io/workitem/reference/troubleshooting/): Common startup, runtime, workspace, and cleanup failures.

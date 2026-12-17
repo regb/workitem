@@ -1,39 +1,26 @@
 # WorkItem
 
-`wi` is a human-first, productivity-oriented command-line utility for organizing your work items.
+`wi` runs AI-assisted development as work items. A work item is one bounded task and the single record of everything that task needs:
 
-A work item records a title, task description, repository, lifecycle, and history. When work starts, Wi can materialize:
-
-- a managed Git worktree from an independent registered repository
-- a selected coding agent and durable primary conversation
-- a tmux session for TUI access, or a tmux-independent headless runtime
-
-`wi` automatically tracks which work items need your attention and provides fast switching to actionable ones.
+- **the issue**: title, description, labels, state, notes and history;
+- **the change**: its own branch, from a recorded commit, in a managed Git checkout;
+- **the conversation**: the coding agent working on it, resumable across restarts;
+- **the review**: captured revisions, comment threads, verdicts, the merge request and the merge.
 
 ## Why wi?
 
-Working directly in the terminal through tools like tmux, Vim, and general Unix
-utilities is an incredibly productive way to get things done. Many people,
-including myself, try to work exclusively in that environment for most
-day-to-day tasks. When we are forced to leave the terminal, we feel the
-productivity hit.
+Agents make work cheap to start and hard to keep track of. Ten tasks in flight are ten agent sessions, ten branches and ten review states, usually spread over an issue tracker, hand-made worktrees, terminals and a code review tool, with the links between them in your head.
 
-One typical reason to consult an external system is task management. Whether it
-is GitHub Issues, Jira, Todoist, or another way to organize work, `wi` attempts
-to unify task management with a native terminal experience built on tmux.
+Most agent tools organize this around the session: a chat with a checkout attached. `wi` organizes it around the task, and keeps the issue, the change and the review in one place:
 
-This context switching has always existed, but programmers have generally been
-able to focus on a few large tasks and keep the active work in their heads.
-Agentic engineering takes the need for context switching to a new level. `wi`
-provides a tmux-native way to track that work explicitly.
+- **Starting an issue starts the work.** The agent gets a checkout on the item's branch and reads the item's description. Nothing is copied between tools.
+- **A finished turn is a revision to review.** `wi` snapshots the checkout when the agent stops. You comment on that revision, and the agent that wrote it receives the review in the same conversation.
+- **The merge is recorded on the item**, with the revision that went in. Later, the item answers why a change exists: the task, the conversation that produced it, and the review it passed.
+- **`wi` tracks which item needs you**: an idle agent, a question, a merge to perform, an access request, a problem. Busy and waiting work stays out of the way.
 
-Many agentic development tools are growing in popularity, including the labs
-own applications such as Codex and Claude, as well as terminal-oriented options
-such as Herdr. They organize work around agent sessions and threads, often with
-isolated worktrees, but tend to redefine the wider development workflow rather
-than augment the terminal and tmux ecosystem. They also tend to use a simple
-one-session, one-context model. `wi` instead brings ideas from issue tracking
-and GTD directly into the terminal and unify them with agentic workflows.
+Items also work together. An item's agent can delegate to other items, which branch from its work, merge back into it and report to it, so one item can orchestrate many. This stays under control because an agent is never you: each acts as its item, with its own credential and explicit access levels. By default an agent asks for a merge and its owner performs it, and agents can run in a sandbox, container or VM that reaches only their own clone.
+
+Everything runs in one local daemon. The `wi` command, the tmux integration and the browser client (`wi web`) are clients of the same API, and the agents are the ones you already use: Pi, Claude Code, Codex or Antigravity, in their own terminal interface or headless.
 
 Read the [documentation](https://regb.github.io/workitem/) for installation,
 concepts, workflows, and command reference.
@@ -59,11 +46,11 @@ cd workitem
 scripts/install-local
 ```
 
-Register a repository, then create and start work from a task description:
-
 No setup command or configuration file is needed: the first `wi` command adds an
 agent profile for each coding agent it finds installed (Pi, Claude Code), Pi's
 as the default. See them with `wi agent profile list`.
+
+Register a repository, then create and start work from a task description:
 
 ```bash
 wi repo add project --from /path/to/git/repository
@@ -75,20 +62,17 @@ wi new --title "Add API retries" --repo project --desc-file task.md --start
 wi switch add-api-retries
 ```
 
-Supply `--title` or explicitly use `--untitled`, or create from a prompt template with `--prompt-template`, whose title is used or, when it has none, generated by the daemon; Wi derives the slug unless `--slug` is supplied. Omit both `--start` and `--prompt` to file backlog work only. With `--start`, a configurable message asks the agent to read the description using `wi show`. `--prompt` implies `--start` and supplies that message, never the description. Resume never sends a prompt.
+`--start` activates the item, gives it a checkout and an agent, and asks the agent to read the description with `wi show`. Without it, `wi new` only files backlog work. `--prompt TEXT` starts the agent with your own message instead.
 
-Registering a repository authorizes project-local agent resources in its verified managed worktrees. Pi receives per-launch project approval; direnv `.envrc` approval remains separate.
+Registering a repository authorizes its project-local agent resources in its managed worktrees; register only repositories whose code you are willing to run. See [Repositories](https://regb.github.io/workitem/concepts/repositories/) and the [Quick start](https://regb.github.io/workitem/getting-started/quick-start/).
 
-Inside a Wi item, repository selection is implicit. Outside one, pass a registered `--repo NAME`. External source checkouts are onboarding inputs, not ongoing dependencies. See [Repositories](https://regb.github.io/workitem/concepts/repositories/) and the [Quick start](https://regb.github.io/workitem/getting-started/quick-start/).
-
-Inspect, review, integrate, and close the work:
+Review, merge, and close the work:
 
 ```bash
-wi list
-wi show add-api-retries
-wi agent status add-api-retries
-wi workspace status add-api-retries
-wi merge --item add-api-retries main
+wi list                               # what needs you
+wi review diff --item add-api-retries # the agent's latest revision
+wi send --item add-api-retries "Also cover the final-timeout case."
+wi merge --item add-api-retries
 wi close add-api-retries
 ```
 
@@ -96,10 +80,10 @@ Use `wi help <command>` for current flags and safety rules.
 
 ## Requirements
 
-- Linux
+- Linux (the primary target) or macOS
 - Go 1.24 or newer
 - Git
-- [Pi](https://pi.dev) for the default packaged agent driver
+- A coding agent: [Pi](https://pi.dev) (the default), Claude Code, Codex, or Antigravity
 - tmux for interactive TUI runtimes
 - fzf 0.71+ for the optional `wi switch` picker
 

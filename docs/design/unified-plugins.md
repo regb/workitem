@@ -218,5 +218,5 @@ integration does not activate plugins, restart a daemon, or edit native conversa
 
 ## Related work
 
-- [Current direnv extraction and repository settings](../direnv-extension-design.md).
+- [Current direnv extraction and repository settings](direnv-plugin.md).
 - [Lifecycle, blockers, and controller design](lifecycle-blockers-control.md).

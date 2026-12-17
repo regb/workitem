@@ -22,7 +22,18 @@ With `--rebase` there is no squash message: commit leftover work yourself first,
 
 A running agent turn or capture must finish before merging. The item's own agent may merge from inside its turn. An idle agent may stay online.
 
-Merging requires write on the resolved target, and on the source item one of: being its own agent, its outstanding merge request for that revision and target, or write on it. A branch belonging to an item is checked as that item, even when named through `--target`. No agent has write on an integration branch unless granted, so an item's agent requests the merge (`wi merge --request`) and its owner merges it: an owner agent with `wi merge`, you with the Merge button on the item's page or `wi merge --item`. Merging into another item's branch needs write on that item. See [Agent authority](../delegation/#agent-authority) for the access ladder and grant commands.
+Merging requires write on the resolved target, and on the source item one of: being its own agent, its outstanding merge request for that revision and target, or write on it. A branch belonging to an item is checked as that item, even when named through `--target`. No agent has write on an integration branch unless granted, so an item's agent requests the merge (`wi merge --request`) and its owner merges it: an owner agent with `wi merge`, you with the Merge button on the item's page or `wi merge --item`. Merging into another item's branch needs write on that item. See [Ownership and access](../../concepts/access/#access-levels) for the access ladder and grant commands.
+
+## Request a merge
+
+```bash
+wi merge --request --message "Add bounded retries to the API client"
+wi merge --withdraw
+```
+
+An agent that may not write to its target finishes by requesting the merge. The request names a revision of the current work and records the target, the proposed message and the mode. The owner then merges that request: an owning agent is told once the requesting turn settles, and an item you own is listed as ready to merge. A plain `wi merge` uses the outstanding request's revision, target, message and mode.
+
+A request stops counting when it is **outdated**, because the checkout changed since its revision, or **conflicting**, because its revision no longer integrates into the target. Wi tests outstanding requests again whenever their target moves, and tells the item's agent of a conflict. Request again after updating the work.
 
 ## Choose the upstream
 
@@ -56,7 +67,7 @@ wi merge --item auth --approved
 wi merge --item auth --approved --by reviewer
 ```
 
-Approval applies to a captured revision: the item's outstanding request's, `--revision rN`, or else the merge's own capture. Since a capture with unchanged content names the latest revision rather than taking a new one, `wi merge --approved` right after a review approved `rN` checks and lands `rN`; any change since makes a new revision that lacks the approval. With `--revision rN`, the merge captures the checkout again and refuses unless its content is identical to rN's, then lands rN: approve the revision you reviewed and merge that one, whichever revision the merge request names. Verdicts carry to another revision only when it holds the same change rebased onto a newer base, as Gerrit copies votes across a trivial rebase; see [Verdicts across a rebase](../review-and-follow-up/#verdicts-across-a-rebase). Any other change needs approving again. The latest verdict from each reviewer counts. Requirements are checked under the same operation lock that records verdicts, through target publication.
+Verdicts never block an ordinary merge: approval is required only when the merger asks for it. Approval applies to a captured revision: the item's outstanding request's, `--revision rN`, or else the merge's own capture. Since a capture with unchanged content names the latest revision rather than taking a new one, `wi merge --approved` right after a review approved `rN` checks and lands `rN`; any change since makes a new revision that lacks the approval. With `--revision rN`, the merge captures the checkout again and refuses unless its content is identical to rN's, then lands rN: approve the revision you reviewed and merge that one, whichever revision the merge request names. Verdicts carry to another revision only when it holds the same change rebased onto a newer base, as Gerrit copies votes across a trivial rebase; see [Verdicts across a rebase](../review-and-follow-up/#verdicts-across-a-rebase). Any other change needs approving again. The latest verdict from each reviewer counts. Requirements are checked under the same operation lock that records verdicts, through target publication.
 
 Without `--by`, the author's own agent, its delegations, and reviewers controlled by its item-owner chain below the merger neither satisfy approval nor block with requests for changes. An independent item with message access, or a person, can approve. Labels do not establish independence.
 
@@ -71,6 +82,8 @@ The target branch must exist in the owned store. Wi refuses to advance the integ
 ## Failures and partial outcomes
 
 A merge that would conflict is refused before anything changes: no ref or checkout moves, and the error names the conflicting files and the target's commits since the item's merge base. The item's branch is then rebased in its checkout, usually by its agent, and the merge or request tried again. In a host worktree, `git rebase` onto the target branch (after `wi repo sync` for the integration branch); in a sandbox, container or VM slot, which has no remote, `git rebase origin/upstream`, which wi refreshes on the refusal; the next capture, commit or request exports the rebased branch. Wi has no command that rebases, and branches are not moved around it with Git. Target publication uses compare-and-swap, so a concurrent target change cannot be overwritten.
+
+If the merged change differs from the one that was reviewed, because the target moved in between, the merge succeeds with a warning. Unresolved threads and unpublished drafts also warn without blocking.
 
 Successful durable steps remain if a later step fails, including remote synchronization, source commits, or target publication. Inspect the reported partial outcome before retrying. `--json` returns the finished job with its integration result, warnings, or error. Review merge records retain the actual target ref, including a one-time explicit override.
 

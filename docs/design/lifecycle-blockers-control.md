@@ -129,26 +129,6 @@ Plugins are fully trusted operator code and use Wi’s normal CLI/API. There is
 no per-plugin permission broker. Jobs receive a fresh effective settings snapshot
 per repository, and static instruction inspection does not launch code.
 
-## Upgrading stored data
-
-Schema 7 replaces the former `working | waiting | archived` lifecycle in place
-on first daemon start, keeping a complete pre-upgrade snapshot next to the database
-(`wi.db.schema-N.bak`): `working` becomes `active`, `archived` becomes
-`closed`, and a `waiting` item becomes `active` with one external blocker
-named `waiting`; existing responses are marked read so the upgrade does not
-surface every waiting item at once. (Schema 6 was a short-lived intermediate
-format with free-form blocker reasons; schema 7 converts those to event
-names. Schema 8 renames stored repository overrides from `extensions.NAME` to
-`plugins.NAME`.) A daemon from before schema 6 rejects requests from newer clients, so
-the first upgrade needs a manual `wi daemon stop` with the old build.
-
-The backup is written to a private temporary file, synced, and published
-atomically without replacing an existing backup. The directory is synced
-before migration starts. On retry, an existing backup must be a private
-regular file matching the current pre-upgrade snapshot exactly. An incomplete,
-unsafe, or stale backup blocks migration and remains untouched. Preserve it
-elsewhere before retrying; Wi never silently overwrites recovery data.
-
 ## Open questions
 
 1. Terminal presence is coarse: any attached tmux client counts as the
@@ -159,16 +139,8 @@ elsewhere before retrying; Wi never silently overwrites recovery data.
    lease expires. A daemon-side expiry hook would avoid a briefly frozen pane.
 3. Claude headless has no atomic idle guard, so idle-only prompts check
    observed status and a race remains.
-4. Interactive approvals and questions in headless mode are not modeled as a
-   capability yet; this decides how far headless-first goes, especially for
-   Claude.
-5. A wi-rendered terminal client over the structured channel would let
+4. A wi-rendered terminal client over the structured channel would let
    terminal users control headless runtimes without swapping to the native
    TUI.
-6. Waiting items with an unread response join the queue at their natural rank;
+5. Waiting items with an unread response join the queue at their natural rank;
    whether they should rank first is a strategy choice.
-7. Event names: `work_item.archived` is now `work_item.closed`; older history
-   keeps its original names.
-8. The restricted agent endpoint rejects blocker changes, so sandboxed agents
-   cannot make their own item wait on a pull request; allowing an agent to add
-   blockers to its own item only is undecided.

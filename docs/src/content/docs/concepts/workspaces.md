@@ -38,6 +38,31 @@ Release refuses while the item's agent runs in the checkout. It also requires th
 
 A reused slot keeps its untracked and ignored files, such as `node_modules` or build caches, so it starts warm. A setup command that wants a fresh slot can run `git clean` itself.
 
+## Placements
+
+A **placement profile** says where an item's checkout and agent run. The built-in `local` profile is the default: a reusable worktree on your machine, with no isolation, as described above. Other profiles select another slot driver:
+
+| Driver | Runs | Isolation |
+| --- | --- | --- |
+| `host` | A Wi-owned worktree sharing the repository store | none |
+| `seatbelt` (macOS), `bwrap` (Linux) | The item's own clone, inside a process sandbox on this machine | process |
+| `docker`, `apple` (macOS) | The item's own clone, inside a container or a lightweight VM | container, vm |
+| A configured executable | Wherever the operator's driver puts it | none |
+
+```bash
+wi placement drivers
+wi placement profile add sandboxed --driver seatbelt --checkout-mode clone --isolation process --set dir=/Users/me/.wi-slots
+wi placement doctor sandboxed
+wi new --place sandboxed --title "Try the untrusted patch" --start
+wi placement default sandboxed --repo project
+```
+
+An item takes its placement from `--place`, else from the agent delegating it, else from its repository's default, else `local`. It cannot change after the item's first checkout, and an agent cannot place work in less isolation than its own.
+
+A sandboxed, container or VM slot holds a clone with no remote; Wi exchanges commits with the store as checked bundles. Its agent reaches that clone, a private home, its own credential and the daemon's socket, the files and executables the profile grants, and the network the profile allows (`https` by default, `outbound` or `none`). It does not reach the rest of your home directory, Wi's data, or other items' checkouts and credentials. This is what turns [access levels](../access/#access-is-not-isolation) into a boundary.
+
+The sandbox protects your machine from the agent, not what you put inside it: repository files such as a `.env` are copied into the slot, and with `https` anything the agent can read can leave. `bwrap` is not yet verified on Linux. `wi placement doctor` checks a profile in a throwaway slot. See [Placements and slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md) for settings, the driver protocol and the full list of limits.
+
 ## Repository files and setup
 
 Some files a checkout needs are deliberately not in Git, such as a `.env`. Wi keeps them per repository instead, at the path they take in a checkout:

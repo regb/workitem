@@ -171,6 +171,11 @@ The former title, label, and deep metadata commands have been removed; there are
 | `wi workspace setup` | Set the checkout up again: copy repository files and run the setup command |
 | `wi workspace release` | Release the item's checkout claim when safe |
 | `wi workspace commit` | Commit the checkout's changes to the item's branch, or `--amend` its last commit |
+| `wi placement profile list\|add\|put\|remove` | Manage placement profiles, which select where checkouts and agents run |
+| `wi placement default [PROFILE] --repo NAME` | Read or set a repository's placement profile |
+| `wi placement drivers\|doctor PROFILE\|collect` | List slot drivers, check a profile in a throwaway slot, destroy unclaimed slots |
+
+See [Placements](../../concepts/workspaces/#placements).
 
 ## Agents
 
@@ -205,6 +210,8 @@ The former title, label, and deep metadata commands have been removed; there are
 | --- | --- |
 | `wi terminal status\|ensure\|enter\|close` | Low-level tmux access |
 | `wi switch` | Pick or enter active work |
+| `wi pick` | Choose an item and print its ID |
+| `wi web` | Serve the browser client: work list, conversations, code and review |
 | `wi next` | Select ready work and enter it |
 
 ## Workflow commands
@@ -224,6 +231,25 @@ The former title, label, and deep metadata commands have been removed; there are
 | `wi merge [--local] [--target BRANCH]` | Merge into the item's upstream, or the integration branch by default; `--target` overrides once. Only an integration-branch target synchronizes its remote upstream, unless `--local` is set. A closed upstream item is refused; set another with `wi edit --upstream` |
 
 `wi close` retains the record and its resolution. For unfinished work closed by mistake, run `wi reopen <item-id>`; see [restoration](../../concepts/lifecycle/#composed-workflow-commands). File a new objective as a new item.
+
+## Review and merge
+
+| Command | Purpose |
+| --- | --- |
+| `wi review [status\|revisions]` | Show the item's captured revisions and review state |
+| `wi review checkpoint` | Capture the checkout as a new revision now |
+| `wi review diff [FROM] [TO] [--patch\|--stat] [--path PATH]` | Compare revisions or a revision with its base |
+| `wi review comment --revision rN [-m TEXT] [--path PATH --line N]` / `wi review drafts` | Save draft comments, list them |
+| `wi review publish --revision rN --drafts d1,d2 --verdict KIND [--summary TEXT]` | Publish drafts and a verdict as one round |
+| `wi review approve\|request-changes\|withdraw-approval rN [-m TEXT]` | Record a verdict without comments |
+| `wi review threads [--unresolved]` / `wi review thread tN` | Read the discussion |
+| `wi review reply --revision rN --thread tN -m TEXT [--addressed]` | The author's reply to a thread |
+| `wi review resolve\|reopen\|withdraw tN` | Change a thread's state |
+| `wi review verdict rN` / `wi review notify qN` | Read a revision's verdicts; send a round's reminder again |
+| `wi merge --request` / `--withdraw` | Ask the owner to merge the current work, or withdraw the request |
+| `wi merge [--approved [--by REVIEWER]...] [--revision rN]` | Merge, optionally only an approved revision |
+
+See [Review agent work](../../guides/review-and-follow-up/) and [Merge completed work](../../guides/merging/).
 
 ## Prompt templates
 

@@ -1,35 +1,9 @@
 ---
 title: Review agent work
-description: Verify a task's result, request corrections, and finish it.
+description: Read an item's revisions, comment, give a verdict, and get corrections.
 ---
 
-An idle agent is waiting for input, not necessarily finished or correct. Review against the task's completion criteria.
-
-## Read the result
-
-```bash
-wi agent status add-api-retries
-wi agent monitor --content --item add-api-retries
-wi switch add-api-retries
-```
-
-The monitor follows the reply being written, shared reasoning, tool calls and activity while the agent works; it keeps nothing. The TUI provides the full conversation.
-
-## Inspect the checkout
-
-```bash
-wi workspace status add-api-retries
-```
-
-In the reported checkout, use Git and the project's checks:
-
-```bash
-git status --short
-git diff
-go test ./...
-```
-
-Choose checks appropriate to the repository. Review the actual diff and output, not just the agent's claim that tests passed.
+An idle agent is waiting for input, not necessarily finished or correct. Review belongs to the item: Wi keeps what the agent produced as **revisions**, your comments as **threads**, and your conclusion as a **verdict** on one revision. The agent that wrote the code receives the review in its own conversation, and the merge records which revision went in.
 
 ## Revisions
 
@@ -47,16 +21,36 @@ A capture takes a new revision only when the content differs from the latest rev
 
 So after a review approves `rN`, `wi merge --approved` or `wi merge --request` with nothing changed lands or requests `rN` itself; see [Require review approval](../merging/#require-review-approval).
 
-## Request corrections
-
 ```bash
-wi send --item add-api-retries \
-  "Fix the retry test's final-timeout case, rerun it, and report the result."
+wi review --item add-api-retries             # revisions and review state
+wi review diff --item add-api-retries        # the latest revision against its base
+wi review diff r2 r3 --stat                  # what changed between two revisions
 ```
 
-Use `--file review.md` for longer feedback. Add `--follow-up` to wait for a busy run to settle; otherwise input uses steering semantics.
+A revision's base is the merge base of the item's work and its [upstream](../merging/#choose-the-upstream), so the diff is the item's contribution. Revisions are kept with the item: they need no checkout and stay readable after the item closes. The browser client (`wi web`) shows the same revisions and threads in the item's Code panel.
 
-Keep corrections within this task. File independent improvements as separate items instead of expanding its objective. Use `wi wait` for an external dependency, or `shelve` to return work to backlog; see [Lifecycle](../../concepts/lifecycle/).
+To run the code, use the checkout `wi workspace status` reports, with the project's own checks. Review the actual diff and output, not just the agent's claim that tests passed.
+
+## Comment and give a verdict
+
+```bash
+wi review comment --revision r3 --path client/retry.go --line 42 \
+  -m "The final timeout is never reached when the first attempt fails."
+wi review drafts
+wi review publish --revision r3 --drafts d1,d2 --verdict request-changes \
+  --summary "Retry bounds are wrong; see threads."
+```
+
+Comments are saved as drafts. Publishing sends a chosen set of drafts and a verdict as one **round**; each comment opens or continues a thread (`t1`, ...). Without comments, record a verdict alone:
+
+```bash
+wi review approve r4 -m "Checked the timeout cases."
+wi review request-changes r4 -m "Still fails on Windows paths."
+```
+
+A verdict is `approve`, `request-changes` or `withdraw-approval`, and applies to one revision: a later revision with different content carries none until someone reviews it, except [across a rebase](#verdicts-across-a-rebase).
+
+Anyone with message [access](../../concepts/access/#access-levels) on the item can review it: you, or another item's agent you gave that access. An item's own agent cannot give a verdict or publish a round on its work.
 
 ## Where review stands
 
@@ -74,21 +68,53 @@ In the API it is `ItemObservation.review`, on active items.
 
 Like Gerrit's votes across a trivial rebase, verdicts carry to a revision that holds the same change rebased onto a newer base. When a new revision's base (the merge base of its HEAD with the upstream) differs from the latest revision's, wi replays the latest revision's change onto the new base with a three-way merge; when that is clean and gives exactly the new revision's files, the reviewers' standing verdicts are copied onto it, each naming the revision it was given on (`carried_from_revision_id`, and `(given on r3, carried across a rebase)` in listings). Requests for changes carry as approvals do. Any other difference, a resolved conflict included, is new content to review again.
 
-## Review verdict notices
+## Verdicts reach the author
 
-Recording `approve`, `request_changes`, or `withdraw_approval`, either directly or when publishing a review round, sends a wi notice to the author's agent and to its owner when the owner is an item. The notice identifies the reviewer, item and revision, and includes the review summary. It reports a fact, not instructions in the reviewer's name. A receiver does not hear notices for verdicts its own agent caused.
+Recording a verdict sends a Wi notice to the author's agent, and to its owner when the owner is an item. The notice names the reviewer, item and revision, and includes the summary; thread bodies stay in the review records. It reports a fact, not instructions in the reviewer's name.
 
-Busy agents receive joined verdict notices after their turn ends. Approval and withdrawal notices go only to running agents. A changes request may start a stopped author's agent in headless mode, but never starts a stopped owner. It tells the author to read and address the threads, reply with evidence, and request the merge again. Thread bodies stay in the review records rather than being copied into chat. Retrying the same review operation does not send another verdict notice.
+- A changes request tells the receiver to read and address the threads, reply with evidence, and request the merge again. It starts a stopped author's agent in headless mode, but never a stopped owner.
+- Approval and withdrawal notices go only to running agents.
+- A busy agent receives its verdict notices joined, after its turn ends. Retrying the same review operation does not notify twice, and a receiver hears nothing of verdicts its own agent caused.
 
-`wi review notify` explicitly resends the round's generic feedback reminder to a running agent. It does not start an agent and is separate from automatic verdict notices.
+`wi review notify qN` sends a reminder of a published round to a running agent; it never starts one.
+
+The author's agent answers in the threads:
+
+```bash
+wi review threads --unresolved
+wi review reply --revision r4 --thread t1 --addressed -m "Fixed in r4; added a test for the final timeout."
+```
+
+A reply marked addressed is evidence, not resolution. Only the reviewer resolves, reopens or withdraws a thread, with `wi review resolve|reopen|withdraw tN`.
+
+## Ask for something else
+
+Not every correction needs a review round. Send the agent a message:
+
+```bash
+wi send --item add-api-retries \
+  "Fix the retry test's final-timeout case, rerun it, and report the result."
+```
+
+Use `--file review.md` for longer feedback. Add `--follow-up` to wait for a busy run to settle; otherwise input uses steering semantics. Keep corrections within this task and file independent improvements as separate items. Use `wi wait` for an external dependency, or `shelve` to return work to backlog; see [Lifecycle](../../concepts/lifecycle/).
+
+## Have an agent review
+
+A reviewer can be another item. Create it beside the author, give it message access to the author's item, and require its approval at merge:
+
+```bash
+wi new --title "Review API retries" --start --prompt "Review add-api-retries and give a verdict."
+wi access grant --item review-api-retries --on add-api-retries --level message
+wi merge --item add-api-retries --approved --by review-api-retries
+```
+
+The author cannot satisfy approval with a reviewer it delegated itself. See [Require review approval](../merging/#require-review-approval).
 
 ## Finish
-
-Commit intended changes and ensure the checkout is clean:
 
 ```bash
 wi merge --item add-api-retries
 wi close add-api-retries
 ```
 
-Merge uses the registered integration branch but does not push or close. Closing preserves the description and conversation while removing the item from active work. A completed item is history, not a permanent place to send new tasks.
+Merge integrates into the item's upstream, the integration branch by default, and commits any uncommitted work first; it does not push or close. Verdicts and unresolved threads never block an ordinary merge or a close: they block only a merge you asked to be `--approved`. Closing keeps the description, conversation and review. A completed item is history, not a place to send new tasks.

@@ -1,8 +1,19 @@
-# Slot drivers
+# Placements and slot drivers
 
-A placement profile selects a driver and settings for future claims. `local`
-is the immutable profile over the built-in `host` driver. Other drivers are
-trusted operator executables registered in the installation configuration:
+A placement profile is a coordinator record naming a slot driver, its
+settings, a checkout mode (`worktree` or `clone`), a declared isolation
+(`none`, `process`, `container`, `vm`) and a reuse policy. `local` is the
+built-in, immutable profile over the `host` driver: a reusable worktree of
+the store on the daemon's host. A slot's driver is one of:
+
+| Driver | Kind | Isolation | Checkout | Notes |
+| --- | --- | --- | --- | --- |
+| `host` | `host` | `none` | `worktree`, reuse `slot` | Built in; takes no settings. |
+| `seatbelt` (macOS), `bwrap` (Linux) | `sandbox` | `process` | `clone`, reuse `none` | Built in; see [Process sandboxes](#process-sandboxes). |
+| `docker`, `apple` (macOS) | `container`, `vm` | `container`, `vm` | `clone`, reuse `none` | Built in; see [Containers and VMs](#containers-and-vms). |
+| configured executable | `host` | `none` | `worktree` or `clone`, reuse `none` | Trusted operator code speaking the [protocol](#protocol). |
+
+Configured drivers are registered in the installation configuration:
 
 ```toml
 [slot_drivers.directory]
@@ -10,33 +21,54 @@ command = ["/absolute/path/to/directory"]
 ```
 
 `directory` is a test driver, built with
-`go build -o /tmp/directory ./internal/apitest/directory`. It isolates nothing.
-Its settings are `dir`, an absolute directory holding per-slot metadata and
-scratch roots. The managed Git worktree stays in wi's existing worktree pool.
-Commands run through the driver in that shared worktree.
+`go build -o /tmp/directory ./internal/apitest/directory`. It isolates
+nothing. Its setting is `dir`, an absolute directory holding per-slot
+metadata and scratch roots. In worktree mode the Git worktree stays in wi's
+worktree pool and commands run through the driver in that shared worktree.
 
 ```
 wi placement drivers
 wi placement profile add development --driver directory --set dir=/tmp/wi-slots
+wi placement profile list
+wi placement default development --repo REPOSITORY
 wi placement doctor development --command go
 wi placement collect
 wi new --place development --title 'Test the environment' --start --agent-mode headless
+wi start ITEM --place development
+wi access grant --item ITEM --on-placement-profile development --level write
 ```
 
-Accepted so far: `host` kinds with isolation `none`, mounted host paths and
-shared Unix sockets, the built-in process sandboxes, and the built-in
-container drivers (both below). Checkout
-mode `worktree` mounts the shared worktree; checkout mode `clone` (see below)
-needs no mount and is refused on the built-in `host` driver. Only the host
-worktree is reused: the built-in host profile requires `slot`, and other
-drivers require `none`, their default, since their slot is destroyed at
-every release until slot reuse is implemented. A profile cannot claim more
-isolation than its driver describes, and a shared worktree claims none
-whatever the driver. `pass_environment` is validated and pinned; it is
-applied to enclosing slots (sandboxes, containers, VMs), and otherwise a
-process in a driver slot receives only the variables wi sets for it.
-Terminals are refused on non-enclosing driver slots, so their agents run
-headless. The directory driver does not allocate a terminal.
+`add` refuses an existing name and `put` replaces the complete profile; both
+are fenced by the profile list's revision. `remove` refuses `local`, a
+repository's default, and a profile that open items without a claim name
+(the refusal lists them). `wi placement default '' --repo REPO` clears a
+repository's default.
+
+An item's profile is the one named at creation or start (`--place`), else
+the creating agent's own profile for a delegation, else the repository's
+default, else `local`. `wi start --place` is accepted only before the item's
+first claim.
+
+Access to a profile is its own target (`--on-placement-profile`), separate
+from agent profiles. Listing shows the profiles the caller may view; placing
+an item needs write, checked again when the workspace is claimed; changing
+or removing a profile needs manage; creating one, and changing a profile's
+environment or a sandbox profile, is the installation admin's. A
+repository's default is its repository admin's. An agent holds write on its
+own item's profile, and cannot place work in less isolation than its own.
+
+What a profile may say:
+
+- It cannot claim more isolation than its driver describes; an unknown
+  level is refused. A shared worktree claims none whatever the driver.
+- Checkout mode `worktree` needs a driver that mounts host paths. `clone`
+  needs none and is refused on `host`.
+- `host` requires reuse `slot`; other drivers require `none`, their default.
+- `pass_environment` is validated and pinned. Enclosing slots (sandboxes,
+  containers, VMs) apply it; a process in another driver's slot receives
+  only the variables wi sets.
+- A non-enclosing driver slot allocates no terminal, so its agents run
+  headless.
 
 ## Profile environment
 
@@ -145,8 +177,13 @@ has one parent and whose objects pass the checks, is accepted: its objects
 then move into the store and its refs are set under `refs/wi/slot/ITEM/GEN/`;
 a refused bundle leaves nothing. An export's time is when wi received it. The item's branch then moves by compare-and-swap from the head the
 slot is known to contain. If the branch moved in the store meanwhile and the
-slot's head does not contain it, the branch is left alone and the agent is
-told to rebase onto `origin/self`. Commits, review captures, merges and
+slot's head does not contain it, the branch is left alone, the export stays
+under its quarantine refs, and the agent is told to rebase onto
+`origin/self`. An export carries the slot's commits and everything
+`git add -A` takes except attached copies: unlike a host review snapshot,
+it cannot leave paths out by size, and is refused whole beyond its limit.
+After an export wi trusts the exported head, never the head the slot
+reports. Commits, review captures, merges and
 releases export; uncommitted changes and status are read from the latest
 export and report its time.
 
@@ -165,15 +202,19 @@ per 24 hours, counted across its claims and recorded in the store
 beyond it is refused and leaves nothing. `wi placement doctor` on a clone profile also runs the
 file helper in its throwaway slot and checks that the store's Git refuses a
 bad object in an export; claiming a clone slot requires the latter. A clone
-slot that cannot be reached cannot be closed unless forced: `wi close
---force` then tries one export, keeps the refs of the slot's last export in
-the store (the warning names it) and leaves the slot for collection.
+slot that cannot be reached, or fails its release checks, cannot be closed
+or shelved unless forced: `--force` then tries one export (bounded to 30
+seconds), keeps the refs of the slot's last export in the store (the warning
+names it) and leaves the slot for collection. Unlike a host worktree, a
+forced close thus releases a dirty clone; its work stays in the export refs.
 
 Commits wi makes in the slot (a workspace commit through the API, or
 `wi close --commit-changes`) run the clone's own hooks inside the slot;
-exchange with the store runs none. Clone slots are not trusted projects for agents, have no
-host path (host processes start in `/`, direnv does nothing) and are not
-reused.
+exchange with the store runs none. A clone on a non-enclosing driver is not
+a trusted project for its agent; a sandbox's is, since what the project's
+resources run has only the slot's powers. Clone slots have no host path
+(host processes start in `/`, direnv does nothing, plugins get an empty
+checkout path) and are not reused.
 
 ## Process sandboxes
 
@@ -182,7 +223,7 @@ daemon's PATH) are built into the daemon: no `[slot_drivers]` entry is
 needed, and one of the same name replaces the built-in. Each is offered only
 on its own platform. They describe kind `sandbox` and isolation `process`,
 and accept only checkout mode `clone` with reuse `none`. `bwrap` is written
-and unit-tested but has not run on Linux yet: it is unverified, and a
+and unit-tested but unverified on a real Linux host: a
 profile on it that claims isolation `process` is saved only once the
 placement doctor's checks, the isolation check among them, pass on this
 host when the profile is added or changed.
@@ -464,8 +505,7 @@ isolation rule on write keeps a sandboxed agent from opening a host shell.
 ## Protocol
 
 The public contract is `slotdriver/protocol`, package `slotprotocol`, version
-3. It rejects the former box protocol and version 2, which carried the exec
-request in an environment variable. Invoke an executable as
+3; a peer of another version is refused. Invoke an executable as
 `COMMAND... OPERATION`. Control operations receive one bounded JSON request
 on stdin and return one bounded JSON response on stdout. Both carry the
 protocol version; diagnostics go to stderr.
@@ -534,28 +574,27 @@ built-in host profile takes none.
 
 A profile that unclaimed open items name cannot be removed; the refusal names
 them. Claimed items keep their pinned settings, and closed items do not hold
-a profile back: reopening one whose profile is gone fails with "not found",
-and moving an item that held a claim to another profile is a later
-milestone.
+a profile back: reopening one whose profile is gone fails with "not found".
+Removal and item creation are separate transactions, so an item created
+while its profile is removed can still name it, and fails the same way at
+its claim.
 
 `doctor` and `collect` are daemon jobs. Doctor requires write on its placement
 profile and checks a throwaway slot, then destroys it even after cancellation.
 The job reports structured checks and bounded logs. Additional `--command`
 arguments check command availability; they are not shell code. A completed
 check can have `ok = false`; the CLI reports that as failure. Profile readers
-may observe doctor jobs, and profile writers may cancel them. Other job
-cancellation rules are unchanged.
+may observe doctor jobs, and profile writers may cancel them.
 
 Collect requires installation administration. It lists driver resources
 before rereading claims, preserves every reservation (reading the claims
 again under the slot's repository's slot-assignment lock just before each
-destroy, so a claim reserving a deterministic slot ID meanwhile keeps it), skips active doctor
-slots, and never collects another installation's resources. Sources are
+destroy and marking the slot as being collected, so a claim reserving that
+slot ID is refused until the destroy ends), skips active doctor slots, and never collects another installation's resources. Sources are
 remembered transactionally before create, so profile deletion or a forced
 close cannot hide an orphan. Source history is bounded to 1024 distinct
 configurations; hitting that bound refuses new source registration rather
-than forgetting collection information. This is source discovery, not the
-pool records planned for milestone 7. A source that can no longer be invoked
+than forgetting collection information. A source that can no longer be invoked
 or listed, such as a driver removed from the configuration, is skipped with a
 warning and its slots are left alone.
 
@@ -563,7 +602,8 @@ A normal close fails if driver cleanup fails, and the claim stays in state
 `destroying`: it runs no more commands, and a later close or release checks
 the host worktree again and retries only the destroy. Forced close of a clean
 worktree may clear the claim and report a warning, leaving the driver
-resource for collection. Dirty work is still refused.
+resource for collection. A dirty worktree is still refused (a clone is not:
+see [Clone mode](#clone-mode)).
 
 ## Setup
 
@@ -574,7 +614,25 @@ Repository files are read from host-owned storage and uploaded through `Put`.
 excluded from capture and commits before upload and cleaned with a bounded,
 non-cancelled cleanup context. An interrupted staging directory stays
 excluded. `Put` fences the claim and rejects path escape, symlink traversal,
-Git metadata, unsupported modes and oversized uploads.
+Git metadata, unsupported modes and oversized uploads. Plugin subjects
+(`CheckoutPath`, `BoundaryPath`) are host paths, empty for a clone, and an
+operator's plugin executable stays trusted code.
 
-This changes setup capabilities only. It does not implement the separate
-plugin redesign or make an operator's plugin executable untrusted.
+## Limitations
+
+- Slots run on the daemon's host: as host directories, process sandboxes,
+  containers or VMs. There are no remote machines.
+- Only the host worktree is reused: any other slot is destroyed at each
+  release.
+- An item cannot move to another profile once it has held a claim.
+- An enclosed slot (sandbox, container or VM) cannot share a worktree; it
+  holds a clone.
+- `bwrap` is unverified on Linux. It cannot filter ports, and binds a
+  `write` path only if it exists when the exec starts.
+- Seatbelt cannot refuse a directory that holds links being renamed into a
+  path an exec may write; wi's no-follow readers cover that case. bwrap
+  cannot express the link rules at all.
+- A TUI agent's private tmux can open terminals created after its exec
+  started (see the limits of `process` isolation).
+- Checkout Git commands through a slot refuse a `-C` directory other than
+  the slot root.

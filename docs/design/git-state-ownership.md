@@ -1,14 +1,10 @@
-# Git state ownership audit
+# Git state ownership
 
-Scope: repository registry, item source references, checkout claims, Git observations, integration/recovery plans, and legacy migration records. The audit separates current external state from Wi intent and historical snapshots. It is not a review of every agent or terminal field.
+Which Git-related state Wi keeps, which it reads from Git each time, and why. Scope: the repository registry, item source references, checkout claims, Git observations, and integration and recovery plans.
 
-## Finding changed in this patch
+The rule: Git is authoritative for what Git can express; Wi keeps intent, ownership and history that Git cannot. A repository's remote URL and branch tracking are Git configuration in the owned store, read for display, fetching and integration, and edited atomically by `wi repo upstream`. The registry holds no copy and there is no fallback to one. Command acknowledgements, fetch observations and frozen reconciliation targets are historical or recovery facts and never drive the current configuration.
 
-The registry’s upstream URL/branch pair duplicated native remote and branch-tracking config and could drift from it. Remove it from the current repository record. Read repository-local Git config, including includes, for display, fetching, and integration. The normal `wi repo upstream` command edits origin and branch tracking atomically through the daemon. There is no fallback to a database URL. Operator-visible JSON contains a derived `RepositoryView`, explicitly marked as sourced from Git.
-
-Keep Wi command acknowledgements, fetch observations, and frozen reconciliation targets as historical/recovery facts. They do not drive the current configuration. Past event and command payloads are not rewritten.
-
-## Remaining fields
+## Fields
 
 | Field or record | Authority and reason | Decision |
 | --- | --- | --- |
@@ -25,7 +21,7 @@ Keep Wi command acknowledgements, fetch observations, and frozen reconciliation 
 | Recovery/pin refs and matching IDs/SHAs in events | Git refs retain objects; Wi identifies why and when those refs were created. Reflog expiry or later ref changes must not rewrite history. | Keep both roles. |
 | Source/branch/dirty-file copies in offline migration plans | Original inventory and interrupted-migration recovery, not current repository authority. Dirty snapshots intentionally retain staged/unstaged/untracked content absent from ordinary commit history. | Preserve legacy tools and protected plans. No automatic cleanup. |
 
-## Limits and follow-up candidates
+## Limits
 
 - Runtime metadata is not persisted just because it can be calculated, but logical ownership and historical facts must not be replaced by an observation.
 - The legacy operational repository field names can be misleading in memory. Their serializer already excludes them for registered repositories; renaming/removing them would require a separate legacy-tool audit.

@@ -81,7 +81,13 @@ wi workspace status add-api-retries
 wi events add-api-retries
 ```
 
-When the agent is idle, review its changes before deciding that the task is done. Send another message if needed:
+When the agent is idle, review its changes before deciding that the task is done. Each finished turn is kept as a revision of the item:
+
+```bash
+wi review diff --item add-api-retries
+```
+
+Send another message if needed:
 
 ```bash
 wi send --item add-api-retries \
@@ -100,10 +106,10 @@ wi wait --clear add-api-retries                   # back in the attention queue
 wi shelve add-api-retries             # clean up and return it to backlog
 ```
 
-Once the task meets its completion criteria, intended changes are committed, and the checkout is clean:
+Once the task meets its completion criteria:
 
 ```bash
-wi merge --item add-api-retries main
+wi merge --item add-api-retries
 wi close add-api-retries
 ```
 

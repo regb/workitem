@@ -11,7 +11,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'wi',
-      description: 'Durable work items for AI-assisted development.',
+      description: 'Work items for AI-assisted development: the issue, the change, the agent and the review in one record.',
       disable404Route: true,
       social: [{ icon: 'github', label: 'GitHub', href: repository }],
       editLink: { baseUrl: `${repository}/edit/main/docs/` },
@@ -22,6 +22,7 @@ export default defineConfig({
           label: 'Getting started',
           items: [
             { label: 'Install wi', slug: 'getting-started/installation' },
+            { label: 'Install with Nix', slug: 'guides/nix' },
             { label: 'Quick start', slug: 'getting-started/quick-start' },
           ],
         },
@@ -34,6 +35,7 @@ export default defineConfig({
             { label: 'Workspaces', slug: 'concepts/workspaces' },
             { label: 'Agents and conversations', slug: 'concepts/agents' },
             { label: 'Attention', slug: 'concepts/attention' },
+            { label: 'Ownership and access', slug: 'concepts/access' },
           ],
         },
         {
@@ -44,6 +46,7 @@ export default defineConfig({
             { label: 'Review agent work', slug: 'guides/review-and-follow-up' },
             { label: 'Use tmux', slug: 'guides/tmux' },
             { label: 'Merge completed work', slug: 'guides/merging' },
+            { label: 'Write prompt templates', slug: 'guides/prompt-templates' },
             { label: 'Schedule recurring work', slug: 'guides/schedules' },
           ],
         },
@@ -53,6 +56,7 @@ export default defineConfig({
             { label: 'Command map', slug: 'reference/commands' },
             { label: 'Configuration', slug: 'reference/configuration' },
             { label: 'Daemon API', slug: 'reference/api' },
+            { label: 'Agent driver protocol', slug: 'reference/agent-driver-protocol' },
             { label: 'Data and diagnostics', slug: 'reference/data-and-diagnostics' },
             { label: 'Provider usage', slug: 'reference/provider-usage' },
             { label: 'Troubleshooting', slug: 'reference/troubleshooting' },

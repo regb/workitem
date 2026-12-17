@@ -118,9 +118,9 @@ Reopening retains the item's ID, branch, conversation and history, clears its re
 
 The daemon runs these operations as jobs, which keep going if the command is interrupted. They can report partial outcomes: if a durable transition succeeds and a later resource operation fails, Wi retains the durable result and tells you what remains.
 
-## Upgrading from the waiting state
+### Start from the current upstream
 
-Databases created before this lifecycle are upgraded in place on first daemon start: `working` becomes `active`, `archived` becomes `closed`, and each `waiting` item becomes `active` with one external blocker named "Waiting (migrated from the former waiting state)". Existing agent responses are marked read so the upgrade does not surface every waiting item at once. The daemon keeps a byte-for-byte copy of the old database next to it as `wi.db.schema-5.bak`.
+A backlog item starts from the commit recorded when it was created. `wi start --refresh ITEM` starts it from the current head of its upstream instead, when its branch has no commits of its own: the branch fast-forwards, and the agent's startup message names both commits and warns that the description may describe older code. For the integration branch, refresh first synchronizes its remote as merge does, and falls back to the local branch with a reason if that fails. A branch with its own commits, or an upstream with unrelated history, is refused. The recorded starting commit never changes; a `work_item.start_refreshed` event records where the item actually started.
 
 ## State is not status
 

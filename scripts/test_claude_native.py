@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in installed-Claude smoke tests. See docs/internal/claude-native-tests.md."""
+"""Opt-in installed-Claude smoke tests. See docs/internal/testing.md."""
 import hashlib
 import json
 import os

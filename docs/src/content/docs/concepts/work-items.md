@@ -1,17 +1,29 @@
 ---
 title: Work items
-description: One bounded task, with a durable record after completion.
+description: One bounded task, and the single record of its issue, change, conversation and review.
 ---
 
-A work item is a short-lived development task with one objective and a clear completion condition. Fix a defect, add a bounded feature, or answer a specific investigation question. Avoid items such as "Maintain the API" that have no natural end.
+A work item is the unit everything in Wi attaches to: one bounded development task, and the single record of its issue, its change, its agent conversation and its review.
 
-Review the result, integrate it where appropriate, and close the item. File unrelated discoveries as new tasks rather than continually expanding the original scope.
+| Part | Contents | Read it with |
+| --- | --- | --- |
+| Issue | Title, description, labels, [lifecycle](../lifecycle/) and what it waits on, notes, attachments | `wi show`, `wi notes` |
+| Change | An implementation branch from a recorded starting commit, in a [workspace](../workspaces/) while active | `wi workspace status`, `wi review diff` |
+| Conversation | One primary [agent](../agents/) conversation, resumed by every later start | `wi switch`, `wi agent monitor` |
+| Review | Captured revisions, threads, verdicts, the merge request and merge records | `wi review` |
+| History | Append-only events naming who did what, and why | `wi events` |
+
+Each item also has an [owner](../access/): you, or the item whose agent delegated it. The owner is who the agent works for, who is told when it answers, and who merges its work.
+
+Because these are one record, they move together. Starting the item gives the agent a checkout on the item's branch and the item's description. The agent's finished turns become revisions under the same item, and a review of them reaches the same conversation. The item's upstream says where the work merges, and the merge is recorded where the task was stated.
+
+## One objective
+
+Give an item one objective and a clear completion condition: fix a defect, add a bounded feature, answer a specific question. Avoid items such as "Maintain the API" that have no natural end. Review the result, merge it where appropriate, and close the item. File unrelated discoveries as new items rather than widening the original.
 
 ## What remains durable
 
-The item owns its ID, title, description, lifecycle, labels, repository reference, checkout specification, selected agent profile, conversation identity, and append-only history. Worktrees, agent processes, and terminals can disappear without erasing that record.
-
-Durability protects interruptions and preserves completed work; it does not mean keeping an item active indefinitely.
+The item keeps its ID, title, description, lifecycle, labels, repository reference, branch specification, agent profile, conversation, review records and history. Worktrees, agent processes and terminals can disappear without erasing any of it, and closing the item keeps it all. Durability protects against interruptions and preserves completed work; it does not mean keeping an item active indefinitely.
 
 ## Capture and execution
 

@@ -38,13 +38,12 @@ Shelving retains the branch, description, and conversation. Primitive `state set
 
 ## Review and finish
 
-[Inspect the diff and run relevant tests](../review-and-follow-up/). Keep corrections to this objective in the same item; file unrelated work separately.
-
-Once intended changes are committed and the checkout is clean:
+Each finished turn is captured as a revision of the item. [Read it, run the relevant tests, and comment or ask for corrections](../review-and-follow-up/). Keep corrections to this objective in the same item; file unrelated work separately.
 
 ```bash
+wi review diff --item harden-token-refresh
 wi merge --item harden-token-refresh
 wi close harden-token-refresh
 ```
 
-Merge defaults to the registered integration branch and does not push or close. Closing retains the completed task record and its resolution. Delete only when you intend to permanently remove that closed record.
+Merge goes to the item's upstream, the registered integration branch by default, committing any uncommitted work first. It does not push or close. Closing retains the completed task record and its resolution. Delete only when you intend to permanently remove that closed record.

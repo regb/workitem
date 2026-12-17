@@ -1,6 +1,6 @@
 # Bundled extensions and repository settings
 
-Direnv is the native preparation implementation in the [unified plugin system](design/unified-plugins.md). Repository overrides remain daemon-owned entity settings. The common catalog also supports executable jobs and commands; executable preparation hooks and approval sharing remain deferred.
+Direnv is the native preparation implementation in the [unified plugin system](unified-plugins.md). Repository overrides remain daemon-owned entity settings. The common catalog also supports executable jobs and commands; executable preparation hooks and approval sharing remain deferred.
 
 ## Package boundaries
 
