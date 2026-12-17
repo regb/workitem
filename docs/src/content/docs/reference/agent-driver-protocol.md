@@ -100,7 +100,7 @@ The request may check the installed backend version, but must not start an agent
  "invoke": {"instructions": "Write a short title…", "prompt": "Title this task: …"}}
 ```
 
-The answer is `{"invoke": {"text": "…"}}`. It is a bare model call, not an agent turn: no tools, no workspace, no saved session or conversation, and `instructions` in place of the agent's own system prompt (a neutral one when empty). The prompt and instructions are at most 64 KiB together, the answer at most 16 KiB. Every driver implements it. The daemon uses it to write item titles with the title model (`wi agent profile title-model`), falling back to the description's first line when the model fails.
+The answer is `{"invoke": {"text": "…", "usage": […]}}`, where the optional `usage` has the call's [usage records](#token-usage). It is a bare model call, not an agent turn: no tools, no workspace, no saved session or conversation, and `instructions` in place of the agent's own system prompt (a neutral one when empty). The prompt and instructions are at most 64 KiB together, the answer at most 16 KiB. Every driver implements it. The daemon uses it to write item titles with the title model (`wi agent profile title-model`), falling back to the description's first line when the model fails.
 
 The bundled drivers run their tool's print mode once through a shared runner: in an empty temporary directory, without Wi's runtime identity, direnv state or tmux variables in the environment, in their own process group, killed after 90 seconds. Claude runs `claude --print` with tools, MCP servers, hooks, slash commands and session persistence off, and the instructions as `--system-prompt`. Pi runs `pi --print --no-session --no-tools` without extensions, skills, prompt templates or context files, thinking off unless `reasoning` is set. Antigravity comes less close: `agy --print` cannot turn off its tools or its own system prompt and lists the call among its conversations, so the instructions lead the prompt, the empty directory leaves the tools nothing to work on, and no permission is granted. Codex runs `codex exec --ephemeral` in a read-only sandbox, outside any Git repository check, with the instructions leading the prompt.
 
@@ -118,20 +118,37 @@ These are rebuildable runtime resources, not work-item state. Descriptions, nati
 
 Drivers also handle these short-lived conversation requests:
 
-- `conversation.capabilities` returns optional `history`, `history_paging`, and `subagents` support without starting a backend or creating a conversation.
+- `conversation.capabilities` returns optional `history`, `history_paging`, `subagents`, and [`usage`](#token-usage) support without starting a backend or creating a conversation.
 - `conversation.history` returns a bounded chronological branch view with stable native entry IDs, roles, `parts`, timestamps, leaf identity, and a truncation flag. The host resolves the canonical locator; access clients must not choose native paths. An optional `leaf_id` selects an existing branch. Drivers advertising `history_paging` accept an exclusive native `before_id` cursor on that branch. Responses include `has_more` and the next `before_id`, empty at the beginning. Pin `leaf_id` when requesting older pages. Folded tool results expose `native_ids` aliases on their call message. `native_entry_ids` lists the page's raw entry IDs chronologically so clients can distinguish messages before and after a folded result. A message is its `parts`, in the order it was written, each one `text`, a `thought` (the model's reasoning), a `tool` call with its result, or an `image`; saved history and live content use the same parts, so a reply looks the same while it is written and once saved. A model reply is one message, however its native records split it: text written after a tool call is a later part of the same message. A `user` message may carry tool parts: shell commands the operator ran in the agent's own prompt, such as Pi's `!ls`. A `summary` message carries `summary.kind`: `compaction` for a summary that replaced the earlier conversation in the agent's context, with `tokens_before` when known, or `branch` for a summary of a branch the conversation left. Claude records a compaction as a boundary without text followed by the summary; clients show the two as one. A `thought` part is best effort: `text` when the agent saves its reasoning (Pi does), and `duration_ms` when the transcript tells how long it took (Claude saves its thinking without text, but each block's timestamp, so its duration is measured from the record before it). An `error` message that reports a usage limit names whose quota ran out in `usage_provider`.
 - Drivers advertising `subagents` link a tool call that delegated to a subagent with its `subagent`: `id`, `tool_id`, `type`, `description`, and `status` (`running`, `completed`, or `failed`). A `conversation.history` request with that `subagent` ID reads the subagent's own conversation as a history page, pageable with `before_id`; IDs are letters, digits, `-`, and `_`, at most 64. A message with role `subagent` reports a subagent's result to the agent: its `subagent` names it, and its text is the result. Other drivers must refuse a `subagent` request rather than return the main conversation.
 - `conversation.create` returns the driver's locator and native format for a new conversation ID.
 - `conversation.cwd` reads the checkout recorded by a native conversation.
 - `conversation.fork` copies or rewrites a conversation for a reassigned checkout.
 - `conversation.observe` returns compact status without returning prompts, responses, or tool arguments.
-- `conversation.decode` converts batches of native records into compact facts for daemon indexing. `lines` is an array of base64-encoded byte strings, not inline JSON objects. Malformed native records must reach the decoder unchanged. `decoded` reports success for each input line in order.
+- `conversation.decode` converts batches of native records into compact facts for daemon indexing. `lines` is an array of base64-encoded byte strings, not inline JSON objects. Malformed native records must reach the decoder unchanged. `decoded` reports success for each input line in order. Optional `usage` has the lines' [usage records](#token-usage).
 
 The daemon starts the configured driver command for these operations. Driver-specific parsers and filesystem rules do not run in generic application or coordinator packages.
 
 The Pi history reader snapshots the file size before reading, ignores an incomplete final append, and follows parent IDs on one branch. Malformed records, missing parents, cycles, and unsupported legacy records fail explicitly. It defaults to the latest page of up to 200 native entries, limits individual text/tool fields to 16 KiB, total text to 1 MiB, and image data to 12 MiB. Thinking content is omitted. There is no conversation-size limit; older entries are available through paging. Truncation preserves UTF-8. Oversized fields have a truncation flag. The reader indexes native IDs and offsets rather than retaining all transcript bodies, but each operation still scans the file. A live TUI snapshot can supply its in-memory leaf; `"-"` means an empty branch.
 
 Pi title requests use a temporary working directory and non-persisted print mode with tools, extensions, skills, project instructions, and approval disabled. They retain the configured authentication/profile context but remove runtime identity and control variables. Cancellation terminates the short-lived driver process group, not a primary runtime.
+
+### Token usage
+
+A driver whose native files record tokens reports them as usage records in `conversation.decode`, one per model request. The daemon adds them up into [totals per item](../../concepts/token-usage/); records hold numbers and names, never content.
+
+```json
+{"line": 41, "key": "req_011C…", "kind": "request", "model": "claude-opus-5-5",
+ "timestamp": "2026-12-17T09:12:44Z", "input": 12, "cache_read": 48210,
+ "cache_write": 1830, "cache_write_long": 1830, "output": 642}
+```
+
+- The classes are disjoint: `input` excludes what was read from or written to a cache. `cache_write_long` is part of `cache_write`, and `reasoning` part of `output`.
+- `key` names the request within its file. Lines that repeat a key report the same request: the largest value of each class counts, once. Repeats must follow closely, since the daemon remembers only a file's last requests.
+- `kind` is `request`, `compaction`, `subagent` or `invocation`. A `model` record carries no tokens: it names the `provider` and `model` of the later records that name none.
+- `requests` is how many requests a record sums, one when absent. `missing` marks a request whose tokens the file does not have. `fallback` marks a record from a less precise source, which counts only until the file shows a better one. `native_cost_micro_usd` is the harness's own price.
+
+Decoding stays stateless: a record says only what its line says. `conversation.capabilities` describes the rest in `usage`: `coverage` (`complete`, `partial` or `none`) with a `note` on what is missing, `files`, a glob of further files with usage of the conversation such as those of subagents, and `conversations`, a glob of an item's earlier conversations. A driver without `usage` is reported as not covered.
 
 ## Runtime controls and events
 

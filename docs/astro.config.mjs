@@ -36,6 +36,7 @@ export default defineConfig({
             { label: 'Agents and conversations', slug: 'concepts/agents' },
             { label: 'Attention', slug: 'concepts/attention' },
             { label: 'Ownership and access', slug: 'concepts/access' },
+            { label: 'Token usage and cost', slug: 'concepts/token-usage' },
           ],
         },
         {

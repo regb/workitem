@@ -46,6 +46,7 @@ under `proto/wi/core/v1/`.
 | `agents.proto` | `AgentService`, `ControlService`: agent state, start, stop, restart, messages, conversation, live content, settings, title suggestions, control leases |
 | `repositories.proto` | `RepositoryService`: registration, upstream and sync, integrating an item, settings, checkout setup, files, variables |
 | `profiles.proto` | `AgentProfileService`: agent profiles and drivers |
+| `token_usage.proto` | `TokenUsageService`: tokens and their cost, model prices, counting again |
 | `jobs.proto` | `JobService`: long operations, progress, cancellation |
 | `events.proto` | `EventService`: the change feed |
 | `system.proto` | `SystemService`: info, health, diagnostics, config, plugin registry, shutdown |
@@ -188,6 +189,7 @@ What `wi web`'s credential may call is a table in the daemon, `internal/daemonap
 | `ReviewService` | everything the review panel does | `GetRevisionPatch` (unused) |
 | `RepositoryService` | list, add, files, checkout setup, environment, `IntegrateItem` | `ReadRepositoryFile` (stored files can hold secrets); `ArchiveRepository`, `RestoreRepository` (irreversible for the page's purposes); renaming, upstream, sync and raw settings (operator commands) |
 | `AgentProfileService`, `ScheduleService` | all | |
+| `TokenUsageService` | `GetItemTokenUsage`, `QueryTokenUsage`, `ListModelPrices` | `PutModelPrices`, `RebuildTokenUsage` (operator commands) |
 | `SystemService` | `GetInfo`, `GetHealth`, `GetUsage` | `GetConfig` (configuration can hold secrets), `ListPlugins`, `RunDiagnostics`, `Shutdown` (operator's, from a terminal) |
 
 The table in code is the reference; this summary groups it.
@@ -209,7 +211,8 @@ The table in code is the reference; this summary groups it.
 | `wait`, `blocker`, `delete` | `ItemService` |
 | `repo ...` | `RepositoryService` |
 | `info`, `version`, `daemon status\|doctor`, `shutdown`, `config` | `SystemService` |
-| `daemon start\|stop`, plugin commands, `usage` | Client-side: service control, and plugin commands that may call the API |
+| `usage item\|stats\|prices\|rebuild` | `TokenUsageService` |
+| `daemon start\|stop`, plugin commands, `usage [show]` | Client-side: service control, and plugin commands that may call the API |
 
 ## Monitoring and future work
 

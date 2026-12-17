@@ -35,7 +35,20 @@ These commands are read-only. They show the daemon's effective configuration, as
 
 | `wi account usage [PROVIDER/NAME] [--refresh] [--json]` | Show each provider account's remaining quota, checked by the daemon with the account's own credential |
 
-`wi usage` is the bundled usage plugin; enable it with `[plugins.usage] enabled = true`. It runs on the client, not in the daemon, and is not part of the API. Default text shows each subscription's quota periods with remaining-capacity bars and reset countdowns; `--json` gives the machine-readable export. Discovery uses installed Claude Code, Codex, OpenCode, and Antigravity (`agy`) clients, not Pi credentials. The aliases `claude`, `codex`, `opencode`, and `agy` are also accepted. See [Provider usage](../provider-usage/).
+`wi usage`, without one of the [token usage](#token-usage) commands, is the bundled usage plugin; enable it with `[plugins.usage] enabled = true`. It runs on the client, not in the daemon, and is not part of the API. Default text shows each subscription's quota periods with remaining-capacity bars and reset countdowns; `--json` gives the machine-readable export. Discovery uses installed Claude Code, Codex, OpenCode, and Antigravity (`agy`) clients, not Pi credentials. The aliases `claude`, `codex`, `opencode`, and `agy` are also accepted. See [Provider usage](../provider-usage/).
+
+## Token usage
+
+| Command | Purpose |
+| --- | --- |
+| `wi usage item [ITEM] [--by DIMENSION[,...]] [--tree] [--time-zone ZONE]` | Break down the tokens and cost of one item, by model by default; `--tree` lists what it delegated |
+| `wi usage stats [--by DIMENSION[,...]] [--since WHEN] [--until WHEN] [--repo REPO] [--item ITEM]... [--include-delegations] [--state STATE] [--account ACCOUNT] [--provider NAME] [--harness NAME] [--model NAME] [--profile NAME] [--place NAME] [--sort keys\|amount\|tokens] [--top N] [--time-zone ZONE]` | Add up the usage of all the items you may query, over the last 30 days and by day by default |
+| `wi usage prices [list]` | List the model prices, yours before wi's own |
+| `wi usage prices set PROVIDER/MODEL --input USD --output USD [--cache-read USD] [--cache-write USD] [--cache-write-long USD] [--from DATE]` | Add or replace a price, in dollars per million tokens |
+| `wi usage prices unset PROVIDER/MODEL [--from DATE]` | Remove one of your prices |
+| `wi usage rebuild [ITEM]...` | Count conversations again from their files, at the prices of now |
+
+A dimension is `day`, `week`, `month`, `repository`, `item`, `harness`, `provider`, `account`, `profile`, `placement`, `model` or `kind`. `WHEN` is an age such as `30d`, `4w` or `12h`, a date, or `all`. These commands use the daemon's API and need no plugin. `≈` marks an estimate: what a subscription's use would have cost by the token. See [Token usage and cost](../../concepts/token-usage/).
 
 ## Accounts
 
@@ -102,7 +115,7 @@ Use a JSON parser rather than matching serialized whitespace. An active item can
 | Command | Purpose |
 | --- | --- |
 | `wi new` | Create backlog work or create and delegate with `--start`; `--prompt` starts an agent with that message, without changing the description |
-| `wi show` | Read metadata and the durable description, with the repository, its upstream, and how many commits the branch is ahead of and behind it (as of the last fetch) |
+| `wi show` | Read metadata and the durable description, with the repository, its upstream, and how many commits the branch is ahead of and behind it (as of the last fetch), and the [tokens it used](../../concepts/token-usage/) |
 | `wi search` | Find items by title, labels, description, or notes, closed ones included |
 | `wi edit` | Edit title, description, labels, and deep work together; open an editor when no edit flags are supplied |
 | `wi events` | Read append-only item history |

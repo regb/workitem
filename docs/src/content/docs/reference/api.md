@@ -69,6 +69,7 @@ A failed call answers with an HTTP error status and a JSON body such as `{"code"
 | `RepositoryService` | Repositories: registration, upstream and synchronization, integrating an item, settings, checkout setup, copied files, environment variables |
 | `AgentProfileService` | Agent profiles, the default profile, drivers, the models and reasoning levels a profile offers |
 | `AccountService` | Model provider accounts a profile names, and their credential on each placement profile; never a credential's value |
+| `TokenUsageService` | Tokens the models used and their cost: an item's breakdown, sums by any dimension, model prices, counting again |
 | `ReviewService` | Code review: revisions captured after each agent turn, comparisons, threads, drafts, rounds, replies, verdicts, merge requests, round notifications |
 | `ScheduleService` | Schedules that start a new item in a repository on a cron schedule |
 | `JobService` | Long operations: progress and cancellation |
@@ -120,4 +121,4 @@ The daemon enforces lifecycle invariants in the plumbing itself, so no order of 
 
 ## What stays in clients
 
-Clients keep only what belongs to their medium: argument parsing and selector resolution (through `ResolveItem`), default labels and label filters from configuration and environment, reading files and standard input, the editor for `wi edit`, fzf selection in `wi switch`, `wi next` and `wi pick`, attaching to tmux with the terminal the daemon reports, rendering and exit codes, `wi daemon start|stop`, and plugin commands such as `wi usage`, which [is not part of the API](../provider-usage/).
+Clients keep only what belongs to their medium: argument parsing and selector resolution (through `ResolveItem`), default labels and label filters from configuration and environment, reading files and standard input, the editor for `wi edit`, fzf selection in `wi switch`, `wi next` and `wi pick`, attaching to tmux with the terminal the daemon reports, rendering and exit codes, `wi daemon start|stop`, and plugin commands such as `wi usage show`, which [is not part of the API](../provider-usage/).

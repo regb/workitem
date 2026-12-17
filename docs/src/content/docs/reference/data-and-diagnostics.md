@@ -18,7 +18,7 @@ wi info socket
 
 Back up the data root reported by `wi info data-root`. It contains:
 
-- `wi.db`, which stores the repository registry, work-item metadata, lifecycle, labels, event history, workspace and agent records, and the summaries of recent [jobs](../api/#conventions)
+- `wi.db`, which stores the repository registry, work-item metadata, lifecycle, labels, event history, workspace and agent records, [token usage](../../concepts/token-usage/) totals, and the summaries of recent [jobs](../api/#conventions)
 - `repositories/<id>.git`, the independent Git stores containing native remote/branch-tracking config, integration and task branches, and pinned created-from commits
 - managed worktrees, including any uncommitted state
 - each item's `DESCRIPTION.md`

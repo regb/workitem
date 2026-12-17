@@ -9,7 +9,7 @@ wi usage --json
 wi usage --provider opencode-go --refresh
 ```
 
-`wi usage` shows how much of each subscription's quota is left: Claude, OpenAI through Codex, OpenCode Go, which Pi can use, and Antigravity, Google's `agy` CLI. It reports subscriptions, not agent profiles: Pi is a harness without a subscription of its own, and one Pi profile may use several accounts. Each subscription is read through its own native client, which keeps its login; Antigravity, which has no such command, is the one exception (see below). It does not track tokens, sessions, history, or costs, and never sends model prompts. No repository, execution driver, or tmux is involved. Pi credentials are not inspected or reused.
+`wi usage` shows how much of each subscription's quota is left: Claude, OpenAI through Codex, OpenCode Go, which Pi can use, and Antigravity, Google's `agy` CLI. It reports subscriptions, not agent profiles: Pi is a harness without a subscription of its own, and one Pi profile may use several accounts. Each subscription is read through its own native client, which keeps its login; Antigravity, which has no such command, is the one exception (see below). It does not track tokens, sessions, history, or costs, and never sends model prompts; the tokens your items used are in [Token usage and cost](../../concepts/token-usage/). No repository, execution driver, or tmux is involved. Pi credentials are not inspected or reused.
 
 It is a bundled plugin, installed with wi as `wi-usage`. Enable it in Wi's configuration file:
 
