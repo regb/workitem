@@ -151,8 +151,8 @@ func TestInvokeIsAOneShotPrintRequest(t *testing.T) {
 	agy := testutil.Script(t, "for a in \"$@\"; do printf '%s\\n' \"$a\"; done > "+args+"\nenv | grep -c '^WI_' >> "+args+"\necho '  The answer  '")
 	t.Setenv("WI_ITEM_ID", "secret-item")
 	answer, err := Invoke(context.Background(), Config{Executable: agy, Model: "gemini-4-neon", Reasoning: "minimal"}, protocol.ModelInvokeRequest{Instructions: "Be brief.", Prompt: "-what does the readme say"})
-	if err != nil || answer != "The answer" {
-		t.Fatalf("answer %q %v", answer, err)
+	if err != nil || answer.Text != "The answer" {
+		t.Fatalf("answer %+v %v", answer, err)
 	}
 	got, _ := os.ReadFile(args)
 	if !strings.Contains(string(got), "--model\ngemini-4-neon\n") || strings.Contains(string(got), "--effort") || !strings.Contains(string(got), "--print=Be brief.\n\n-what does the readme say\n") || !strings.HasSuffix(string(got), "\n0\n") {

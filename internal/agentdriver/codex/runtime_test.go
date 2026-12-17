@@ -460,8 +460,8 @@ func TestInvokeIsAOneShotExec(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "calls.log")
 	t.Setenv("CODEX_FAKE_LOG", log)
 	text, err := Invoke(context.Background(), Config{Executable: fakeCodex(t), Model: "gpt-fast", Reasoning: "high"}, protocol.ModelInvokeRequest{Instructions: "Answer briefly.", Prompt: "Title?"})
-	if err != nil || text != "Invoked: Answer briefly.\n\nTitle?" {
-		t.Fatalf("%q %v", text, err)
+	if err != nil || text.Text != "Invoked: Answer briefly.\n\nTitle?" {
+		t.Fatalf("%+v %v", text, err)
 	}
 	calls, _ := os.ReadFile(log)
 	for _, want := range []string{`"--ephemeral"`, `"read-only"`, `"--model","gpt-fast"`, `"model_reasoning_effort=high"`} {

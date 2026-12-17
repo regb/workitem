@@ -82,6 +82,7 @@ func launch(ctx context.Context, r protocol.LaunchRequest, c Config, reply func(
 		if err := rt.mirror.close(); err != nil {
 			fmt.Fprintf(rt.log, "wi: save the Codex conversation: %v\n", err)
 		}
+		rt.syncThreads(true)
 	}()
 	codexEnv := codexEnvironment(env, rt.home.Home)
 	version, err := cliVersion(ctx, executable, codexEnv)
@@ -321,6 +322,7 @@ type runtime struct {
 	conn    *acp.Conn
 	home    *overlay
 	mirror  *mirror
+	threads *threads
 	stderr  *tail
 	// log is where Codex's output and wi's notes go: the driver's standard
 	// error, or in a terminal the runtime's log.
@@ -501,6 +503,7 @@ func (rt *runtime) start(ctx context.Context, cliVersion string) (protocol.Ready
 			return protocol.Ready{}, err
 		}
 	}
+	rt.threads = newThreads(filepath.Join(rt.home.Home, "sessions"), filepath.Join(rt.home.Home, filepath.FromSlash(binding.Rollout)), dir)
 	rt.thread = result.Thread.ID
 	rt.model = result.Model
 	if result.ReasoningEffort != nil {
@@ -620,6 +623,15 @@ func (rt *runtime) exitFailure(err error) error {
 func (rt *runtime) syncMirror() {
 	if err := rt.mirror.sync(); err != nil {
 		fmt.Fprintf(rt.log, "wi: save the Codex conversation: %v\n", err)
+	}
+	rt.syncThreads(false)
+}
+
+// syncThreads copies the token usage of the child threads beside the
+// locator.
+func (rt *runtime) syncThreads(force bool) {
+	if err := rt.threads.sync(force); err != nil {
+		fmt.Fprintf(rt.log, "wi: save the usage of Codex child threads: %v\n", err)
 	}
 }
 

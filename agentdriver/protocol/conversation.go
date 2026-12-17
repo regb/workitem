@@ -89,6 +89,9 @@ type ConversationCapabilities struct {
 	History       bool `json:"history"`
 	// Subagents means history can read a subagent's conversation.
 	Subagents bool `json:"subagents,omitempty"`
+	// Usage says what token usage decode reports. A driver that reports none
+	// leaves it out.
+	Usage *UsageSupport `json:"usage,omitempty"`
 }
 
 type ConversationResponse struct {
@@ -99,7 +102,10 @@ type ConversationResponse struct {
 	Observation  *ConversationObservation  `json:"observation,omitempty"`
 	Facts        []ConversationFact        `json:"facts,omitempty"`
 	Decoded      []bool                    `json:"decoded,omitempty"`
-	Warnings     []string                  `json:"warnings,omitempty"`
+	// Usage is the token usage decoded lines report, in line order. A line
+	// may hold usage and no fact.
+	Usage    []UsageRecord `json:"usage,omitempty"`
+	Warnings []string      `json:"warnings,omitempty"`
 }
 
 type ConversationObservation struct {

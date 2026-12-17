@@ -11,6 +11,7 @@ import (
 	"time"
 
 	protocol "github.com/regb/workitem/agentdriver/protocol"
+	"github.com/regb/workitem/internal/agentdriver/acp"
 	"github.com/regb/workitem/internal/nofollow"
 )
 
@@ -26,6 +27,7 @@ const (
 	recordSession   = "session"
 	recordUser      = "user"
 	recordAssistant = "assistant"
+	recordUsage     = "usage"
 )
 
 // Record is one journal line.
@@ -59,6 +61,11 @@ type Record struct {
 	// Steered marks the reply written before a steering message: the turn
 	// went on after it, so it is not the turn's end.
 	Steered bool `json:"steered,omitempty"`
+	// Usage records hold the tokens a prompt used, as agy reports them when
+	// it returns: the sum of its Requests, made with Model.
+	Usage    *acp.Usage `json:"usage,omitempty"`
+	Requests int64      `json:"requests,omitempty"`
+	Model    string     `json:"model,omitempty"`
 }
 
 // Step is a stretch of an older journal's reply: text and reasoning, then

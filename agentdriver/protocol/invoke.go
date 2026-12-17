@@ -36,4 +36,7 @@ func (r ModelInvokeRequest) Validate() error {
 // ModelInvokeResult is the model's answer.
 type ModelInvokeResult struct {
 	Text string `json:"text"`
+	// Usage is what the call used, one record per model, when the backend
+	// says.
+	Usage []UsageRecord `json:"usage,omitempty"`
 }

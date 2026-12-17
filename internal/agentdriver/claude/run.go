@@ -91,11 +91,11 @@ func Run(ctx context.Context) error {
 		if request.Invoke == nil {
 			return fail(fmt.Errorf("model.invoke needs a request"))
 		}
-		text, err := Invoke(ctx, config, *request.Invoke)
+		answer, err := Invoke(ctx, config, *request.Invoke)
 		if err != nil {
 			return fail(err)
 		}
-		return reply(protocol.Response{ProtocolVersion: protocol.Version, Invoke: &protocol.ModelInvokeResult{Text: text}})
+		return reply(protocol.Response{ProtocolVersion: protocol.Version, Invoke: &answer})
 	}
 	if request.Operation == protocol.OperationRuntimeModes {
 		modes := RuntimeModes()

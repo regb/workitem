@@ -37,6 +37,9 @@ type Command struct {
 	Drop []string
 	// Name names the tool in errors, such as "Claude".
 	Name string
+	// OutputLimit bounds the standard output, for a tool that prints events
+	// around its answer; 0 bounds it as the answer itself.
+	OutputLimit int
 }
 
 // dropped are variables no invocation inherits: wi's runtime identity,
@@ -80,7 +83,11 @@ func Run(ctx context.Context, c Command) (string, error) {
 		cmd.Env = append(cmd.Env, key+"="+value)
 	}
 	var stdout, stderr bytes.Buffer
-	out := &bounded{buffer: &stdout, limit: protocol.MaxInvokeOutputBytes}
+	limit := c.OutputLimit
+	if limit == 0 {
+		limit = protocol.MaxInvokeOutputBytes
+	}
+	out := &bounded{buffer: &stdout, limit: limit}
 	cmd.Stdout = out
 	cmd.Stderr = &bounded{buffer: &stderr, limit: 4096}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -96,13 +103,30 @@ func Run(ctx context.Context, c Command) (string, error) {
 		return "", fmt.Errorf("%s: %w", c.Name, err)
 	}
 	if out.overflow {
-		return "", fmt.Errorf("%s answered more than %d bytes", c.Name, protocol.MaxInvokeOutputBytes)
+		return "", fmt.Errorf("%s answered more than %d bytes", c.Name, limit)
 	}
 	text := strings.TrimSpace(stdout.String())
 	if text == "" {
 		return "", fmt.Errorf("%s returned no answer", c.Name)
 	}
 	return text, nil
+}
+
+// EventsLimit is the OutputLimit of a tool that prints its answer within JSON
+// events.
+const EventsLimit = 1 << 20
+
+// Answer checks an answer read from a tool's events, and returns it with
+// the usage they reported.
+func Answer(name, text string, usage []protocol.UsageRecord) (protocol.ModelInvokeResult, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return protocol.ModelInvokeResult{}, fmt.Errorf("%s returned no answer", name)
+	}
+	if len(text) > protocol.MaxInvokeOutputBytes {
+		return protocol.ModelInvokeResult{}, fmt.Errorf("%s answered more than %d bytes", name, protocol.MaxInvokeOutputBytes)
+	}
+	return protocol.ModelInvokeResult{Text: text, Usage: usage}, nil
 }
 
 // firstLine is the first non-empty stderr line, without control characters

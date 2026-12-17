@@ -18,7 +18,7 @@ func handleConversationOperation(ctx context.Context, envelope driverprotocol.Re
 	client := New("pi")
 	switch envelope.Operation {
 	case driverprotocol.OperationConversationCapabilities:
-		return driverprotocol.ConversationResponse{Capabilities: &driverprotocol.ConversationCapabilities{History: true, HistoryPaging: true}}, nil
+		return driverprotocol.ConversationResponse{Capabilities: &driverprotocol.ConversationCapabilities{History: true, HistoryPaging: true, Usage: UsageSupport()}}, nil
 	case driverprotocol.OperationConversationCreate:
 		conversation := client.NewConversation(request.ID)
 		return driverprotocol.ConversationResponse{Conversation: driverprotocol.Conversation{ID: conversation.ID, Locator: conversation.NativeLocator(), Format: conversation.Format}}, nil
@@ -50,6 +50,9 @@ func handleConversationOperation(ctx context.Context, envelope driverprotocol.Re
 			response.Decoded[i] = ok
 			if ok {
 				response.Facts = append(response.Facts, fact)
+			}
+			if usage, ok := UsageRecord(line, raw); ok {
+				response.Usage = append(response.Usage, usage)
 			}
 		}
 		return response, nil

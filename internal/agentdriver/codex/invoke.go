@@ -2,7 +2,11 @@ package codex
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
+	"strings"
+	"time"
 
 	protocol "github.com/regb/workitem/agentdriver/protocol"
 	"github.com/regb/workitem/internal/agentdriver/oneshot"
@@ -11,12 +15,12 @@ import (
 // Invoke sends one prompt to the configured model through `codex exec`:
 // ephemeral, so no conversation is recorded, read-only, in an empty
 // directory, with the prompt on standard input. Codex prints the final
-// message on standard output and its progress on standard error. exec has
+// events on standard output, the final message among them. exec has
 // no system prompt of its own to replace, so the instructions lead the
 // prompt.
-func Invoke(ctx context.Context, c Config, request protocol.ModelInvokeRequest) (string, error) {
+func Invoke(ctx context.Context, c Config, request protocol.ModelInvokeRequest) (protocol.ModelInvokeResult, error) {
 	if err := request.Validate(); err != nil {
-		return "", err
+		return protocol.ModelInvokeResult{}, err
 	}
 	prompt := request.Prompt
 	if request.Instructions != "" {
@@ -27,12 +31,13 @@ func Invoke(ctx context.Context, c Config, request protocol.ModelInvokeRequest) 
 	if home := os.Getenv(homeVariable); home != "" {
 		env[homeVariable] = home
 	}
-	return oneshot.Run(ctx, oneshot.Command{
-		Name:  "Codex",
-		Path:  c.Executable,
-		Stdin: prompt,
+	output, err := oneshot.Run(ctx, oneshot.Command{
+		Name:        "Codex",
+		OutputLimit: oneshot.EventsLimit,
+		Path:        c.Executable,
+		Stdin:       prompt,
 		Args: func(string) ([]string, error) {
-			args := []string{"exec", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check", "--color", "never", "-c", "check_for_update_on_startup=false"}
+			args := []string{"exec", "--json", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check", "--color", "never", "-c", "check_for_update_on_startup=false"}
 			if c.Model != "" {
 				args = append(args, "--model", c.Model)
 			}
@@ -46,4 +51,47 @@ func Invoke(ctx context.Context, c Config, request protocol.ModelInvokeRequest) 
 		},
 		Env: env,
 	})
+	if err != nil {
+		return protocol.ModelInvokeResult{}, err
+	}
+	return invokeAnswer(output, c.Model)
+}
+
+// invokeAnswer reads the events `codex exec --json` prints: the last message
+// is the answer, and each turn reports its usage, without naming the model.
+// Output that holds no events is the answer itself.
+func invokeAnswer(output, model string) (protocol.ModelInvokeResult, error) {
+	text, events := "", false
+	var usage []protocol.UsageRecord
+	for line := range strings.Lines(output) {
+		var event struct {
+			Type string `json:"type"`
+			Item struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"item"`
+			Usage *tokenUsage `json:"usage"`
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if json.Unmarshal([]byte(line), &event) != nil || event.Type == "" {
+			continue
+		}
+		events = true
+		switch {
+		case event.Type == "item.completed" && event.Item.Type == "agent_message":
+			text = event.Item.Text
+		case event.Type == "turn.completed" && event.Usage != nil:
+			record := event.Usage.record(0, rolloutLine{})
+			record.Kind, record.Model, record.Timestamp = protocol.UsageInvocation, model, time.Now().UTC()
+			usage = append(usage, record)
+		case event.Type == "turn.failed":
+			return protocol.ModelInvokeResult{}, fmt.Errorf("Codex: %.200s", event.Error.Message)
+		}
+	}
+	if !events {
+		text = output
+	}
+	return oneshot.Answer("Codex", text, usage)
 }

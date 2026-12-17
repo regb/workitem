@@ -71,11 +71,11 @@ func Run(ctx context.Context) error {
 		if request.Invoke == nil {
 			return respondError(fmt.Errorf("model.invoke needs a request"))
 		}
-		text, err := Invoke(ctx, config, *request.Invoke)
+		answer, err := Invoke(ctx, config, *request.Invoke)
 		if err != nil {
 			return respondError(err)
 		}
-		return reply(driverprotocol.Response{ProtocolVersion: driverprotocol.Version, Invoke: &driverprotocol.ModelInvokeResult{Text: text}})
+		return reply(driverprotocol.Response{ProtocolVersion: driverprotocol.Version, Invoke: &answer})
 	}
 	if request.Operation == driverprotocol.OperationRuntimeModes {
 		if _, err := parseConfig(request.Config); err != nil {

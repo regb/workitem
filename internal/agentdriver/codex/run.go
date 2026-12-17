@@ -161,11 +161,11 @@ func Run(ctx context.Context) error {
 		if request.Invoke == nil {
 			return fail(fmt.Errorf("model.invoke needs a request"))
 		}
-		text, err := Invoke(ctx, config, *request.Invoke)
+		answer, err := Invoke(ctx, config, *request.Invoke)
 		if err != nil {
 			return fail(err)
 		}
-		return reply(protocol.Response{ProtocolVersion: protocol.Version, Invoke: &protocol.ModelInvokeResult{Text: text}})
+		return reply(protocol.Response{ProtocolVersion: protocol.Version, Invoke: &answer})
 	case protocol.OperationRuntimeModes:
 		modes := RuntimeModes()
 		return reply(protocol.Response{ProtocolVersion: protocol.Version, RuntimeModes: &modes})
@@ -203,7 +203,7 @@ func conversationOperation(_ context.Context, r protocol.Request) (protocol.Conv
 	c := r.Conversation
 	switch r.Operation {
 	case protocol.OperationConversationCapabilities:
-		result.Capabilities = &protocol.ConversationCapabilities{History: true, HistoryPaging: true}
+		result.Capabilities = &protocol.ConversationCapabilities{History: true, HistoryPaging: true, Usage: usageSupport()}
 	case protocol.OperationConversationCreate:
 		if c.ID == "" || strings.ContainsAny(c.ID, "/\\\x00\r\n") {
 			return result, fmt.Errorf("invalid conversation identity")
@@ -233,6 +233,9 @@ func conversationOperation(_ context.Context, r protocol.Request) (protocol.Conv
 			result.Decoded[i] = true
 			if f, ok := fact(number, record); ok {
 				result.Facts = append(result.Facts, f)
+			}
+			if u, ok := usageRecord(number, record); ok {
+				result.Usage = append(result.Usage, u)
 			}
 		}
 	case protocol.OperationConversationHistory:

@@ -18,9 +18,9 @@ import (
 // efforts are the levels `agy --effort` takes.
 var efforts = []string{"low", "medium", "high", "xhigh", "max"}
 
-func Invoke(ctx context.Context, c Config, request protocol.ModelInvokeRequest) (string, error) {
+func Invoke(ctx context.Context, c Config, request protocol.ModelInvokeRequest) (protocol.ModelInvokeResult, error) {
 	if err := request.Validate(); err != nil {
-		return "", err
+		return protocol.ModelInvokeResult{}, err
 	}
 	path := c.Executable
 	if path == "" {
@@ -30,7 +30,7 @@ func Invoke(ctx context.Context, c Config, request protocol.ModelInvokeRequest) 
 	if request.Instructions != "" {
 		prompt = request.Instructions + "\n\n" + prompt
 	}
-	return oneshot.Run(ctx, oneshot.Command{
+	output, err := oneshot.Run(ctx, oneshot.Command{
 		Name: "Antigravity",
 		Path: path,
 		Args: func(string) ([]string, error) {
@@ -47,4 +47,9 @@ func Invoke(ctx context.Context, c Config, request protocol.ModelInvokeRequest) 
 		},
 		Env: map[string]string{"AGY_CLI_DISABLE_AUTO_UPDATE": "1", "BROWSER": "true"},
 	})
+	if err != nil {
+		return protocol.ModelInvokeResult{}, err
+	}
+	// Print mode reports no token usage.
+	return oneshot.Answer("Antigravity", output, nil)
 }

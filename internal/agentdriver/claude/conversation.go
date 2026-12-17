@@ -57,7 +57,7 @@ func conversationOperationContext(ctx context.Context, r protocol.Request) (prot
 	c := r.Conversation
 	switch r.Operation {
 	case protocol.OperationConversationCapabilities:
-		result.Capabilities = &protocol.ConversationCapabilities{History: true, HistoryPaging: true, Subagents: true}
+		result.Capabilities = &protocol.ConversationCapabilities{History: true, HistoryPaging: true, Subagents: true, Usage: usageSupport()}
 	case protocol.OperationConversationHistory:
 		read := func() (protocol.History, error) { return ReadHistoryPage(ctx, c.Path, c.LeafID, c.BeforeID) }
 		if c.Subagent != "" {
@@ -101,6 +101,9 @@ func conversationOperationContext(ctx context.Context, r protocol.Request) (prot
 			result.Decoded[i] = valid
 			if valid && fact.Type != "" {
 				result.Facts = append(result.Facts, fact)
+			}
+			if record, ok := usageRecord(number, line); ok {
+				result.Usage = append(result.Usage, record)
 			}
 		}
 	default:

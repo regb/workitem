@@ -241,6 +241,9 @@ type turn struct {
 	replyEnded bool
 	requests   int
 	lastEvent  time.Time
+	// modelRequests counts the model requests since a prompt last reported
+	// its usage.
+	modelRequests int64
 }
 
 // write adds text to the reply: to the text part it ends with, or as a new
@@ -825,6 +828,7 @@ func (rt *runtime) promptDone(done promptDone) {
 	}
 	t.inflight--
 	t.lastEvent = time.Now()
+	rt.saveUsage(done.result.Usage)
 	if done.err != nil {
 		t.failed, t.errText = true, rt.signInError(done.err).Error()
 		t.outliving = map[string]bool{}
@@ -850,6 +854,24 @@ func (rt *runtime) promptDone(done promptDone) {
 	}
 	if !rt.backgroundWork() {
 		rt.settle()
+	}
+}
+
+// saveUsage journals the tokens a prompt used. agy sums the requests of the
+// prompt, and sends one usage update as each of them ends.
+func (rt *runtime) saveUsage(usage *acp.Usage) {
+	if usage == nil {
+		return
+	}
+	record := Record{Type: recordUsage, Usage: usage, Requests: max(1, rt.turn.modelRequests)}
+	rt.turn.modelRequests = 0
+	if o := rt.option(protocol.SettingModel); o != nil {
+		record.Model = o.CurrentValue
+	}
+	rt.sequence++
+	record.ID = fmt.Sprintf("u-%s-%d", rt.request.Runtime.ID, rt.sequence)
+	if err := rt.journal.append(record); err != nil {
+		fmt.Fprintf(os.Stderr, "Antigravity journal write failed: %v\n", err)
 	}
 }
 
@@ -947,6 +969,9 @@ func (rt *runtime) update(u acp.SessionUpdate) {
 		if rt.turn != nil {
 			rt.turn.replyOpen, rt.turn.replyEnded = false, true
 			rt.turn.lastEvent = time.Now()
+			if u.Used > 0 {
+				rt.turn.modelRequests++
+			}
 		}
 		return
 	case acp.UpdateAgentMessage, acp.UpdateAgentThought, acp.UpdateToolCall, acp.UpdateToolCallPatch:

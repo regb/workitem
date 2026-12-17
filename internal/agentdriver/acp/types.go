@@ -168,6 +168,19 @@ const (
 
 type PromptResult struct {
 	StopReason string `json:"stopReason"`
+	// Usage sums the model requests the prompt made, when the agent says.
+	Usage *Usage `json:"usage,omitempty"`
+}
+
+// Usage is a token count. Its input excludes cached tokens, and its output
+// includes thought.
+type Usage struct {
+	InputTokens       int64 `json:"inputTokens"`
+	OutputTokens      int64 `json:"outputTokens"`
+	ThoughtTokens     int64 `json:"thoughtTokens,omitempty"`
+	CachedReadTokens  int64 `json:"cachedReadTokens,omitempty"`
+	CachedWriteTokens int64 `json:"cachedWriteTokens,omitempty"`
+	TotalTokens       int64 `json:"totalTokens,omitempty"`
 }
 
 type CancelParams struct {
@@ -206,6 +219,8 @@ type SessionUpdate struct {
 	Meta          json.RawMessage   `json:"_meta,omitempty"`
 	ConfigOptions []ConfigOption    `json:"configOptions,omitempty"`
 	Entries       []json.RawMessage `json:"entries,omitempty"`
+	// Used is the context the last request filled, in a usage update.
+	Used int64 `json:"used,omitempty"`
 }
 
 // Tool call statuses.

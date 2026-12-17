@@ -32,8 +32,8 @@ printf 'Add API retry handling\n'
 	t.Setenv("TMUX", "tmux")
 	t.Setenv("CLAUDE_CODE_PROJECT_DIR_NAME", "item-native")
 	answer, err := Invoke(context.Background(), Config{Executable: backend, Model: "haiku", Reasoning: "low"}, protocol.ModelInvokeRequest{Instructions: "Title it.", Prompt: "--task text"})
-	if err != nil || answer != "Add API retry handling" {
-		t.Fatalf("%q %v", answer, err)
+	if err != nil || answer.Text != "Add API retry handling" {
+		t.Fatalf("%+v %v", answer, err)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, "args"))
 	args := string(data)

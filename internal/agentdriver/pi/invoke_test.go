@@ -21,8 +21,8 @@ func TestInvokeIsToolFreeAndNonPersisted(t *testing.T) {
 	script := "set -eu\n[ -z \"${WI_ID:-}${PI_CODING_AGENT_SESSION_DIR:-}\" ]\nprintf '%s\\n' \"$@\" > '" + argsLog + "'\ncat > '" + inputLog + "'\nprintf 'Fix failing authentication tests\\n'\n"
 	testutil.WriteScript(t, path, script)
 	answer, err := Invoke(context.Background(), Config{Executable: path, Model: "anthropic/haiku"}, driverprotocol.ModelInvokeRequest{Instructions: "Title it.", Prompt: "Untrusted @file --flags task"})
-	if err != nil || answer != "Fix failing authentication tests" {
-		t.Fatalf("answer=%q err=%v", answer, err)
+	if err != nil || answer.Text != "Fix failing authentication tests" {
+		t.Fatalf("answer=%+v err=%v", answer, err)
 	}
 	args, _ := os.ReadFile(argsLog)
 	input, _ := os.ReadFile(inputLog)
