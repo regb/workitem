@@ -464,10 +464,10 @@ func repoInfo(t *testing.T) model.RepositoryInfo {
 	}
 }
 
-func (fakeConversationBackend) InvokeModel(context.Context, string, json.RawMessage, driverprotocol.ModelInvokeRequest) (string, error) {
-	return "Generated title", nil
+func (fakeConversationBackend) InvokeModel(context.Context, string, json.RawMessage, driverprotocol.ModelInvokeRequest) (driverprotocol.ModelInvokeResult, error) {
+	return driverprotocol.ModelInvokeResult{Text: "Generated title"}, nil
 }
 
-func (*fakePi) InvokeModel(context.Context, string, json.RawMessage, driverprotocol.ModelInvokeRequest) (string, error) {
-	return "Generated title", nil
+func (*fakePi) InvokeModel(context.Context, string, json.RawMessage, driverprotocol.ModelInvokeRequest) (driverprotocol.ModelInvokeResult, error) {
+	return driverprotocol.ModelInvokeResult{Text: "Generated title"}, nil
 }

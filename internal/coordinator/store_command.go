@@ -269,6 +269,7 @@ func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json
 		// Bootstrap publishes capabilities concurrently with driver status facts.
 		// A host snapshot must not roll back newer owner-fenced readiness.
 		runtime.Generation = 1
+		starts := true
 		if bucket := tx.Bucket(bucketProjections).Bucket([]byte(RuntimeOwnershipProjection)); bucket != nil {
 			var current model.AgentRuntime
 			if data := bucket.Get([]byte(command.ItemID)); data != nil {
@@ -284,6 +285,7 @@ func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json
 				}
 				runtime.Generation = current.Generation + 1
 			}
+			starts = current.ID != runtime.ID
 			// Only the driver reports setting values.
 			if current.ID == runtime.ID {
 				runtime.Settings = current.Settings
@@ -296,6 +298,11 @@ func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json
 		}
 		if err := putProjectionValue(tx, RuntimeOwnershipProjection, command.ItemID, runtime); err != nil {
 			return "", nil, err
+		}
+		if starts {
+			if err := recordUsageSpanTx(tx, runtime); err != nil {
+				return "", nil, err
+			}
 		}
 		return command.Operation, compact, nil
 	case StoreTerminalRuntimeSave:
@@ -334,6 +341,9 @@ func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json
 			if bucket := tx.Bucket(bucketProjections).Bucket([]byte(name)); bucket != nil {
 				_ = bucket.Delete([]byte(command.ItemID))
 			}
+		}
+		if err := deleteItemUsageTx(tx, command.ItemID); err != nil {
+			return "", nil, err
 		}
 		return "work_item.deleted", compact, nil
 	default:

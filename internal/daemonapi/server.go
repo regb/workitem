@@ -109,6 +109,7 @@ func New(ctx context.Context, core *coordinator.Server, a *app.App, cfg config.C
 	s.callbacks.Add(1)
 	go s.heldNoticeLoop()
 	a.ReviewRecords = core
+	a.TokenUsage = core
 	a.SlotNotice = s.slotNotice
 	a.Background = app.NewBackgroundTasks(ctx)
 	a.ReviewCaptures = app.NewReviewCaptureQueue(ctx, a.CaptureAfterSettlement)

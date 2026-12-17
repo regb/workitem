@@ -118,6 +118,16 @@ func TestHeadlessRuntimeUsesNativeControlWithoutTmux(t *testing.T) {
 	}
 }
 
+type forkedUsage struct {
+	app.TokenUsageStore
+	item, locator string
+}
+
+func (f *forkedUsage) ForkTokenUsage(_ context.Context, item, locator string) error {
+	f.item, f.locator = item, locator
+	return nil
+}
+
 func TestEnsureAgentRuntimeForksConversationAfterSlotReassignment(t *testing.T) {
 	st := store.New(t.TempDir())
 	itemID := testutil.ID(t, 123)
@@ -136,12 +146,18 @@ func TestEnsureAgentRuntimeForksConversationAfterSlotReassignment(t *testing.T) 
 	if err := os.WriteFile(sourcePath, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	usage := &forkedUsage{}
+	application.TokenUsage = usage
 	ensured, err := application.EnsureAgentRuntime(context.Background(), app.ResolveOptions{Selector: itemID}, agent.ModeTUI)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ensured.Conversation.ID != forkedSessionID || ensured.Conversation.NativeLocator() == manifest.PrimaryConversation.NativeLocator() {
 		t.Fatalf("conversation = %+v", ensured.Conversation)
+	}
+	// The copied history's tokens are not counted again.
+	if usage.item != itemID || usage.locator != ensured.Conversation.NativeLocator() {
+		t.Fatalf("token usage fork: %+v", usage)
 	}
 	forkedPath := filepath.Join(st.ItemDir(itemID), filepath.FromSlash(ensured.Conversation.NativeLocator()))
 	if cwd, err := application.ConversationBackends["pi"].ConversationCWD(context.Background(), forkedPath); err != nil || cwd != currentCheckout {

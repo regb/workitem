@@ -165,7 +165,7 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 		s.startJob(ctx, "suggest_title", created.Manifest.ID, r.RepositoryId, func(ctx context.Context, j *jobRun) error {
 			// A model failure still yields the description's first line;
 			// the job then records why the model did not title the item.
-			title, generated := s.App.GenerateTitle(ctx, r.Description)
+			title, generated := s.App.GenerateTitle(ctx, created.Manifest.ID, r.Description)
 			if title == "" {
 				return generated
 			}

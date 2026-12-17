@@ -76,7 +76,7 @@ func TestConversationImporterIndexesIncrementallyWithoutConversationContent(t *t
 	}
 }
 
-var testConversationDecoders = ConversationDecoders{"pi": func(_ context.Context, conversation model.Conversation, records []ConversationRecord) ([]ConversationEventFact, []bool, error) {
+var testConversationDecoders = ConversationDecoders{"pi": {Decode: func(_ context.Context, conversation model.Conversation, records []ConversationRecord) (DecodedConversation, error) {
 	facts := make([]ConversationEventFact, 0, len(records))
 	decoded := make([]bool, len(records))
 	for i, record := range records {
@@ -86,8 +86,8 @@ var testConversationDecoders = ConversationDecoders{"pi": func(_ context.Context
 			facts = append(facts, fact)
 		}
 	}
-	return facts, decoded, nil
-}}
+	return DecodedConversation{Facts: facts, Decoded: decoded}, nil
+}}}
 
 func testConversationLineDecoder(_ model.Conversation, line uint64, raw []byte) (ConversationEventFact, bool) {
 	var value struct {
@@ -122,7 +122,7 @@ func TestConversationImporterAdvancesPastRecordsWithoutFacts(t *testing.T) {
 	itemID := importTestID
 	db, root, _, _ := conversationFixture(t, "claude", []byte("{\"meta\":true}\n{\"role\":\"user\"}\n{\"meta\":true}\n{\"role\":\"assistant\"}\n"))
 	calls := 0
-	decoders := ConversationDecoders{"claude": func(_ context.Context, _ model.Conversation, records []ConversationRecord) ([]ConversationEventFact, []bool, error) {
+	decoders := ConversationDecoders{"claude": {Decode: func(_ context.Context, _ model.Conversation, records []ConversationRecord) (DecodedConversation, error) {
 		calls++
 		facts := []ConversationEventFact{}
 		decoded := make([]bool, len(records))
@@ -135,8 +135,8 @@ func TestConversationImporterAdvancesPastRecordsWithoutFacts(t *testing.T) {
 				facts = append(facts, ConversationEventFact{Line: record.Line, Type: "message", Role: value.Role, Terminal: value.Role == "assistant"})
 			}
 		}
-		return facts, decoded, nil
-	}}
+		return DecodedConversation{Facts: facts, Decoded: decoded}, nil
+	}}}
 	first, err := ImportConversations(context.Background(), db, root, decoders)
 	if err != nil || len(first.Warnings) != 0 || first.EntriesScanned != 4 {
 		t.Fatalf("first=%+v err=%v", first, err)
@@ -180,7 +180,7 @@ func TestConversationImportsDecodeOutsideTheLockWithoutApplyingTwice(t *testing.
 			t.Error(err)
 		}
 	}}
-	report, err := importConversations(context.Background(), db, root, false, testConversationDecoders, lock)
+	report, err := importConversations(context.Background(), db, root, importOptions{}, testConversationDecoders, lock)
 	if err != nil || len(report.Warnings) != 0 || report.FilesImported != 0 {
 		t.Fatalf("racing import report=%+v err=%v", report, err)
 	}

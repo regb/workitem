@@ -371,8 +371,8 @@ func (Backend) ObserveConversation(_ context.Context, _ model.Conversation, path
 }
 
 // InvokeModel answers like a model asked for a title.
-func (Backend) InvokeModel(context.Context, string, json.RawMessage, driver.ModelInvokeRequest) (string, error) {
-	return "Suggested title", nil
+func (Backend) InvokeModel(context.Context, string, json.RawMessage, driver.ModelInvokeRequest) (driver.ModelInvokeResult, error) {
+	return driver.ModelInvokeResult{Text: "Suggested title"}, nil
 }
 
 // Clients connects with another credential: wi web's, or an item's.

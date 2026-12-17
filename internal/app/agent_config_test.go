@@ -136,6 +136,6 @@ func TestExistingOwnerDoesNotValidateNewProfileSettings(t *testing.T) {
 	}
 }
 
-func (b *configCheckingBackend) InvokeModel(context.Context, string, json.RawMessage, driverprotocol.ModelInvokeRequest) (string, error) {
-	return "", nil
+func (b *configCheckingBackend) InvokeModel(context.Context, string, json.RawMessage, driverprotocol.ModelInvokeRequest) (driverprotocol.ModelInvokeResult, error) {
+	return driverprotocol.ModelInvokeResult{}, nil
 }

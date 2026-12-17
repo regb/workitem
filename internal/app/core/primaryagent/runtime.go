@@ -29,6 +29,10 @@ func (s *Service) Prepare(ctx context.Context, m model.Manifest, session model.C
 	now := s.now()
 	runtimeID := fmt.Sprintf("%s-%d", mode, now.UnixNano())
 	runtime := model.AgentRuntime{ID: runtimeID, WorkItemID: m.ID, Mode: string(mode), State: model.AgentRuntimeStarting, ConversationID: session.ID, Executor: m.Checkout.Specification.Executor, StartedAt: now, UpdatedAt: now}
+	if s.Profile != nil {
+		runtime.Profile, runtime.Account = s.Profile(m)
+		runtime.Placement = m.PlacementProfileName()
+	}
 	if claim := m.Checkout.Claim; claim != nil {
 		runtime.Executor = claim.Executor
 		runtime.WorkspaceClaimID = claim.ID

@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	driverprotocol "github.com/regb/workitem/agentdriver/protocol"
+	"github.com/regb/workitem/internal/agentdriver"
 	"github.com/regb/workitem/internal/model"
 )
 
@@ -96,19 +98,31 @@ func (a *App) TitleModel() (string, json.RawMessage, error) {
 	return choice.Driver, raw, err
 }
 
-// InvokeModel sends one prompt to a driver's model.
-func (a *App) InvokeModel(ctx context.Context, driver string, config json.RawMessage, request driverprotocol.ModelInvokeRequest) (string, error) {
+// InvokeModel sends one prompt to a driver's model and counts what it used
+// for the item it is for, if any.
+func (a *App) InvokeModel(ctx context.Context, itemID, driver string, config json.RawMessage, request driverprotocol.ModelInvokeRequest) (string, error) {
 	backend, ok := a.ConversationBackends[driver]
 	if !ok {
 		return "", fmt.Errorf("driver %q is not available", driver)
 	}
-	return backend.InvokeModel(ctx, "", config, request)
+	result, err := backend.InvokeModel(ctx, "", config, request)
+	if err != nil {
+		return "", err
+	}
+	if a.TokenUsage != nil && len(result.Usage) > 0 {
+		if err := a.TokenUsage.RecordModelUsage(itemID, driver, agentdriver.OwnLoginProvider(driver), result.Usage); err != nil {
+			// The answer is good all the same.
+			fmt.Fprintln(os.Stderr, "wi: count the token usage of a model call:", err)
+		}
+	}
+	return result.Text, nil
 }
 
-// GenerateTitle asks the title model for a title for a task. When the
+// GenerateTitle asks the title model for a title for a task, of an item if
+// itemID names one. When the
 // model fails or answers no usable title, it returns the task's first line
 // as the title together with the reason, so an item is never left untitled.
-func (a *App) GenerateTitle(ctx context.Context, task string) (string, error) {
+func (a *App) GenerateTitle(ctx context.Context, itemID, task string) (string, error) {
 	if strings.TrimSpace(task) == "" {
 		return "", fmt.Errorf("a title needs a task description")
 	}
@@ -129,7 +143,7 @@ func (a *App) GenerateTitle(ctx context.Context, task string) (string, error) {
 			task = task[:len(task)-1]
 		}
 	}
-	answer, err := a.InvokeModel(ctx, driver, config, driverprotocol.ModelInvokeRequest{Instructions: titleInstructions, Prompt: TitleRequest(task)})
+	answer, err := a.InvokeModel(ctx, itemID, driver, config, driverprotocol.ModelInvokeRequest{Instructions: titleInstructions, Prompt: TitleRequest(task)})
 	if err != nil {
 		return fallback(err)
 	}

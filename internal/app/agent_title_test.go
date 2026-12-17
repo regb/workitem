@@ -17,12 +17,13 @@ type modelBackend struct {
 	config  json.RawMessage
 	request driverprotocol.ModelInvokeRequest
 	answer  string
+	usage   []driverprotocol.UsageRecord
 	err     error
 }
 
-func (b *modelBackend) InvokeModel(_ context.Context, _ string, config json.RawMessage, request driverprotocol.ModelInvokeRequest) (string, error) {
+func (b *modelBackend) InvokeModel(_ context.Context, _ string, config json.RawMessage, request driverprotocol.ModelInvokeRequest) (driverprotocol.ModelInvokeResult, error) {
 	b.config, b.request = config, request
-	return b.answer, b.err
+	return driverprotocol.ModelInvokeResult{Text: b.answer, Usage: b.usage}, b.err
 }
 
 func TestTitlesComeFromTheTitleModel(t *testing.T) {
@@ -37,7 +38,7 @@ func TestTitlesComeFromTheTitleModel(t *testing.T) {
 		ConversationBackends: map[string]ConversationBackend{"pi": pi, "claude": claude},
 	}
 	// Without a title model, the default profile's model writes titles.
-	title, err := a.GenerateTitle(context.Background(), "the login test fails")
+	title, err := a.GenerateTitle(context.Background(), "", "the login test fails")
 	if err != nil || title != "Fix the login test" || pi.request.Instructions != titleInstructions || !strings.Contains(pi.request.Prompt, "<task>\nthe login test fails\n</task>") {
 		t.Fatalf("title=%q err=%v request=%+v", title, err, pi.request)
 	}
@@ -49,7 +50,7 @@ func TestTitlesComeFromTheTitleModel(t *testing.T) {
 	// A title model of another driver runs with that driver's profile
 	// config, its own model and reasoning replacing the profile's.
 	a.StaticAgentProfiles.TitleModel = &model.ModelChoice{Driver: "claude", Model: "haiku", Reasoning: "low"}
-	if title, err := a.GenerateTitle(context.Background(), "what does the readme say"); err != nil || title != "Summarize the README" {
+	if title, err := a.GenerateTitle(context.Background(), "", "what does the readme say"); err != nil || title != "Summarize the README" {
 		t.Fatalf("title=%q err=%v", title, err)
 	}
 	options = nil
@@ -59,7 +60,7 @@ func TestTitlesComeFromTheTitleModel(t *testing.T) {
 	}
 	// Without a model or reasoning, the driver's own defaults apply.
 	a.StaticAgentProfiles.TitleModel = &model.ModelChoice{Driver: "claude"}
-	a.GenerateTitle(context.Background(), "task")
+	a.GenerateTitle(context.Background(), "", "task")
 	options = nil
 	json.Unmarshal(claude.config, &options)
 	if _, set := options["model"]; set {
@@ -70,16 +71,16 @@ func TestTitlesComeFromTheTitleModel(t *testing.T) {
 func TestATitleFallsBackToTheFirstLine(t *testing.T) {
 	failing := &modelBackend{err: errors.New("not signed in")}
 	a := &App{StaticAgentProfiles: model.AgentProfiles{Default: "pi", Profiles: []model.AgentProfile{{Name: "pi", Driver: "pi"}}}, ConversationBackends: map[string]ConversationBackend{"pi": failing}}
-	title, err := a.GenerateTitle(context.Background(), "\n## Fix the flaky login test\n\nIt fails on CI.")
+	title, err := a.GenerateTitle(context.Background(), "", "\n## Fix the flaky login test\n\nIt fails on CI.")
 	if title != "Fix the flaky login test" || err == nil || !strings.Contains(err.Error(), "not signed in") {
 		t.Fatalf("title=%q err=%v", title, err)
 	}
 	failing.err, failing.answer = nil, "two\nlines"
-	if title, err := a.GenerateTitle(context.Background(), "short task"); title != "short task" || err == nil {
+	if title, err := a.GenerateTitle(context.Background(), "", "short task"); title != "short task" || err == nil {
 		t.Fatalf("title=%q err=%v", title, err)
 	}
 	a.ConversationBackends = nil
-	if title, err := a.GenerateTitle(context.Background(), "task"); title != "task" || err == nil {
+	if title, err := a.GenerateTitle(context.Background(), "", "task"); title != "task" || err == nil {
 		t.Fatalf("missing driver: %q %v", title, err)
 	}
 	if long := FallbackTitle(strings.Repeat("word ", 50)); len([]rune(long)) > maxTitleRunes {
@@ -105,5 +106,33 @@ func TestCleanTitle(t *testing.T) {
 		if got := CleanTitle(raw); got != want {
 			t.Fatalf("CleanTitle(%q) = %q, want %q", raw, got, want)
 		}
+	}
+}
+
+type recordedUsage struct {
+	TokenUsageStore
+	item, driver, provider string
+	records                []driverprotocol.UsageRecord
+	err                    error
+}
+
+func (r *recordedUsage) RecordModelUsage(item, driver, provider string, records []driverprotocol.UsageRecord) error {
+	r.item, r.driver, r.provider, r.records = item, driver, provider, records
+	return r.err
+}
+
+func TestTitlesCountTheirTokens(t *testing.T) {
+	usage := &recordedUsage{err: errors.New("no such item")}
+	a := &App{
+		TokenUsage:           usage,
+		StaticAgentProfiles:  model.AgentProfiles{Default: "codex", Profiles: []model.AgentProfile{{Name: "codex", Driver: "codex"}}},
+		ConversationBackends: map[string]ConversationBackend{"codex": &modelBackend{answer: "Fix it", usage: []driverprotocol.UsageRecord{{Model: "m", Input: 3}}}},
+	}
+	// A failure to count does not cost the title.
+	if title, err := a.GenerateTitle(context.Background(), "item", "task"); err != nil || title != "Fix it" {
+		t.Fatalf("title=%q err=%v", title, err)
+	}
+	if usage.item != "item" || usage.driver != "codex" || usage.provider != "chatgpt" || len(usage.records) != 1 {
+		t.Fatalf("%+v", usage)
 	}
 }

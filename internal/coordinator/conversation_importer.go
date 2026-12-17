@@ -14,8 +14,10 @@ import (
 	"sync"
 	"time"
 
+	driverprotocol "github.com/regb/workitem/agentdriver/protocol"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/nofollow"
+	bolt "go.etcd.io/bbolt"
 )
 
 const ConversationProjection = "conversations"
@@ -83,8 +85,39 @@ type ConversationRecord struct {
 	Raw  []byte
 }
 
-type ConversationDecoder func(context.Context, model.Conversation, []ConversationRecord) ([]ConversationEventFact, []bool, error)
-type ConversationDecoders map[string]ConversationDecoder
+// DecodedConversation is what a driver read in native records: whether it
+// could decode each, the facts and the token usage of those it could.
+type DecodedConversation struct {
+	Facts   []ConversationEventFact
+	Decoded []bool
+	Usage   []driverprotocol.UsageRecord
+}
+
+type ConversationDecoder func(context.Context, model.Conversation, []ConversationRecord) (DecodedConversation, error)
+
+// ConversationDriver reads the native conversations of one agent driver.
+type ConversationDriver struct {
+	Decode ConversationDecoder
+	// UsageProvider is who bills for the harness's own login.
+	UsageProvider string
+	// Usage says what token usage Decode reports and where; nil reports
+	// none. It may run the driver, once.
+	Usage func(context.Context) (driverprotocol.UsageSupport, error)
+}
+
+// usageSupport is the driver's usage declaration: no coverage when it has
+// none or cannot say.
+func (d ConversationDriver) usageSupport(ctx context.Context) driverprotocol.UsageSupport {
+	if d.Usage != nil {
+		if support, err := d.Usage(ctx); err == nil && support.Coverage != "" {
+			return support
+		}
+	}
+	return driverprotocol.UsageSupport{Coverage: driverprotocol.UsageCoverageNone}
+}
+
+// ConversationDecoders are the conversation drivers by name.
+type ConversationDecoders map[string]ConversationDriver
 
 type ConversationImportReport struct {
 	FilesSeen      int      `json:"files_seen"`
@@ -96,7 +129,7 @@ type ConversationImportReport struct {
 }
 
 func ImportConversations(ctx context.Context, database *Database, dataRoot string, registries ...ConversationDecoders) (ConversationImportReport, error) {
-	return importConversations(ctx, database, dataRoot, false, firstConversationDecoders(registries), noLock{})
+	return importConversations(ctx, database, dataRoot, importOptions{}, firstConversationDecoders(registries), noLock{})
 }
 
 // noLock serves callers that already hold the domain lock or run before the
@@ -113,18 +146,32 @@ func firstConversationDecoders(registries []ConversationDecoders) ConversationDe
 	return nil
 }
 
+// importOptions select what an import reads.
+type importOptions struct {
+	// activeOnly leaves out the items that are not active.
+	activeOnly bool
+	// usageFiles also reads the further files that hold only the token usage
+	// of conversations, such as their subagents'.
+	usageFiles bool
+	// item, when set, reads only that item's conversation.
+	item string
+}
+
 // importConversations holds apply only while folding decoded facts into
 // projections, so a running daemon keeps ingesting runtime events while
 // drivers decode.
-func importConversations(ctx context.Context, database *Database, dataRoot string, activeOnly bool, decoders ConversationDecoders, apply sync.Locker) (ConversationImportReport, error) {
+func importConversations(ctx context.Context, database *Database, dataRoot string, options importOptions, decoders ConversationDecoders, apply sync.Locker) (ConversationImportReport, error) {
 	report := ConversationImportReport{Warnings: []string{}}
-	manifests, err := database.conversationManifests(activeOnly)
+	manifests, err := database.conversationManifests(options.activeOnly)
 	if err != nil {
 		return report, err
 	}
 	for _, manifest := range manifests {
 		if err := ctx.Err(); err != nil {
 			return report, err
+		}
+		if options.item != "" && manifest.ID != options.item {
+			continue
 		}
 		relativeSession := filepath.Clean(manifest.PrimaryConversation.NativeLocator())
 		if filepath.IsAbs(relativeSession) || relativeSession == "." || relativeSession == ".." || strings.HasPrefix(relativeSession, ".."+string(filepath.Separator)) {
@@ -149,8 +196,9 @@ func importConversations(ctx context.Context, database *Database, dataRoot strin
 			report.Warnings = append(report.Warnings, fmt.Sprintf("%s: conversation is not a regular file", manifest.ID))
 			continue
 		}
-		decoder := decoders[manifest.PrimaryConversation.Driver]
-		part, err := importConversationFile(ctx, database, path, source, manifest.ID, *manifest.PrimaryConversation, info, decoder, apply)
+		file := importedFile{path: path, anchor: filepath.Dir(path), source: source, itemID: manifest.ID, conversation: *manifest.PrimaryConversation, info: info}
+		driver := decoders[manifest.PrimaryConversation.Driver]
+		part, err := importConversationFile(ctx, database, file, driver, apply)
 		report.EntriesScanned += part.EntriesScanned
 		report.MalformedLines += part.MalformedLines
 		report.BytesRead += part.BytesRead
@@ -163,8 +211,26 @@ func importConversations(ctx context.Context, database *Database, dataRoot strin
 			continue
 		}
 		report.FilesImported++
+		if options.usageFiles {
+			report.Warnings = append(report.Warnings, importUsageFiles(ctx, database, file, driver, apply)...)
+		}
 	}
 	return report, nil
+}
+
+// importedFile is one native file an import reads.
+type importedFile struct {
+	path string
+	// anchor is the conversation directory: nothing under it is trusted not
+	// to be a link.
+	anchor       string
+	source       string
+	itemID       string
+	conversation model.Conversation
+	info         os.FileInfo
+	// usageOnly says the file is no conversation: only its token usage
+	// counts.
+	usageOnly bool
 }
 
 // errImportRaced stops a file's import when another import advanced its
@@ -175,17 +241,18 @@ var errImportRaced = errors.New("conversation checkpoint changed during import")
 // lock: decoding runs the driver, and a large catch-up takes long. Only
 // folding the facts into projections and committing holds apply, after
 // checking that no other import moved the checkpoint since it was read.
-func importConversationFile(ctx context.Context, database *Database, path, source, itemID string, conversation model.Conversation, info os.FileInfo, decoder ConversationDecoder, apply sync.Locker) (ConversationImportReport, error) {
+func importConversationFile(ctx context.Context, database *Database, from importedFile, driver ConversationDriver, apply sync.Locker) (ConversationImportReport, error) {
+	path, source, itemID, conversation, info, decoder := from.path, from.source, from.itemID, from.conversation, from.info, driver.Decode
 	report := ConversationImportReport{Warnings: []string{}}
 	// Imports run every half second over every active conversation; most
 	// files have not changed since the last one and need not be opened.
-	if unchanged, err := database.conversationSourceUnchanged(source, itemID, info); err != nil || unchanged {
+	if unchanged, err := database.conversationSourceUnchanged(source, itemID, info, from.usageOnly); err != nil || unchanged {
 		return report, err
 	}
 	// The conversation directory is writable from an enclosing slot, which
 	// could replace the file with a link to a host file after the Lstat
 	// above: open without following links, and read only the file it saw.
-	file, err := nofollow.Open(filepath.Dir(path), path)
+	file, err := nofollow.Open(from.anchor, path)
 	if err != nil {
 		return report, err
 	}
@@ -214,7 +281,7 @@ func importConversationFile(ctx context.Context, database *Database, path, sourc
 	// of it.
 	committed, committedFound := checkpoint, found
 	reset := !found || checkpoint.Fingerprint != fingerprint || checkpoint.Offset > info.Size()
-	if !reset {
+	if !reset && !from.usageOnly {
 		var index ConversationIndex
 		if found, err := database.ReadProjection(ConversationProjection, itemID, &index); err != nil {
 			return report, err
@@ -233,6 +300,9 @@ func importConversationFile(ctx context.Context, database *Database, path, sourc
 	changed := false
 	records := make([]ConversationRecord, 0, runtimeBatchRecords)
 	facts := []ConversationEventFact{}
+	usage := []usageEntry{}
+	// ends is where each record of the batch ends in the file.
+	ends := map[uint64]int64{}
 	flush := func() error {
 		if len(records) == 0 {
 			return nil
@@ -243,10 +313,11 @@ func importConversationFile(ctx context.Context, database *Database, path, sourc
 			records = records[:0]
 			return nil
 		}
-		decodedFacts, decoded, err := decoder(ctx, conversation, records)
+		result, err := decoder(ctx, conversation, records)
 		if err != nil {
 			return err
 		}
+		decodedFacts, decoded := result.Facts, result.Decoded
 		if len(decoded) != len(records) {
 			return fmt.Errorf("conversation driver returned %d decode results for %d records", len(decoded), len(records))
 		}
@@ -270,14 +341,22 @@ func importConversationFile(ctx context.Context, database *Database, path, sourc
 		if factIndex != len(decodedFacts) {
 			return fmt.Errorf("conversation driver returned facts for records it did not decode")
 		}
+		entries, err := usageEntries(result.Usage, ends)
+		if err != nil {
+			return err
+		}
+		usage = append(usage, entries...)
+		clear(ends)
 		records = records[:0]
 		return nil
 	}
-	commit := func() error {
+	// partial says the last commit left a part of the file to read.
+	partial := false
+	commit := func(last bool) error {
 		if err := flush(); err != nil {
 			return err
 		}
-		if offset == checkpoint.Offset && !changed {
+		if offset == checkpoint.Offset && !changed && !partial {
 			return nil
 		}
 		apply.Lock()
@@ -288,6 +367,35 @@ func importConversationFile(ctx context.Context, database *Database, path, sourc
 		}
 		if currentFound != committedFound || currentFound && (current.Offset != committed.Offset || current.Fingerprint != committed.Fingerprint) {
 			return errImportRaced
+		}
+		batch := usageBatch{Source: source, ItemID: itemID, Harness: conversation.Driver, Provider: driver.UsageProvider, Subagents: from.usageOnly, Reset: reset, Covered: offset, Entries: usage}
+		if !reset {
+			batch.Prior = committed.Offset
+		}
+		count := func(tx *bolt.Tx) error { return foldUsageTx(tx, batch, time.Now(), time.Local) }
+		checkpoint.Offset = offset
+		// The size vouches that nothing is left to read, so that the next
+		// import skips the file: until the last commit, only for what this
+		// one covers, or an import that stops here loses the rest.
+		checkpoint.Size = info.Size()
+		if !last {
+			checkpoint.Size = offset
+		}
+		checkpoint.ModifiedAt = info.ModTime().UTC()
+		checkpoint.ObservedAt = time.Now().UTC()
+		done := func() {
+			committed, committedFound, reset = checkpoint, true, false
+			facts, usage = facts[:0], usage[:0]
+			batchStart = offset
+			changed = false
+			partial = checkpoint.Size != info.Size()
+		}
+		if from.usageOnly {
+			if _, err := database.commitSourceBatch(checkpoint, nil, nil, count); err != nil {
+				return err
+			}
+			done()
+			return nil
 		}
 		index := ConversationIndex{WorkItemID: itemID, ConversationID: conversation.ID, Source: source}
 		if !reset {
@@ -305,11 +413,7 @@ func importConversationFile(ctx context.Context, database *Database, path, sourc
 		for _, fact := range facts {
 			applyConversationFact(&index, &attention, fact)
 		}
-		observed := time.Now().UTC()
-		checkpoint.Offset = offset
-		checkpoint.Size = info.Size()
-		checkpoint.ModifiedAt = info.ModTime().UTC()
-		checkpoint.ObservedAt = observed
+		observed := checkpoint.ObservedAt
 		index.Offset = offset
 		index.Size = info.Size()
 		index.EntriesScanned = checkpoint.RecordsImported
@@ -320,13 +424,10 @@ func importConversationFile(ctx context.Context, database *Database, path, sourc
 		attention.Source = source
 		indexBytes, _ := json.Marshal(index)
 		attentionBytes, _ := json.Marshal(attention)
-		if _, err := database.CommitSourceBatch(checkpoint, nil, []ProjectionUpdate{{Projection: ConversationProjection, Key: itemID, Value: indexBytes}, {Projection: AttentionActivityProjection, Key: itemID, Value: attentionBytes}}); err != nil {
+		if _, err := database.commitSourceBatch(checkpoint, nil, []ProjectionUpdate{{Projection: ConversationProjection, Key: itemID, Value: indexBytes}, {Projection: AttentionActivityProjection, Key: itemID, Value: attentionBytes}}, count); err != nil {
 			return err
 		}
-		committed, committedFound, reset = checkpoint, true, false
-		facts = facts[:0]
-		batchStart = offset
-		changed = false
+		done()
 		return nil
 	}
 	for {
@@ -347,16 +448,17 @@ func importConversationFile(ctx context.Context, database *Database, path, sourc
 			report.MalformedLines++
 			checkpoint.RecordsSkipped++
 		} else {
+			ends[checkpoint.RecordsSeen] = offset
 			records = append(records, ConversationRecord{Line: checkpoint.RecordsSeen, Raw: append([]byte(nil), line...)})
 		}
 		changed = true
 		if checkpoint.RecordsSeen%runtimeBatchRecords == 0 || offset-batchStart >= runtimeBatchBytes {
-			if err := commit(); err != nil {
+			if err := commit(false); err != nil {
 				return report, err
 			}
 		}
 	}
-	if err := commit(); err != nil {
+	if err := commit(true); err != nil {
 		return report, err
 	}
 	return report, nil

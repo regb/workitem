@@ -63,6 +63,8 @@ type Service struct {
 	// Credentials records the hash of the credential each runtime is given.
 	// Without it runtimes get no credential, as in tests without a daemon.
 	Credentials Credentials
+	// Profile names the agent profile an item starts with and its account.
+	Profile func(model.Manifest) (profile, account string)
 }
 
 // Credentials issues a runtime its item credential: it writes the file at

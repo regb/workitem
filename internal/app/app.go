@@ -72,7 +72,18 @@ type ConversationBackend interface {
 	ObserveConversation(ctx context.Context, conversation model.Conversation, path string, now time.Time) (driverprotocol.ConversationObservation, []string, error)
 	// InvokeModel sends one prompt to the model the config names: a bare
 	// model call, without tools, workspace or conversation.
-	InvokeModel(ctx context.Context, agent string, config json.RawMessage, request driverprotocol.ModelInvokeRequest) (string, error)
+	InvokeModel(ctx context.Context, agent string, config json.RawMessage, request driverprotocol.ModelInvokeRequest) (driverprotocol.ModelInvokeResult, error)
+}
+
+// TokenUsageStore is the token usage ledger.
+type TokenUsageStore interface {
+	// RecordModelUsage counts model calls outside any conversation, for an
+	// item or, without one, for the installation. provider bills for the
+	// driver's own login.
+	RecordModelUsage(itemID, driver, provider string, records []driverprotocol.UsageRecord) error
+	// ForkTokenUsage says an item's conversation was copied to another file,
+	// whose copied history is not to be counted again.
+	ForkTokenUsage(ctx context.Context, itemID, targetLocator string) error
 }
 
 type Store interface {
@@ -165,13 +176,16 @@ type App struct {
 	StaticAgentProfiles   model.AgentProfiles
 	// LoadAccounts reads the daemon's provider accounts. Without it, as in
 	// tests, the app uses StaticAccounts.
-	LoadAccounts                   func(context.Context) (model.Accounts, error)
-	StaticAccounts                 model.Accounts
-	DriversConfig                  map[string]config.DriverDefinitionConfig
-	BundledDriverCommands          map[string]BundledDriverCommand
-	AgentRuntimeLauncher           agent.Launcher
-	RunAgentDriver                 AgentDriverRunner
-	ReviewRecords                  ReviewRecordStore
+	LoadAccounts          func(context.Context) (model.Accounts, error)
+	StaticAccounts        model.Accounts
+	DriversConfig         map[string]config.DriverDefinitionConfig
+	BundledDriverCommands map[string]BundledDriverCommand
+	AgentRuntimeLauncher  agent.Launcher
+	RunAgentDriver        AgentDriverRunner
+	ReviewRecords         ReviewRecordStore
+	// TokenUsage counts the tokens the app's own calls use. Without it they
+	// are not counted.
+	TokenUsage                     TokenUsageStore
 	ReviewCaptures                 *ReviewCaptureQueue
 	ConversationProjectionObserver agentcore.ConversationObserver
 	WorkListObserver               viewapp.Observe
@@ -248,6 +262,10 @@ func (a *App) primaryAgentService() *agentcore.Service {
 		status, err := a.AgentStatus(ctx, AgentStatusOptions{ResolveOptions: ResolveOptions{Selector: itemID}})
 		return status.Status == "busy", err
 	})
+	service.Profile = func(m model.Manifest) (string, string) {
+		_, account := a.itemAccount(m)
+		return a.agentProfileName(m.Agent), account
+	}
 	service.CheckoutPath = a.checkoutPath
 	service.CheckoutHostPath = a.checkoutHostPath
 	service.CheckoutSnapshot = a.checkoutSnapshot

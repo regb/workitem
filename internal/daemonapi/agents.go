@@ -676,7 +676,7 @@ func (s *Server) SuggestTitle(ctx context.Context, req *connect.Request[v1.Sugge
 	}
 	// A suggestion falls back to the description's first line when the
 	// model fails; only no title at all is an error.
-	title, err := s.App.GenerateTitle(ctx, description)
+	title, err := s.App.GenerateTitle(ctx, req.Msg.ItemId, description)
 	if title != "" {
 		err = nil
 	}

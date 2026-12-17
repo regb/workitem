@@ -129,8 +129,8 @@ func (d *Database) conversationManifests(activeOnly bool) ([]conversationManifes
 // the size and modification time its committed checkpoint recorded, with
 // the item's conversation index in place. The checkpoint records them as
 // seen before the import read the file, so such a file has nothing past
-// what was imported.
-func (d *Database) conversationSourceUnchanged(source, itemID string, info os.FileInfo) (bool, error) {
+// what was imported. A file of usage only has no index.
+func (d *Database) conversationSourceUnchanged(source, itemID string, info os.FileInfo, usageOnly bool) (bool, error) {
 	if !validSourceKey(source) {
 		return false, errors.New("invalid source key")
 	}
@@ -147,6 +147,10 @@ func (d *Database) conversationSourceUnchanged(source, itemID string, info os.Fi
 		if checkpoint.Size != info.Size() || !checkpoint.ModifiedAt.Equal(info.ModTime()) {
 			return nil
 		}
+		if usageOnly {
+			unchanged = true
+			return nil
+		}
 		conversations := tx.Bucket(bucketProjections).Bucket([]byte(ConversationProjection))
 		unchanged = conversations != nil && conversations.Get([]byte(itemID)) != nil
 		return nil
@@ -158,6 +162,12 @@ func (d *Database) conversationSourceUnchanged(source, itemID string, info os.Fi
 // projections, and advances the native-source checkpoint. Replayed event IDs
 // are ignored, making replacement/truncation recovery idempotent.
 func (d *Database) CommitSourceBatch(checkpoint SourceCheckpoint, pending []PendingEvent, updates []ProjectionUpdate) (SourceBatchResult, error) {
+	return d.commitSourceBatch(checkpoint, pending, updates, nil)
+}
+
+// commitSourceBatch is CommitSourceBatch with further writes in the same
+// transaction.
+func (d *Database) commitSourceBatch(checkpoint SourceCheckpoint, pending []PendingEvent, updates []ProjectionUpdate, extra func(*bolt.Tx) error) (SourceBatchResult, error) {
 	if !validSourceKey(checkpoint.Source) || checkpoint.Offset < 0 || checkpoint.Size < 0 || checkpoint.FingerprintSize < 0 {
 		return SourceBatchResult{}, errors.New("invalid source checkpoint")
 	}
@@ -217,6 +227,11 @@ func (d *Database) CommitSourceBatch(checkpoint SourceCheckpoint, pending []Pend
 				err = projection.Put([]byte(update.Key), append([]byte(nil), update.Value...))
 			}
 			if err != nil {
+				return err
+			}
+		}
+		if extra != nil {
+			if err := extra(tx); err != nil {
 				return err
 			}
 		}

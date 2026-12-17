@@ -128,10 +128,11 @@ func (c Client) ConversationCapabilities(ctx context.Context) (driverprotocol.Co
 }
 
 // InvokeModel sends one prompt to the model the config names and returns its
-// answer: a bare model call that never touches a conversation or workspace.
-func (c Client) InvokeModel(ctx context.Context, agent string, config json.RawMessage, request driverprotocol.ModelInvokeRequest) (string, error) {
+// answer and what it used: a bare model call that never touches a
+// conversation or workspace.
+func (c Client) InvokeModel(ctx context.Context, agent string, config json.RawMessage, request driverprotocol.ModelInvokeRequest) (driverprotocol.ModelInvokeResult, error) {
 	if err := request.Validate(); err != nil {
-		return "", err
+		return driverprotocol.ModelInvokeResult{}, err
 	}
 	// The driver bounds the model's own process; this covers its startup.
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -142,12 +143,20 @@ func (c Client) InvokeModel(ctx context.Context, agent string, config json.RawMe
 	}
 	response, err := RunOperation(ctx, c.Path, c.Args, driverprotocol.Request{ProtocolVersion: driverprotocol.Version, Driver: c.Driver, Operation: driverprotocol.OperationModelInvoke, Agent: agent, Config: config, Invoke: &request}, env)
 	if err != nil {
-		return "", err
+		return driverprotocol.ModelInvokeResult{}, err
 	}
 	if response.Invoke == nil {
-		return "", fmt.Errorf("driver %q omitted its model answer", c.Driver)
+		return driverprotocol.ModelInvokeResult{}, fmt.Errorf("driver %q omitted its model answer", c.Driver)
 	}
-	return response.Invoke.Text, nil
+	c.billUsage(response.Invoke.Usage)
+	return *response.Invoke, nil
+}
+
+// billUsage names the providers of usage records as accounts do.
+func (c Client) billUsage(records []driverprotocol.UsageRecord) {
+	for i := range records {
+		records[i].Provider = BillingProvider(c.Driver, records[i].Provider)
+	}
 }
 
 func (c Client) NewConversation(ctx context.Context, id, agent string, config json.RawMessage) (model.Conversation, error) {
@@ -180,7 +189,10 @@ func (c Client) ObserveConversation(ctx context.Context, conversation model.Conv
 	return *response.Observation, response.Warnings, nil
 }
 
-func (c Client) DecodeConversation(ctx context.Context, conversation model.Conversation, lineNumbers []uint64, lines [][]byte) ([]driverprotocol.ConversationFact, []bool, error) {
+// DecodeConversation reads native lines: the response's facts, which lines
+// it understood, and the token usage they report.
+func (c Client) DecodeConversation(ctx context.Context, conversation model.Conversation, lineNumbers []uint64, lines [][]byte) (driverprotocol.ConversationResponse, error) {
 	response, err := c.request(ctx, driverprotocol.OperationConversationDecode, "", nil, driverprotocol.ConversationRequest{Conversation: driverprotocol.Conversation{ID: conversation.ID, Locator: conversation.NativeLocator(), Format: conversation.Format}, LineNumbers: lineNumbers, Lines: lines})
-	return response.Facts, response.Decoded, err
+	c.billUsage(response.Usage)
+	return response, err
 }

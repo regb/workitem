@@ -260,11 +260,16 @@ func (s *Server) acceptConnections(listener *net.UnixListener, access string, fa
 // active items run agents, so the import covers them on every tick.
 const ConversationFullImportInterval = 30 * time.Second
 
+// usageFilesInterval is how often the import looks for the usage of
+// subagents, in files of their own: it lists directories, unlike the import
+// of conversations.
+const usageFilesInterval = 5 * time.Second
+
 func (s *Server) reconcilePi(ctx context.Context) {
 	defer s.wg.Done()
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
-	lastFull := time.Now()
+	lastFull, lastUsageFiles := time.Now(), time.Time{}
 	for {
 		select {
 		case <-ctx.Done():
@@ -273,7 +278,11 @@ func (s *Server) reconcilePi(ctx context.Context) {
 			return
 		case now := <-ticker.C:
 			full := now.Sub(lastFull) >= ConversationFullImportInterval
-			conversationReport, conversationErr := importConversations(ctx, s.database, s.dataRoot, !full, s.conversationDecoders, &s.domainMu)
+			usageFiles := full || now.Sub(lastUsageFiles) >= usageFilesInterval
+			if usageFiles {
+				lastUsageFiles = now
+			}
+			conversationReport, conversationErr := importConversations(ctx, s.database, s.dataRoot, importOptions{activeOnly: !full, usageFiles: usageFiles}, s.conversationDecoders, &s.domainMu)
 			if full && conversationErr == nil {
 				lastFull = now
 			}
@@ -305,6 +314,9 @@ func (s *Server) sweepBlockers(ctx context.Context) {
 			s.domainMu.Lock()
 			if _, err := s.database.SweepBlockers(time.Now()); err != nil {
 				fmt.Fprintf(os.Stderr, "wi: blocker sweep: %v\n", err)
+			}
+			if err := s.database.MaintainTokenUsage(time.Now(), time.Local); err != nil {
+				fmt.Fprintf(os.Stderr, "wi: collapse old token usage: %v\n", err)
 			}
 			s.domainMu.Unlock()
 		}
@@ -366,7 +378,7 @@ func (s *Server) prepareBarrier(ctx context.Context) (*Inspection, ConversationI
 	imported := make(chan struct{})
 	go func() {
 		defer close(imported)
-		report, importErr = importConversations(ctx, s.database, s.dataRoot, true, s.conversationDecoders, &s.domainMu)
+		report, importErr = importConversations(ctx, s.database, s.dataRoot, importOptions{activeOnly: true}, s.conversationDecoders, &s.domainMu)
 	}()
 	inspection, err := s.observer.Inspect(ctx, true)
 	<-imported
@@ -399,7 +411,7 @@ func (s *Server) refreshActionabilityLocked(ctx context.Context, inspection *Ins
 // background inspection (at most 2 s old for processes, 10 s for Git). It
 // imports new conversation records, so a reply just written counts.
 func (s *Server) actionabilitySnapshot(ctx context.Context, currentItemID string, options ActionabilityQueueOptions) (ActionabilitySnapshotResult, error) {
-	report, err := importConversations(ctx, s.database, s.dataRoot, true, s.conversationDecoders, &s.domainMu)
+	report, err := importConversations(ctx, s.database, s.dataRoot, importOptions{activeOnly: true}, s.conversationDecoders, &s.domainMu)
 	if err != nil {
 		return ActionabilitySnapshotResult{}, err
 	}

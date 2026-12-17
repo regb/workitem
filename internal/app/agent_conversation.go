@@ -141,6 +141,12 @@ func (a *App) ensureConversationCheckout(ctx context.Context, m model.Manifest) 
 	if err := backend.ForkConversation(ctx, sourcePath, targetPath, checkoutPath); err != nil {
 		return model.Manifest{}, model.Conversation{}, nil, fmt.Errorf("fork conversation for reassigned checkout: %w", err)
 	}
+	if a.TokenUsage != nil {
+		if err := a.TokenUsage.ForkTokenUsage(ctx, m.ID, forked.NativeLocator()); err != nil {
+			_ = os.Remove(targetPath)
+			return model.Manifest{}, model.Conversation{}, nil, fmt.Errorf("count the token usage of the forked conversation: %w", err)
+		}
+	}
 	now := a.now()
 	m.PrimaryConversation = &forked
 	m.UpdatedAt = now

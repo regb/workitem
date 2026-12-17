@@ -18,10 +18,11 @@ func TestDecodeTransportPreservesMalformedNativeLines(t *testing.T) {
 		{0xff, 0x00, '\n'},
 		[]byte(`{"type":"message","message":{"role":"assistant","content":"answer","stopReason":"stop"}}`),
 	}
-	facts, decoded, err := client.DecodeConversation(context.Background(), model.Conversation{Driver: "pi", ID: "conversation", Format: "pi-jsonl"}, []uint64{11, 12, 13, 14}, lines)
+	response, err := client.DecodeConversation(context.Background(), model.Conversation{Driver: "pi", ID: "conversation", Format: "pi-jsonl"}, []uint64{11, 12, 13, 14}, lines)
 	if err != nil {
 		t.Fatal(err)
 	}
+	facts, decoded := response.Facts, response.Decoded
 	if !reflect.DeepEqual(decoded, []bool{true, false, false, true}) || len(facts) != 2 || facts[0].Line != 11 || facts[1].Line != 14 || !facts[1].Terminal {
 		t.Fatalf("facts=%+v decoded=%v", facts, decoded)
 	}

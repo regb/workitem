@@ -66,7 +66,7 @@ func run(ctx context.Context) error {
 		if request.Invoke == nil || strings.Contains(request.Invoke.Prompt, "fail the model") {
 			return fail(fmt.Errorf("fake model failure"))
 		}
-		response.Invoke = &p.ModelInvokeResult{Text: "Test suggested title"}
+		response.Invoke = &p.ModelInvokeResult{Text: "Test suggested title", Usage: []p.UsageRecord{{Kind: p.UsageInvocation, Provider: "test", Model: "test-title", Timestamp: time.Now().UTC(), Requests: 1, Input: 50, Output: 5}}}
 	case p.OperationLaunch:
 		if request.Launch == nil {
 			return fail(fmt.Errorf("missing launch"))
@@ -84,7 +84,7 @@ func run(ctx context.Context) error {
 			c := pi.New("pi").NewConversation(r.ID)
 			out.Conversation = p.Conversation{ID: c.ID, Locator: c.NativeLocator(), Format: c.Format}
 		case p.OperationConversationCapabilities:
-			out.Capabilities = &p.ConversationCapabilities{History: true, HistoryPaging: true}
+			out.Capabilities = &p.ConversationCapabilities{History: true, HistoryPaging: true, Usage: pi.UsageSupport()}
 		case p.OperationConversationCWD:
 			out.CWD, err = pi.New("pi").ConversationCWD(r.Path)
 		case p.OperationConversationFork:
@@ -106,6 +106,9 @@ func run(ctx context.Context) error {
 				}
 				fact, ok := pi.SummarizeConversationFact(number, line)
 				out.Decoded[i] = ok
+				if usage, ok := pi.UsageRecord(number, line); ok {
+					out.Usage = append(out.Usage, usage)
+				}
 				if ok {
 					out.Facts = append(out.Facts, fact)
 				}
@@ -217,6 +220,10 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 		message := map[string]any{"role": role, "content": []map[string]string{{"type": "text", "text": text}}}
 		if role == "assistant" {
 			message["stopReason"] = "stop"
+			// Every answer uses the same tokens, at the price of a model wi
+			// knows none of.
+			message["provider"], message["model"] = "test", "test-model"
+			message["usage"] = map[string]any{"input": 100, "output": 10, "cacheRead": 1000, "cacheWrite": 0, "cost": map[string]any{"total": 0.002}}
 		}
 		if role == "ask" {
 			// An AskUserQuestion call, waiting for its answer.

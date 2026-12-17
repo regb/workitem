@@ -184,14 +184,14 @@ func TestActiveConversationImportSkipsOtherItems(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	report, err := importConversations(ctx, db, root, true, testConversationDecoders, noLock{})
+	report, err := importConversations(ctx, db, root, importOptions{activeOnly: true}, testConversationDecoders, noLock{})
 	if err != nil || len(report.Warnings) != 0 || report.FilesSeen != 1 || report.FilesImported != 1 {
 		t.Fatalf("active-only import: report=%+v err=%v", report, err)
 	}
 	if !indexed(importTestID) || indexed(shelvedID) {
 		t.Fatalf("active-only import indexed active=%v shelved=%v", indexed(importTestID), indexed(shelvedID))
 	}
-	report, err = importConversations(ctx, db, root, false, testConversationDecoders, noLock{})
+	report, err = importConversations(ctx, db, root, importOptions{}, testConversationDecoders, noLock{})
 	if err != nil || len(report.Warnings) != 0 || report.FilesSeen != 2 || report.EntriesScanned != 1 {
 		t.Fatalf("full import: report=%+v err=%v", report, err)
 	}
