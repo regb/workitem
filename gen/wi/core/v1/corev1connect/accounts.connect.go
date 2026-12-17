@@ -48,6 +48,18 @@ const (
 	// AccountServiceDeleteAccountCredentialProcedure is the fully-qualified name of the
 	// AccountService's DeleteAccountCredential RPC.
 	AccountServiceDeleteAccountCredentialProcedure = "/wi.core.v1.AccountService/DeleteAccountCredential"
+	// AccountServiceStartAccountSignInProcedure is the fully-qualified name of the AccountService's
+	// StartAccountSignIn RPC.
+	AccountServiceStartAccountSignInProcedure = "/wi.core.v1.AccountService/StartAccountSignIn"
+	// AccountServiceGetAccountSignInProcedure is the fully-qualified name of the AccountService's
+	// GetAccountSignIn RPC.
+	AccountServiceGetAccountSignInProcedure = "/wi.core.v1.AccountService/GetAccountSignIn"
+	// AccountServiceAnswerAccountSignInProcedure is the fully-qualified name of the AccountService's
+	// AnswerAccountSignIn RPC.
+	AccountServiceAnswerAccountSignInProcedure = "/wi.core.v1.AccountService/AnswerAccountSignIn"
+	// AccountServiceCancelAccountSignInProcedure is the fully-qualified name of the AccountService's
+	// CancelAccountSignIn RPC.
+	AccountServiceCancelAccountSignInProcedure = "/wi.core.v1.AccountService/CancelAccountSignIn"
 )
 
 // AccountServiceClient is a client for the wi.core.v1.AccountService service.
@@ -66,6 +78,21 @@ type AccountServiceClient interface {
 	// DeleteAccountCredential removes an account's credential on a placement
 	// profile for a driver, and the secret stored through it.
 	DeleteAccountCredential(context.Context, *connect.Request[v1.DeleteAccountCredentialRequest]) (*connect.Response[v1.DeleteAccountCredentialResponse], error)
+	// StartAccountSignIn runs an agent's own sign-in on the daemon's host
+	// for an account on a placement, for a person finishing it in their
+	// browser, wherever it is: the sign-in shows a link to open, and a code
+	// to enter there or asks for the code the page gives back. When it
+	// succeeds, wi keeps the login as the account's credential on the
+	// placement, as SetAccountCredential would. A sign-in is its starter's:
+	// only they follow, answer or cancel it. It ends after ten minutes.
+	StartAccountSignIn(context.Context, *connect.Request[v1.StartAccountSignInRequest]) (*connect.Response[v1.StartAccountSignInResponse], error)
+	// GetAccountSignIn reads a sign-in, waiting up to about twenty seconds
+	// for a version newer than after_version.
+	GetAccountSignIn(context.Context, *connect.Request[v1.GetAccountSignInRequest]) (*connect.Response[v1.GetAccountSignInResponse], error)
+	// AnswerAccountSignIn gives a sign-in the code its page showed.
+	AnswerAccountSignIn(context.Context, *connect.Request[v1.AnswerAccountSignInRequest]) (*connect.Response[v1.AnswerAccountSignInResponse], error)
+	// CancelAccountSignIn stops a sign-in; a login it already saved stays.
+	CancelAccountSignIn(context.Context, *connect.Request[v1.CancelAccountSignInRequest]) (*connect.Response[v1.CancelAccountSignInResponse], error)
 }
 
 // NewAccountServiceClient constructs a client for the wi.core.v1.AccountService service. By
@@ -110,6 +137,30 @@ func NewAccountServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(accountServiceMethods.ByName("DeleteAccountCredential")),
 			connect.WithClientOptions(opts...),
 		),
+		startAccountSignIn: connect.NewClient[v1.StartAccountSignInRequest, v1.StartAccountSignInResponse](
+			httpClient,
+			baseURL+AccountServiceStartAccountSignInProcedure,
+			connect.WithSchema(accountServiceMethods.ByName("StartAccountSignIn")),
+			connect.WithClientOptions(opts...),
+		),
+		getAccountSignIn: connect.NewClient[v1.GetAccountSignInRequest, v1.GetAccountSignInResponse](
+			httpClient,
+			baseURL+AccountServiceGetAccountSignInProcedure,
+			connect.WithSchema(accountServiceMethods.ByName("GetAccountSignIn")),
+			connect.WithClientOptions(opts...),
+		),
+		answerAccountSignIn: connect.NewClient[v1.AnswerAccountSignInRequest, v1.AnswerAccountSignInResponse](
+			httpClient,
+			baseURL+AccountServiceAnswerAccountSignInProcedure,
+			connect.WithSchema(accountServiceMethods.ByName("AnswerAccountSignIn")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelAccountSignIn: connect.NewClient[v1.CancelAccountSignInRequest, v1.CancelAccountSignInResponse](
+			httpClient,
+			baseURL+AccountServiceCancelAccountSignInProcedure,
+			connect.WithSchema(accountServiceMethods.ByName("CancelAccountSignIn")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -120,6 +171,10 @@ type accountServiceClient struct {
 	deleteAccount           *connect.Client[v1.DeleteAccountRequest, v1.DeleteAccountResponse]
 	setAccountCredential    *connect.Client[v1.SetAccountCredentialRequest, v1.SetAccountCredentialResponse]
 	deleteAccountCredential *connect.Client[v1.DeleteAccountCredentialRequest, v1.DeleteAccountCredentialResponse]
+	startAccountSignIn      *connect.Client[v1.StartAccountSignInRequest, v1.StartAccountSignInResponse]
+	getAccountSignIn        *connect.Client[v1.GetAccountSignInRequest, v1.GetAccountSignInResponse]
+	answerAccountSignIn     *connect.Client[v1.AnswerAccountSignInRequest, v1.AnswerAccountSignInResponse]
+	cancelAccountSignIn     *connect.Client[v1.CancelAccountSignInRequest, v1.CancelAccountSignInResponse]
 }
 
 // ListAccounts calls wi.core.v1.AccountService.ListAccounts.
@@ -147,6 +202,26 @@ func (c *accountServiceClient) DeleteAccountCredential(ctx context.Context, req 
 	return c.deleteAccountCredential.CallUnary(ctx, req)
 }
 
+// StartAccountSignIn calls wi.core.v1.AccountService.StartAccountSignIn.
+func (c *accountServiceClient) StartAccountSignIn(ctx context.Context, req *connect.Request[v1.StartAccountSignInRequest]) (*connect.Response[v1.StartAccountSignInResponse], error) {
+	return c.startAccountSignIn.CallUnary(ctx, req)
+}
+
+// GetAccountSignIn calls wi.core.v1.AccountService.GetAccountSignIn.
+func (c *accountServiceClient) GetAccountSignIn(ctx context.Context, req *connect.Request[v1.GetAccountSignInRequest]) (*connect.Response[v1.GetAccountSignInResponse], error) {
+	return c.getAccountSignIn.CallUnary(ctx, req)
+}
+
+// AnswerAccountSignIn calls wi.core.v1.AccountService.AnswerAccountSignIn.
+func (c *accountServiceClient) AnswerAccountSignIn(ctx context.Context, req *connect.Request[v1.AnswerAccountSignInRequest]) (*connect.Response[v1.AnswerAccountSignInResponse], error) {
+	return c.answerAccountSignIn.CallUnary(ctx, req)
+}
+
+// CancelAccountSignIn calls wi.core.v1.AccountService.CancelAccountSignIn.
+func (c *accountServiceClient) CancelAccountSignIn(ctx context.Context, req *connect.Request[v1.CancelAccountSignInRequest]) (*connect.Response[v1.CancelAccountSignInResponse], error) {
+	return c.cancelAccountSignIn.CallUnary(ctx, req)
+}
+
 // AccountServiceHandler is an implementation of the wi.core.v1.AccountService service.
 type AccountServiceHandler interface {
 	// ListAccounts lists the accounts, their credentials and the profiles
@@ -163,6 +238,21 @@ type AccountServiceHandler interface {
 	// DeleteAccountCredential removes an account's credential on a placement
 	// profile for a driver, and the secret stored through it.
 	DeleteAccountCredential(context.Context, *connect.Request[v1.DeleteAccountCredentialRequest]) (*connect.Response[v1.DeleteAccountCredentialResponse], error)
+	// StartAccountSignIn runs an agent's own sign-in on the daemon's host
+	// for an account on a placement, for a person finishing it in their
+	// browser, wherever it is: the sign-in shows a link to open, and a code
+	// to enter there or asks for the code the page gives back. When it
+	// succeeds, wi keeps the login as the account's credential on the
+	// placement, as SetAccountCredential would. A sign-in is its starter's:
+	// only they follow, answer or cancel it. It ends after ten minutes.
+	StartAccountSignIn(context.Context, *connect.Request[v1.StartAccountSignInRequest]) (*connect.Response[v1.StartAccountSignInResponse], error)
+	// GetAccountSignIn reads a sign-in, waiting up to about twenty seconds
+	// for a version newer than after_version.
+	GetAccountSignIn(context.Context, *connect.Request[v1.GetAccountSignInRequest]) (*connect.Response[v1.GetAccountSignInResponse], error)
+	// AnswerAccountSignIn gives a sign-in the code its page showed.
+	AnswerAccountSignIn(context.Context, *connect.Request[v1.AnswerAccountSignInRequest]) (*connect.Response[v1.AnswerAccountSignInResponse], error)
+	// CancelAccountSignIn stops a sign-in; a login it already saved stays.
+	CancelAccountSignIn(context.Context, *connect.Request[v1.CancelAccountSignInRequest]) (*connect.Response[v1.CancelAccountSignInResponse], error)
 }
 
 // NewAccountServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -203,6 +293,30 @@ func NewAccountServiceHandler(svc AccountServiceHandler, opts ...connect.Handler
 		connect.WithSchema(accountServiceMethods.ByName("DeleteAccountCredential")),
 		connect.WithHandlerOptions(opts...),
 	)
+	accountServiceStartAccountSignInHandler := connect.NewUnaryHandler(
+		AccountServiceStartAccountSignInProcedure,
+		svc.StartAccountSignIn,
+		connect.WithSchema(accountServiceMethods.ByName("StartAccountSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	accountServiceGetAccountSignInHandler := connect.NewUnaryHandler(
+		AccountServiceGetAccountSignInProcedure,
+		svc.GetAccountSignIn,
+		connect.WithSchema(accountServiceMethods.ByName("GetAccountSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	accountServiceAnswerAccountSignInHandler := connect.NewUnaryHandler(
+		AccountServiceAnswerAccountSignInProcedure,
+		svc.AnswerAccountSignIn,
+		connect.WithSchema(accountServiceMethods.ByName("AnswerAccountSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	accountServiceCancelAccountSignInHandler := connect.NewUnaryHandler(
+		AccountServiceCancelAccountSignInProcedure,
+		svc.CancelAccountSignIn,
+		connect.WithSchema(accountServiceMethods.ByName("CancelAccountSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/wi.core.v1.AccountService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AccountServiceListAccountsProcedure:
@@ -215,6 +329,14 @@ func NewAccountServiceHandler(svc AccountServiceHandler, opts ...connect.Handler
 			accountServiceSetAccountCredentialHandler.ServeHTTP(w, r)
 		case AccountServiceDeleteAccountCredentialProcedure:
 			accountServiceDeleteAccountCredentialHandler.ServeHTTP(w, r)
+		case AccountServiceStartAccountSignInProcedure:
+			accountServiceStartAccountSignInHandler.ServeHTTP(w, r)
+		case AccountServiceGetAccountSignInProcedure:
+			accountServiceGetAccountSignInHandler.ServeHTTP(w, r)
+		case AccountServiceAnswerAccountSignInProcedure:
+			accountServiceAnswerAccountSignInHandler.ServeHTTP(w, r)
+		case AccountServiceCancelAccountSignInProcedure:
+			accountServiceCancelAccountSignInHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -242,4 +364,20 @@ func (UnimplementedAccountServiceHandler) SetAccountCredential(context.Context, 
 
 func (UnimplementedAccountServiceHandler) DeleteAccountCredential(context.Context, *connect.Request[v1.DeleteAccountCredentialRequest]) (*connect.Response[v1.DeleteAccountCredentialResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.AccountService.DeleteAccountCredential is not implemented"))
+}
+
+func (UnimplementedAccountServiceHandler) StartAccountSignIn(context.Context, *connect.Request[v1.StartAccountSignInRequest]) (*connect.Response[v1.StartAccountSignInResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.AccountService.StartAccountSignIn is not implemented"))
+}
+
+func (UnimplementedAccountServiceHandler) GetAccountSignIn(context.Context, *connect.Request[v1.GetAccountSignInRequest]) (*connect.Response[v1.GetAccountSignInResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.AccountService.GetAccountSignIn is not implemented"))
+}
+
+func (UnimplementedAccountServiceHandler) AnswerAccountSignIn(context.Context, *connect.Request[v1.AnswerAccountSignInRequest]) (*connect.Response[v1.AnswerAccountSignInResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.AccountService.AnswerAccountSignIn is not implemented"))
+}
+
+func (UnimplementedAccountServiceHandler) CancelAccountSignIn(context.Context, *connect.Request[v1.CancelAccountSignInRequest]) (*connect.Response[v1.CancelAccountSignInResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.AccountService.CancelAccountSignIn is not implemented"))
 }

@@ -52,9 +52,12 @@ func TestAccountsAreAPersons(t *testing.T) {
 	refused(t, connect.CodePermissionDenied, agent.Accounts.SetAccountCredential, &v1.SetAccountCredentialRequest{Account: "claude/second", Placement: "local", Credential: &v1.SetAccountCredentialRequest_Token{Token: []byte("x")}})
 	refused(t, connect.CodePermissionDenied, agent.Accounts.DeleteAccountCredential, &v1.DeleteAccountCredentialRequest{Account: "claude/second", Placement: "local"})
 	refused(t, connect.CodePermissionDenied, agent.Accounts.DeleteAccount, &v1.DeleteAccountRequest{Account: "claude/second"})
+	refused(t, connect.CodePermissionDenied, agent.Accounts.StartAccountSignIn, &v1.StartAccountSignInRequest{Account: "claude/second", Placement: "local"})
+	// The web's Settings page lists accounts and signs agents in, as the
+	// operator it serves.
 	web := f.WebClients(t)
-	if _, err := web.Accounts.ListAccounts(t.Context(), connect.NewRequest(&v1.ListAccountsRequest{})); err == nil {
-		t.Fatal("the web listener listed accounts")
+	if listed, err := web.Accounts.ListAccounts(t.Context(), connect.NewRequest(&v1.ListAccountsRequest{})); err != nil || len(listed.Msg.Accounts) == 0 {
+		t.Fatalf("the web listener did not list accounts: %v", err)
 	}
 
 	call(t, f.Clients.Accounts.DeleteAccountCredential, &v1.DeleteAccountCredentialRequest{Account: "claude/second", Placement: "local"})

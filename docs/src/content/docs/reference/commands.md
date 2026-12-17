@@ -47,7 +47,7 @@ These commands are read-only. They show the daemon's effective configuration, as
 | `wi account login PROVIDER/NAME --place PLACEMENT [--driver DRIVER] [--secret NAME \| --config-dir DIR \| --native \| --login \| --login-file FILE]` | Set how the account is proven on a placement profile, for one harness (`--driver`) when several use the account, as Codex and Pi a `chatgpt` one; without an option, read a token (a Claude setup-token, an API key) on standard input; `--login` runs the agent's sign-in once for the placement (Pi's ChatGPT device code) and keeps the login for its agents |
 | `wi account logout PROVIDER/NAME --place PLACEMENT [--driver DRIVER]` | Remove the account's credential on a placement profile, for one harness when it has several there |
 
-An agent profile names its account with `wi agent profile put NAME --driver claude --account claude/second`, or `--driver pi --account chatgpt/work`; a Codex profile may name the same `chatgpt/work`. See [Accounts](../../concepts/agents/#accounts).
+Settings → Accounts in `wi web` signs harnesses in from the browser (Claude's login or long-lived token, Codex, Pi), running the sign-in on wi's host. An agent profile names its account with `wi agent profile put NAME --driver claude --account claude/second`, or `--driver pi --account chatgpt/work`; a Codex profile may name the same `chatgpt/work`. See [Accounts](../../concepts/agents/#accounts).
 
 ## Repositories
 

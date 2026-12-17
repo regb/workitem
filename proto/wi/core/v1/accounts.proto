@@ -34,6 +34,21 @@ service AccountService {
   // DeleteAccountCredential removes an account's credential on a placement
   // profile for a driver, and the secret stored through it.
   rpc DeleteAccountCredential(DeleteAccountCredentialRequest) returns (DeleteAccountCredentialResponse);
+  // StartAccountSignIn runs an agent's own sign-in on the daemon's host
+  // for an account on a placement, for a person finishing it in their
+  // browser, wherever it is: the sign-in shows a link to open, and a code
+  // to enter there or asks for the code the page gives back. When it
+  // succeeds, wi keeps the login as the account's credential on the
+  // placement, as SetAccountCredential would. A sign-in is its starter's:
+  // only they follow, answer or cancel it. It ends after ten minutes.
+  rpc StartAccountSignIn(StartAccountSignInRequest) returns (StartAccountSignInResponse);
+  // GetAccountSignIn reads a sign-in, waiting up to about twenty seconds
+  // for a version newer than after_version.
+  rpc GetAccountSignIn(GetAccountSignInRequest) returns (GetAccountSignInResponse);
+  // AnswerAccountSignIn gives a sign-in the code its page showed.
+  rpc AnswerAccountSignIn(AnswerAccountSignInRequest) returns (AnswerAccountSignInResponse);
+  // CancelAccountSignIn stops a sign-in; a login it already saved stays.
+  rpc CancelAccountSignIn(CancelAccountSignInRequest) returns (CancelAccountSignInResponse);
 }
 
 // Account is a model provider subscription.
@@ -169,4 +184,97 @@ message DeleteAccountCredentialRequest {
 
 message DeleteAccountCredentialResponse {
   Account account = 1;
+}
+
+// AccountSignInMethod is how a sign-in proves the account.
+enum AccountSignInMethod {
+  // UNSPECIFIED chooses: a login on a placement without isolation, else
+  // Claude's token; Pi's login everywhere.
+  ACCOUNT_SIGN_IN_METHOD_UNSPECIFIED = 0;
+  // LOGIN is the agent's own login, which wi keeps for the account: for
+  // Claude and Codex, a configuration directory of the account's own on
+  // the host (claude auth login, codex login --device-auth), for
+  // placements without isolation; for Pi, a login file (pi auth login).
+  ACCOUNT_SIGN_IN_METHOD_LOGIN = 1;
+  // TOKEN is a Claude setup-token, valid about a year and never refreshed,
+  // stored as the account's secret: for any placement, such as a VM.
+  ACCOUNT_SIGN_IN_METHOD_TOKEN = 2;
+}
+
+enum AccountSignInState {
+  ACCOUNT_SIGN_IN_STATE_UNSPECIFIED = 0;
+  // STARTING runs the agent's sign-in.
+  ACCOUNT_SIGN_IN_STATE_STARTING = 1;
+  // WAITING waits for the person: url to open, user_code to enter there,
+  // or a code to answer with when accepts_code.
+  ACCOUNT_SIGN_IN_STATE_WAITING = 2;
+  // VERIFYING checks the login and keeps it.
+  ACCOUNT_SIGN_IN_STATE_VERIFYING = 3;
+  ACCOUNT_SIGN_IN_STATE_DONE = 4;
+  ACCOUNT_SIGN_IN_STATE_FAILED = 5;
+  ACCOUNT_SIGN_IN_STATE_CANCELLED = 6;
+}
+
+// AccountSignIn is a sign-in in progress or ended. It never carries a
+// credential: not the code answered, nor the login or token kept.
+message AccountSignIn {
+  string id = 1;
+  string account = 2;
+  string placement = 3;
+  string driver = 4;
+  AccountSignInMethod method = 5;
+  AccountSignInState state = 6;
+  // url is the page to open in the person's browser.
+  string url = 7;
+  // user_code is the code to enter on that page, for a device sign-in.
+  string user_code = 8;
+  // accepts_code says the page gives a code to answer with.
+  bool accepts_code = 9;
+  // message says what failed, or what to do.
+  string message = 10;
+  // version grows with every change.
+  uint64 version = 11;
+  google.protobuf.Timestamp expires_at = 12;
+  // account_after is the account once the login is kept.
+  Account account_after = 13;
+}
+
+message StartAccountSignInRequest {
+  string account = 1;
+  string placement = 2;
+  // driver is the harness to sign in, required when several use the
+  // account.
+  string driver = 3;
+  AccountSignInMethod method = 4;
+}
+
+message StartAccountSignInResponse {
+  AccountSignIn sign_in = 1;
+}
+
+message GetAccountSignInRequest {
+  string id = 1;
+  uint64 after_version = 2;
+}
+
+message GetAccountSignInResponse {
+  AccountSignIn sign_in = 1;
+}
+
+message AnswerAccountSignInRequest {
+  string id = 1;
+  // code is what the sign-in page gave: at most 4 KiB, without spaces.
+  string code = 2;
+}
+
+message AnswerAccountSignInResponse {
+  AccountSignIn sign_in = 1;
+}
+
+message CancelAccountSignInRequest {
+  string id = 1;
+}
+
+message CancelAccountSignInResponse {
+  AccountSignIn sign_in = 1;
 }

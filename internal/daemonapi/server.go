@@ -61,6 +61,8 @@ type Server struct {
 	callbacksClosed    bool
 	callbacks          sync.WaitGroup
 	usage              usageState
+	// signIns are the account sign-ins in progress, and those just ended.
+	signIns signIns
 	// beforeTitleSave, set by tests, runs as a title job is about to save
 	// the title it read the item for.
 	beforeTitleSave atomic.Pointer[func(itemID string)]

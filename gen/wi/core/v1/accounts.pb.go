@@ -89,6 +89,129 @@ func (AccountCredentialKind) EnumDescriptor() ([]byte, []int) {
 	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{0}
 }
 
+// AccountSignInMethod is how a sign-in proves the account.
+type AccountSignInMethod int32
+
+const (
+	// UNSPECIFIED chooses: a login on a placement without isolation, else
+	// Claude's token; Pi's login everywhere.
+	AccountSignInMethod_ACCOUNT_SIGN_IN_METHOD_UNSPECIFIED AccountSignInMethod = 0
+	// LOGIN is the agent's own login, which wi keeps for the account: for
+	// Claude and Codex, a configuration directory of the account's own on
+	// the host (claude auth login, codex login --device-auth), for
+	// placements without isolation; for Pi, a login file (pi auth login).
+	AccountSignInMethod_ACCOUNT_SIGN_IN_METHOD_LOGIN AccountSignInMethod = 1
+	// TOKEN is a Claude setup-token, valid about a year and never refreshed,
+	// stored as the account's secret: for any placement, such as a VM.
+	AccountSignInMethod_ACCOUNT_SIGN_IN_METHOD_TOKEN AccountSignInMethod = 2
+)
+
+// Enum value maps for AccountSignInMethod.
+var (
+	AccountSignInMethod_name = map[int32]string{
+		0: "ACCOUNT_SIGN_IN_METHOD_UNSPECIFIED",
+		1: "ACCOUNT_SIGN_IN_METHOD_LOGIN",
+		2: "ACCOUNT_SIGN_IN_METHOD_TOKEN",
+	}
+	AccountSignInMethod_value = map[string]int32{
+		"ACCOUNT_SIGN_IN_METHOD_UNSPECIFIED": 0,
+		"ACCOUNT_SIGN_IN_METHOD_LOGIN":       1,
+		"ACCOUNT_SIGN_IN_METHOD_TOKEN":       2,
+	}
+)
+
+func (x AccountSignInMethod) Enum() *AccountSignInMethod {
+	p := new(AccountSignInMethod)
+	*p = x
+	return p
+}
+
+func (x AccountSignInMethod) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AccountSignInMethod) Descriptor() protoreflect.EnumDescriptor {
+	return file_wi_core_v1_accounts_proto_enumTypes[1].Descriptor()
+}
+
+func (AccountSignInMethod) Type() protoreflect.EnumType {
+	return &file_wi_core_v1_accounts_proto_enumTypes[1]
+}
+
+func (x AccountSignInMethod) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AccountSignInMethod.Descriptor instead.
+func (AccountSignInMethod) EnumDescriptor() ([]byte, []int) {
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{1}
+}
+
+type AccountSignInState int32
+
+const (
+	AccountSignInState_ACCOUNT_SIGN_IN_STATE_UNSPECIFIED AccountSignInState = 0
+	// STARTING runs the agent's sign-in.
+	AccountSignInState_ACCOUNT_SIGN_IN_STATE_STARTING AccountSignInState = 1
+	// WAITING waits for the person: url to open, user_code to enter there,
+	// or a code to answer with when accepts_code.
+	AccountSignInState_ACCOUNT_SIGN_IN_STATE_WAITING AccountSignInState = 2
+	// VERIFYING checks the login and keeps it.
+	AccountSignInState_ACCOUNT_SIGN_IN_STATE_VERIFYING AccountSignInState = 3
+	AccountSignInState_ACCOUNT_SIGN_IN_STATE_DONE      AccountSignInState = 4
+	AccountSignInState_ACCOUNT_SIGN_IN_STATE_FAILED    AccountSignInState = 5
+	AccountSignInState_ACCOUNT_SIGN_IN_STATE_CANCELLED AccountSignInState = 6
+)
+
+// Enum value maps for AccountSignInState.
+var (
+	AccountSignInState_name = map[int32]string{
+		0: "ACCOUNT_SIGN_IN_STATE_UNSPECIFIED",
+		1: "ACCOUNT_SIGN_IN_STATE_STARTING",
+		2: "ACCOUNT_SIGN_IN_STATE_WAITING",
+		3: "ACCOUNT_SIGN_IN_STATE_VERIFYING",
+		4: "ACCOUNT_SIGN_IN_STATE_DONE",
+		5: "ACCOUNT_SIGN_IN_STATE_FAILED",
+		6: "ACCOUNT_SIGN_IN_STATE_CANCELLED",
+	}
+	AccountSignInState_value = map[string]int32{
+		"ACCOUNT_SIGN_IN_STATE_UNSPECIFIED": 0,
+		"ACCOUNT_SIGN_IN_STATE_STARTING":    1,
+		"ACCOUNT_SIGN_IN_STATE_WAITING":     2,
+		"ACCOUNT_SIGN_IN_STATE_VERIFYING":   3,
+		"ACCOUNT_SIGN_IN_STATE_DONE":        4,
+		"ACCOUNT_SIGN_IN_STATE_FAILED":      5,
+		"ACCOUNT_SIGN_IN_STATE_CANCELLED":   6,
+	}
+)
+
+func (x AccountSignInState) Enum() *AccountSignInState {
+	p := new(AccountSignInState)
+	*p = x
+	return p
+}
+
+func (x AccountSignInState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AccountSignInState) Descriptor() protoreflect.EnumDescriptor {
+	return file_wi_core_v1_accounts_proto_enumTypes[2].Descriptor()
+}
+
+func (AccountSignInState) Type() protoreflect.EnumType {
+	return &file_wi_core_v1_accounts_proto_enumTypes[2]
+}
+
+func (x AccountSignInState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AccountSignInState.Descriptor instead.
+func (AccountSignInState) EnumDescriptor() ([]byte, []int) {
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{2}
+}
+
 // Account is a model provider subscription.
 type Account struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -953,6 +1076,549 @@ func (x *DeleteAccountCredentialResponse) GetAccount() *Account {
 	return nil
 }
 
+// AccountSignIn is a sign-in in progress or ended. It never carries a
+// credential: not the code answered, nor the login or token kept.
+type AccountSignIn struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Account   string                 `protobuf:"bytes,2,opt,name=account,proto3" json:"account,omitempty"`
+	Placement string                 `protobuf:"bytes,3,opt,name=placement,proto3" json:"placement,omitempty"`
+	Driver    string                 `protobuf:"bytes,4,opt,name=driver,proto3" json:"driver,omitempty"`
+	Method    AccountSignInMethod    `protobuf:"varint,5,opt,name=method,proto3,enum=wi.core.v1.AccountSignInMethod" json:"method,omitempty"`
+	State     AccountSignInState     `protobuf:"varint,6,opt,name=state,proto3,enum=wi.core.v1.AccountSignInState" json:"state,omitempty"`
+	// url is the page to open in the person's browser.
+	Url string `protobuf:"bytes,7,opt,name=url,proto3" json:"url,omitempty"`
+	// user_code is the code to enter on that page, for a device sign-in.
+	UserCode string `protobuf:"bytes,8,opt,name=user_code,json=userCode,proto3" json:"user_code,omitempty"`
+	// accepts_code says the page gives a code to answer with.
+	AcceptsCode bool `protobuf:"varint,9,opt,name=accepts_code,json=acceptsCode,proto3" json:"accepts_code,omitempty"`
+	// message says what failed, or what to do.
+	Message string `protobuf:"bytes,10,opt,name=message,proto3" json:"message,omitempty"`
+	// version grows with every change.
+	Version   uint64                 `protobuf:"varint,11,opt,name=version,proto3" json:"version,omitempty"`
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// account_after is the account once the login is kept.
+	AccountAfter  *Account `protobuf:"bytes,13,opt,name=account_after,json=accountAfter,proto3" json:"account_after,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AccountSignIn) Reset() {
+	*x = AccountSignIn{}
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountSignIn) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountSignIn) ProtoMessage() {}
+
+func (x *AccountSignIn) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountSignIn.ProtoReflect.Descriptor instead.
+func (*AccountSignIn) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *AccountSignIn) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AccountSignIn) GetAccount() string {
+	if x != nil {
+		return x.Account
+	}
+	return ""
+}
+
+func (x *AccountSignIn) GetPlacement() string {
+	if x != nil {
+		return x.Placement
+	}
+	return ""
+}
+
+func (x *AccountSignIn) GetDriver() string {
+	if x != nil {
+		return x.Driver
+	}
+	return ""
+}
+
+func (x *AccountSignIn) GetMethod() AccountSignInMethod {
+	if x != nil {
+		return x.Method
+	}
+	return AccountSignInMethod_ACCOUNT_SIGN_IN_METHOD_UNSPECIFIED
+}
+
+func (x *AccountSignIn) GetState() AccountSignInState {
+	if x != nil {
+		return x.State
+	}
+	return AccountSignInState_ACCOUNT_SIGN_IN_STATE_UNSPECIFIED
+}
+
+func (x *AccountSignIn) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *AccountSignIn) GetUserCode() string {
+	if x != nil {
+		return x.UserCode
+	}
+	return ""
+}
+
+func (x *AccountSignIn) GetAcceptsCode() bool {
+	if x != nil {
+		return x.AcceptsCode
+	}
+	return false
+}
+
+func (x *AccountSignIn) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *AccountSignIn) GetVersion() uint64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *AccountSignIn) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *AccountSignIn) GetAccountAfter() *Account {
+	if x != nil {
+		return x.AccountAfter
+	}
+	return nil
+}
+
+type StartAccountSignInRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Account   string                 `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
+	Placement string                 `protobuf:"bytes,2,opt,name=placement,proto3" json:"placement,omitempty"`
+	// driver is the harness to sign in, required when several use the
+	// account.
+	Driver        string              `protobuf:"bytes,3,opt,name=driver,proto3" json:"driver,omitempty"`
+	Method        AccountSignInMethod `protobuf:"varint,4,opt,name=method,proto3,enum=wi.core.v1.AccountSignInMethod" json:"method,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartAccountSignInRequest) Reset() {
+	*x = StartAccountSignInRequest{}
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAccountSignInRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAccountSignInRequest) ProtoMessage() {}
+
+func (x *StartAccountSignInRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAccountSignInRequest.ProtoReflect.Descriptor instead.
+func (*StartAccountSignInRequest) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *StartAccountSignInRequest) GetAccount() string {
+	if x != nil {
+		return x.Account
+	}
+	return ""
+}
+
+func (x *StartAccountSignInRequest) GetPlacement() string {
+	if x != nil {
+		return x.Placement
+	}
+	return ""
+}
+
+func (x *StartAccountSignInRequest) GetDriver() string {
+	if x != nil {
+		return x.Driver
+	}
+	return ""
+}
+
+func (x *StartAccountSignInRequest) GetMethod() AccountSignInMethod {
+	if x != nil {
+		return x.Method
+	}
+	return AccountSignInMethod_ACCOUNT_SIGN_IN_METHOD_UNSPECIFIED
+}
+
+type StartAccountSignInResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SignIn        *AccountSignIn         `protobuf:"bytes,1,opt,name=sign_in,json=signIn,proto3" json:"sign_in,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartAccountSignInResponse) Reset() {
+	*x = StartAccountSignInResponse{}
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAccountSignInResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAccountSignInResponse) ProtoMessage() {}
+
+func (x *StartAccountSignInResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAccountSignInResponse.ProtoReflect.Descriptor instead.
+func (*StartAccountSignInResponse) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *StartAccountSignInResponse) GetSignIn() *AccountSignIn {
+	if x != nil {
+		return x.SignIn
+	}
+	return nil
+}
+
+type GetAccountSignInRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	AfterVersion  uint64                 `protobuf:"varint,2,opt,name=after_version,json=afterVersion,proto3" json:"after_version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAccountSignInRequest) Reset() {
+	*x = GetAccountSignInRequest{}
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAccountSignInRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAccountSignInRequest) ProtoMessage() {}
+
+func (x *GetAccountSignInRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAccountSignInRequest.ProtoReflect.Descriptor instead.
+func (*GetAccountSignInRequest) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *GetAccountSignInRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *GetAccountSignInRequest) GetAfterVersion() uint64 {
+	if x != nil {
+		return x.AfterVersion
+	}
+	return 0
+}
+
+type GetAccountSignInResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SignIn        *AccountSignIn         `protobuf:"bytes,1,opt,name=sign_in,json=signIn,proto3" json:"sign_in,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAccountSignInResponse) Reset() {
+	*x = GetAccountSignInResponse{}
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAccountSignInResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAccountSignInResponse) ProtoMessage() {}
+
+func (x *GetAccountSignInResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAccountSignInResponse.ProtoReflect.Descriptor instead.
+func (*GetAccountSignInResponse) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *GetAccountSignInResponse) GetSignIn() *AccountSignIn {
+	if x != nil {
+		return x.SignIn
+	}
+	return nil
+}
+
+type AnswerAccountSignInRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// code is what the sign-in page gave: at most 4 KiB, without spaces.
+	Code          string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnswerAccountSignInRequest) Reset() {
+	*x = AnswerAccountSignInRequest{}
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnswerAccountSignInRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnswerAccountSignInRequest) ProtoMessage() {}
+
+func (x *AnswerAccountSignInRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnswerAccountSignInRequest.ProtoReflect.Descriptor instead.
+func (*AnswerAccountSignInRequest) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *AnswerAccountSignInRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AnswerAccountSignInRequest) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+type AnswerAccountSignInResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SignIn        *AccountSignIn         `protobuf:"bytes,1,opt,name=sign_in,json=signIn,proto3" json:"sign_in,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnswerAccountSignInResponse) Reset() {
+	*x = AnswerAccountSignInResponse{}
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnswerAccountSignInResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnswerAccountSignInResponse) ProtoMessage() {}
+
+func (x *AnswerAccountSignInResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnswerAccountSignInResponse.ProtoReflect.Descriptor instead.
+func (*AnswerAccountSignInResponse) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *AnswerAccountSignInResponse) GetSignIn() *AccountSignIn {
+	if x != nil {
+		return x.SignIn
+	}
+	return nil
+}
+
+type CancelAccountSignInRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelAccountSignInRequest) Reset() {
+	*x = CancelAccountSignInRequest{}
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelAccountSignInRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelAccountSignInRequest) ProtoMessage() {}
+
+func (x *CancelAccountSignInRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelAccountSignInRequest.ProtoReflect.Descriptor instead.
+func (*CancelAccountSignInRequest) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *CancelAccountSignInRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type CancelAccountSignInResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SignIn        *AccountSignIn         `protobuf:"bytes,1,opt,name=sign_in,json=signIn,proto3" json:"sign_in,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelAccountSignInResponse) Reset() {
+	*x = CancelAccountSignInResponse{}
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelAccountSignInResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelAccountSignInResponse) ProtoMessage() {}
+
+func (x *CancelAccountSignInResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_accounts_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelAccountSignInResponse.ProtoReflect.Descriptor instead.
+func (*CancelAccountSignInResponse) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_accounts_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *CancelAccountSignInResponse) GetSignIn() *AccountSignIn {
+	if x != nil {
+		return x.SignIn
+	}
+	return nil
+}
+
 var File_wi_core_v1_accounts_proto protoreflect.FileDescriptor
 
 const file_wi_core_v1_accounts_proto_rawDesc = "" +
@@ -1016,20 +1682,73 @@ const file_wi_core_v1_accounts_proto_rawDesc = "" +
 	"\tplacement\x18\x02 \x01(\tR\tplacement\x12\x16\n" +
 	"\x06driver\x18\x03 \x01(\tR\x06driver\"P\n" +
 	"\x1fDeleteAccountCredentialResponse\x12-\n" +
-	"\aaccount\x18\x01 \x01(\v2\x13.wi.core.v1.AccountR\aaccount*\xd2\x01\n" +
+	"\aaccount\x18\x01 \x01(\v2\x13.wi.core.v1.AccountR\aaccount\"\xd9\x03\n" +
+	"\rAccountSignIn\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\aaccount\x18\x02 \x01(\tR\aaccount\x12\x1c\n" +
+	"\tplacement\x18\x03 \x01(\tR\tplacement\x12\x16\n" +
+	"\x06driver\x18\x04 \x01(\tR\x06driver\x127\n" +
+	"\x06method\x18\x05 \x01(\x0e2\x1f.wi.core.v1.AccountSignInMethodR\x06method\x124\n" +
+	"\x05state\x18\x06 \x01(\x0e2\x1e.wi.core.v1.AccountSignInStateR\x05state\x12\x10\n" +
+	"\x03url\x18\a \x01(\tR\x03url\x12\x1b\n" +
+	"\tuser_code\x18\b \x01(\tR\buserCode\x12!\n" +
+	"\faccepts_code\x18\t \x01(\bR\vacceptsCode\x12\x18\n" +
+	"\amessage\x18\n" +
+	" \x01(\tR\amessage\x12\x18\n" +
+	"\aversion\x18\v \x01(\x04R\aversion\x129\n" +
+	"\n" +
+	"expires_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x128\n" +
+	"\raccount_after\x18\r \x01(\v2\x13.wi.core.v1.AccountR\faccountAfter\"\xa4\x01\n" +
+	"\x19StartAccountSignInRequest\x12\x18\n" +
+	"\aaccount\x18\x01 \x01(\tR\aaccount\x12\x1c\n" +
+	"\tplacement\x18\x02 \x01(\tR\tplacement\x12\x16\n" +
+	"\x06driver\x18\x03 \x01(\tR\x06driver\x127\n" +
+	"\x06method\x18\x04 \x01(\x0e2\x1f.wi.core.v1.AccountSignInMethodR\x06method\"P\n" +
+	"\x1aStartAccountSignInResponse\x122\n" +
+	"\asign_in\x18\x01 \x01(\v2\x19.wi.core.v1.AccountSignInR\x06signIn\"N\n" +
+	"\x17GetAccountSignInRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
+	"\rafter_version\x18\x02 \x01(\x04R\fafterVersion\"N\n" +
+	"\x18GetAccountSignInResponse\x122\n" +
+	"\asign_in\x18\x01 \x01(\v2\x19.wi.core.v1.AccountSignInR\x06signIn\"@\n" +
+	"\x1aAnswerAccountSignInRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\"Q\n" +
+	"\x1bAnswerAccountSignInResponse\x122\n" +
+	"\asign_in\x18\x01 \x01(\v2\x19.wi.core.v1.AccountSignInR\x06signIn\",\n" +
+	"\x1aCancelAccountSignInRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"Q\n" +
+	"\x1bCancelAccountSignInResponse\x122\n" +
+	"\asign_in\x18\x01 \x01(\v2\x19.wi.core.v1.AccountSignInR\x06signIn*\xd2\x01\n" +
 	"\x15AccountCredentialKind\x12'\n" +
 	"#ACCOUNT_CREDENTIAL_KIND_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eACCOUNT_CREDENTIAL_KIND_NATIVE\x10\x01\x12!\n" +
 	"\x1dACCOUNT_CREDENTIAL_KIND_TOKEN\x10\x02\x12&\n" +
 	"\"ACCOUNT_CREDENTIAL_KIND_CONFIG_DIR\x10\x03\x12!\n" +
-	"\x1dACCOUNT_CREDENTIAL_KIND_LOGIN\x10\x042\xea\x03\n" +
+	"\x1dACCOUNT_CREDENTIAL_KIND_LOGIN\x10\x04*\x81\x01\n" +
+	"\x13AccountSignInMethod\x12&\n" +
+	"\"ACCOUNT_SIGN_IN_METHOD_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cACCOUNT_SIGN_IN_METHOD_LOGIN\x10\x01\x12 \n" +
+	"\x1cACCOUNT_SIGN_IN_METHOD_TOKEN\x10\x02*\x8e\x02\n" +
+	"\x12AccountSignInState\x12%\n" +
+	"!ACCOUNT_SIGN_IN_STATE_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eACCOUNT_SIGN_IN_STATE_STARTING\x10\x01\x12!\n" +
+	"\x1dACCOUNT_SIGN_IN_STATE_WAITING\x10\x02\x12#\n" +
+	"\x1fACCOUNT_SIGN_IN_STATE_VERIFYING\x10\x03\x12\x1e\n" +
+	"\x1aACCOUNT_SIGN_IN_STATE_DONE\x10\x04\x12 \n" +
+	"\x1cACCOUNT_SIGN_IN_STATE_FAILED\x10\x05\x12#\n" +
+	"\x1fACCOUNT_SIGN_IN_STATE_CANCELLED\x10\x062\xfe\x06\n" +
 	"\x0eAccountService\x12V\n" +
 	"\fListAccounts\x12\x1f.wi.core.v1.ListAccountsRequest\x1a .wi.core.v1.ListAccountsResponse\"\x03\x90\x02\x01\x12K\n" +
 	"\n" +
 	"PutAccount\x12\x1d.wi.core.v1.PutAccountRequest\x1a\x1e.wi.core.v1.PutAccountResponse\x12T\n" +
 	"\rDeleteAccount\x12 .wi.core.v1.DeleteAccountRequest\x1a!.wi.core.v1.DeleteAccountResponse\x12i\n" +
 	"\x14SetAccountCredential\x12'.wi.core.v1.SetAccountCredentialRequest\x1a(.wi.core.v1.SetAccountCredentialResponse\x12r\n" +
-	"\x17DeleteAccountCredential\x12*.wi.core.v1.DeleteAccountCredentialRequest\x1a+.wi.core.v1.DeleteAccountCredentialResponseB0Z.github.com/regb/workitem/gen/wi/core/v1;corev1b\x06proto3"
+	"\x17DeleteAccountCredential\x12*.wi.core.v1.DeleteAccountCredentialRequest\x1a+.wi.core.v1.DeleteAccountCredentialResponse\x12c\n" +
+	"\x12StartAccountSignIn\x12%.wi.core.v1.StartAccountSignInRequest\x1a&.wi.core.v1.StartAccountSignInResponse\x12]\n" +
+	"\x10GetAccountSignIn\x12#.wi.core.v1.GetAccountSignInRequest\x1a$.wi.core.v1.GetAccountSignInResponse\x12f\n" +
+	"\x13AnswerAccountSignIn\x12&.wi.core.v1.AnswerAccountSignInRequest\x1a'.wi.core.v1.AnswerAccountSignInResponse\x12f\n" +
+	"\x13CancelAccountSignIn\x12&.wi.core.v1.CancelAccountSignInRequest\x1a'.wi.core.v1.CancelAccountSignInResponseB0Z.github.com/regb/workitem/gen/wi/core/v1;corev1b\x06proto3"
 
 var (
 	file_wi_core_v1_accounts_proto_rawDescOnce sync.Once
@@ -1043,50 +1762,78 @@ func file_wi_core_v1_accounts_proto_rawDescGZIP() []byte {
 	return file_wi_core_v1_accounts_proto_rawDescData
 }
 
-var file_wi_core_v1_accounts_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_wi_core_v1_accounts_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_wi_core_v1_accounts_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_wi_core_v1_accounts_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_wi_core_v1_accounts_proto_goTypes = []any{
 	(AccountCredentialKind)(0),              // 0: wi.core.v1.AccountCredentialKind
-	(*Account)(nil),                         // 1: wi.core.v1.Account
-	(*AccountCredential)(nil),               // 2: wi.core.v1.AccountCredential
-	(*ListAccountsRequest)(nil),             // 3: wi.core.v1.ListAccountsRequest
-	(*ListAccountsResponse)(nil),            // 4: wi.core.v1.ListAccountsResponse
-	(*PutAccountRequest)(nil),               // 5: wi.core.v1.PutAccountRequest
-	(*PutAccountResponse)(nil),              // 6: wi.core.v1.PutAccountResponse
-	(*DeleteAccountRequest)(nil),            // 7: wi.core.v1.DeleteAccountRequest
-	(*DeleteAccountResponse)(nil),           // 8: wi.core.v1.DeleteAccountResponse
-	(*SetAccountCredentialRequest)(nil),     // 9: wi.core.v1.SetAccountCredentialRequest
-	(*LoginCredential)(nil),                 // 10: wi.core.v1.LoginCredential
-	(*SetAccountCredentialResponse)(nil),    // 11: wi.core.v1.SetAccountCredentialResponse
-	(*DeleteAccountCredentialRequest)(nil),  // 12: wi.core.v1.DeleteAccountCredentialRequest
-	(*DeleteAccountCredentialResponse)(nil), // 13: wi.core.v1.DeleteAccountCredentialResponse
-	(*timestamppb.Timestamp)(nil),           // 14: google.protobuf.Timestamp
+	(AccountSignInMethod)(0),                // 1: wi.core.v1.AccountSignInMethod
+	(AccountSignInState)(0),                 // 2: wi.core.v1.AccountSignInState
+	(*Account)(nil),                         // 3: wi.core.v1.Account
+	(*AccountCredential)(nil),               // 4: wi.core.v1.AccountCredential
+	(*ListAccountsRequest)(nil),             // 5: wi.core.v1.ListAccountsRequest
+	(*ListAccountsResponse)(nil),            // 6: wi.core.v1.ListAccountsResponse
+	(*PutAccountRequest)(nil),               // 7: wi.core.v1.PutAccountRequest
+	(*PutAccountResponse)(nil),              // 8: wi.core.v1.PutAccountResponse
+	(*DeleteAccountRequest)(nil),            // 9: wi.core.v1.DeleteAccountRequest
+	(*DeleteAccountResponse)(nil),           // 10: wi.core.v1.DeleteAccountResponse
+	(*SetAccountCredentialRequest)(nil),     // 11: wi.core.v1.SetAccountCredentialRequest
+	(*LoginCredential)(nil),                 // 12: wi.core.v1.LoginCredential
+	(*SetAccountCredentialResponse)(nil),    // 13: wi.core.v1.SetAccountCredentialResponse
+	(*DeleteAccountCredentialRequest)(nil),  // 14: wi.core.v1.DeleteAccountCredentialRequest
+	(*DeleteAccountCredentialResponse)(nil), // 15: wi.core.v1.DeleteAccountCredentialResponse
+	(*AccountSignIn)(nil),                   // 16: wi.core.v1.AccountSignIn
+	(*StartAccountSignInRequest)(nil),       // 17: wi.core.v1.StartAccountSignInRequest
+	(*StartAccountSignInResponse)(nil),      // 18: wi.core.v1.StartAccountSignInResponse
+	(*GetAccountSignInRequest)(nil),         // 19: wi.core.v1.GetAccountSignInRequest
+	(*GetAccountSignInResponse)(nil),        // 20: wi.core.v1.GetAccountSignInResponse
+	(*AnswerAccountSignInRequest)(nil),      // 21: wi.core.v1.AnswerAccountSignInRequest
+	(*AnswerAccountSignInResponse)(nil),     // 22: wi.core.v1.AnswerAccountSignInResponse
+	(*CancelAccountSignInRequest)(nil),      // 23: wi.core.v1.CancelAccountSignInRequest
+	(*CancelAccountSignInResponse)(nil),     // 24: wi.core.v1.CancelAccountSignInResponse
+	(*timestamppb.Timestamp)(nil),           // 25: google.protobuf.Timestamp
 }
 var file_wi_core_v1_accounts_proto_depIdxs = []int32{
-	14, // 0: wi.core.v1.Account.created_at:type_name -> google.protobuf.Timestamp
-	2,  // 1: wi.core.v1.Account.credentials:type_name -> wi.core.v1.AccountCredential
+	25, // 0: wi.core.v1.Account.created_at:type_name -> google.protobuf.Timestamp
+	4,  // 1: wi.core.v1.Account.credentials:type_name -> wi.core.v1.AccountCredential
 	0,  // 2: wi.core.v1.AccountCredential.kind:type_name -> wi.core.v1.AccountCredentialKind
-	14, // 3: wi.core.v1.AccountCredential.set_at:type_name -> google.protobuf.Timestamp
-	1,  // 4: wi.core.v1.ListAccountsResponse.accounts:type_name -> wi.core.v1.Account
-	1,  // 5: wi.core.v1.PutAccountResponse.account:type_name -> wi.core.v1.Account
-	10, // 6: wi.core.v1.SetAccountCredentialRequest.login:type_name -> wi.core.v1.LoginCredential
-	1,  // 7: wi.core.v1.SetAccountCredentialResponse.account:type_name -> wi.core.v1.Account
-	1,  // 8: wi.core.v1.DeleteAccountCredentialResponse.account:type_name -> wi.core.v1.Account
-	3,  // 9: wi.core.v1.AccountService.ListAccounts:input_type -> wi.core.v1.ListAccountsRequest
-	5,  // 10: wi.core.v1.AccountService.PutAccount:input_type -> wi.core.v1.PutAccountRequest
-	7,  // 11: wi.core.v1.AccountService.DeleteAccount:input_type -> wi.core.v1.DeleteAccountRequest
-	9,  // 12: wi.core.v1.AccountService.SetAccountCredential:input_type -> wi.core.v1.SetAccountCredentialRequest
-	12, // 13: wi.core.v1.AccountService.DeleteAccountCredential:input_type -> wi.core.v1.DeleteAccountCredentialRequest
-	4,  // 14: wi.core.v1.AccountService.ListAccounts:output_type -> wi.core.v1.ListAccountsResponse
-	6,  // 15: wi.core.v1.AccountService.PutAccount:output_type -> wi.core.v1.PutAccountResponse
-	8,  // 16: wi.core.v1.AccountService.DeleteAccount:output_type -> wi.core.v1.DeleteAccountResponse
-	11, // 17: wi.core.v1.AccountService.SetAccountCredential:output_type -> wi.core.v1.SetAccountCredentialResponse
-	13, // 18: wi.core.v1.AccountService.DeleteAccountCredential:output_type -> wi.core.v1.DeleteAccountCredentialResponse
-	14, // [14:19] is the sub-list for method output_type
-	9,  // [9:14] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	25, // 3: wi.core.v1.AccountCredential.set_at:type_name -> google.protobuf.Timestamp
+	3,  // 4: wi.core.v1.ListAccountsResponse.accounts:type_name -> wi.core.v1.Account
+	3,  // 5: wi.core.v1.PutAccountResponse.account:type_name -> wi.core.v1.Account
+	12, // 6: wi.core.v1.SetAccountCredentialRequest.login:type_name -> wi.core.v1.LoginCredential
+	3,  // 7: wi.core.v1.SetAccountCredentialResponse.account:type_name -> wi.core.v1.Account
+	3,  // 8: wi.core.v1.DeleteAccountCredentialResponse.account:type_name -> wi.core.v1.Account
+	1,  // 9: wi.core.v1.AccountSignIn.method:type_name -> wi.core.v1.AccountSignInMethod
+	2,  // 10: wi.core.v1.AccountSignIn.state:type_name -> wi.core.v1.AccountSignInState
+	25, // 11: wi.core.v1.AccountSignIn.expires_at:type_name -> google.protobuf.Timestamp
+	3,  // 12: wi.core.v1.AccountSignIn.account_after:type_name -> wi.core.v1.Account
+	1,  // 13: wi.core.v1.StartAccountSignInRequest.method:type_name -> wi.core.v1.AccountSignInMethod
+	16, // 14: wi.core.v1.StartAccountSignInResponse.sign_in:type_name -> wi.core.v1.AccountSignIn
+	16, // 15: wi.core.v1.GetAccountSignInResponse.sign_in:type_name -> wi.core.v1.AccountSignIn
+	16, // 16: wi.core.v1.AnswerAccountSignInResponse.sign_in:type_name -> wi.core.v1.AccountSignIn
+	16, // 17: wi.core.v1.CancelAccountSignInResponse.sign_in:type_name -> wi.core.v1.AccountSignIn
+	5,  // 18: wi.core.v1.AccountService.ListAccounts:input_type -> wi.core.v1.ListAccountsRequest
+	7,  // 19: wi.core.v1.AccountService.PutAccount:input_type -> wi.core.v1.PutAccountRequest
+	9,  // 20: wi.core.v1.AccountService.DeleteAccount:input_type -> wi.core.v1.DeleteAccountRequest
+	11, // 21: wi.core.v1.AccountService.SetAccountCredential:input_type -> wi.core.v1.SetAccountCredentialRequest
+	14, // 22: wi.core.v1.AccountService.DeleteAccountCredential:input_type -> wi.core.v1.DeleteAccountCredentialRequest
+	17, // 23: wi.core.v1.AccountService.StartAccountSignIn:input_type -> wi.core.v1.StartAccountSignInRequest
+	19, // 24: wi.core.v1.AccountService.GetAccountSignIn:input_type -> wi.core.v1.GetAccountSignInRequest
+	21, // 25: wi.core.v1.AccountService.AnswerAccountSignIn:input_type -> wi.core.v1.AnswerAccountSignInRequest
+	23, // 26: wi.core.v1.AccountService.CancelAccountSignIn:input_type -> wi.core.v1.CancelAccountSignInRequest
+	6,  // 27: wi.core.v1.AccountService.ListAccounts:output_type -> wi.core.v1.ListAccountsResponse
+	8,  // 28: wi.core.v1.AccountService.PutAccount:output_type -> wi.core.v1.PutAccountResponse
+	10, // 29: wi.core.v1.AccountService.DeleteAccount:output_type -> wi.core.v1.DeleteAccountResponse
+	13, // 30: wi.core.v1.AccountService.SetAccountCredential:output_type -> wi.core.v1.SetAccountCredentialResponse
+	15, // 31: wi.core.v1.AccountService.DeleteAccountCredential:output_type -> wi.core.v1.DeleteAccountCredentialResponse
+	18, // 32: wi.core.v1.AccountService.StartAccountSignIn:output_type -> wi.core.v1.StartAccountSignInResponse
+	20, // 33: wi.core.v1.AccountService.GetAccountSignIn:output_type -> wi.core.v1.GetAccountSignInResponse
+	22, // 34: wi.core.v1.AccountService.AnswerAccountSignIn:output_type -> wi.core.v1.AnswerAccountSignInResponse
+	24, // 35: wi.core.v1.AccountService.CancelAccountSignIn:output_type -> wi.core.v1.CancelAccountSignInResponse
+	27, // [27:36] is the sub-list for method output_type
+	18, // [18:27] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_accounts_proto_init() }
@@ -1106,8 +1853,8 @@ func file_wi_core_v1_accounts_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_accounts_proto_rawDesc), len(file_wi_core_v1_accounts_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   13,
+			NumEnums:      3,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -52,7 +52,20 @@ For Codex, a `chatgpt` account's credential is a Codex home signed in to ChatGPT
 
 wi prepares an account's configuration directory as it prepares an enclosed slot's: onboarding done, the checkout trusted when wi says it may be, and the permission prompt of `--dangerously-skip-permissions` accepted. Claude OAuth logins rotate their refresh tokens, so one cannot be copied to another host; a setup-token is never refreshed.
 
-Starting an agent whose account has no credential on the item's placement, or whose token is not set, fails with `FAILED_PRECONDITION` and names the command to run (`wi account login claude/second --place box`). A token reaches only the agent's environment, read by its runtime as it starts: not the account, the profile, the claim, a runtime record, an event, a log, a tmux session or a command line. In an enclosed slot it crosses like a placement's secrets (see [slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md)). Accounts are a person's; changing them is the installation admin's, and `wi web` does not show them.
+Starting an agent whose account has no credential on the item's placement, or whose token is not set, fails with `FAILED_PRECONDITION` and names the command to run (`wi account login claude/second --place box`). A token reaches only the agent's environment, read by its runtime as it starts: not the account, the profile, the claim, a runtime record, an event, a log, a tmux session or a command line. In an enclosed slot it crosses like a placement's secrets (see [slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md)). Accounts are a person's; changing them is the installation admin's.
+
+### Signing in from the web
+
+The web's Settings → Accounts page lists the accounts, their credentials by placement and harness, and the profiles that use them; it adds and removes accounts, sets API keys and signs harnesses out. **Sign in** runs the harness's own sign-in on wi's host (the API's `StartAccountSignIn`), and you finish it in the browser you are using, wherever it runs:
+
+| Harness | Sign-in wi runs | You | wi keeps |
+|---|---|---|---|
+| Claude, login | `claude auth login --claudeai`, in the account's configuration directory | open the link, paste the code back | that directory, a configuration directory credential, for placements without isolation |
+| Claude, token | `claude setup-token` | open the link, paste the code back | the token it prints, as the account's secret, for any placement, such as a VM |
+| Codex | `codex login --device-auth`, in the account's Codex home | open the link, enter the code shown | that Codex home, for placements without isolation |
+| Pi | `pi auth login openai-codex --no-browser` | open the link, enter the code shown | Pi's login file for the placement |
+
+The sign-in runs in a pseudo-terminal with no browser of its own, and wi checks the login before keeping it (`claude auth status`, `codex login status`, or Pi's login file). Only its starter follows, answers or cancels it; it ends after ten minutes. Its output stays in the daemon: the page gets the link, the device code and the state, never the login or token. A pasted code reaches only the sign-in's input. Running agents keep the login they started with: restart them to use a new one.
 
 A usage limit blocks only the item whose agent hit it, and the blocker waits on that item's account: its quota, not the host's own login, says when the item goes on. `wi account usage` shows each account's remaining quota (see [Remaining subscription quota](../../reference/provider-usage/#accounts)).
 

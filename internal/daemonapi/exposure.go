@@ -14,6 +14,20 @@ import "github.com/regb/workitem/gen/wi/core/v1/corev1connect"
 
 // webProcedures are the calls wi web makes for its page.
 var webProcedures = map[string]bool{
+	// Accounts: the Settings page lists them and signs agents in, the
+	// sign-in running on the daemon's host while the person finishes it in
+	// their browser. Every call is still the installation admin's; no
+	// response carries a credential, though an API key or a sign-in code
+	// pasted in the page crosses it once.
+	corev1connect.AccountServiceListAccountsProcedure:                    true,
+	corev1connect.AccountServicePutAccountProcedure:                      true,
+	corev1connect.AccountServiceDeleteAccountProcedure:                   true,
+	corev1connect.AccountServiceSetAccountCredentialProcedure:            true,
+	corev1connect.AccountServiceDeleteAccountCredentialProcedure:         true,
+	corev1connect.AccountServiceStartAccountSignInProcedure:              true,
+	corev1connect.AccountServiceGetAccountSignInProcedure:                true,
+	corev1connect.AccountServiceAnswerAccountSignInProcedure:             true,
+	corev1connect.AccountServiceCancelAccountSignInProcedure:             true,
 	corev1connect.PlacementProfileServiceCheckPlacementProfileProcedure:  true,
 	corev1connect.PlacementProfileServiceCollectSlotsProcedure:           true,
 	corev1connect.PlacementProfileServiceListPlacementProfilesProcedure:  true,
@@ -160,11 +174,6 @@ var webRefused = map[string]string{
 	corev1connect.SecretServiceSetSecretProcedure:                  "secrets belong to the command line",
 	corev1connect.SecretServiceListSecretsProcedure:                "secrets belong to the command line",
 	corev1connect.SecretServiceDeleteSecretProcedure:               "secrets belong to the command line",
-	corev1connect.AccountServiceListAccountsProcedure:              "accounts and their credentials belong to the command line",
-	corev1connect.AccountServicePutAccountProcedure:                "accounts and their credentials belong to the command line",
-	corev1connect.AccountServiceDeleteAccountProcedure:             "accounts and their credentials belong to the command line",
-	corev1connect.AccountServiceSetAccountCredentialProcedure:      "accounts and their credentials belong to the command line",
-	corev1connect.AccountServiceDeleteAccountCredentialProcedure:   "accounts and their credentials belong to the command line",
 	corev1connect.WorkspaceServiceEnsureWorkspaceProcedure:         "plumbing or operator command the page does not use",
 	corev1connect.WorkspaceServiceGetWorkspaceProcedure:            "plumbing or operator command the page does not use",
 	corev1connect.WorkspaceServiceReleaseWorkspaceProcedure:        "plumbing or operator command the page does not use",
