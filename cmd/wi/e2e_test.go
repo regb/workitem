@@ -1275,3 +1275,111 @@ func testCLIPiAccounts(t *testing.T, mode string) {
 		t.Fatalf("the login outlived logout: %v", err)
 	}
 }
+
+// What an agent's turns use is counted once, through restarts of the agent
+// and of the daemon and a rebuild, and shown with what its item delegated.
+func TestCLITokenUsageEndToEnd(t *testing.T) {
+	for _, mode := range []string{"headless", "tui"} {
+		t.Run(mode, func(t *testing.T) { testCLITokenUsage(t, mode) })
+	}
+}
+
+func testCLITokenUsage(t *testing.T, mode string) {
+	if mode == "tui" {
+		if _, err := exec.LookPath("tmux"); err != nil {
+			t.Skip("tmux unavailable")
+		}
+	}
+	f := newBinaryFixture(t)
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "usage", "--from", f.source, "--local")
+	var started v1.CreateAndStartItemResponse
+	f.json(&started, "new", "--repo", added.Repository.Id, "--title", "Counted", "--start", "--agent-mode", mode, "--prompt", "one")
+	item := started.Item.Id
+	f.historyReady(item, 2)
+	f.idle(item)
+	// Each answer of the test agent uses 100 tokens in, 1000 cached and 10
+	// out, at a cost of $0.002 by its own reckoning.
+	counted := func(requests int64) *v1.ItemTokenUsage {
+		t.Helper()
+		deadline := time.Now().Add(apitest.AgentWait)
+		for {
+			var shown v1.GetItemResponse
+			f.json(&shown, "show", item)
+			own := shown.Usage.GetOwn()
+			if own.GetRequests() == requests {
+				if own.InputTokens != 100*requests || own.CacheReadTokens != 1000*requests || own.OutputTokens != 10*requests || own.AmountMicroUsd != 2000*requests || own.EstimatedMicroUsd != own.AmountMicroUsd {
+					t.Fatalf("usage of %d requests: %v", requests, own)
+				}
+				return shown.Usage
+			}
+			if own.GetRequests() > requests || time.Now().After(deadline) {
+				t.Fatalf("want %d requests: %v", requests, shown.Usage)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	counted(1)
+	f.run("agent", "runtime", "stop", "--item", item)
+	f.run("resume", item, "--agent-mode", mode)
+	f.idle(item)
+	f.run("send", item, "two")
+	f.historyReady(item, 4)
+	f.idle(item)
+	counted(2)
+	f.run("daemon", "stop")
+	f.run("daemon", "start")
+	counted(2)
+	if out := string(f.run("usage", "rebuild")); !strings.Contains(out, "Counted 2 requests in 1 files of 1 items.") {
+		t.Fatalf("rebuild: %s", out)
+	}
+	counted(2)
+
+	var child v1.CreateItemResponse
+	f.json(&child, "new", "--repo", added.Repository.Id, "--title", "Delegated")
+	owner := "item:" + item
+	if _, err := f.clients.Items.UpdateItem(t.Context(), connect.NewRequest(&v1.UpdateItemRequest{ItemId: child.Item.Id, ExpectedRevision: child.Item.Revision, Owner: owner})); err != nil {
+		t.Fatal(err)
+	}
+	f.run("start", child.Item.Id, "--agent-mode", mode, "--prompt", "three")
+	f.historyReady(child.Item.Id, 2)
+	f.idle(child.Item.Id)
+	deadline := time.Now().Add(apitest.AgentWait)
+	for counted(2).Delegated.GetRequests() != 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("the delegation's usage was not counted")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if out := string(f.run("show", item)); !strings.Contains(out, "Usage: 200 in, 2k cached, 20 out, ≈ <$0.01 (+ 1 delegation ≈ <$0.01)\n") {
+		t.Fatalf("show: %s", out)
+	}
+	if out := string(f.run("usage", "item", item, "--tree")); !strings.Contains(out, "test-model") || !strings.Contains(out, "Delegations (1)") || !strings.Contains(out, child.Item.Id+"  Delegated") {
+		t.Fatalf("usage item: %s", out)
+	}
+	var stats v1.QueryTokenUsageResponse
+	f.json(&stats, "usage", "stats", "--by", "item,model", "--repo", "usage", "--top", "1")
+	if len(stats.Rows) != 1 || stats.RowCount != 2 || stats.Rows[0].Keys[0].Value != item || stats.Total.Requests != 3 || stats.Total.InputTokens != 300 {
+		t.Fatalf("stats: %v", &stats)
+	}
+	if out := string(f.run("usage", "stats", "--by", "day")); !strings.Contains(out, time.Now().Format(time.DateOnly)) || !strings.Contains(out, "Total") {
+		t.Fatalf("stats: %s", out)
+	}
+
+	// The operator's own price applies from now on, and to the rest after a
+	// rebuild.
+	f.run("usage", "prices", "set", "test/test-*", "--input", "10", "--output", "100", "--cache-read", "1")
+	if out := string(f.run("usage", "prices")); !strings.Contains(out, "test/test-*") || !strings.Contains(out, "claude/claude-opus-5-5") {
+		t.Fatalf("prices: %s", out)
+	}
+	f.run("usage", "rebuild", item)
+	var priced v1.GetItemTokenUsageResponse
+	f.json(&priced, "usage", "item", item, "--by", "day")
+	if own := priced.Usage.Own; own.AmountMicroUsd != 2*3000 || len(priced.Rows) != 1 {
+		t.Fatalf("priced again: %v", &priced)
+	}
+	f.run("usage", "prices", "unset", "test/test-*")
+	if out, err := f.command("usage", "prices", "unset", "test/test-*"); err == nil {
+		t.Fatalf("unset twice: %s", out)
+	}
+}

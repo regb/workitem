@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -304,6 +305,14 @@ func Run(ctx context.Context, args []string, cfg Config) int {
 		err = rpcNavigation(ctx, args[0], args[1:], cfg, jsonOut)
 	case "info", "version", "config", "shutdown":
 		err = rpcSystem(ctx, args[0], args[1:], cfg, jsonOut)
+	case "usage":
+		if len(args) > 1 && slices.Contains(tokenUsageCommands, args[1]) {
+			err = rpcTokenUsage(ctx, args[1:], cfg, jsonOut)
+		} else if code, ok := runPluginCommand(ctx, "usage", args[1:], cfg, jsonOut); ok {
+			return code
+		} else {
+			err = usageErr{errors.New("the usage plugin, which shows subscriptions' quotas, is not enabled; wi usage item, stats, prices and rebuild are about tokens")}
+		}
 	case "plugin":
 		if len(args) > 1 && args[1] == "list" {
 			value, e := cfg.API.System.ListPlugins(ctx, rpcRequest(cfg, &v1.ListPluginsRequest{}))
@@ -500,6 +509,9 @@ func rpcShow(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	renderActions(cfg.Stdout, v.GetId(), value.Msg.Observation.GetActions())
 	if review := value.Msg.Observation.GetReview(); review != nil {
 		fmt.Fprintln(cfg.Stdout, "Review:", reviewStandingLine(ctx, cfg, review))
+	}
+	if line := usageLine(value.Msg.Usage); line != "" {
+		fmt.Fprintln(cfg.Stdout, "Usage:", line)
 	}
 	w, err := cfg.API.Workspaces.GetWorkspace(ctx, rpcRequest(cfg, &v1.GetWorkspaceRequest{ItemId: id}))
 	if err == nil && w.Msg.Checkout != nil && w.Msg.Checkout.Claim != nil {

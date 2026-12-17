@@ -67,6 +67,28 @@ var helpDocs = map[string]helpDoc{
 		Examples: []string{"wi account add claude/second", "claude setup-token  # then paste the token:", "wi account login claude/second --place box", "wi account login claude/second --place local --secret claude-second", "wi account login claude/main --place local --native", "wi account add chatgpt/work", "wi account login chatgpt/work --place box --login", "wi agent profile put pi-work --driver pi --account chatgpt/work", "wi account login chatgpt/work --place local --driver codex --native", "wi agent profile put codex-work --driver codex --account chatgpt/work", "wi account add openai-api/api", "wi account login openai-api/api --place box  # then paste the API key", "wi agent profile put claude-second --driver claude --account claude/second", "wi account usage"},
 		SeeAlso:  []string{"secret", "agent profile", "placement"},
 	},
+	"usage": {
+		Summary: "Show subscriptions' quotas, and the tokens and cost of items",
+		Usage: []string{
+			"wi usage [show] [--refresh]",
+			"wi usage item [--by DIMENSION[,...]] [--tree] [--time-zone ZONE] [--item <selector>] [item]",
+			"wi usage stats [--by DIMENSION[,...]] [--since WHEN] [--until WHEN] [--repo REPO] [--item ITEM]... [--include-delegations] [--state STATE] [--account ACCOUNT] [--provider NAME] [--harness NAME] [--model NAME] [--profile NAME] [--place NAME] [--sort keys|amount|tokens] [--top N] [--time-zone ZONE]",
+			"wi usage prices [list]",
+			"wi usage prices set PROVIDER/MODEL --input USD --output USD [--cache-read USD] [--cache-write USD] [--cache-write-long USD] [--from DATE]",
+			"wi usage prices unset PROVIDER/MODEL [--from DATE]",
+			"wi usage rebuild [--item <selector>]... [item]...",
+		},
+		Description: []string{
+			"Without a command, or with show, the usage plugin shows how much of each subscription's quota is left; wi account usage shows it per account. The other commands are about tokens: what the models used for each item, as its harness recorded it per request.",
+			"item breaks down one item's usage, with a line for what its agent delegated; --tree lists the delegations. stats adds up the usage of the installation, or for an item's agent that of its item and its delegations. --by takes day, week, month, repository, item, harness, provider, account, profile, placement, model or kind, several separated by commas. Only the installation admin sees accounts; others see the provider, who bills.",
+			"Input is what was sent and not read from a cache; cache reads and writes are apart, and reasoning is part of output. Amounts are the tokens at API prices: the cost, for an account that is an API key, and otherwise an estimate marked ≈ of what a subscription's use would have cost by the token. Tokens of a model without a price are counted as unpriced, never as free.",
+			"prices lists the prices: yours come before wi's. set adds or replaces one; a model ending with * prices every model beginning so, and a cache price not given is that of input. A price applies to what is counted from then on. rebuild counts conversations again from their files, at today's prices: run it once to count those from before wi counted usage.",
+			"Counts can be partial, and the notes say how: Claude's compaction requests leave no counts, and some versions of a harness record less. See the token usage page of the documentation.",
+		},
+		Options:  []helpOption{{"--by DIMENSION", "What to group by; model for item, day for stats."}, {"--tree", "With item: list the delegated items."}, {"--since WHEN", "With stats: 30d (the default), 4w, 12h, a date, or all."}, {"--until WHEN", "With stats: the end, excluded, in the same forms."}, {"--include-delegations", "With stats and --item: add what the items delegated."}, {"--top N", "With stats: the N largest rows."}, {"--sort ORDER", "With stats: keys, amount or tokens."}, {"--time-zone ZONE", "The zone of days, weeks and months; the daemon's by default."}, {"--from DATE", "With prices: the first day of the price."}, {"--refresh", "With show: ask the providers again."}},
+		Examples: []string{"wi usage", "wi usage item auth --tree", "wi usage stats --by week --since 12w", "wi usage stats --by item --top 10", "wi usage stats --by day,model --since 7d --repo wi", "wi usage prices set claude/claude-opus-5-5 --input 4 --output 20 --cache-read 0.2 --cache-write 5 --cache-write-long 8", "wi usage rebuild"},
+		SeeAlso:  []string{"account", "show"},
+	},
 	"schedule": {
 		Summary: "Start new items on a cron schedule, or once",
 		Usage: []string{
@@ -973,7 +995,7 @@ func printUsage(w io.Writer) {
 	printCommandRows(w, [][2]string{{"review", "Inspect and capture retained code revisions"}, {"workspace", "Inspect or manage the worktree"}, {"terminal", "Inspect or manage tmux access"}, {"agent", "Inspect or control the primary agent"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Administration:")
-	printCommandRows(w, [][2]string{{"config", "Inspect global settings"}, {"schedule", "Start new items on a cron schedule"}, {"env", "Manage the variables of items' processes"}, {"secret", "Keep tokens for environments and accounts"}, {"account", "Keep the provider accounts that pay for agents"}, {"prompt", "Manage prompt templates"}, {"merge", "Request or merge an item's work into its target"}, {"delete", "Delete closed work"}, {"shutdown", "Stop wi processes and terminals"}, {"daemon", "Inspect or control the daemon"}, {"plugin", "List and run optional plugins"}, {"info", "Show resolved paths"}, {"version", "Show version information"}})
+	printCommandRows(w, [][2]string{{"config", "Inspect global settings"}, {"schedule", "Start new items on a cron schedule"}, {"env", "Manage the variables of items' processes"}, {"secret", "Keep tokens for environments and accounts"}, {"account", "Keep the provider accounts that pay for agents"}, {"usage", "Show quotas, and the tokens and cost of items"}, {"prompt", "Manage prompt templates"}, {"merge", "Request or merge an item's work into its target"}, {"delete", "Delete closed work"}, {"shutdown", "Stop wi processes and terminals"}, {"daemon", "Inspect or control the daemon"}, {"plugin", "List and run optional plugins"}, {"info", "Show resolved paths"}, {"version", "Show version information"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "States:")
 	fmt.Fprintln(w, "  backlog | active | closed   (waiting active work stays out of the attention queue)")
