@@ -26,7 +26,9 @@ type PlacementProfile struct {
 	EnvironmentSecrets map[string]string `json:"environment_secrets,omitempty"`
 	CheckoutMode       string            `json:"checkout_mode"`
 	Isolation          string            `json:"isolation"`
-	Reuse              string            `json:"reuse"`
+	// A profile no longer says whether its slots are reused: every driver
+	// whose slots persist reuses them. A stored "reuse" value is ignored on
+	// read and dropped when the profiles are next written.
 	// PoolLimit is the most slots the profile keeps at once, running and
 	// stopped, across repositories; zero sets no limit. A claim beyond it
 	// is refused until another item's slot is released.
@@ -53,7 +55,7 @@ func ValidSecretName(name string) bool { return secretName.MatchString(name) }
 
 func ValidPlacementProfileName(name string) bool { return placementProfileName.MatchString(name) }
 func LocalPlacementProfile() PlacementProfile {
-	return PlacementProfile{Name: ExecutorLocal, Driver: "host", CheckoutMode: "worktree", Isolation: "none", Reuse: "slot"}
+	return PlacementProfile{Name: ExecutorLocal, Driver: "host", CheckoutMode: "worktree", Isolation: "none"}
 }
 func (p PlacementProfiles) Find(name string) (PlacementProfile, bool) {
 	if name == ExecutorLocal {
@@ -93,9 +95,6 @@ func (p PlacementProfile) Validate() error {
 	}
 	if IsolationRank(p.Isolation) < 0 {
 		return fmt.Errorf("unknown placement isolation %q", p.Isolation)
-	}
-	if p.Reuse != "slot" && p.Reuse != "image" && p.Reuse != "none" {
-		return fmt.Errorf("reuse must be slot, image or none")
 	}
 	// A worktree shares the host's files with every process in the slot.
 	if p.Isolation != "none" && p.CheckoutMode == "worktree" {
@@ -177,7 +176,6 @@ type Placement struct {
 	Kind            string          `json:"kind"`
 	Isolation       string          `json:"isolation"`
 	CheckoutMode    string          `json:"checkout_mode"`
-	Reuse           string          `json:"reuse"`
 	Config          json.RawMessage `json:"config,omitempty"`
 	PassEnvironment []string        `json:"pass_environment,omitempty"`
 	// Environment is the profile's, as it was when the claim was made.

@@ -40,7 +40,7 @@ func newRelayedFixture(t *testing.T, name string, opts ...apitest.Option) relaye
 	slots := filepath.Join(temp, "s")
 	settings, _ := structpb.NewStruct(map[string]any{"dir": slots})
 	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{
-		Name: "relayed", Driver: "directory", CheckoutMode: "clone", Reuse: "none", Config: settings,
+		Name: "relayed", Driver: "directory", CheckoutMode: "clone", Config: settings,
 		Environment: map[string]string{"PLACED": "by-profile"},
 		// The test binary stands in for wi in the slot too.
 		PassEnvironment: []string{apitest.RunAsWi},

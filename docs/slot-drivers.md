@@ -2,16 +2,17 @@
 
 A placement profile is a coordinator record naming a slot driver, its
 settings, a checkout mode (`worktree` or `clone`), a declared isolation
-(`none`, `process`, `container`, `vm`) and a reuse policy. `local` is the
+(`none`, `process`, `container`, `vm`). It has no reuse setting: every
+driver whose slots persist reuses them (see [Slot reuse](#slot-reuse)). `local` is the
 built-in, immutable profile over the `host` driver: a reusable worktree of
 the store on the daemon's host. A slot's driver is one of:
 
 | Driver | Kind | Isolation | Checkout | Notes |
 | --- | --- | --- | --- | --- |
-| `host` | `host` | `none` | `worktree`, reuse `slot` | Built in; takes no settings. |
-| `seatbelt` (macOS), `bwrap` (Linux) | `sandbox` | `process` | `clone`, reuse `none` or `slot` | Built in; see [Process sandboxes](#process-sandboxes). |
-| `docker`, `apple` (macOS) | `container`, `vm` | `container`, `vm` | `clone`, reuse `none` or `slot` | Built in; see [Containers and VMs](#containers-and-vms). |
-| configured executable | `host` | `none` | `worktree` or `clone`, reuse `none` or `slot` | Trusted operator code speaking the [protocol](#protocol). |
+| `host` | `host` | `none` | `worktree` | Built in; takes no settings. |
+| `seatbelt` (macOS), `bwrap` (Linux) | `sandbox` | `process` | `clone` | Built in; see [Process sandboxes](#process-sandboxes). |
+| `docker`, `apple` (macOS) | `container`, `vm` | `container`, `vm` | `clone` | Built in; see [Containers and VMs](#containers-and-vms). |
+| configured executable | `host` | `none` | `worktree` or `clone` | Trusted operator code speaking the [protocol](#protocol). |
 
 Configured drivers are registered in the installation configuration:
 
@@ -33,6 +34,7 @@ wi placement profile list
 wi placement default development --repo REPOSITORY
 wi placement doctor development --command go
 wi placement collect
+wi placement collect --profile development --repo REPOSITORY
 wi new --place development --title 'Test the environment' --start --agent-mode headless
 wi start ITEM --place development
 wi access grant --item ITEM --on-placement-profile development --level write
@@ -63,8 +65,7 @@ What a profile may say:
   level is refused. A shared worktree claims none whatever the driver.
 - Checkout mode `worktree` needs a driver that mounts host paths. `clone`
   needs none and is refused on `host`.
-- `host` requires reuse `slot`; other drivers take `none` (their default)
-  or `slot`; see [Slot reuse](#slot-reuse). `image` is not implemented.
+- `host` takes no settings.
 - `pass_environment` is validated and pinned. Enclosing slots (sandboxes,
   containers, VMs) apply it; a process in another driver's slot receives
   only the variables wi sets.
@@ -107,7 +108,7 @@ of the host's:
 wi account add claude/box
 claude setup-token              # prints a token valid for about a year
 wi account login claude/box --place box   # paste it; read from standard input, not echoed
-wi placement profile put box --driver docker --checkout-mode clone --reuse none \
+wi placement profile put box --driver docker --checkout-mode clone \
   --set image=wi-slot
 wi agent profile put claude-box --driver claude --account claude/box
 ```
@@ -120,7 +121,7 @@ a [named environment](src/content/docs/concepts/workspaces.md#named-environments
 
 ```bash
 wi secret set gh-bot            # paste it; read from standard input, not echoed
-wi placement profile put box --driver docker --checkout-mode clone --reuse none \
+wi placement profile put box --driver docker --checkout-mode clone \
   --set image=wi-slot
 wi env set --place box GH_TOKEN --secret gh-bot
 ```
@@ -219,15 +220,18 @@ exchange with the store runs none. A clone on a non-enclosing driver is not
 a trusted project for its agent; a sandbox's is, since what the project's
 resources run has only the slot's powers. Clone slots have no host path
 (host processes start in `/`, direnv does nothing, plugins get an empty
-checkout path). With reuse `slot` they are kept warm between items; see
+checkout path). Like every slot whose driver keeps it, they are kept warm between items; see
 [Slot reuse](#slot-reuse).
 
 ## Slot reuse
 
-A profile's `reuse` says what release does with a driver's slot: `none`
-destroys it, and each claim makes a new one; `slot` keeps it warm for a
-later claim. The built-in `host` worktrees are always reused. Every kind of
-slot is cleaned by one rule at each claim of a warm slot:
+Reuse is always on, and not a profile setting: every driver whose slots
+persist (`persistent` capability) has its slot kept warm at release for a
+later claim, and the built-in `host` worktrees are reused likewise. A
+driver without that capability gets a new slot for each claim. A placement
+profile stored with the former `reuse` field still loads; the value is
+ignored and dropped when the profiles are next written. Every kind of slot
+is cleaned by one rule at each claim of a warm slot:
 
 1. What still runs in the slot is stopped. A container or VM is stopped and
    started again. A sandbox ends the process groups its execs left running
@@ -291,16 +295,67 @@ with the worktree, under the same rules.
 A profile's pool limit counts its warm slots with the claimed ones. A claim
 that finds no slot of its pool and would exceed the limit destroys warm
 slots of other pools of the profile to make room, and is refused only when
-every slot of the profile is claimed. `wi placement collect` destroys warm
-slots like any other slot no claim names: it is how to reset a slot whose
-home went bad.
+every slot of the profile is claimed.
 
-What reuse does not protect: what one item left in the home directory or a
-cache, the next one uses: a changed `~/.gitconfig`, a poisoned build cache,
-a token a tool saved under `~/.config`, an agent's own history in its
-configuration directory. Reuse is for items trusted alike, which the pool
-key approximates; use reuse `none` for work that must start from nothing.
-Secrets in a slot are accepted as they are without reuse.
+### Destroying instead of reusing
+
+Three operations start from a new slot instead of a warm one. They are
+defined on the slot, as the cleaning rule is, and work for every kind:
+
+- `wi workspace release --destroy ITEM` (API `ReleaseWorkspaceRequest.destroy`),
+  and the same flag on `wi shelve` and `wi close`: the item's uncommitted
+  changes are kept first (committed to its branch in a worktree; committed
+  in the clone and exported to the store), so a dirty slot is no reason to
+  refuse; then the slot is destroyed rather than parked. The item gets a new
+  slot at its next claim. A driver slot whose destroy fails keeps its claim,
+  marked as being destroyed, as any failed release does: retry the release,
+  or force a close. A worktree that cannot be removed once its claim is
+  released and the work kept is reported (the release stands; `release`
+  fails with a partial outcome, shelve and close warn) and left for
+  `wi placement collect --profile local`.
+- `wi new --fresh-slot` (`CreateItemRequest.fresh_slot`, recorded on the
+  item as `Checkout.fresh_slot`): each claim of the item makes a new slot,
+  never taking a warm one, and its release destroys it. A fresh driver slot
+  carries no pool labels, so no other claim could take it.
+- `wi placement collect --profile NAME [--repo REPO]`
+  (`CollectSlotsRequest.profile`, `repository_id`): destroys the profile's
+  warm slots, those of one repository when named. `local` names the host
+  worktrees no claim holds; one with changes to tracked files is left with a
+  warning. Without `--profile`, collect destroys only orphans: slots no
+  claim names that no existing profile's pool keeps (a slot without pool
+  labels, or pooled for a profile since deleted). It lists slots before it
+  reads the claims, and checks the claims again under the repository's
+  slot-assignment lock, so a slot being created or taken is never
+  collected.
+
+What destroying removes, by kind:
+
+| Kind | Destroyed | Not reset |
+| --- | --- | --- |
+| Host worktree | The worktree directory with its kept paths (`git worktree remove --force` after the retained-changes commit, then `git worktree prune`; a directory Git refuses is moved aside and removed); the next claim adds a new worktree from the store | The user's home directory and caches, which are the machine's, not the slot's |
+| Sandbox | The slot's directory: its clone and its private home | What the profile grants outside it (a `write` path, a shared login) |
+| Container, VM | The container or VM and its filesystem | A mounted login directory |
+
+An item's work is never in question: its branch is in the store, and a slot
+is exported before it is destroyed.
+
+### Limits of reuse
+
+Reuse is for items trusted alike: a placement profile is a trust level (see
+[A placement profile is a trust
+level](src/content/docs/concepts/workspaces.md#a-placement-profile-is-a-trust-level)).
+What one item left in the home directory or a cache, the next one uses: a
+changed `~/.gitconfig`, a poisoned build cache, a token a tool saved under
+`~/.config`, an agent's own history in its configuration directory. The
+pool key approximates trust (same repository, profile, named environment
+and settings); it does not separate items of one profile from each other.
+Items that share a profile also share its agent login, variables and
+secrets, with or without reuse. In `local`, a worktree shares the
+repository's store, so every branch is visible, and an agent can read other
+conversations on disk. Reuse is not a defence between hostile items: put
+work of another trust level in a profile of its own, destroy a slot an
+item misbehaved in, and collect a profile's warm slots when you no longer
+trust them. Secrets in a slot are accepted as they are without reuse.
 
 ## Process sandboxes
 
@@ -308,7 +363,7 @@ Secrets in a slot are accepted as they are without reuse.
 daemon's PATH) are built into the daemon: no `[slot_drivers]` entry is
 needed, and one of the same name replaces the built-in. Each is offered only
 on its own platform. They describe kind `sandbox` and isolation `process`,
-and accept only checkout mode `clone`, with reuse `none` or `slot`. `bwrap` is written
+and accept only checkout mode `clone`. `bwrap` is written
 and unit-tested but unverified on a real Linux host: a
 profile on it that claims isolation `process` is saved only once the
 placement doctor's checks, the isolation check among them, pass on this
@@ -480,7 +535,7 @@ of the same name replaces the built-in. `docker` is offered everywhere and
 a missing one fails the operation (`wi placement doctor` reports it). They
 describe kind `container` with isolation
 `container`, and kind `vm` with isolation `vm`. They share one core and take
-checkout mode `clone`, with reuse `none` or `slot`.
+checkout mode `clone`.
 
 ```
 scripts/build-slot-image --engine docker

@@ -103,8 +103,8 @@ Most day-to-day transitions should use the composed commands, the porcelain:
 
 - `wi start` activates backlog work, claims and sets up its checkout, and starts its agent.
 - `wi resume` starts an active item's agent without changing lifecycle or waiting.
-- `wi shelve` stops using the active resources when safe and returns work to backlog. The item keeps waiting.
-- `wi close` shuts down and releases clean resources before closing with a resolution. It refuses a checkout with uncommitted changes; `--commit-changes` (the web client's **Commit and close**) commits them to the item's branch after the agent stops, so reopening the item finds them.
+- `wi shelve` stops using the active resources when safe and returns work to backlog. The item keeps waiting. `--destroy` commits uncommitted changes to the item's branch, then destroys the slot instead of keeping it warm for another item.
+- `wi close` shuts down and releases clean resources before closing with a resolution. It refuses a checkout with uncommitted changes; `--commit-changes` (the web client's **Commit and close**) commits them to the item's branch after the agent stops, so reopening the item finds them. `--destroy` does the same, then destroys the slot instead of keeping it warm for another item.
 - `wi delete` permanently removes an already closed, fully cleaned item.
 
 If the original objective is still unfinished, reopen the closed item by ID. Use a new item for a different objective:

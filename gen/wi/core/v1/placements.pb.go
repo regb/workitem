@@ -31,7 +31,6 @@ type PlacementProfile struct {
 	PassEnvironment []string               `protobuf:"bytes,5,rep,name=pass_environment,json=passEnvironment,proto3" json:"pass_environment,omitempty"`
 	CheckoutMode    string                 `protobuf:"bytes,6,opt,name=checkout_mode,json=checkoutMode,proto3" json:"checkout_mode,omitempty"`
 	Isolation       string                 `protobuf:"bytes,7,opt,name=isolation,proto3" json:"isolation,omitempty"`
-	Reuse           string                 `protobuf:"bytes,8,opt,name=reuse,proto3" json:"reuse,omitempty"`
 	// environment sets variables for the agents and commands of items placed
 	// with this profile, over direnv's and under the repository's
 	// environments. Pinned on each claim when it is made. Values are visible to whoever may view the
@@ -127,13 +126,6 @@ func (x *PlacementProfile) GetCheckoutMode() string {
 func (x *PlacementProfile) GetIsolation() string {
 	if x != nil {
 		return x.Isolation
-	}
-	return ""
-}
-
-func (x *PlacementProfile) GetReuse() string {
-	if x != nil {
-		return x.Reuse
 	}
 	return ""
 }
@@ -1067,7 +1059,13 @@ func (x *CheckPlacementProfileResponse) GetJob() *Job {
 }
 
 type CollectSlotsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// profile, when set, destroys the warm slots of this placement profile
+	// instead of orphans: how to start a profile from nothing. "local" names
+	// the host worktree slots no claim holds.
+	Profile string `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
+	// repository_id limits profile to the warm slots of one repository.
+	RepositoryId  string `protobuf:"bytes,2,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1100,6 +1098,20 @@ func (x *CollectSlotsRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use CollectSlotsRequest.ProtoReflect.Descriptor instead.
 func (*CollectSlotsRequest) Descriptor() ([]byte, []int) {
 	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *CollectSlotsRequest) GetProfile() string {
+	if x != nil {
+		return x.Profile
+	}
+	return ""
+}
+
+func (x *CollectSlotsRequest) GetRepositoryId() string {
+	if x != nil {
+		return x.RepositoryId
+	}
+	return ""
 }
 
 type CollectSlotsResponse struct {
@@ -1151,7 +1163,7 @@ var File_wi_core_v1_placements_proto protoreflect.FileDescriptor
 const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\n" +
 	"\x1bwi/core/v1/placements.proto\x12\n" +
-	"wi.core.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x15wi/core/v1/jobs.proto\"\xe7\x04\n" +
+	"wi.core.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x15wi/core/v1/jobs.proto\"\xde\x04\n" +
 	"\x10PlacementProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x14\n" +
@@ -1159,8 +1171,7 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\x06config\x18\x04 \x01(\v2\x17.google.protobuf.StructR\x06config\x12)\n" +
 	"\x10pass_environment\x18\x05 \x03(\tR\x0fpassEnvironment\x12#\n" +
 	"\rcheckout_mode\x18\x06 \x01(\tR\fcheckoutMode\x12\x1c\n" +
-	"\tisolation\x18\a \x01(\tR\tisolation\x12\x14\n" +
-	"\x05reuse\x18\b \x01(\tR\x05reuse\x12O\n" +
+	"\tisolation\x18\a \x01(\tR\tisolation\x12O\n" +
 	"\venvironment\x18\t \x03(\v2-.wi.core.v1.PlacementProfile.EnvironmentEntryR\venvironment\x12\x1d\n" +
 	"\n" +
 	"pool_limit\x18\n" +
@@ -1171,7 +1182,7 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aE\n" +
 	"\x17EnvironmentSecretsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x85\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\b\x10\tR\x05reuse\"\x85\x02\n" +
 	"\tPlacement\x12\x18\n" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x12\n" +
@@ -1235,8 +1246,10 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x1a\n" +
 	"\bcommands\x18\x02 \x03(\tR\bcommands\"B\n" +
 	"\x1dCheckPlacementProfileResponse\x12!\n" +
-	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"\x15\n" +
-	"\x13CollectSlotsRequest\"9\n" +
+	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"T\n" +
+	"\x13CollectSlotsRequest\x12\x18\n" +
+	"\aprofile\x18\x01 \x01(\tR\aprofile\x12#\n" +
+	"\rrepository_id\x18\x02 \x01(\tR\frepositoryId\"9\n" +
 	"\x14CollectSlotsResponse\x12!\n" +
 	"\x03job\x18\x01 \x01(\v2\x0f.wi.core.v1.JobR\x03job2\xee\x06\n" +
 	"\x17PlacementProfileService\x12q\n" +

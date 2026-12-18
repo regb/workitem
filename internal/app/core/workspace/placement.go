@@ -20,7 +20,7 @@ import (
 func (s *Service) placementProfile(ctx context.Context, m model.Manifest) (model.PlacementProfile, error) {
 	if c := m.Checkout.Claim; c != nil && c.Placement != nil {
 		p := c.Placement
-		profile := model.PlacementProfile{Name: p.Profile, Driver: p.Driver, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PassEnvironment: p.PassEnvironment, Environment: maps.Clone(p.Environment), EnvironmentSecrets: maps.Clone(p.EnvironmentSecrets)}
+		profile := model.PlacementProfile{Name: p.Profile, Driver: p.Driver, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, PassEnvironment: p.PassEnvironment, Environment: maps.Clone(p.Environment), EnvironmentSecrets: maps.Clone(p.EnvironmentSecrets)}
 		if len(p.Config) > 0 {
 			if err := json.Unmarshal(p.Config, &profile.Config); err != nil {
 				return profile, err
@@ -41,7 +41,7 @@ func (s *Service) placementProfile(ctx context.Context, m model.Manifest) (model
 		return profile, fmt.Errorf("placement profile %q not found", m.PlacementProfileName())
 	}
 	if s.registry == nil {
-		if profile.Driver != "host" || profile.CheckoutMode != "worktree" || profile.Isolation != "none" || profile.Reuse != "slot" {
+		if profile.Driver != "host" || profile.CheckoutMode != "worktree" || profile.Isolation != "none" {
 			return profile, fmt.Errorf("placement registry is not configured")
 		}
 	} else if _, _, err := s.registry.Profile(ctx, profile); err != nil {
@@ -51,10 +51,11 @@ func (s *Service) placementProfile(ctx context.Context, m model.Manifest) (model
 }
 
 // pinPlacement pins the profile on the new claim and reserves its driver
-// slot: a warm one of its pool when the profile reuses slots, else a new
-// one. held counts the profile's slots other items' claims hold. It returns
-// the warm slots the claim retires, already marked as being collected, for
-// the caller to destroy once it has saved the claim and released its locks.
+// slot: a warm one of its pool when the driver's slots persist and the item
+// does not ask for a fresh slot, else a new one. held counts the profile's
+// slots other items' claims hold. It returns the warm slots the claim
+// retires, already marked as being collected, for the caller to destroy
+// once it has saved the claim and released its locks.
 func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile model.PlacementProfile, held int) (retiredSlots, error) {
 	c := m.Checkout.Claim
 	config, err := json.Marshal(profile.Config)
@@ -66,7 +67,7 @@ func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile m
 		path = s.registry.Environment["PATH"]
 	}
 	c.HostPath = c.Path
-	c.Placement = &model.Placement{Profile: profile.Name, Driver: profile.Driver, Kind: "host", Isolation: profile.Isolation, CheckoutMode: profile.CheckoutMode, Reuse: profile.Reuse, Config: config, PassEnvironment: append([]string(nil), profile.PassEnvironment...), Environment: maps.Clone(profile.Environment), EnvironmentSecrets: maps.Clone(profile.EnvironmentSecrets), DriverPath: path, SlotID: c.Slot, State: "ready", OS: runtime.GOOS, Arch: runtime.GOARCH, ClaimID: c.ID}
+	c.Placement = &model.Placement{Profile: profile.Name, Driver: profile.Driver, Kind: "host", Isolation: profile.Isolation, CheckoutMode: profile.CheckoutMode, Config: config, PassEnvironment: append([]string(nil), profile.PassEnvironment...), Environment: maps.Clone(profile.Environment), EnvironmentSecrets: maps.Clone(profile.EnvironmentSecrets), DriverPath: path, SlotID: c.Slot, State: "ready", OS: runtime.GOOS, Arch: runtime.GOARCH, ClaimID: c.ID}
 	if profile.Driver == "host" {
 		return retiredSlots{}, nil
 	}
@@ -82,10 +83,15 @@ func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile m
 	}
 	p.DriverCommand = backend.Command
 	p.State = "creating"
-	// No-reuse placements reserve a fresh resource for each claim. A forced
-	// release may have left the previous resource alive for collection.
+	// A new slot is named by its claim. A forced release may have left the
+	// previous resource alive for collection.
 	p.SlotID = "wi-" + strings.ToLower(c.ID)
-	if profile.Reuse != "slot" {
+	// A driver whose slots do not persist cannot keep one warm: each claim
+	// makes a new slot, and the pool limit counts only claimed ones.
+	if !description.Capabilities.Persistent {
+		if profile.PoolLimit > 0 && held >= profile.PoolLimit {
+			return retiredSlots{}, poolLimitError(profile)
+		}
 		return retiredSlots{}, nil
 	}
 	environment := ""
@@ -98,15 +104,21 @@ func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile m
 	if err != nil {
 		return retiredSlots{}, err
 	}
-	p.Labels = poolLabels(c.RepositoryKey, p, environment, mounts)
-	// A worktree's driver slot follows its worktree and its pool.
+	labels := poolLabels(c.RepositoryKey, p, environment, mounts)
+	// A fresh slot is made for this item alone: it carries no pool labels,
+	// so no other claim takes it, and its release destroys it.
+	fresh := m.Checkout.Specification.FreshSlot
 	want := ""
-	if p.CheckoutMode != "clone" {
-		sum := sha256.Sum256([]byte(c.RepositoryKey + "\x00" + profile.Name + "\x00" + c.Slot + "\x00" + p.Labels[labelPool]))
-		p.SlotID = "wi-" + hex.EncodeToString(sum[:12])
-		want = p.SlotID
+	if !fresh {
+		p.Labels = labels
+		// A worktree's driver slot follows its worktree and its pool.
+		if p.CheckoutMode != "clone" {
+			sum := sha256.Sum256([]byte(c.RepositoryKey + "\x00" + profile.Name + "\x00" + c.Slot + "\x00" + p.Labels[labelPool]))
+			p.SlotID = "wi-" + hex.EncodeToString(sum[:12])
+			want = p.SlotID
+		}
 	}
-	choice, err := s.chooseWarmSlot(ctx, *m, profile, backend, p.Labels, want, held)
+	choice, err := s.chooseWarmSlot(ctx, *m, profile, backend, labels, want, held, !fresh)
 	if err != nil {
 		return retiredSlots{}, err
 	}
@@ -118,6 +130,10 @@ func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile m
 		retired.done = append(retired.done, BeginCollect(slot.SlotID))
 	}
 	return retired, nil
+}
+
+func poolLimitError(profile model.PlacementProfile) error {
+	return fmt.Errorf("placement profile %q already holds its pool limit of %d slots; close or shelve an item placed with it, or raise the limit", profile.Name, profile.PoolLimit)
 }
 
 // retiredSlots are warm slots a claim destroys once saved.
@@ -196,11 +212,7 @@ func (s *Service) holdPoolLimit(m model.Manifest, profile model.PlacementProfile
 			held++
 		}
 	}
-	// A reusing profile's warm slots count too: choosing among them decides.
-	if held >= profile.PoolLimit && profile.Reuse != "slot" {
-		lock.Unlock()
-		return nil, 0, fmt.Errorf("placement profile %q already holds its pool limit of %d slots; close or shelve an item placed with it, or raise the limit", profile.Name, profile.PoolLimit)
-	}
+	// Warm slots count too: pinPlacement decides, knowing the driver.
 	return lock.Unlock, held, nil
 }
 
@@ -305,9 +317,11 @@ func SlotDestroying(m model.Manifest) bool {
 	return c != nil && c.Placement != nil && c.Placement.Driver != "host" && c.Placement.State == "destroying"
 }
 
-// releasePlacement parks a reusable driver slot for the next claim, or
-// destroys the slot of a profile that does not reuse.
-func (s *Service) releasePlacement(ctx context.Context, m model.Manifest) ([]string, error) {
+// releasePlacement parks a driver slot of a pool for the next claim, or
+// destroys it: when destroy is asked, when the item asked for a fresh slot,
+// or when the slot belongs to no pool (its driver's slots do not persist,
+// or the claim was made before slots were pooled).
+func (s *Service) releasePlacement(ctx context.Context, m model.Manifest, destroy bool) ([]string, error) {
 	c := m.Checkout.Claim
 	if c == nil || c.Placement == nil || c.Placement.Driver == "host" {
 		return nil, nil
@@ -315,10 +329,17 @@ func (s *Service) releasePlacement(ctx context.Context, m model.Manifest) ([]str
 	if s.registry == nil {
 		return nil, fmt.Errorf("placement registry is not configured")
 	}
-	if c.Placement.Reuse == "slot" && c.Placement.State == "ready" {
+	if !destroy && Pooled(m) && c.Placement.State == "ready" {
 		return s.parkPlacement(ctx, m)
 	}
 	return nil, s.destroyPlacement(ctx, m)
+}
+
+// Pooled reports a claim whose driver slot is kept warm at release: one
+// made with pool labels, for an item that did not ask for a fresh slot.
+func Pooled(m model.Manifest) bool {
+	c := m.Checkout.Claim
+	return c != nil && c.Placement != nil && c.Placement.Labels[labelPool] != "" && !m.Checkout.Specification.FreshSlot
 }
 
 func (s *Service) destroyPlacement(ctx context.Context, m model.Manifest) error {

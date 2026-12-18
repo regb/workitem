@@ -36,6 +36,8 @@ wi workspace release add-pagination
 
 Release refuses while the item's agent runs in the checkout. It also requires the recorded implementation branch and a clean worktree. The slot directory is retained for reuse, and the task branch survives release.
 
+`wi workspace release --destroy` (and `wi shelve --destroy`, `wi close --destroy`) destroys the slot instead: uncommitted changes are first committed to the item's branch, so a dirty worktree is no reason to refuse, then the worktree is removed with everything in it, kept paths included. The item's next claim adds a new worktree from the store.
+
 ### Reusing a slot
 
 A released slot stays warm for the next item of the same repository. Each claim of a warm slot cleans its checkout first: it runs `git reset --hard`, then `git clean -ffdx`, which removes everything Git does not track, ignored files included, except the paths the repository keeps, and then moves to the item's branch. Cleaning comes first, so a file the previous item left where the new branch tracks one does not stop the switch. A slot with changes to tracked files is someone's work: it is skipped, never cleaned. Nothing untracked of the previous item survives unless the repository lists it.
@@ -55,7 +57,7 @@ This changed: before, a reused worktree kept its untracked and ignored files, so
 
 Cleaning touches only the checkout. What a tool keeps outside it (in the home directory or a cache such as `~/.cache`) serves every item that uses the slot, as on your own machine.
 
-Sandbox, container and VM slots are reused the same way when their placement profile says reuse `slot` (`wi placement profile put NAME ... --reuse slot`; the default for them is `none`, a new slot for each claim). Release then keeps the slot, stopped where its driver can, and a later claim takes it warm: what still runs in it is stopped, Wi's files for the previous item (its conversation's copy, runtime files) are removed, and the checkout is cleaned as above. A clone keeps only its Git objects: its refs, configuration and hooks are made afresh, so nothing a previous agent set in Git runs for the next item. A warm slot serves only items of the same repository, placement profile and [named environment](#named-environments) (at the same revision), and a slot made from other driver settings is destroyed rather than reused. Its home directory and caches carry over: reuse is for items you trust alike. See [Placements and slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md#slot-reuse).
+Sandbox, container and VM slots are reused the same way: every driver whose slots persist reuses them, with no profile setting, and a driver that cannot keep a slot makes a new one for each claim. Release keeps the slot, stopped where its driver can, and a later claim takes it warm: what still runs in it is stopped, Wi's files for the previous item (its conversation's copy, runtime files) are removed, and the checkout is cleaned as above. A clone keeps only its Git objects: its refs, configuration and hooks are made afresh, so nothing a previous agent set in Git runs for the next item. A warm slot serves only items of the same repository, placement profile and [named environment](#named-environments) (at the same revision), and a slot made from other driver settings is destroyed rather than reused. Its home directory and caches carry over: reuse is for items you trust alike. See [Placements and slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md#slot-reuse).
 
 ## Placements
 
@@ -81,6 +83,28 @@ An item takes its placement from `--place`, else from the agent delegating it, e
 A sandboxed, container or VM slot holds a clone with no remote; Wi exchanges commits with the store as checked bundles. Its agent reaches that clone, a private home, its own credential and the daemon's socket, the files and executables the profile grants, and the network the profile allows (`https` by default, `outbound` or `none`). It does not reach the rest of your home directory, Wi's data, or other items' checkouts and credentials. This is what turns [access levels](../access/#access-is-not-isolation) into a boundary.
 
 The sandbox protects your machine from the agent, not what you put inside it: repository files such as a `.env` are copied into the slot, and with `https` anything the agent can read can leave. `bwrap` is not yet verified on Linux. `wi placement doctor` checks a profile in a throwaway slot. See [Placements and slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md) for settings, the driver protocol and the full list of limits.
+
+### A placement profile is a trust level
+
+Wi isolates placement profiles from each other and from your machine. It does not isolate the items placed with the same profile from one another. Items that share a profile:
+
+- **may use the same slot, one after another.** When an item takes a slot another one released, Wi resets and cleans the checkout and removes the previous item's conversation and processes. Everything else stays: the home directory, caches, tool configuration. What one item left there, the next one uses.
+- **use the same agent login**, which the profile's slots share.
+- **get the same profile variables and secrets.**
+
+So place work with the same profile only when you would trust each item with what the others leave behind and with the profile's credentials. Work of another trust level, such as reviewing changes from outside contributors, belongs in a profile of its own.
+
+Within a profile Wi still keeps each item's identity apart: an item's agent acts through the API only as that item, with that item's access. In an isolated placement (a sandbox, a container, a VM) a slot also holds only its own item's branches and conversation. In `local`, which has no isolation, it does not: a worktree shares the repository's store, so every branch is visible, and an agent can read other conversations on disk.
+
+Reuse is a convenience between cooperating items, not a defence between hostile ones. When an item misbehaved, recreate its slot rather than hand it on, and destroy the profile's warm slots if you no longer trust them. An item's work is not lost: its branch is in the repository store.
+
+| Need | Command |
+| --- | --- |
+| This item's slot went bad; keep the item | `wi workspace release --destroy ITEM` (stop its agent first): its uncommitted changes are committed to its branch, the slot is destroyed, and the item gets a new one at its next claim |
+| Do not hand this slot to anyone else | `wi shelve --destroy ITEM` or `wi close --destroy ITEM`; or create the item with `wi new --fresh-slot`, which never takes a warm slot and destroys its own when released |
+| Start the whole profile from nothing | `wi placement collect --profile NAME [--repo REPO]` destroys the profile's warm slots, of one repository with `--repo`; `local` names the worktrees no item holds |
+
+What destroying a slot removes depends on its kind: a worktree with its kept paths (not your home directory or caches, which are your machine's), a sandbox's directory with its clone and private home (not what the profile grants outside it), a container or VM with its filesystem (not a mounted login directory). Without `--profile`, `wi placement collect` keeps warm slots and destroys only orphans, slots no item holds and no profile's pool keeps.
 
 ## Repository files and setup
 

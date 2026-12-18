@@ -9,7 +9,7 @@ Every command except `wi daemon start|stop`, `wi help` and plugin commands is a 
 
 ## Common recipes
 
-Each item is one bounded task. `wi new` requires `--title TEXT` or `--untitled`. The latter uses an editable `Untitled task` title and an ID-derived slug. `--slug` overrides the default in either case. Outside a current item, select a registered `--repo NAME`.
+Each item is one bounded task. `wi new` requires `--title TEXT` or `--untitled`. The latter uses an editable `Untitled task` title and an ID-derived slug. `--slug` overrides the default in either case. Outside a current item, select a registered `--repo NAME`. `--fresh-slot` gives the item a new slot at each claim, never a warm one another item released, and destroys its slot when released (see [Placements](../../concepts/workspaces/#a-placement-profile-is-a-trust-level)).
 
 `new --start` creates and delegates; existing-item `start` starts the agent without submitting a message. `resume` never sends a prompt. See the [Quick start](../../getting-started/quick-start/), [Delegation](../../guides/delegation/), and [Review workflow](../../guides/review-and-follow-up/) for examples.
 
@@ -180,11 +180,12 @@ The former title, label, and deep metadata commands have been removed; there are
 | `wi workspace status` | Inspect checkout assignment and Git state |
 | `wi workspace ensure` | Materialize or reclaim a checkout |
 | `wi workspace setup` | Set the checkout up again: copy repository files and run the setup command |
-| `wi workspace release` | Release the item's checkout claim when safe |
+| `wi workspace release [--destroy]` | Release the item's checkout claim when safe; `--destroy` commits uncommitted changes to the item's branch, then destroys the slot instead of keeping it warm |
 | `wi workspace commit` | Commit the checkout's changes to the item's branch, or `--amend` its last commit |
 | `wi placement profile list\|add\|put\|remove` | Manage placement profiles, which select where checkouts and agents run |
 | `wi placement default [PROFILE] --repo NAME` | Read or set a repository's placement profile |
-| `wi placement drivers\|doctor PROFILE\|collect` | List slot drivers, check a profile in a throwaway slot, destroy unclaimed slots |
+| `wi placement drivers\|doctor PROFILE` | List slot drivers, check a profile in a throwaway slot |
+| `wi placement collect [--profile NAME [--repo REPO]]` | Destroy orphan slots, keeping warm ones; with `--profile`, destroy that profile's warm slots (of one repository with `--repo`) instead |
 
 See [Placements](../../concepts/workspaces/#placements).
 
@@ -234,8 +235,8 @@ See [Placements](../../concepts/workspaces/#placements).
 | `wi wait` | Wait for a time, another item, or something external; `--then` sends the agent a message once the item no longer waits; `--clear` stops waiting |
 | `wi blocker` | Add, list, or clear individual typed blockers with metadata and follow-ups, including usage blockers |
 | `wi plugin` | List configured plugins or run one once |
-| `wi shelve` | Clean up safely and return work to backlog |
-| `wi close` | Clean up safely and retain history with a resolution |
+| `wi shelve [--destroy]` | Clean up safely and return work to backlog; `--destroy` commits uncommitted changes, then destroys the slot |
+| `wi close [--destroy]` | Clean up safely and retain history with a resolution; `--destroy` commits uncommitted changes, then destroys the slot |
 | `wi reopen` | Return a closed item to work and start it; `--backlog` only returns it to the backlog |
 | `wi delete` | Permanently remove cleaned closed task records |
 | `wi shutdown` | Stop agents, terminals, and the daemon |

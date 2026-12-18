@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -210,7 +211,12 @@ func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptio
 	return m, warnings, nil
 }
 
-func (s *Service) Release(ctx context.Context, opts contract.ResolveOptions) (ReleaseResult, error) {
+// Release releases the item's claim when its checkout is clean. With
+// destroy, or for an item that asked for a fresh slot, the slot is
+// destroyed instead of kept for the next claim. A slot destroy that fails
+// once the claim is released is a partial outcome: the release is saved
+// and the error, a *SlotDestroyError, reported with it.
+func (s *Service) Release(ctx context.Context, opts contract.ResolveOptions, destroy bool) (ReleaseResult, error) {
 	m, err := s.resolve(ctx, opts)
 	if err != nil {
 		return ReleaseResult{}, err
@@ -238,8 +244,9 @@ func (s *Service) Release(ctx context.Context, opts contract.ResolveOptions) (Re
 		claim := *m.Checkout.Claim
 		previousClaim = &claim
 	}
-	released, err := s.ReleaseCheckout(ctx, m)
-	if err != nil {
+	released, err := s.ReleaseCheckout(ctx, m, destroy)
+	var destroyErr *SlotDestroyError
+	if err != nil && !errors.As(err, &destroyErr) {
 		return ReleaseResult{}, err
 	}
 	closed := released.Manifest
@@ -249,9 +256,13 @@ func (s *Service) Release(ctx context.Context, opts contract.ResolveOptions) (Re
 		if err := s.store.SaveManifest(ctx, closed); err != nil {
 			return ReleaseResult{}, err
 		}
-		_ = s.store.AppendEvent(ctx, m.ID, model.NewEventFrom(ctx, now, "workspace.released", map[string]any{"claim_id": previousClaim.ID, "claim_generation": previousClaim.Generation, "executor": previousClaim.Executor, "state": m.State}))
+		_ = s.store.AppendEvent(ctx, m.ID, model.NewEventFrom(ctx, now, "workspace.released", releasedEvent(previousClaim, m.State, released.Destroyed)))
 	}
-	return ReleaseResult{WorkItemID: m.ID, Changed: hadCheckout, Manifest: closed, Warnings: released.Warnings}, nil
+	result := ReleaseResult{WorkItemID: m.ID, Changed: hadCheckout, Manifest: closed, Warnings: released.Warnings}
+	if destroyErr != nil {
+		return result, destroyErr
+	}
+	return result, nil
 }
 
 func (s *Service) EnsureReleasable(ctx context.Context, m model.Manifest) error {
@@ -282,17 +293,29 @@ func validateCheckoutKind(checkout model.Checkout) error {
 	return nil
 }
 
-func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest) (CheckoutRelease, error) {
+// ReleaseCheckout releases the item's claim on its slot. The slot is kept
+// warm for the next claim, or destroyed: when destroy is asked, when the
+// item asked for a fresh slot, or when its driver cannot keep slots. A host
+// worktree destroyed is removed with everything in it, kept paths
+// included; the next claim adds a new one from the store. A worktree that
+// cannot be removed once the claim is released is reported as a
+// *SlotDestroyError with the released result: the claim's release stands.
+func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest, destroy bool) (CheckoutRelease, error) {
+	destroy = destroy || m.Checkout.Specification.FreshSlot
 	if IsClone(m) {
 		claim := *m.Checkout.Claim
 		released, err := s.releaseClone(ctx, m)
 		if err != nil {
 			return released, err
 		}
-		parked, err := s.releasePlacement(ctx, m)
+		parked, err := s.releasePlacement(ctx, m, destroy)
 		released.Warnings = append(released.Warnings, parked...)
 		if err != nil {
 			return CheckoutRelease{}, &PlacementReleaseError{Err: err}
+		}
+		released.Destroyed = destroy || !Pooled(m)
+		if destroy {
+			released.Warnings = append(released.Warnings, fmt.Sprintf("destroyed slot %s; the next claim gets a new one", claim.Placement.SlotID))
 		}
 		if err := s.dropCloneRefs(ctx, m, claim); err != nil {
 			released.Warnings = append(released.Warnings, "could not remove the slot's refs from the store: "+err.Error())
@@ -308,10 +331,39 @@ func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest) (Checko
 	if err != nil {
 		return released, err
 	}
-	parked, err := s.releasePlacement(ctx, m)
+	parked, err := s.releasePlacement(ctx, m, destroy)
 	released.Warnings = append(released.Warnings, parked...)
 	if err != nil {
 		return CheckoutRelease{}, &PlacementReleaseError{Err: err}
 	}
+	if destroy && released.Slot {
+		if err := s.hostPool().destroyWorktree(ctx, m); err != nil {
+			return released, &SlotDestroyError{Slot: m.Checkout.Claim.Slot, Err: err}
+		}
+		released.Destroyed = true
+		released.Warnings = append(released.Warnings, fmt.Sprintf("destroyed slot %s; the next claim gets a new one", m.Checkout.Claim.Slot))
+	}
 	return released, nil
+}
+
+// SlotDestroyError reports a slot that could not be destroyed after its
+// claim was released and the item's work kept: the release stands, and the
+// slot remains for collection.
+type SlotDestroyError struct {
+	Slot string
+	Err  error
+}
+
+func (e *SlotDestroyError) Error() string {
+	return fmt.Sprintf("released the claim and kept its work, but could not destroy slot %s: %v; remove it with wi placement collect --profile local", e.Slot, e.Err)
+}
+func (e *SlotDestroyError) Unwrap() error { return e.Err }
+
+// releasedEvent is the data of a workspace.released event.
+func releasedEvent(claim *model.WorkspaceClaim, state string, destroyed bool) map[string]any {
+	data := map[string]any{"claim_id": claim.ID, "claim_generation": claim.Generation, "executor": claim.Executor, "state": state}
+	if destroyed {
+		data["slot_destroyed"] = true
+	}
+	return data
 }

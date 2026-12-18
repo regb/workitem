@@ -50,20 +50,20 @@ func TestWorkspaceClaimAndReleaseInvariants(t *testing.T) {
 	fg.currentBranch = ""
 
 	fg.status = " M file.go\n"
-	if _, err := application.ReleaseWorkItemWorkspace(ctx, opts); err == nil {
+	if _, err := application.ReleaseWorkItemWorkspace(ctx, opts, false); err == nil {
 		t.Fatal("released a dirty checkout")
 	}
 	fg.status = ""
 
 	ft.sessions = map[string]bool{item.TerminalSessionName(): true}
-	if _, err := application.ReleaseWorkItemWorkspace(ctx, opts); err == nil || !strings.Contains(err.Error(), "terminal session") {
+	if _, err := application.ReleaseWorkItemWorkspace(ctx, opts, false); err == nil || !strings.Contains(err.Error(), "terminal session") {
 		t.Fatalf("release should require an explicit terminal close: %v", err)
 	}
 	if _, err := application.CloseTerminal(ctx, opts); err != nil {
 		t.Fatal(err)
 	}
 
-	released, err := application.ReleaseWorkItemWorkspace(ctx, opts)
+	released, err := application.ReleaseWorkItemWorkspace(ctx, opts, false)
 	if err != nil {
 		t.Fatal(err)
 	}

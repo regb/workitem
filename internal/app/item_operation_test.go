@@ -48,7 +48,7 @@ func TestResourceAndLifecycleOperationsShareTheItemLock(t *testing.T) {
 		},
 		"shelve":         func(ctx context.Context) error { _, err := a.Shelve(ctx, opts, false); return err },
 		"ensure":         func(ctx context.Context) error { _, err := a.EnsureWorkItemWorkspace(ctx, opts); return err },
-		"release":        func(ctx context.Context) error { _, err := a.ReleaseWorkItemWorkspace(ctx, opts); return err },
+		"release":        func(ctx context.Context) error { _, err := a.ReleaseWorkItemWorkspace(ctx, opts, false); return err },
 		"terminal-close": func(ctx context.Context) error { _, err := a.CloseTerminal(ctx, opts); return err },
 	}
 	for name, call := range cases {

@@ -87,7 +87,7 @@ func TestPlacementIsolationLadder(t *testing.T) {
 	f := apitest.New(t)
 	repo := f.Repository(t, "placement-isolation")
 	for _, isolation := range []string{"process", "container", "vm"} {
-		p := model.PlacementProfile{Name: isolation, Driver: "synthetic", CheckoutMode: "clone", Reuse: "none", Isolation: isolation}
+		p := model.PlacementProfile{Name: isolation, Driver: "synthetic", CheckoutMode: "clone", Isolation: isolation}
 		if _, err := f.Core().Database().ChangePlacementProfile(coordinator.ChangePlacementProfileCommand{Put: &p}); err != nil {
 			t.Fatal(err)
 		}

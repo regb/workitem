@@ -481,7 +481,7 @@ func TestCLIDirectoryPlacementEndToEnd(t *testing.T) {
 	var added v1.AddRepositoryResponse
 	f.json(&added, "repo", "add", "placed", "--from", f.source, "--local")
 	metadata := filepath.Join(f.root, "directory-slots")
-	f.run("placement", "profile", "add", "test-directory", "--driver", "directory", "--reuse", "none", "--set", "dir="+metadata)
+	f.run("placement", "profile", "add", "test-directory", "--driver", "directory", "--set", "dir="+metadata)
 	var doctor v1.CheckPlacementProfileResponse
 	f.json(&doctor, "placement", "doctor", "test-directory")
 	if doctor.Job.GetPlacementCheck() == nil || !doctor.Job.GetPlacementCheck().Ok {
@@ -553,7 +553,8 @@ func TestCLIDirectoryPlacementEndToEnd(t *testing.T) {
 	// agent refuses close: wait for both replies.
 	f.historyReady(item, 6)
 	f.idle(item)
-	f.run("close", item, "--resolution", "completed")
+	// Closing with --destroy destroys the slot instead of keeping it warm.
+	f.run("close", item, "--resolution", "completed", "--destroy")
 	f.json(&shown, "show", item)
 	if shown.Item.State != v1.ItemState_ITEM_STATE_CLOSED || shown.Item.Checkout.Claim != nil {
 		t.Fatal(shown.String())
@@ -594,7 +595,7 @@ func TestCLIDirectoryCloneEndToEnd(t *testing.T) {
 	var added v1.AddRepositoryResponse
 	f.json(&added, "repo", "add", "cloned", "--from", f.source, "--local")
 	metadata := filepath.Join(f.root, "clone-slots")
-	f.run("placement", "profile", "add", "test-clone", "--driver", "directory", "--checkout-mode", "clone", "--reuse", "none", "--set", "dir="+metadata)
+	f.run("placement", "profile", "add", "test-clone", "--driver", "directory", "--checkout-mode", "clone", "--set", "dir="+metadata)
 
 	var started v1.CreateAndStartItemResponse
 	f.json(&started, "new", "--repo", added.Repository.Id, "--title", "Clone work", "--place", "test-clone", "--start", "--agent-mode", "headless", "--prompt", "write file from-agent.txt")
@@ -678,7 +679,7 @@ func TestCLIDirectoryCloneEndToEnd(t *testing.T) {
 	}
 	f.historyReady(item, 6)
 	f.idle(item)
-	f.run("close", item, "--resolution", "completed")
+	f.run("close", item, "--resolution", "completed", "--destroy")
 	f.json(&shown, "show", item)
 	if shown.Item.State != v1.ItemState_ITEM_STATE_CLOSED || shown.Item.Checkout.Claim != nil {
 		t.Fatal(shown.String())
@@ -716,7 +717,7 @@ func TestCLIRelayedEndToEnd(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(short) })
 	metadata := filepath.Join(short, "s")
-	f.run("placement", "profile", "add", "test-relayed", "--driver", "relayed", "--checkout-mode", "clone", "--reuse", "none", "--set", "dir="+metadata)
+	f.run("placement", "profile", "add", "test-relayed", "--driver", "relayed", "--checkout-mode", "clone", "--set", "dir="+metadata)
 
 	var started v1.CreateAndStartItemResponse
 	f.json(&started, "new", "--repo", added.Repository.Id, "--title", "Relayed work", "--place", "test-relayed", "--start", "--agent-mode", "headless", "--prompt", "write file from-agent.txt")
@@ -1405,10 +1406,12 @@ func testCLITokenUsage(t *testing.T, mode string) {
 	}
 }
 
-// TestCLIWarmCloneSlotEndToEnd releases a clone slot of a reusing profile
-// and claims it again for another item: the checkout is cleaned but the
-// repository's keep paths, wi's files for the first item are gone, and the
-// claim says what it removed.
+// TestCLIWarmCloneSlotEndToEnd releases a clone slot and claims it again
+// for another item: the checkout is cleaned but the repository's keep
+// paths, wi's files for the first item are gone, and the claim says what it
+// removed. A fresh-slot item never shares its slot, release --destroy keeps
+// the work and destroys the slot, and collect keeps warm slots unless their
+// profile is named.
 func TestCLIWarmCloneSlotEndToEnd(t *testing.T) {
 	f := newBinaryFixture(t)
 	directory := apitest.Command(t, "./internal/apitest/directory")
@@ -1441,10 +1444,13 @@ func TestCLIWarmCloneSlotEndToEnd(t *testing.T) {
 	}
 	var added v1.AddRepositoryResponse
 	f.json(&added, "repo", "add", "warm", "--from", f.source, "--local")
-	f.run("placement", "profile", "add", "warm", "--driver", "directory", "--checkout-mode", "clone", "--reuse", "slot", "--set", "dir="+filepath.Join(f.root, "warm-slots"))
-	claimOf := func(title string) (string, *v1.WorkspaceClaim) {
+	if out, err := f.command("placement", "profile", "add", "old", "--driver", "directory", "--checkout-mode", "clone", "--reuse", "slot"); err == nil {
+		t.Fatalf("reuse is still a profile setting: %s", out)
+	}
+	f.run("placement", "profile", "add", "warm", "--driver", "directory", "--checkout-mode", "clone", "--set", "dir="+filepath.Join(f.root, "warm-slots"))
+	claimOf := func(title string, flags ...string) (string, *v1.WorkspaceClaim) {
 		var created v1.CreateItemResponse
-		f.json(&created, "new", "--repo", added.Repository.Id, "--title", title, "--place", "warm", "--json")
+		f.json(&created, append([]string{"new", "--repo", added.Repository.Id, "--title", title, "--place", "warm", "--json"}, flags...)...)
 		f.run("state", "set", "active", "--item", created.Item.Id)
 		f.run("workspace", "ensure", created.Item.Id)
 		var shown v1.GetItemResponse
@@ -1476,5 +1482,53 @@ func TestCLIWarmCloneSlotEndToEnd(t *testing.T) {
 	}
 	if out := string(f.run("show", second)); !strings.Contains(out, "Reused slot: removed 1 untracked paths, kept node_modules") {
 		t.Fatalf("show does not report the reuse:\n%s", out)
+	}
+	f.run("workspace", "release", second)
+	exists := func(path string) bool { _, err := os.Lstat(path); return err == nil }
+
+	// A fresh-slot item gets a slot of its own, destroyed at release.
+	fresh, own := claimOf("fresh", "--fresh-slot")
+	if own.GetPlacement().GetSlotId() == claim.GetPlacement().GetSlotId() || own.GetReuse() != nil {
+		t.Fatalf("a fresh-slot item took the warm slot: %v", own)
+	}
+	var shown v1.GetItemResponse
+	f.json(&shown, "show", fresh)
+	if !shown.Item.Checkout.GetFreshSlot() {
+		t.Fatalf("the item does not record its fresh slot: %v", shown.Item.Checkout)
+	}
+	f.run("workspace", "release", fresh)
+	if exists(filepath.Dir(own.Path)) || !exists(root) {
+		t.Fatal("release kept the fresh slot, or destroyed the warm one")
+	}
+
+	// release --destroy keeps uncommitted work on the branch, then destroys.
+	third, taken := claimOf("third")
+	if taken.GetPlacement().GetSlotId() != claim.GetPlacement().GetSlotId() {
+		t.Fatalf("the warm slot was not reused: %v", taken)
+	}
+	if err := os.WriteFile(filepath.Join(taken.Path, "work.txt"), []byte("unsaved\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.run("workspace", "release", "--destroy", third)
+	if exists(root) {
+		t.Fatal("release --destroy kept the slot")
+	}
+	f.run("workspace", "ensure", third)
+	f.json(&shown, "show", third)
+	if again := shown.Item.Checkout.Claim; again.GetPlacement().GetSlotId() == taken.GetPlacement().GetSlotId() || !exists(filepath.Join(again.Path, "work.txt")) {
+		t.Fatalf("the next claim did not get a new slot with the work: %v", again)
+	}
+	warm := filepath.Dir(shown.Item.Checkout.Claim.Path)
+	f.run("workspace", "release", third)
+
+	// collect keeps warm slots; collect --profile destroys them.
+	f.run("placement", "collect")
+	if !exists(warm) {
+		t.Fatal("collect destroyed a warm slot")
+	}
+	var collected v1.CollectSlotsResponse
+	f.json(&collected, "placement", "collect", "--profile", "warm", "--repo", "warm")
+	if got := collected.Job.GetCollectSlots().GetDestroyed(); len(got) != 1 || exists(warm) {
+		t.Fatalf("collect --profile destroyed %v; the warm slot remains: %t", got, exists(warm))
 	}
 }

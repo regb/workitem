@@ -371,6 +371,7 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	profile := fs.String("agent", "", "agent profile")
 	place := fs.String("place", "", "placement profile")
 	environment := fs.String("env", "", "a named environment of the repository")
+	freshSlot := fs.Bool("fresh-slot", false, "give the item a new slot at each claim and destroy it at release")
 	slug := fs.String("slug", "", "slug")
 	start := fs.Bool("start", false, "start item")
 	force := fs.Bool("force", false, "override deep-work capacity when starting")
@@ -454,7 +455,7 @@ func rpcNew(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	if *noUpstream {
 		upstream = &v1.ItemUpstream{}
 	}
-	request := &v1.CreateItemRequest{Upstream: upstream, RepositoryId: repository, Title: *title, Description: content, Labels: normalized, DefaultLabels: defaults, PromptTemplate: template, AboutItemId: aboutID, DeepWork: *deep, Base: revision, AgentProfile: *profile, PlacementProfile: *place, Environment: *environment, AgentSettings: agentSettingFlags(*modelName, *reasoning), Slug: *slug, RequestId: newCommandID()}
+	request := &v1.CreateItemRequest{Upstream: upstream, RepositoryId: repository, Title: *title, Description: content, Labels: normalized, DefaultLabels: defaults, PromptTemplate: template, AboutItemId: aboutID, DeepWork: *deep, Base: revision, AgentProfile: *profile, PlacementProfile: *place, Environment: *environment, FreshSlot: *freshSlot, AgentSettings: agentSettingFlags(*modelName, *reasoning), Slug: *slug, RequestId: newCommandID()}
 	if *start || *prompt != "" {
 		m, err := rpcMode(*mode)
 		if err != nil {

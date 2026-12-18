@@ -3,6 +3,7 @@ package coordinator
 import (
 	"github.com/regb/workitem/internal/model"
 	bolt "go.etcd.io/bbolt"
+	"strings"
 	"testing"
 )
 
@@ -88,5 +89,39 @@ func TestPlacementProfileRecords(t *testing.T) {
 	p.Name = "local"
 	if _, err := db.ChangePlacementProfile(ChangePlacementProfileCommand{Put: &p}); err == nil {
 		t.Fatal("replaced built-in")
+	}
+}
+
+// Profiles stored when a profile said its reuse still load: the value is
+// ignored, and dropped when the profiles are next written.
+func TestPlacementProfileWithOldReuseFieldLoads(t *testing.T) {
+	db, _ := itemDatabase(t)
+	raw := `{"revision":1,"profiles":[{"name":"box","driver":"directory","checkout_mode":"clone","isolation":"none","reuse":"none"},{"name":"warm","driver":"directory","checkout_mode":"clone","isolation":"none","reuse":"slot"}]}`
+	if err := db.db.Update(func(tx *bolt.Tx) error {
+		bucket, err := tx.Bucket(bucketProjections).CreateBucketIfNotExists([]byte(PlacementProfilesProjection))
+		if err != nil {
+			return err
+		}
+		return bucket.Put([]byte(placementProfilesKey), []byte(raw))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	record, err := db.PlacementProfiles()
+	if err != nil || len(record.Profiles) != 2 {
+		t.Fatal(record, err)
+	}
+	p := model.LocalPlacementProfile()
+	p.Name = "other"
+	if _, err := db.ChangePlacementProfile(ChangePlacementProfileCommand{Put: &p}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.View(func(tx *bolt.Tx) error {
+		stored := tx.Bucket(bucketProjections).Bucket([]byte(PlacementProfilesProjection)).Get([]byte(placementProfilesKey))
+		if strings.Contains(string(stored), `"reuse"`) {
+			t.Fatalf("the old reuse field was written again: %s", stored)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

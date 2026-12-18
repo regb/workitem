@@ -72,7 +72,7 @@ func TestChooseWarmSlot(t *testing.T) {
 		}
 		return out
 	}
-	choice, err := s.chooseWarmSlot(t.Context(), m, model.PlacementProfile{Name: "box"}, backend, labels, "", 1)
+	choice, err := s.chooseWarmSlot(t.Context(), m, model.PlacementProfile{Name: "box"}, backend, labels, "", 1, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestChooseWarmSlot(t *testing.T) {
 		{limit: 2, held: 1, retire: []string{"wi-old-revision", "wi-settings", "wi-other-env"}},
 		{limit: 1, held: 1, refused: true},
 	} {
-		choice, err := s.chooseWarmSlot(t.Context(), m, model.PlacementProfile{Name: "box", PoolLimit: tc.limit}, backend, labels, "", tc.held)
+		choice, err := s.chooseWarmSlot(t.Context(), m, model.PlacementProfile{Name: "box", PoolLimit: tc.limit}, backend, labels, "", tc.held, true)
 		if tc.refused {
 			if err == nil || !strings.Contains(err.Error(), "pool limit") {
 				t.Fatalf("limit %d held %d: %v", tc.limit, tc.held, err)
@@ -109,7 +109,7 @@ func TestChooseWarmSlot(t *testing.T) {
 	backend.Native = listingDriver{slots: slots}
 	done := BeginCollect("wi-match")
 	defer done()
-	if choice, err := s.chooseWarmSlot(t.Context(), m, model.PlacementProfile{Name: "box"}, backend, labels, "", 0); err != nil || choice.chosen != nil {
+	if choice, err := s.chooseWarmSlot(t.Context(), m, model.PlacementProfile{Name: "box"}, backend, labels, "", 0, true); err != nil || choice.chosen != nil {
 		t.Fatalf("a slot being collected was chosen: %v %v", choice.chosen, err)
 	}
 }

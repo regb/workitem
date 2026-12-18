@@ -55,7 +55,7 @@ func TestPlacementSecretsReachOnlyTheTUIAgentsDriver(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m.Checkout.Claim.Placement == nil {
-		m.Checkout.Claim.Placement = &model.Placement{Profile: "local", Driver: "host", Kind: "host", Isolation: "none", CheckoutMode: "worktree", Reuse: "slot", State: "ready"}
+		m.Checkout.Claim.Placement = &model.Placement{Profile: "local", Driver: "host", Kind: "host", Isolation: "none", CheckoutMode: "worktree", State: "ready"}
 	}
 	m.Checkout.Claim.Placement.EnvironmentSecrets = map[string]string{"LOGIN_TOKEN": "login"}
 	if err := st.SaveManifest(context.Background(), m); err != nil {

@@ -37,7 +37,7 @@ func newCloneFixture(t *testing.T, name string) cloneFixture {
 	repo := f.Repository(t, name)
 	slots := filepath.Join(temp, "slots")
 	settings, _ := structpb.NewStruct(map[string]any{"dir": slots})
-	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "clone", Driver: "directory", CheckoutMode: "clone", Reuse: "none", Config: settings}})
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "clone", Driver: "directory", CheckoutMode: "clone", Config: settings}})
 	return cloneFixture{Fixture: f, repo: repo, slots: slots}
 }
 
@@ -224,9 +224,9 @@ func TestCloneSlotReadersWithoutHostWorktree(t *testing.T) {
 		t.Fatal(changes)
 	}
 
-	// Close releases the slot: the driver's directory and the quarantine
-	// refs go; the item's branch keeps the work.
-	apitest.Wait(t, f.Clients, call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: item.Id, Resolution: v1.Resolution_RESOLUTION_COMPLETED}).Job)
+	// Close with destroy releases the slot: the driver's directory and the
+	// quarantine refs go; the item's branch keeps the work.
+	apitest.Wait(t, f.Clients, call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: item.Id, Resolution: v1.Resolution_RESOLUTION_COMPLETED, Destroy: true}).Job)
 	if _, err := os.Stat(checkout); !os.IsNotExist(err) {
 		t.Fatalf("slot remains: %v", err)
 	}

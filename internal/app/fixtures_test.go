@@ -221,6 +221,10 @@ func (f *fakeGit) CommitAllExcept(ctx context.Context, dir, message string, excl
 	return f.CommitAll(ctx, dir, message)
 }
 
+func (f *fakeGit) RemoveWorktree(_ context.Context, _, path string) error {
+	return os.RemoveAll(path)
+}
+func (f *fakeGit) PruneWorktrees(context.Context, string) error { return nil }
 func (f *fakeGit) CleanCheckout(context.Context, string, []string) ([]string, error) {
 	return nil, nil
 }

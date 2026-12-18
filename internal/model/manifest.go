@@ -197,6 +197,9 @@ type CheckoutSpecification struct {
 	Kind     string `json:"kind"`
 	Executor string `json:"executor"`
 	Branch   string `json:"branch"`
+	// FreshSlot: the item never takes a warm slot another item released,
+	// and its slot is destroyed when released instead of kept warm.
+	FreshSlot bool `json:"fresh_slot,omitempty"`
 }
 
 type WorkspaceClaim struct {

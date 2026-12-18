@@ -11,7 +11,7 @@ func TestPlacementProfileValidation(t *testing.T) {
 	for _, change := range []func(*PlacementProfile){
 		func(p *PlacementProfile) { p.Name = "../escape" }, func(p *PlacementProfile) { p.Name = "local" },
 		func(p *PlacementProfile) { p.Isolation = "unknown" }, func(p *PlacementProfile) { p.CheckoutMode = "invalid" },
-		func(p *PlacementProfile) { p.Reuse = "invalid" }, func(p *PlacementProfile) { p.PassEnvironment = []string{"WI_ID"} },
+		func(p *PlacementProfile) { p.PassEnvironment = []string{"WI_ID"} },
 		func(p *PlacementProfile) { p.PassEnvironment = []string{"A=B"} }, func(p *PlacementProfile) { p.Isolation = "vm" },
 	} {
 		p := good

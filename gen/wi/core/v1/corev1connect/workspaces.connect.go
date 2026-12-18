@@ -97,6 +97,9 @@ type WorkspaceServiceClient interface {
 	CommitWorkspace(context.Context, *connect.Request[v1.CommitWorkspaceRequest]) (*connect.Response[v1.CommitWorkspaceResponse], error)
 	// ReleaseWorkspace releases the claim when the checkout is clean, after
 	// removing unchanged copies of attachments. The agent must be stopped.
+	// With destroy, uncommitted changes are kept first (committed to the
+	// item's branch, or exported from a clone) and the slot is then destroyed
+	// instead of kept warm: the item gets a new slot at its next claim.
 	ReleaseWorkspace(context.Context, *connect.Request[v1.ReleaseWorkspaceRequest]) (*connect.Response[v1.ReleaseWorkspaceResponse], error)
 	// GetUncommittedChanges reads, without changing anything, which files
 	// releasing the checkout would find uncommitted and which are unchanged
@@ -364,6 +367,9 @@ type WorkspaceServiceHandler interface {
 	CommitWorkspace(context.Context, *connect.Request[v1.CommitWorkspaceRequest]) (*connect.Response[v1.CommitWorkspaceResponse], error)
 	// ReleaseWorkspace releases the claim when the checkout is clean, after
 	// removing unchanged copies of attachments. The agent must be stopped.
+	// With destroy, uncommitted changes are kept first (committed to the
+	// item's branch, or exported from a clone) and the slot is then destroyed
+	// instead of kept warm: the item gets a new slot at its next claim.
 	ReleaseWorkspace(context.Context, *connect.Request[v1.ReleaseWorkspaceRequest]) (*connect.Response[v1.ReleaseWorkspaceResponse], error)
 	// GetUncommittedChanges reads, without changing anything, which files
 	// releasing the checkout would find uncommitted and which are unchanged

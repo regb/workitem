@@ -195,7 +195,7 @@ func TestPlacementDoctorChecksCloneMode(t *testing.T) {
 	}
 	bare := apitest.New(t, apitest.WithConfig(fmt.Sprintf("[slot_drivers.directory]\ncommand=[%q]\n", directory)))
 	settings, _ := structpb.NewStruct(map[string]any{"dir": filepath.Join(temp, "slots")})
-	call(t, bare.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "clone", Driver: "directory", CheckoutMode: "clone", Reuse: "none", Config: settings}})
+	call(t, bare.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "clone", Driver: "directory", CheckoutMode: "clone", Config: settings}})
 	if helper := checks(bare)["file helper"]; helper == nil || helper.Ok {
 		t.Fatalf("an absent helper passed: %v", helper)
 	}

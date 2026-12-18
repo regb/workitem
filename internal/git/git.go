@@ -602,6 +602,27 @@ func (c Client) CleanCheckout(ctx context.Context, dir string, keep []string) ([
 	return ParseCleanOutput(out), nil
 }
 
+// RemoveWorktree removes a worktree of the repository at repoRoot with
+// everything in it, untracked and ignored files included (even when
+// locked), then prunes the repository's worktree records.
+func (c Client) RemoveWorktree(ctx context.Context, repoRoot, path string) error {
+	if strings.TrimSpace(repoRoot) == "" || strings.TrimSpace(path) == "" {
+		return fmt.Errorf("repository root and worktree path are required")
+	}
+	if _, err := c.output(ctx, repoRoot, "worktree", "remove", "--force", "--force", path); err != nil {
+		return err
+	}
+	_, err := c.output(ctx, repoRoot, "worktree", "prune")
+	return err
+}
+
+// PruneWorktrees drops the repository's records of worktrees whose
+// directories are gone.
+func (c Client) PruneWorktrees(ctx context.Context, repoRoot string) error {
+	_, err := c.output(ctx, repoRoot, "worktree", "prune")
+	return err
+}
+
 // CleanArgs are the arguments of the git clean that removes what a checkout
 // does not track but the keep paths, each anchored at the checkout root.
 func CleanArgs(keep []string) []string {

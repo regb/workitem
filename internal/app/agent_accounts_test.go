@@ -66,7 +66,7 @@ func claimItem(t *testing.T, application *app.App, st *store.Store, placement *m
 		t.Fatal(err)
 	}
 	if placement == nil {
-		placement = &model.Placement{Profile: "local", Driver: "host", Kind: "host", Isolation: "none", CheckoutMode: "worktree", Reuse: "slot", State: "ready"}
+		placement = &model.Placement{Profile: "local", Driver: "host", Kind: "host", Isolation: "none", CheckoutMode: "worktree", State: "ready"}
 	}
 	m.Checkout.Claim.Placement = placement
 	if err := st.SaveManifest(context.Background(), m); err != nil {
@@ -178,7 +178,7 @@ func TestAccountCredentialKinds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved.Checkout.Claim.Placement = &model.Placement{Profile: "box", Driver: "seatbelt", Kind: model.SandboxKind, Isolation: "process", CheckoutMode: "clone", Reuse: "none", State: "ready"}
+	saved.Checkout.Claim.Placement = &model.Placement{Profile: "box", Driver: "seatbelt", Kind: model.SandboxKind, Isolation: "process", CheckoutMode: "clone", State: "ready"}
 	if err := st.SaveManifest(ctx, saved); err != nil {
 		t.Fatal(err)
 	}

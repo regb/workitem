@@ -91,7 +91,7 @@ var procedures = map[string]procedure{
 	c.AccountServiceAnswerAccountSignInProcedure:             noItem,
 	c.AccountServiceCancelAccountSignInProcedure:             noItem,
 	c.PlacementProfileServiceCheckPlacementProfileProcedure:  noItem,
-	c.PlacementProfileServiceCollectSlotsProcedure:           noItem,
+	c.PlacementProfileServiceCollectSlotsProcedure:           {repository: repositoryField, optionalRepository: true},
 	c.PlacementProfileServiceListPlacementProfilesProcedure:  noItem,
 	c.PlacementProfileServicePutPlacementProfileProcedure:    changeProfiles,
 	c.PlacementProfileServiceDeletePlacementProfileProcedure: changeProfiles,

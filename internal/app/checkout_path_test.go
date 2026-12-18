@@ -12,7 +12,7 @@ import (
 func TestCheckoutPathsSeparateSlotAndHost(t *testing.T) {
 	application, _, m := newCoreTestApp(t, time.Now(), model.StateActive, false)
 	m.Checkout.Claim.Path, m.Checkout.Claim.HostPath = "/slot/checkout", "/host/checkout"
-	m.Checkout.Claim.Placement = &model.Placement{Profile: "elsewhere", Driver: "directory", Kind: "host", Isolation: "none", CheckoutMode: "worktree", Reuse: "none", SlotID: "wi-elsewhere", State: "ready"}
+	m.Checkout.Claim.Placement = &model.Placement{Profile: "elsewhere", Driver: "directory", Kind: "host", Isolation: "none", CheckoutMode: "worktree", SlotID: "wi-elsewhere", State: "ready"}
 	if got := application.checkoutPath(m); got != "/slot/checkout" {
 		t.Fatalf("checkout path %q", got)
 	}

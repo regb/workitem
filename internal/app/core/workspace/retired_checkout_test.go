@@ -35,10 +35,10 @@ func TestRetiredCheckoutKindCannotBeMaterializedOrReleased(t *testing.T) {
 			t.Fatalf("present=%v ensure error=%v", present, err)
 		}
 		if present {
-			if _, err := s.Release(ctx, contract.ResolveOptions{}); err == nil || !strings.Contains(err.Error(), "unsupported checkout kind") {
+			if _, err := s.Release(ctx, contract.ResolveOptions{}, false); err == nil || !strings.Contains(err.Error(), "unsupported checkout kind") {
 				t.Fatalf("release error=%v", err)
 			}
-			if _, err := s.ReleaseCheckout(ctx, m); err == nil || !strings.Contains(err.Error(), "unsupported checkout kind") {
+			if _, err := s.ReleaseCheckout(ctx, m, false); err == nil || !strings.Contains(err.Error(), "unsupported checkout kind") {
 				t.Fatalf("release checkout error=%v", err)
 			}
 		}

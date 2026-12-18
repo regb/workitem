@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/app"
 )
 
 // placementJobLog retains bounded progress even when a driver is noisy.
@@ -67,8 +68,26 @@ func (s *Server) CollectSlots(ctx context.Context, req *connect.Request[v1.Colle
 	if !s.installationAdmin(caller(ctx).principal) {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("collecting slots requires installation admin"))
 	}
+	collect := app.CollectOptions{Profile: req.Msg.Profile, RepositoryID: req.Msg.RepositoryId}
+	if collect.RepositoryID != "" && collect.Profile == "" {
+		return nil, invalid("a repository limits the warm slots of a profile: name the profile too")
+	}
+	if collect.Profile != "" {
+		profiles, err := s.App.LoadPlacementProfiles(ctx)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		if _, ok := profiles.Find(collect.Profile); !ok {
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("placement profile %q not found", collect.Profile))
+		}
+	}
+	if collect.RepositoryID != "" {
+		if _, err := s.repo(ctx, collect.RepositoryID); err != nil {
+			return nil, rpcError(err)
+		}
+	}
 	job := s.startJob(ctx, "collect_slots", "", "", func(ctx context.Context, j *jobRun) error {
-		destroyed, warnings, err := s.App.CollectPlacementSlots(ctx, &placementJobLog{job: j}, j.phase)
+		destroyed, warnings, err := s.App.CollectPlacementSlots(ctx, collect, &placementJobLog{job: j}, j.phase)
 		j.change(func(job *v1.Job) { job.Warnings = append(job.Warnings, warnings...) })
 		if err != nil {
 			return err

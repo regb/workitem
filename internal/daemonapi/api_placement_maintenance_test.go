@@ -121,14 +121,15 @@ func TestDirectoryForcedCloseLeavesOrphanForCollection(t *testing.T) {
 	f := apitest.New(t, apitest.WithConfig(fmt.Sprintf("[slot_drivers.directory]\ncommand=[%q]\n", wrapper)))
 	repo := f.Repository(t, "forced-directory-close")
 	settings, _ := structpb.NewStruct(map[string]any{"dir": filepath.Join(root, "slots")})
-	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "directory", Driver: "directory", Config: settings, Reuse: "none"}})
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "directory", Driver: "directory", Config: settings}})
 	item := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "forced close", PlacementProfile: "directory"}).Item
 	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: item.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
 	claim := call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: item.Id, SkipSetup: true}).Checkout.Claim
 	if err := os.WriteFile(blocked, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	failedJob := call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: item.Id, Resolution: v1.Resolution_RESOLUTION_COMPLETED}).Job
+	// Closing with destroy asks the driver to destroy the slot, which fails.
+	failedJob := call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: item.Id, Resolution: v1.Resolution_RESOLUTION_COMPLETED, Destroy: true}).Job
 	waitCtx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	stream, err := f.Clients.Jobs.WatchJob(waitCtx, connect.NewRequest(&v1.WatchJobRequest{JobId: failedJob.Id}))
@@ -148,7 +149,7 @@ func TestDirectoryForcedCloseLeavesOrphanForCollection(t *testing.T) {
 		t.Fatal(retained)
 	}
 	refused(t, connect.CodeFailedPrecondition, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: item.Id, SkipSetup: true})
-	done := apitest.Wait(t, f.Clients, call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: item.Id, Resolution: v1.Resolution_RESOLUTION_COMPLETED, Force: true}).Job)
+	done := apitest.Wait(t, f.Clients, call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: item.Id, Resolution: v1.Resolution_RESOLUTION_COMPLETED, Force: true, Destroy: true}).Job)
 	if len(done.Warnings) == 0 {
 		t.Fatal("missing partial cleanup warning", done)
 	}
@@ -159,11 +160,12 @@ func TestDirectoryForcedCloseLeavesOrphanForCollection(t *testing.T) {
 	if err := os.Remove(blocked); err != nil {
 		t.Fatal(err)
 	}
-	next := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "fresh resource", PlacementProfile: "directory"}).Item
+	// A fresh-slot item makes its own slot: the orphan is left for collection.
+	next := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "fresh resource", PlacementProfile: "directory", FreshSlot: true}).Item
 	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: next.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
 	fresh := call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: next.Id, SkipSetup: true}).Checkout.Claim
 	if fresh.Placement.SlotId == claim.Placement.SlotId {
-		t.Fatal("no-reuse placement reclaimed a forced-close orphan")
+		t.Fatal("a fresh slot reclaimed a forced-close orphan")
 	}
 	call(t, f.Clients.Placements.DeletePlacementProfile, &v1.DeletePlacementProfileRequest{Name: "directory"})
 

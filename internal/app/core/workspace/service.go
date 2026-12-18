@@ -32,6 +32,11 @@ type Git interface {
 	// CleanCheckout resets a checkout to its HEAD and removes what Git
 	// does not track but the keep paths; it returns what it removed.
 	CleanCheckout(context.Context, string, []string) ([]string, error)
+	// RemoveWorktree removes a worktree of the repository, with its
+	// untracked and ignored files, and prunes the repository's records.
+	RemoveWorktree(ctx context.Context, repoRoot, path string) error
+	// PruneWorktrees drops records of worktrees whose directories are gone.
+	PruneWorktrees(ctx context.Context, repoRoot string) error
 }
 
 type Tmux interface {

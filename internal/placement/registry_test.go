@@ -22,7 +22,7 @@ func TestHostProfileConstraints(t *testing.T) {
 	if _, description, err := r.Profile(context.Background(), p); err != nil || description.Kind != "host" || description.Capabilities.Isolation != "none" {
 		t.Fatal(description, err)
 	}
-	for _, change := range []func(*model.PlacementProfile){func(p *model.PlacementProfile) { p.CheckoutMode = "clone" }, func(p *model.PlacementProfile) { p.Isolation = "vm" }, func(p *model.PlacementProfile) { p.Config = map[string]any{"dir": t.TempDir()} }, func(p *model.PlacementProfile) { p.Reuse = "none" }} {
+	for _, change := range []func(*model.PlacementProfile){func(p *model.PlacementProfile) { p.CheckoutMode = "clone" }, func(p *model.PlacementProfile) { p.Isolation = "vm" }, func(p *model.PlacementProfile) { p.Config = map[string]any{"dir": t.TempDir()} }} {
 		bad := p
 		change(&bad)
 		if _, _, err := r.Profile(context.Background(), bad); err == nil {
@@ -86,20 +86,9 @@ esac
 }
 
 func TestDriverProfileConstraints(t *testing.T) {
-	profile := model.PlacementProfile{Name: "driven", Driver: "described", CheckoutMode: "worktree", Isolation: "none", Reuse: "none"}
+	profile := model.PlacementProfile{Name: "driven", Driver: "described", CheckoutMode: "worktree", Isolation: "none"}
 	if _, _, err := describingDriver(t, "host", "none").Profile(context.Background(), profile); err != nil {
 		t.Fatal(err)
-	}
-	// A driver's slots are reused like the host's worktrees; prepared
-	// images are not implemented.
-	reused := profile
-	reused.Reuse = "slot"
-	if _, _, err := describingDriver(t, "host", "none").Profile(context.Background(), reused); err != nil {
-		t.Fatalf("driver slot reuse: %v", err)
-	}
-	reused.Reuse = "image"
-	if _, _, err := describingDriver(t, "host", "none").Profile(context.Background(), reused); err == nil {
-		t.Fatal("prepared-image reuse accepted")
 	}
 	// A profile cannot claim more isolation than its driver enforces, even
 	// where the model would allow the claim.
@@ -108,15 +97,15 @@ func TestDriverProfileConstraints(t *testing.T) {
 	if _, _, err := describingDriver(t, "container", "container").Profile(context.Background(), stronger); err == nil || !strings.Contains(err.Error(), "enforces container") {
 		t.Fatalf("stronger isolation than the driver's: %v", err)
 	}
-	// Slot reuse cannot claim isolation yet; the model no longer decides that.
-	isolatedReuse := profile
-	isolatedReuse.CheckoutMode, isolatedReuse.Isolation, isolatedReuse.Reuse = "clone", "container", "slot"
-	isolatedReuse.Name = "isolated-reuse"
-	if err := isolatedReuse.Validate(); err != nil {
-		t.Fatalf("the model refuses isolated slot reuse: %v", err)
+	// A configured driver cannot claim isolation; the model does not decide that.
+	isolated := profile
+	isolated.CheckoutMode, isolated.Isolation = "clone", "container"
+	isolated.Name = "isolated"
+	if err := isolated.Validate(); err != nil {
+		t.Fatalf("the model refuses an isolated clone profile: %v", err)
 	}
-	if _, _, err := describingDriver(t, "container", "container").Profile(context.Background(), isolatedReuse); err == nil {
-		t.Fatal("isolated slot reuse accepted")
+	if _, _, err := describingDriver(t, "container", "container").Profile(context.Background(), isolated); err == nil {
+		t.Fatal("isolation of a configured driver accepted")
 	}
 }
 
@@ -145,7 +134,7 @@ func TestSandboxProfileConstraints(t *testing.T) {
 	if err := (sandbox.Driver{Name: name, OS: runtime.GOOS}).Available(); err != nil {
 		t.Skipf("REAL SANDBOX: %v", err)
 	}
-	p := model.PlacementProfile{Name: "sandboxed", Driver: name, CheckoutMode: "clone", Reuse: "none", Isolation: "process", Config: map[string]any{"dir": t.TempDir()}}
+	p := model.PlacementProfile{Name: "sandboxed", Driver: name, CheckoutMode: "clone", Isolation: "process", Config: map[string]any{"dir": t.TempDir()}}
 	backend, description, err := r.Profile(context.Background(), p)
 	if err != nil || backend.Native == nil || description.Kind != sandbox.Kind || description.Capabilities.Isolation != "process" {
 		t.Fatal(description, err)
@@ -158,7 +147,6 @@ func TestSandboxProfileConstraints(t *testing.T) {
 	for what, change := range map[string]func(*model.PlacementProfile){
 		"worktree":       func(p *model.PlacementProfile) { p.CheckoutMode = "worktree" },
 		"container":      func(p *model.PlacementProfile) { p.Isolation = "container" },
-		"image reuse":    func(p *model.PlacementProfile) { p.Reuse = "image" },
 		"unknown config": func(p *model.PlacementProfile) { p.Config = map[string]any{"dir": t.TempDir(), "mounts": []any{"/"}} },
 		"broad read": func(p *model.PlacementProfile) {
 			p.Config = map[string]any{"dir": t.TempDir(), "read": []any{"/Users"}}

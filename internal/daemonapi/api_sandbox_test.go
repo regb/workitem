@@ -55,7 +55,7 @@ func newSandboxFixture(t *testing.T, name string, network string, opts ...apites
 		t.Fatal(err)
 	}
 	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{
-		Name: "sandboxed", Driver: "seatbelt", CheckoutMode: "clone", Reuse: "none", Isolation: "process", Config: settings,
+		Name: "sandboxed", Driver: "seatbelt", CheckoutMode: "clone", Isolation: "process", Config: settings,
 		Environment: map[string]string{"PLACED": "by-profile"},
 	}})
 	return sandboxFixture{Fixture: f, repo: repo, slots: slots, probe: probe}
@@ -355,7 +355,7 @@ func TestPlacementDoctorChecksSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "headless-only", Driver: "seatbelt", CheckoutMode: "clone", Reuse: "none", Isolation: "process", Config: settings}})
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "headless-only", Driver: "seatbelt", CheckoutMode: "clone", Isolation: "process", Config: settings}})
 	job = apitest.Wait(t, f.Clients, call(t, f.Clients.Placements.CheckPlacementProfile, &v1.CheckPlacementProfileRequest{Profile: "headless-only"}).Job)
 	warned := false
 	for _, check := range job.GetPlacementCheck().GetChecks() {
@@ -549,7 +549,7 @@ func TestSandboxProfileSettingsAreTheAdmins(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return &v1.PlacementProfile{Name: "sandboxed", Driver: "seatbelt", CheckoutMode: "clone", Reuse: "none", Isolation: "process", Config: config}
+		return &v1.PlacementProfile{Name: "sandboxed", Driver: "seatbelt", CheckoutMode: "clone", Isolation: "process", Config: config}
 	}
 	wider := map[string]any{"dir": f.slots, "executables": []any{f.probe}, "network": "outbound"}
 	refused(t, connect.CodePermissionDenied, agent.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: profile(wider)})
@@ -599,7 +599,7 @@ func TestUnverifiedSandboxIsCheckedBeforeItIsAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile := &v1.PlacementProfile{Name: "checked", Driver: "seatbelt", CheckoutMode: "clone", Reuse: "none", Isolation: "process", Config: settings}
+	profile := &v1.PlacementProfile{Name: "checked", Driver: "seatbelt", CheckoutMode: "clone", Isolation: "process", Config: settings}
 	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: profile})
 	// The doctor's throwaway slot is gone.
 	if entries, _ := os.ReadDir(f.slots); len(entries) != 0 {

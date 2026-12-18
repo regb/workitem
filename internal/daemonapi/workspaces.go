@@ -2,6 +2,7 @@ package daemonapi
 
 import (
 	"context"
+	"errors"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"os"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/internal/app"
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/model"
 )
 
@@ -159,7 +161,11 @@ func (s *Server) ReleaseWorkspace(ctx context.Context, req *connect.Request[v1.R
 	if err := s.requireStopped(ctx, req.Msg.ItemId); err != nil {
 		return nil, err
 	}
-	result, err := s.App.ReleaseWorkItemWorkspace(ctx, resolve(req.Msg.ItemId))
+	result, err := s.App.ReleaseWorkItemWorkspace(ctx, resolve(req.Msg.ItemId), req.Msg.Destroy)
+	var destroyFailure *workspacecore.SlotDestroyError
+	if errors.As(err, &destroyFailure) {
+		return nil, partial(withWarnings(err, result.Warnings), req.Msg.ItemId, "released the workspace")
+	}
 	if err != nil {
 		return nil, rpcError(err)
 	}

@@ -408,8 +408,11 @@ type ShelveItemRequest struct {
 	// expected_revision, when set, refuses the call with ABORTED if the item
 	// changed since the client read it.
 	ExpectedRevision uint32 `protobuf:"varint,3,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// destroy keeps uncommitted changes on the item's branch, then destroys
+	// the slot instead of keeping it for another item.
+	Destroy       bool `protobuf:"varint,4,opt,name=destroy,proto3" json:"destroy,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ShelveItemRequest) Reset() {
@@ -461,6 +464,13 @@ func (x *ShelveItemRequest) GetExpectedRevision() uint32 {
 		return x.ExpectedRevision
 	}
 	return 0
+}
+
+func (x *ShelveItemRequest) GetDestroy() bool {
+	if x != nil {
+		return x.Destroy
+	}
+	return false
 }
 
 type ShelveItemResponse struct {
@@ -542,8 +552,12 @@ type CloseItemRequest struct {
 	// expected_revision, when set, refuses the call with ABORTED if the item
 	// changed since the client read it.
 	ExpectedRevision uint32 `protobuf:"varint,6,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// destroy keeps uncommitted changes on the item's branch (as
+	// commit_changes does), then destroys the slot instead of keeping it for
+	// another item.
+	Destroy       bool `protobuf:"varint,7,opt,name=destroy,proto3" json:"destroy,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CloseItemRequest) Reset() {
@@ -616,6 +630,13 @@ func (x *CloseItemRequest) GetExpectedRevision() uint32 {
 		return x.ExpectedRevision
 	}
 	return 0
+}
+
+func (x *CloseItemRequest) GetDestroy() bool {
+	if x != nil {
+		return x.Destroy
+	}
+	return false
 }
 
 type PlanCloseRequest struct {
@@ -975,15 +996,16 @@ const file_wi_core_v1_lifecycle_proto_rawDesc = "" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12!\n" +
 	"\x03job\x18\x02 \x01(\v2\x0f.wi.core.v1.JobR\x03job\x12C\n" +
 	"\rrender_record\x18\x03 \x01(\v2\x1e.wi.core.v1.PromptRenderRecordR\frenderRecord\x12\x1a\n" +
-	"\bwarnings\x18\x04 \x03(\tR\bwarnings\"\x95\x01\n" +
+	"\bwarnings\x18\x04 \x03(\tR\bwarnings\"\xaf\x01\n" +
 	"\x11ShelveItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12:\n" +
 	"\x19confirm_attached_terminal\x18\x02 \x01(\bR\x17confirmAttachedTerminal\x12+\n" +
-	"\x11expected_revision\x18\x03 \x01(\rR\x10expectedRevision\"y\n" +
+	"\x11expected_revision\x18\x03 \x01(\rR\x10expectedRevision\x12\x18\n" +
+	"\adestroy\x18\x04 \x01(\bR\adestroy\"y\n" +
 	"\x12ShelveItemResponse\x12$\n" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12\x1a\n" +
 	"\bwarnings\x18\x02 \x03(\tR\bwarnings\x12!\n" +
-	"\x03job\x18\x03 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"\x89\x02\n" +
+	"\x03job\x18\x03 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"\xa3\x02\n" +
 	"\x10CloseItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x126\n" +
 	"\n" +
@@ -992,7 +1014,8 @@ const file_wi_core_v1_lifecycle_proto_rawDesc = "" +
 	"\x05force\x18\x03 \x01(\bR\x05force\x12%\n" +
 	"\x0ecommit_changes\x18\x04 \x01(\bR\rcommitChanges\x12:\n" +
 	"\x19confirm_attached_terminal\x18\x05 \x01(\bR\x17confirmAttachedTerminal\x12+\n" +
-	"\x11expected_revision\x18\x06 \x01(\rR\x10expectedRevision\"+\n" +
+	"\x11expected_revision\x18\x06 \x01(\rR\x10expectedRevision\x12\x18\n" +
+	"\adestroy\x18\a \x01(\bR\adestroy\"+\n" +
 	"\x10PlanCloseRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\"\xed\x01\n" +
 	"\x11PlanCloseResponse\x12\x1f\n" +

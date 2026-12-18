@@ -42,7 +42,7 @@ func (f cloneFixture) commitToStore(t *testing.T, files map[string]string) {
 func (f cloneFixture) warmProfile(t *testing.T) {
 	t.Helper()
 	settings, _ := structpb.NewStruct(map[string]any{"dir": f.slots})
-	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "warm", Driver: "directory", CheckoutMode: "clone", Reuse: "slot", Config: settings}})
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "warm", Driver: "directory", CheckoutMode: "clone", Config: settings}})
 }
 
 func (f cloneFixture) startOn(t *testing.T, profile, title, environment string) (*v1.Item, *v1.WorkspaceClaim) {
@@ -185,10 +185,14 @@ func TestWarmSlotKeepsToItsEnvironment(t *testing.T) {
 		t.Fatalf("the environment's warm slot was not reused: %s, want %s", claim.GetPlacement().GetSlotId(), prodSlot)
 	}
 	f.release(t, again.Id)
-	// Collection destroys warm slots: they are claimed by nobody.
+	// Collection keeps warm slots, unless their profile is named.
 	apitest.Wait(t, f.Clients, call(t, f.Clients.Placements.CollectSlots, &v1.CollectSlotsRequest{}).Job)
+	if !exists(filepath.Join(f.slots, prodSlot)) {
+		t.Fatal("collection destroyed a warm slot")
+	}
+	apitest.Wait(t, f.Clients, call(t, f.Clients.Placements.CollectSlots, &v1.CollectSlotsRequest{Profile: "warm"}).Job)
 	if exists(filepath.Join(f.slots, prodSlot)) {
-		t.Fatal("collection kept a warm slot")
+		t.Fatal("collection of the profile kept a warm slot")
 	}
 }
 
@@ -198,7 +202,7 @@ func TestWarmWorktreeDriverSlotFollowsItsWorktree(t *testing.T) {
 	t.Parallel()
 	f := newCloneFixture(t, "warm-tree")
 	settings, _ := structpb.NewStruct(map[string]any{"dir": f.slots})
-	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "tree", Driver: "directory", CheckoutMode: "worktree", Reuse: "slot", Config: settings}})
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "tree", Driver: "directory", CheckoutMode: "worktree", Config: settings}})
 	first, claim := f.startOn(t, "tree", "first", "")
 	slotID, worktree := claim.GetPlacement().GetSlotId(), claim.Path
 	root := filepath.Join(f.slots, slotID, "root")

@@ -128,6 +128,7 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 		return nil, rpcError(err)
 	}
 	prepared.Manifest.Checkout.Specification.Executor = placement.Name
+	prepared.Manifest.Checkout.Specification.FreshSlot = r.FreshSlot
 	if r.Environment != "" && r.Environment != model.DefaultEnvironment {
 		if err := s.requireEnvironmentChoice(ctx, source.Repository.ID, r.Environment, placement.Isolation); err != nil {
 			return nil, err

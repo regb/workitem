@@ -94,9 +94,9 @@ func TestPlacementProfileCLI(t *testing.T) {
 	c := &placementClient{}
 	f.cfg.API.Placements = c
 	var saved v1.PutPlacementProfileResponse
-	f.decode(t, f.run(t, "placement", "profile", "add", "box", "--driver", "container", "--label", "Build box", "--checkout-mode", "clone", "--isolation", "container", "--reuse", "warm", "--pass-environment", "TOKEN", "--pass-environment", "PATH", "--set", "count=2", "enabled=true", "image=alpine", "--json"), &saved)
+	f.decode(t, f.run(t, "placement", "profile", "add", "box", "--driver", "container", "--label", "Build box", "--checkout-mode", "clone", "--isolation", "container", "--pass-environment", "TOKEN", "--pass-environment", "PATH", "--set", "count=2", "enabled=true", "image=alpine", "--json"), &saved)
 	p := c.put.Profile
-	if p.Name != "box" || p.Driver != "container" || p.Label != "Build box" || p.CheckoutMode != "clone" || p.Isolation != "container" || p.Reuse != "warm" || strings.Join(p.PassEnvironment, ",") != "TOKEN,PATH" || p.Config.Fields["count"].GetNumberValue() != 2 || !p.Config.Fields["enabled"].GetBoolValue() || p.Config.Fields["image"].GetStringValue() != "alpine" || c.put.GetExpectedRevision() != 7 {
+	if p.Name != "box" || p.Driver != "container" || p.Label != "Build box" || p.CheckoutMode != "clone" || p.Isolation != "container" || strings.Join(p.PassEnvironment, ",") != "TOKEN,PATH" || p.Config.Fields["count"].GetNumberValue() != 2 || !p.Config.Fields["enabled"].GetBoolValue() || p.Config.Fields["image"].GetStringValue() != "alpine" || c.put.GetExpectedRevision() != 7 {
 		t.Fatal(c.put)
 	}
 	var listed v1.ListPlacementProfilesResponse

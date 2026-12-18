@@ -55,14 +55,14 @@ func TestCollectDoesNotDestroyASlotReservedDuringCollection(t *testing.T) {
 				go func() {
 					defer close(released)
 					time.Sleep(100 * time.Millisecond)
-					manifest.Checkout.Claim.Placement = &model.Placement{Profile: "reused", Driver: "directory", Kind: "host", Isolation: "none", CheckoutMode: "worktree", Reuse: "slot", SlotID: reserved.SlotID, State: "creating"}
+					manifest.Checkout.Claim.Placement = &model.Placement{Profile: "reused", Driver: "directory", Kind: "host", Isolation: "none", CheckoutMode: "worktree", SlotID: reserved.SlotID, State: "creating"}
 					if err := st.SaveManifest(ctx, manifest); err != nil {
 						t.Error(err)
 					}
 					unlock()
 				}()
 			}
-			destroyed, warnings, err := application.CollectPlacementSlots(ctx, io.Discard, phase)
+			destroyed, warnings, err := application.CollectPlacementSlots(ctx, CollectOptions{}, io.Discard, phase)
 			<-released
 			if err != nil || len(warnings) != 0 {
 				t.Fatal(err, warnings)

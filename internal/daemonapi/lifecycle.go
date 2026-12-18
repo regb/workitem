@@ -206,7 +206,7 @@ func (s *Server) shelveItem(ctx context.Context, req *connect.Request[v1.ShelveI
 	if err := s.confirmTerminal(ctx, req.Msg.ItemId, req.Msg.ConfirmAttachedTerminal); err != nil {
 		return nil, rpcError(err)
 	}
-	result, err := s.App.Shelve(ctx, resolve(req.Msg.ItemId), false)
+	result, err := s.App.ShelveWith(ctx, resolve(req.Msg.ItemId), app.ShelveOptions{Destroy: req.Msg.Destroy})
 	if err != nil {
 		// Shelving keeps nothing it did when it fails; its warnings explain.
 		return nil, rpcError(withWarnings(err, result.Warnings))
@@ -250,7 +250,7 @@ func (s *Server) closeItem(ctx context.Context, req *connect.Request[v1.CloseIte
 			}
 		}
 	}
-	result, err := s.App.Close(ctx, resolve(r.ItemId), app.CloseOptions{Resolution: resolutionName(r.Resolution), Force: r.Force})
+	result, err := s.App.Close(ctx, resolve(r.ItemId), app.CloseOptions{Resolution: resolutionName(r.Resolution), Force: r.Force, Destroy: r.Destroy})
 	if err != nil {
 		return nil, partial(withWarnings(err, result.Warnings), r.ItemId, completed...)
 	}

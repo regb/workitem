@@ -29,7 +29,7 @@ func directSlotFixture(t *testing.T, kind, isolation string) (*directSlot, strin
 	}
 	checkout := t.TempDir()
 	claim := model.WorkspaceClaim{ID: "claim", Generation: 1, Path: checkout, HostPath: checkout, Placement: &model.Placement{
-		Profile: "captured", Driver: "capture", Kind: kind, Isolation: isolation, CheckoutMode: "worktree", Reuse: "none",
+		Profile: "captured", Driver: "capture", Kind: kind, Isolation: isolation, CheckoutMode: "worktree",
 		DriverCommand: []string{driver}, SlotID: "wi-captured", State: "ready", Handle: json.RawMessage(`{"slot":"wi-captured"}`),
 	}}
 	m := model.Manifest{ID: "item", Checkout: model.Checkout{Claim: &claim}}

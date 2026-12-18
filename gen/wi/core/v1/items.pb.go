@@ -1079,7 +1079,10 @@ type Checkout struct {
 	// executor is where the checkout lives, such as "local".
 	Executor string `protobuf:"bytes,3,opt,name=executor,proto3" json:"executor,omitempty"`
 	// claim is the current worktree claim, absent when none is held.
-	Claim         *WorkspaceClaim `protobuf:"bytes,4,opt,name=claim,proto3" json:"claim,omitempty"`
+	Claim *WorkspaceClaim `protobuf:"bytes,4,opt,name=claim,proto3" json:"claim,omitempty"`
+	// fresh_slot: the item never takes a warm slot another item released,
+	// and its slot is destroyed when released, never kept for another item.
+	FreshSlot     bool `protobuf:"varint,5,opt,name=fresh_slot,json=freshSlot,proto3" json:"fresh_slot,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1140,6 +1143,13 @@ func (x *Checkout) GetClaim() *WorkspaceClaim {
 		return x.Claim
 	}
 	return nil
+}
+
+func (x *Checkout) GetFreshSlot() bool {
+	if x != nil {
+		return x.FreshSlot
+	}
+	return false
 }
 
 // WorkspaceClaim is a generation-fenced claim on a worktree.
@@ -2318,7 +2328,11 @@ type CreateItemRequest struct {
 	DefaultLabels []string `protobuf:"bytes,15,rep,name=default_labels,json=defaultLabels,proto3" json:"default_labels,omitempty"`
 	// environment names a repository environment to give the item. It needs
 	// write on the environment, and a placement isolated enough for it.
-	Environment   string `protobuf:"bytes,18,opt,name=environment,proto3" json:"environment,omitempty"`
+	Environment string `protobuf:"bytes,18,opt,name=environment,proto3" json:"environment,omitempty"`
+	// fresh_slot gives the item a new slot at each claim, never a warm one
+	// another item released, and destroys its slot when it is released
+	// instead of keeping it for another item. Recorded on the item.
+	FreshSlot     bool `protobuf:"varint,19,opt,name=fresh_slot,json=freshSlot,proto3" json:"fresh_slot,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2477,6 +2491,13 @@ func (x *CreateItemRequest) GetEnvironment() string {
 		return x.Environment
 	}
 	return ""
+}
+
+func (x *CreateItemRequest) GetFreshSlot() bool {
+	if x != nil {
+		return x.FreshSlot
+	}
+	return false
 }
 
 type CreateItemResponse struct {
@@ -5995,12 +6016,14 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\frequested_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\vrequestedAt\x12\x1a\n" +
 	"\boutdated\x18\a \x01(\bR\boutdated\x12 \n" +
 	"\vconflicting\x18\b \x01(\bR\vconflicting\x12\x14\n" +
-	"\x05actor\x18\t \x01(\tR\x05actor\"\x84\x01\n" +
+	"\x05actor\x18\t \x01(\tR\x05actor\"\xa3\x01\n" +
 	"\bCheckout\x12\x16\n" +
 	"\x06branch\x18\x01 \x01(\tR\x06branch\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1a\n" +
 	"\bexecutor\x18\x03 \x01(\tR\bexecutor\x120\n" +
-	"\x05claim\x18\x04 \x01(\v2\x1a.wi.core.v1.WorkspaceClaimR\x05claim\"\xe7\x01\n" +
+	"\x05claim\x18\x04 \x01(\v2\x1a.wi.core.v1.WorkspaceClaimR\x05claim\x12\x1d\n" +
+	"\n" +
+	"fresh_slot\x18\x05 \x01(\bR\tfreshSlot\"\xe7\x01\n" +
 	"\x0eWorkspaceClaim\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1e\n" +
 	"\n" +
@@ -6115,7 +6138,7 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\x05owner\x18\x11 \x01(\tR\x05owner\x12'\n" +
 	"\x0frepository_name\x18\x12 \x01(\tR\x0erepositoryName\x129\n" +
 	"\n" +
-	"created_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x97\x06\n" +
+	"created_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xb6\x06\n" +
 	"\x11CreateItemRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12%\n" +
@@ -6136,7 +6159,9 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\x11about_revision_id\x18\x10 \x01(\tR\x0faboutRevisionId\x12+\n" +
 	"\x11placement_profile\x18\x11 \x01(\tR\x10placementProfile\x12%\n" +
 	"\x0edefault_labels\x18\x0f \x03(\tR\rdefaultLabels\x12 \n" +
-	"\venvironment\x18\x12 \x01(\tR\venvironment\x1a@\n" +
+	"\venvironment\x18\x12 \x01(\tR\venvironment\x12\x1d\n" +
+	"\n" +
+	"fresh_slot\x18\x13 \x01(\bR\tfreshSlot\x1a@\n" +
 	"\x12AgentSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"V\n" +

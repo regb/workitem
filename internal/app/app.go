@@ -45,6 +45,8 @@ type Git interface {
 	CommitAll(ctx context.Context, dir, message string) (string, error)
 	CommitAllExcept(context.Context, string, string, []string) (string, error)
 	CleanCheckout(context.Context, string, []string) ([]string, error)
+	RemoveWorktree(ctx context.Context, repoRoot, path string) error
+	PruneWorktrees(ctx context.Context, repoRoot string) error
 }
 
 type Tmux interface {

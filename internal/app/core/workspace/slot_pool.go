@@ -17,7 +17,7 @@ import (
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
-// A driver slot of a profile with reuse slot outlives its claim: release
+// A driver slot whose driver's slots persist outlives its claim: release
 // parks it (wi's files for the item removed, a release marker written, the
 // slot stopped where the driver can), and a later claim of the same pool
 // takes it warm. The driver is the record of what exists: a warm slot is
@@ -108,13 +108,15 @@ type warmChoice struct {
 	retire []slotprotocol.Slot
 }
 
-// chooseWarmSlot picks a warm slot of the claim's pool. want, when set, is
-// the only slot ID the claim may take (a worktree's driver slot). held counts
+// chooseWarmSlot picks a warm slot of the claim's pool, unless take is
+// false (a fresh slot: the pool's warm slots are then only evictable). want,
+// when set, is the only slot ID the claim may take (a worktree's driver
+// slot). held counts
 // the profile's slots other items' claims hold. The caller holds the
 // repository's slot-assignment lock, and the profile's lock when it has a
 // pool limit; the slots to retire are marked as being collected, and the
 // caller destroys them once it releases those locks.
-func (s *Service) chooseWarmSlot(ctx context.Context, m model.Manifest, profile model.PlacementProfile, backend *placement.Backend, labels map[string]string, want string, held int) (warmChoice, error) {
+func (s *Service) chooseWarmSlot(ctx context.Context, m model.Manifest, profile model.PlacementProfile, backend *placement.Backend, labels map[string]string, want string, held int, take bool) (warmChoice, error) {
 	listed, err := backend.List(ctx, s.registry.Owner)
 	if err != nil {
 		return warmChoice{}, fmt.Errorf("list %s slots: %w", backend.Name(), err)
@@ -145,7 +147,7 @@ func (s *Service) chooseWarmSlot(ctx context.Context, m model.Manifest, profile 
 		switch {
 		case slot.Labels[labelSettings] != labels[labelSettings] || retiredEnvironment(slot.Labels[labelEnvironment], labels[labelEnvironment]):
 			choice.retire = append(choice.retire, slot)
-		case choice.chosen == nil && slot.Labels[labelPool] == labels[labelPool] && slot.Labels[slotprotocol.LabelRepository] == repository && (want == "" || slot.SlotID == want):
+		case take && choice.chosen == nil && slot.Labels[labelPool] == labels[labelPool] && slot.Labels[slotprotocol.LabelRepository] == repository && (want == "" || slot.SlotID == want):
 			choice.chosen = &listed[i]
 		default:
 			others = append(others, slot)
@@ -156,7 +158,7 @@ func (s *Service) chooseWarmSlot(ctx context.Context, m model.Manifest, profile 
 	if choice.chosen == nil && profile.PoolLimit > 0 {
 		excess := held + len(others) + 1 - profile.PoolLimit
 		if excess > len(others) {
-			return warmChoice{}, fmt.Errorf("placement profile %q already holds its pool limit of %d slots; close or shelve an item placed with it, or raise the limit", profile.Name, profile.PoolLimit)
+			return warmChoice{}, poolLimitError(profile)
 		}
 		if excess > 0 {
 			choice.retire = append(choice.retire, others[:excess]...)
@@ -295,4 +297,14 @@ func (s *Service) parkPlacement(ctx context.Context, m model.Manifest) ([]string
 		}
 	}
 	return warnings, nil
+}
+
+// WarmSlotProfile names the placement profile a listed driver slot was
+// pooled for, or "" for a slot of no pool: one made fresh for one item,
+// for a driver whose slots do not persist, or before slots were pooled.
+func WarmSlotProfile(slot slotprotocol.Slot) string {
+	if slot.Labels[labelPool] == "" {
+		return ""
+	}
+	return slot.Labels[labelProfile]
 }

@@ -1292,8 +1292,13 @@ func (x *CommitWorkspaceResponse) GetRemovedCopies() []string {
 }
 
 type ReleaseWorkspaceRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ItemId        string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	ItemId string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	// destroy keeps uncommitted changes on the item's branch, then destroys
+	// the slot instead of keeping it for another claim. A destroy that fails
+	// after the changes were kept fails the call; the claim is released and
+	// the slot is left for wi placement collect.
+	Destroy       bool `protobuf:"varint,2,opt,name=destroy,proto3" json:"destroy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1333,6 +1338,13 @@ func (x *ReleaseWorkspaceRequest) GetItemId() string {
 		return x.ItemId
 	}
 	return ""
+}
+
+func (x *ReleaseWorkspaceRequest) GetDestroy() bool {
+	if x != nil {
+		return x.Destroy
+	}
+	return false
 }
 
 type ReleaseWorkspaceResponse struct {
@@ -2231,9 +2243,10 @@ const file_wi_core_v1_workspaces_proto_rawDesc = "" +
 	"\x05amend\x18\x03 \x01(\bR\x05amend\"X\n" +
 	"\x17CommitWorkspaceResponse\x12\x16\n" +
 	"\x06commit\x18\x01 \x01(\tR\x06commit\x12%\n" +
-	"\x0eremoved_copies\x18\x02 \x03(\tR\rremovedCopies\"2\n" +
+	"\x0eremoved_copies\x18\x02 \x03(\tR\rremovedCopies\"L\n" +
 	"\x17ReleaseWorkspaceRequest\x12\x17\n" +
-	"\aitem_id\x18\x01 \x01(\tR\x06itemId\"\\\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x18\n" +
+	"\adestroy\x18\x02 \x01(\bR\adestroy\"\\\n" +
 	"\x18ReleaseWorkspaceResponse\x12$\n" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12\x1a\n" +
 	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"7\n" +

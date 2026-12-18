@@ -16,7 +16,7 @@ import (
 
 func placementProfileAPI(p model.PlacementProfile) *v1.PlacementProfile {
 	config, _ := structpb.NewStruct(p.Config)
-	return &v1.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, Config: config, PassEnvironment: p.PassEnvironment, Environment: p.Environment, EnvironmentSecrets: p.EnvironmentSecrets, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PoolLimit: uint32(p.PoolLimit)}
+	return &v1.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, Config: config, PassEnvironment: p.PassEnvironment, Environment: p.Environment, EnvironmentSecrets: p.EnvironmentSecrets, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, PoolLimit: uint32(p.PoolLimit)}
 }
 func (s *Server) visiblePlacementProfiles(ctx context.Context, record model.PlacementProfiles) []*v1.PlacementProfile {
 	out := []*v1.PlacementProfile{}
@@ -40,19 +40,12 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 	if p.PoolLimit > model.MaxPoolLimit {
 		return nil, invalid(fmt.Sprintf("pool limit must be between 0 (no limit) and %d", model.MaxPoolLimit))
 	}
-	value := model.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, PassEnvironment: p.PassEnvironment, Environment: p.Environment, EnvironmentSecrets: p.EnvironmentSecrets, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, Reuse: p.Reuse, PoolLimit: int(p.PoolLimit)}
+	value := model.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, PassEnvironment: p.PassEnvironment, Environment: p.Environment, EnvironmentSecrets: p.EnvironmentSecrets, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, PoolLimit: int(p.PoolLimit)}
 	if value.CheckoutMode == "" {
 		value.CheckoutMode = "worktree"
 	}
 	if value.Isolation == "" {
 		value.Isolation = "none"
-	}
-	if value.Reuse == "" {
-		// Only the host worktree is reused so far.
-		value.Reuse = "none"
-		if value.Driver == "host" {
-			value.Reuse = "slot"
-		}
 	}
 	if p.Config != nil {
 		value.Config = p.Config.AsMap()

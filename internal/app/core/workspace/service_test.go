@@ -24,6 +24,10 @@ func (fakeGit) CommitAllExcept(context.Context, string, string, []string) (strin
 	return "", nil
 }
 
+func (fakeGit) RemoveWorktree(_ context.Context, _, path string) error {
+	return os.RemoveAll(path)
+}
+func (fakeGit) PruneWorktrees(context.Context, string) error { return nil }
 func (fakeGit) CleanCheckout(context.Context, string, []string) ([]string, error) {
 	return nil, nil
 }

@@ -11,7 +11,21 @@ import (
 	"github.com/regb/workitem/internal/model"
 )
 
+// ShelveOptions say how an item is shelved. Force aborts a busy agent's
+// turn. Destroy commits the checkout's uncommitted changes to the item's
+// branch, then destroys its slot instead of keeping it warm.
+type ShelveOptions struct {
+	Force   bool
+	Destroy bool
+}
+
 func (a *App) Shelve(ctx context.Context, opts ResolveOptions, force bool) (StateTransitionResult, error) {
+	return a.ShelveWith(ctx, opts, ShelveOptions{Force: force})
+}
+
+// ShelveWith shelves an active item: its agent stopped, its claim released.
+func (a *App) ShelveWith(ctx context.Context, opts ResolveOptions, shelve ShelveOptions) (StateTransitionResult, error) {
+	force := shelve.Force
 	m, operation, err := a.lockItemOperation(ctx, opts)
 	if err != nil {
 		return StateTransitionResult{}, err
@@ -30,11 +44,16 @@ func (a *App) Shelve(ctx context.Context, opts ResolveOptions, force bool) (Stat
 	}
 	// Like close, shelving stops an idle agent first; a busy one refuses
 	// unless forced. Check the checkout before touching the runtime.
-	stopWarnings, err := a.prepareArchive(ctx, m, opts, force)
+	var stopWarnings []string
+	if shelve.Destroy {
+		stopWarnings, err = a.commitChangesForClose(ctx, m, opts, force, "shelve")
+	} else {
+		stopWarnings, err = a.prepareArchive(ctx, m, opts, force)
+	}
 	if err != nil {
 		return StateTransitionResult{WorkItemID: m.ID, PreviousState: prevState, State: m.State, Manifest: m, Warnings: stopWarnings}, err
 	}
-	m, workspaceWarnings, workspaceChanged, err := a.closeWorkspace(ctx, m, force, opts.Env)
+	m, workspaceWarnings, workspaceChanged, err := a.closeWorkspace(ctx, m, force, shelve.Destroy, opts.Env)
 	workspaceWarnings = append(stopWarnings, workspaceWarnings...)
 	if err != nil {
 		return StateTransitionResult{}, err
@@ -55,10 +74,12 @@ func (a *App) Shelve(ctx context.Context, opts ResolveOptions, force bool) (Stat
 // CloseOptions says how an item ends. Force aborts a busy agent's turn.
 // CommitChanges commits the checkout's uncommitted changes to the item's
 // branch instead of refusing to close; reopening the item finds them there.
+// Destroy does the same, then destroys the slot instead of keeping it warm.
 type CloseOptions struct {
 	Resolution    string
 	Force         bool
 	CommitChanges bool
+	Destroy       bool
 }
 
 // Close stops the runtime, releases the workspace, and records the item as
@@ -82,15 +103,15 @@ func (a *App) Close(ctx context.Context, opts ResolveOptions, close CloseOptions
 		return StateTransitionResult{WorkItemID: m.ID, PreviousState: prevState, State: m.State, Changed: false, Manifest: m}, nil
 	}
 	var warnings []string
-	if close.CommitChanges {
-		warnings, err = a.commitChangesForClose(ctx, m, opts, force)
+	if close.CommitChanges || close.Destroy {
+		warnings, err = a.commitChangesForClose(ctx, m, opts, force, "close")
 	} else {
 		warnings, err = a.prepareArchive(ctx, m, opts, force)
 	}
 	if err != nil {
 		return StateTransitionResult{WorkItemID: m.ID, PreviousState: prevState, State: m.State, Manifest: m, Warnings: warnings}, err
 	}
-	return a.finishArchive(ctx, m, prevState, resolution, opts.Env, force, warnings)
+	return a.finishArchive(ctx, m, prevState, resolution, opts.Env, force, close.Destroy, warnings)
 }
 
 // forcedClone reports a forced close or shelve of a clone claim, which may
@@ -114,10 +135,15 @@ func (a *App) prepareArchive(ctx context.Context, m model.Manifest, opts Resolve
 // commitChangesForClose stops the agent first, so nothing writes behind the
 // commit, then commits what the checkout still has uncommitted. A commit is
 // kept even if closing later fails.
-func (a *App) commitChangesForClose(ctx context.Context, m model.Manifest, opts ResolveOptions, force bool) ([]string, error) {
+func (a *App) commitChangesForClose(ctx context.Context, m model.Manifest, opts ResolveOptions, force bool, occasion string) ([]string, error) {
 	warnings, err := a.stopRuntimeForArchive(ctx, m, opts, force)
 	if err != nil {
 		return warnings, err
+	}
+	// An earlier release kept the work and began destroying the slot, which
+	// no longer runs commands: only the destroy remains.
+	if workspacecore.SlotDestroying(m) {
+		return warnings, nil
 	}
 	// Unchanged copies of attachments are kept by the item, not the branch.
 	removed, err := a.removeAttachedCopies(ctx, m)
@@ -128,7 +154,7 @@ func (a *App) commitChangesForClose(ctx context.Context, m model.Manifest, opts 
 		}
 		return append(warnings, "forced close could not reach the clone slot to commit: "+err.Error()), nil
 	}
-	commit, err := a.workspaceService().CommitChanges(ctx, m, "wi: uncommitted changes at close\n\nWi committed the checkout as it was when the item closed.")
+	commit, err := a.workspaceService().CommitChanges(ctx, m, fmt.Sprintf("wi: uncommitted changes at %s\n\nWi committed the checkout as it was when the item was %s.", occasion, pastTense(occasion)))
 	if err != nil {
 		if !forcedClone(m, force) {
 			return warnings, err
@@ -148,9 +174,20 @@ func (a *App) commitChangesForClose(ctx context.Context, m model.Manifest, opts 
 	return append(warnings, removed...), err
 }
 
-func (a *App) finishArchive(ctx context.Context, m model.Manifest, prevState, resolution string, env map[string]string, force bool, warnings []string) (StateTransitionResult, error) {
+// pastTense names what happened to the item at a commit's occasion.
+func pastTense(occasion string) string {
+	switch occasion {
+	case "close":
+		return "closed"
+	case "shelve":
+		return "shelved"
+	}
+	return occasion + "d"
+}
+
+func (a *App) finishArchive(ctx context.Context, m model.Manifest, prevState, resolution string, env map[string]string, force, destroy bool, warnings []string) (StateTransitionResult, error) {
 	previousClaim := m.Checkout.Claim
-	m, workspaceWarnings, workspaceChanged, err := a.closeWorkspace(ctx, m, force, env)
+	m, workspaceWarnings, workspaceChanged, err := a.closeWorkspace(ctx, m, force, destroy, env)
 	if err != nil {
 		return StateTransitionResult{WorkItemID: m.ID, PreviousState: prevState, State: m.State, Manifest: m, Warnings: append(warnings, workspaceWarnings...)}, fmt.Errorf("close not committed; external resources may already have changed: %w", err)
 	}
@@ -232,7 +269,11 @@ func (a *App) stopRuntimeForArchive(ctx context.Context, m model.Manifest, opts 
 	return warnings, nil
 }
 
-func (a *App) closeWorkspace(ctx context.Context, m model.Manifest, force bool, env map[string]string) (model.Manifest, []string, bool, error) {
+// closeWorkspace closes the item's terminal and releases its claim. With
+// destroy (or for an item that asked for a fresh slot) the slot is
+// destroyed rather than kept warm; a destroy that fails once the claim is
+// released and its work kept is reported as a warning, the release stands.
+func (a *App) closeWorkspace(ctx context.Context, m model.Manifest, force, destroy bool, env map[string]string) (model.Manifest, []string, bool, error) {
 	warnings := []string{}
 	changed := false
 	tmuxSession := strings.TrimSpace(m.TerminalSessionName())
@@ -316,7 +357,12 @@ func (a *App) closeWorkspace(ctx context.Context, m model.Manifest, force bool, 
 	var released checkoutRelease
 	err = nil
 	if !abandonClone {
-		released, err = a.releaseCheckout(ctx, m)
+		released, err = a.releaseCheckout(ctx, m, destroy)
+	}
+	var destroyFailure *workspacecore.SlotDestroyError
+	if errors.As(err, &destroyFailure) {
+		warnings = append(warnings, err.Error())
+		err = nil
 	}
 	var driverFailure *workspacecore.PlacementReleaseError
 	if abandonClone || err != nil && forcedClone(m, force) && !errors.As(err, &driverFailure) {

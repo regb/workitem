@@ -110,6 +110,9 @@ message ShelveItemRequest {
   // expected_revision, when set, refuses the call with ABORTED if the item
   // changed since the client read it.
   uint32 expected_revision = 3;
+  // destroy keeps uncommitted changes on the item's branch, then destroys
+  // the slot instead of keeping it for another item.
+  bool destroy = 4;
 }
 
 message ShelveItemResponse {
@@ -136,6 +139,10 @@ message CloseItemRequest {
   // expected_revision, when set, refuses the call with ABORTED if the item
   // changed since the client read it.
   uint32 expected_revision = 6;
+  // destroy keeps uncommitted changes on the item's branch (as
+  // commit_changes does), then destroys the slot instead of keeping it for
+  // another item.
+  bool destroy = 7;
 }
 
 message PlanCloseRequest {

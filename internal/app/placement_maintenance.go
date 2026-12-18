@@ -274,10 +274,25 @@ func (s throwawaySlot) Exec(ctx context.Context, req workspacecore.ExecRequest) 
 	return s.backend.Exec(ctx, s.slot.Handle, slotprotocol.ExecRequest{Argv: req.Argv, Env: env, Dir: s.slot.Root, StopProcessGroup: req.StopProcessGroup}, slotprotocol.Stdio{Stdin: req.Stdin, Stdout: req.Stdout, Stderr: req.Stderr})
 }
 
+// CollectOptions say which slots collection destroys. With no profile, the
+// orphans: slots no claim names and no pool keeps warm. With a profile, that
+// profile's warm slots, only of one repository when RepositoryID is set:
+// how to start a profile from nothing. The built-in local profile's warm
+// slots are the host worktrees no claim holds.
+type CollectOptions struct {
+	Profile      string
+	RepositoryID string
+}
+
 // CollectPlacementSlots lists resources before the authoritative claim read.
 // Reservations are saved before create, so an in-flight create cannot become
 // a collection candidate. Sources survive forced release and profile deletion.
-func (a *App) CollectPlacementSlots(ctx context.Context, log io.Writer, phase func(string)) ([]string, []string, error) {
+// A warm slot is one pooled for a profile that still exists; it is kept
+// unless its profile is named.
+func (a *App) CollectPlacementSlots(ctx context.Context, collect CollectOptions, log io.Writer, phase func(string)) ([]string, []string, error) {
+	if collect.Profile == model.ExecutorLocal {
+		return a.collectWarmWorktrees(ctx, collect.RepositoryID, log, phase)
+	}
 	registry := a.PlacementRegistry
 	sources, err := a.LoadPlacementSources(ctx)
 	if err != nil {
@@ -319,6 +334,22 @@ func (a *App) CollectPlacementSlots(ctx context.Context, log io.Writer, phase fu
 			warnings = append(warnings, fmt.Sprintf("skipped profile %s: %v", profile.Name, err))
 		}
 	}
+	if collect.Profile != "" {
+		if _, ok := profiles.Find(collect.Profile); !ok {
+			return nil, nil, fmt.Errorf("placement profile %q not found", collect.Profile)
+		}
+	}
+	// keep reports a listed slot this collection leaves: with a profile,
+	// every slot but that profile's warm ones (of the repository, when
+	// named); without, the warm slots of every profile that still exists.
+	keep := func(slot slotprotocol.Slot) bool {
+		pool := workspacecore.WarmSlotProfile(slot)
+		if collect.Profile != "" {
+			return pool != collect.Profile || collect.RepositoryID != "" && slot.Labels[slotprotocol.LabelRepository] != collect.RepositoryID
+		}
+		_, exists := profiles.Find(pool)
+		return pool != "" && exists
+	}
 	keys := make([]string, 0, len(boundSources))
 	for key := range boundSources {
 		keys = append(keys, key)
@@ -344,6 +375,9 @@ func (a *App) CollectPlacementSlots(ctx context.Context, log io.Writer, phase fu
 			if slot.SlotID == "" || slot.Labels[slotprotocol.LabelOwner] != registry.Owner || slot.Labels[slotprotocol.LabelSlot] != slot.SlotID {
 				continue
 			}
+			if keep(slot) {
+				continue
+			}
 			if strings.HasPrefix(slot.SlotID, doctorSlotPrefix) {
 				created, e := strconv.ParseInt(slot.Labels[slotCreatedLabel], 10, 64)
 				if e != nil || time.Since(time.Unix(created, 0)) < time.Hour {
@@ -359,7 +393,11 @@ func (a *App) CollectPlacementSlots(ctx context.Context, log io.Writer, phase fu
 		return nil, warnings, err
 	}
 	seen := map[string]bool{}
-	phase("destroying orphan slots")
+	if collect.Profile != "" {
+		phase("destroying warm slots of " + collect.Profile)
+	} else {
+		phase("destroying orphan slots")
+	}
 	for _, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
 			return destroyed, warnings, err
@@ -382,6 +420,45 @@ func (a *App) CollectPlacementSlots(ctx context.Context, log io.Writer, phase fu
 		}
 		fmt.Fprintf(log, "destroyed %s\n", candidate.slot.SlotID)
 		destroyed = append(destroyed, candidate.slot.SlotID)
+	}
+	return destroyed, warnings, nil
+}
+
+// collectWarmWorktrees destroys the host worktree slots no claim holds, of
+// one repository or of every repository with slots.
+func (a *App) collectWarmWorktrees(ctx context.Context, repositoryID string, log io.Writer, phase func(string)) ([]string, []string, error) {
+	keys := []string{repositoryID}
+	if repositoryID == "" {
+		entries, err := os.ReadDir(a.Store.WorktreesDir())
+		if err != nil && !os.IsNotExist(err) {
+			return nil, nil, err
+		}
+		keys = keys[:0]
+		for _, entry := range entries {
+			if entry.IsDir() {
+				keys = append(keys, entry.Name())
+			}
+		}
+	}
+	dataRoot := filepath.Dir(a.Store.WorktreesDir())
+	destroyed, warnings := []string{}, []string{}
+	phase("destroying warm worktree slots")
+	for _, key := range keys {
+		root, err := model.OwnedRepositoryGitDir(dataRoot, key)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("skipped worktree slots of %s: %v", key, err))
+			continue
+		}
+		paths, skipped, err := a.workspaceService().DestroyWarmWorktrees(ctx, key, root)
+		warnings = append(warnings, skipped...)
+		for _, path := range paths {
+			name := key + "/" + filepath.Base(path)
+			fmt.Fprintf(log, "destroyed %s\n", name)
+			destroyed = append(destroyed, name)
+		}
+		if err != nil {
+			return destroyed, warnings, err
+		}
 	}
 	return destroyed, warnings, nil
 }

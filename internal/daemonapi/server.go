@@ -427,7 +427,7 @@ func (s *Server) item(ctx context.Context, itemID string) (*v1.Item, error) {
 	return out, nil
 }
 func checkout(m model.Checkout) *v1.Checkout {
-	result := &v1.Checkout{Branch: m.Specification.Branch, Kind: m.Specification.Kind, Executor: m.Specification.Executor}
+	result := &v1.Checkout{Branch: m.Specification.Branch, Kind: m.Specification.Kind, Executor: m.Specification.Executor, FreshSlot: m.Specification.FreshSlot}
 	if c := m.Claim; c != nil {
 		result.Claim = &v1.WorkspaceClaim{Id: c.ID, Generation: uint32(c.Generation), Path: checkoutPath(m), HostPath: checkoutHostPath(m), Slot: c.Slot}
 		if r := c.Reuse; r != nil {

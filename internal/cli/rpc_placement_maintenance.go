@@ -8,10 +8,27 @@ import (
 
 func rpcPlacementMaintenance(ctx context.Context, args []string, cfg Config, jsonOut bool) error {
 	if args[0] == "collect" {
-		if len(args) != 1 {
-			return usageErr{errors.New("usage: wi placement collect")}
+		fs := newFlagSet("placement collect", cfg.Stderr)
+		profile := fs.String("profile", "", "destroy this placement profile's warm slots instead of orphans")
+		repo := fs.String("repo", "", "with --profile, only the warm slots of this repository")
+		if err := rpcParse(fs, args[1:]); err != nil {
+			return err
 		}
-		value, err := cfg.API.Placements.CollectSlots(ctx, rpcRequest(cfg, &v1.CollectSlotsRequest{}))
+		if fs.NArg() != 0 {
+			return usageErr{errors.New("usage: wi placement collect [--profile NAME [--repo REPO]]")}
+		}
+		if *repo != "" && *profile == "" {
+			return usageErr{errors.New("--repo requires --profile")}
+		}
+		request := &v1.CollectSlotsRequest{Profile: *profile}
+		if *repo != "" {
+			id, err := rpcRepository(ctx, cfg, *repo)
+			if err != nil {
+				return err
+			}
+			request.RepositoryId = id
+		}
+		value, err := cfg.API.Placements.CollectSlots(ctx, rpcRequest(cfg, request))
 		if err != nil {
 			return err
 		}

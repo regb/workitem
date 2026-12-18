@@ -30,6 +30,9 @@ service WorkspaceService {
   rpc CommitWorkspace(CommitWorkspaceRequest) returns (CommitWorkspaceResponse);
   // ReleaseWorkspace releases the claim when the checkout is clean, after
   // removing unchanged copies of attachments. The agent must be stopped.
+  // With destroy, uncommitted changes are kept first (committed to the
+  // item's branch, or exported from a clone) and the slot is then destroyed
+  // instead of kept warm: the item gets a new slot at its next claim.
   rpc ReleaseWorkspace(ReleaseWorkspaceRequest) returns (ReleaseWorkspaceResponse);
   // GetUncommittedChanges reads, without changing anything, which files
   // releasing the checkout would find uncommitted and which are unchanged
@@ -237,6 +240,11 @@ message CommitWorkspaceResponse {
 
 message ReleaseWorkspaceRequest {
   string item_id = 1;
+  // destroy keeps uncommitted changes on the item's branch, then destroys
+  // the slot instead of keeping it for another claim. A destroy that fails
+  // after the changes were kept fails the call; the claim is released and
+  // the slot is left for wi placement collect.
+  bool destroy = 2;
 }
 
 message ReleaseWorkspaceResponse {

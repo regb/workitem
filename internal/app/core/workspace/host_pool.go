@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/regb/workitem/internal/app/contract"
 	"github.com/regb/workitem/internal/model"
@@ -63,7 +64,9 @@ type CheckoutRelease struct {
 	LastHead string
 	Dirty    bool
 	Slot     bool
-	Warnings []string
+	// Destroyed: the slot was destroyed rather than kept warm.
+	Destroyed bool
+	Warnings  []string
 }
 
 func (s *hostPool) assignSlot(ctx context.Context, m model.Manifest) (slotAssignment, error) {
@@ -91,6 +94,10 @@ func (s *hostPool) assignSlot(ctx context.Context, m model.Manifest) (slotAssign
 	warnings := []string{}
 	var keep []string
 	keepRead := false
+	// An item that asked for a fresh slot never takes a warm one.
+	if m.Checkout.Specification.FreshSlot {
+		slots = nil
+	}
 	for _, slot := range slots {
 		if assigned[slot.Path] {
 			continue
@@ -384,6 +391,50 @@ func (s *hostPool) releaseCheckout(ctx context.Context, m model.Manifest) (Check
 	return CheckoutRelease{Manifest: m, LastHead: lastHead, Dirty: dirty, Slot: slot, Warnings: warnings}, nil
 }
 
+// destroyWorktree removes a released claim's worktree slot with everything
+// in it, its kept paths included, and prunes the store's record of it. Git
+// removes it when it can; otherwise the directory is first moved aside,
+// under a name no claim takes, then removed. The user's home directory and
+// caches are the machine's, not the slot's: they are left alone.
+func (s *hostPool) destroyWorktree(ctx context.Context, m model.Manifest) error {
+	c := m.Checkout.Claim
+	if c == nil || c.Path == "" {
+		return nil
+	}
+	path := c.Path
+	if err := s.validateManagedCheckoutPath(path); err != nil {
+		return err
+	}
+	if !s.isSlotPath(m.Repository, path) {
+		return fmt.Errorf("managed checkout %s is outside the slot directory", path)
+	}
+	return removeWorktreeSlot(ctx, s.git, m.Repository.OperationalRoot(), path)
+}
+
+// removeWorktreeSlot removes one worktree slot directory of a repository.
+func removeWorktreeSlot(ctx context.Context, git Git, repoRoot, path string) error {
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return git.PruneWorktrees(ctx, repoRoot)
+	}
+	gitErr := git.RemoveWorktree(ctx, repoRoot, path)
+	if gitErr == nil {
+		if _, err := os.Lstat(path); os.IsNotExist(err) {
+			return nil
+		}
+	}
+	aside := filepath.Join(filepath.Dir(path), ".destroying-"+filepath.Base(path)+"-"+strconv.FormatInt(time.Now().UnixNano(), 36))
+	if err := os.Rename(path, aside); err != nil {
+		if gitErr != nil {
+			return fmt.Errorf("%v; and could not move it aside: %w", gitErr, err)
+		}
+		return fmt.Errorf("move %s aside: %w", path, err)
+	}
+	if err := os.RemoveAll(aside); err != nil {
+		return fmt.Errorf("remove %s: %w", aside, err)
+	}
+	return git.PruneWorktrees(ctx, repoRoot)
+}
+
 func (s *hostPool) validateManagedCheckoutPath(path string) error {
 	root, err := filepath.Abs(s.store.WorktreesDir())
 	if err != nil {
@@ -458,4 +509,47 @@ func (s *hostPool) commitChanges(ctx context.Context, m model.Manifest, message 
 		return "", fmt.Errorf("could not commit uncommitted changes: %w", err)
 	}
 	return commit, nil
+}
+
+// DestroyWarmWorktrees destroys a repository's worktree slots no claim
+// holds, with their kept paths, under the repository's slot-assignment lock
+// so that no claim takes one meanwhile. A slot with changes to tracked
+// files holds someone's work: it is left, and a warning names it. storeRoot
+// is the repository's store. It returns the destroyed slots' paths.
+func (s *Service) DestroyWarmWorktrees(ctx context.Context, repositoryKey, storeRoot string) ([]string, []string, error) {
+	unlock := lockRepositorySlots(repositoryKey)
+	defer unlock()
+	pool := s.hostPool()
+	slots, _, err := listSlots(filepath.Join(s.store.WorktreesDir(), repositoryKey))
+	if err != nil {
+		return nil, nil, err
+	}
+	assigned, err := pool.assignedCheckoutPaths("")
+	if err != nil {
+		return nil, nil, err
+	}
+	var destroyed, warnings []string
+	for _, slot := range slots {
+		if err := ctx.Err(); err != nil {
+			return destroyed, warnings, err
+		}
+		if abs, err := filepath.Abs(slot.Path); err != nil || assigned[abs] {
+			continue
+		}
+		status, err := s.git.StatusPorcelain(ctx, slot.Path)
+		if err != nil {
+			warnings = append(warnings, "slot "+filepath.Base(slot.Path)+" is unavailable; left: "+err.Error())
+			continue
+		}
+		if trackedChanges(status) {
+			warnings = append(warnings, "slot "+filepath.Base(slot.Path)+" has changes to tracked files; left")
+			continue
+		}
+		if err := removeWorktreeSlot(ctx, s.git, storeRoot, slot.Path); err != nil {
+			warnings = append(warnings, "could not destroy slot "+filepath.Base(slot.Path)+": "+err.Error())
+			continue
+		}
+		destroyed = append(destroyed, slot.Path)
+	}
+	return destroyed, warnings, nil
 }

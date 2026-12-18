@@ -21,8 +21,12 @@ func rpcWorkspace(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 	message := fs.String("message", "", "commit message")
 	fs.StringVar(message, "m", "", "commit message")
 	amend := fs.Bool("amend", false, "amend the last commit")
+	destroy := fs.Bool("destroy", false, "keep uncommitted changes on the branch, then destroy the slot instead of keeping it warm")
 	if err := rpcParse(fs, args[1:]); err != nil {
 		return err
+	}
+	if *destroy && args[0] != "release" {
+		return usageErr{errors.New("--destroy is only supported by wi workspace release")}
 	}
 	selector, err := itemSelectorFromFlag(fs, *selected)
 	if err != nil {
@@ -60,7 +64,7 @@ func rpcWorkspace(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 		}
 		return rpcEmit(cfg, jsonOut, value.Msg)
 	case "release":
-		value, err := cfg.API.Workspaces.ReleaseWorkspace(ctx, rpcRequest(cfg, &v1.ReleaseWorkspaceRequest{ItemId: id}))
+		value, err := cfg.API.Workspaces.ReleaseWorkspace(ctx, rpcRequest(cfg, &v1.ReleaseWorkspaceRequest{ItemId: id, Destroy: *destroy}))
 		if err != nil {
 			return err
 		}
@@ -98,8 +102,12 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 	noAttach := fs.Bool("no-attach", false, "do not attach")
 	refresh := fs.Bool("refresh", false, "fast-forward an unmodified item to its upstream before starting")
 	place := fs.String("place", "", "placement profile")
+	destroy := fs.Bool("destroy", false, "keep uncommitted changes on the branch, then destroy the slot instead of keeping it warm")
 	if err := rpcParse(fs, args); err != nil {
 		return err
+	}
+	if *destroy && command != "shelve" && command != "close" {
+		return usageErr{errors.New("--destroy is only supported by wi shelve and wi close")}
 	}
 	template, err := templateFlags.selection()
 	if err != nil {
@@ -163,7 +171,7 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 		if *force {
 			return usageErr{errors.New("ShelveItem refuses busy agents; stop the agent with --force first")}
 		}
-		value, err := cfg.API.Lifecycle.ShelveItem(ctx, rpcRequest(cfg, &v1.ShelveItemRequest{ItemId: id, ConfirmAttachedTerminal: *confirmed}))
+		value, err := cfg.API.Lifecycle.ShelveItem(ctx, rpcRequest(cfg, &v1.ShelveItemRequest{ItemId: id, ConfirmAttachedTerminal: *confirmed, Destroy: *destroy}))
 		if err != nil {
 			return err
 		}
@@ -177,7 +185,7 @@ func rpcLifecycle(ctx context.Context, command string, args []string, cfg Config
 		}
 		return rpcEmit(cfg, jsonOut, value.Msg)
 	case "close":
-		value, err := cfg.API.Lifecycle.CloseItem(ctx, rpcRequest(cfg, &v1.CloseItemRequest{ItemId: id, Resolution: v1.Resolution(v1.Resolution_value["RESOLUTION_"+strings.ToUpper(*resolution)]), Force: *force, CommitChanges: *commit, ConfirmAttachedTerminal: *confirmed}))
+		value, err := cfg.API.Lifecycle.CloseItem(ctx, rpcRequest(cfg, &v1.CloseItemRequest{ItemId: id, Resolution: v1.Resolution(v1.Resolution_value["RESOLUTION_"+strings.ToUpper(*resolution)]), Force: *force, CommitChanges: *commit, ConfirmAttachedTerminal: *confirmed, Destroy: *destroy}))
 		if err != nil {
 			return err
 		}

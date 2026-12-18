@@ -69,7 +69,11 @@ type PlacementProfileServiceClient interface {
 	SetRepositoryPlacement(context.Context, *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error)
 	// CheckPlacementProfile checks a profile in a throwaway slot as a daemon job.
 	CheckPlacementProfile(context.Context, *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error)
-	// CollectSlots collects this installation's orphan slots as an administrator job.
+	// CollectSlots destroys, as an administrator job, this installation's
+	// orphan slots: slots no claim names and no pool keeps warm. Warm slots
+	// are kept, unless profile names a placement profile: then that
+	// profile's warm slots are destroyed (only the repository's, when
+	// repository_id is set), and no orphan.
 	CollectSlots(context.Context, *connect.Request[v1.CollectSlotsRequest]) (*connect.Response[v1.CollectSlotsResponse], error)
 }
 
@@ -201,7 +205,11 @@ type PlacementProfileServiceHandler interface {
 	SetRepositoryPlacement(context.Context, *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error)
 	// CheckPlacementProfile checks a profile in a throwaway slot as a daemon job.
 	CheckPlacementProfile(context.Context, *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error)
-	// CollectSlots collects this installation's orphan slots as an administrator job.
+	// CollectSlots destroys, as an administrator job, this installation's
+	// orphan slots: slots no claim names and no pool keeps warm. Warm slots
+	// are kept, unless profile names a placement profile: then that
+	// profile's warm slots are destroyed (only the repository's, when
+	// repository_id is set), and no orphan.
 	CollectSlots(context.Context, *connect.Request[v1.CollectSlotsRequest]) (*connect.Response[v1.CollectSlotsResponse], error)
 }
 

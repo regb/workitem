@@ -54,7 +54,7 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 		return usageErr{fmt.Errorf("unknown placement profile action %q", action)}
 	}
 	fs := newFlagSet("placement profile "+action, cfg.Stderr)
-	var driver, label, checkout, isolation, reuse string
+	var driver, label, checkout, isolation string
 	var settings, passEnvironment repeatFlag
 	var poolLimit uint
 	if action != "remove" {
@@ -63,7 +63,6 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 		fs.StringVar(&label, "label", "", "label")
 		fs.StringVar(&checkout, "checkout-mode", "", "checkout mode")
 		fs.StringVar(&isolation, "isolation", "", "isolation policy")
-		fs.StringVar(&reuse, "reuse", "", "slot reuse policy")
 		fs.Var(&passEnvironment, "pass-environment", "environment variable name; repeatable")
 		fs.Var(&settings, "set", "driver config KEY=VALUE; repeatable")
 	}
@@ -114,7 +113,7 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 	if err != nil {
 		return err
 	}
-	profile := &v1.PlacementProfile{Name: name, Driver: driver, Label: label, Config: config, PassEnvironment: passEnvironment, Environment: env, EnvironmentSecrets: secretNames, CheckoutMode: checkout, Isolation: isolation, Reuse: reuse, PoolLimit: uint32(min(poolLimit, 1<<31))}
+	profile := &v1.PlacementProfile{Name: name, Driver: driver, Label: label, Config: config, PassEnvironment: passEnvironment, Environment: env, EnvironmentSecrets: secretNames, CheckoutMode: checkout, Isolation: isolation, PoolLimit: uint32(min(poolLimit, 1<<31))}
 	value, err := cfg.API.Placements.PutPlacementProfile(ctx, rpcRequest(cfg, &v1.PutPlacementProfileRequest{Profile: profile, ExpectedRevision: &current.Msg.Revision}))
 	if err != nil {
 		return err

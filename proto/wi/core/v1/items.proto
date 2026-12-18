@@ -199,6 +199,9 @@ message Checkout {
   string executor = 3;
   // claim is the current worktree claim, absent when none is held.
   WorkspaceClaim claim = 4;
+  // fresh_slot: the item never takes a warm slot another item released,
+  // and its slot is destroyed when released, never kept for another item.
+  bool fresh_slot = 5;
 }
 
 // WorkspaceClaim is a generation-fenced claim on a worktree.
@@ -499,6 +502,10 @@ message CreateItemRequest {
   // environment names a repository environment to give the item. It needs
   // write on the environment, and a placement isolated enough for it.
   string environment = 18;
+  // fresh_slot gives the item a new slot at each claim, never a warm one
+  // another item released, and destroys its slot when it is released
+  // instead of keeping it for another item. Recorded on the item.
+  bool fresh_slot = 19;
 }
 
 message CreateItemResponse {

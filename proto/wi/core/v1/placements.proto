@@ -15,7 +15,11 @@ service PlacementProfileService {
   rpc SetRepositoryPlacement(SetRepositoryPlacementRequest) returns (SetRepositoryPlacementResponse);
   // CheckPlacementProfile checks a profile in a throwaway slot as a daemon job.
   rpc CheckPlacementProfile(CheckPlacementProfileRequest) returns (CheckPlacementProfileResponse);
-  // CollectSlots collects this installation's orphan slots as an administrator job.
+  // CollectSlots destroys, as an administrator job, this installation's
+  // orphan slots: slots no claim names and no pool keeps warm. Warm slots
+  // are kept, unless profile names a placement profile: then that
+  // profile's warm slots are destroyed (only the repository's, when
+  // repository_id is set), and no orphan.
   rpc CollectSlots(CollectSlotsRequest) returns (CollectSlotsResponse);
 }
 message PlacementProfile {
@@ -26,7 +30,11 @@ message PlacementProfile {
   repeated string pass_environment = 5;
   string checkout_mode = 6;
   string isolation = 7;
-  string reuse = 8;
+  // reuse was the profile's slot reuse setting. Every driver whose slots
+  // persist now reuses them under the cleaning rule; see CollectSlots and
+  // ReleaseWorkspaceRequest.destroy to start from a new slot.
+  reserved 8;
+  reserved "reuse";
   // environment sets variables for the agents and commands of items placed
   // with this profile, over direnv's and under the repository's
   // environments. Pinned on each claim when it is made. Values are visible to whoever may view the
@@ -84,5 +92,12 @@ message SetRepositoryPlacementRequest { string repository_id = 1; string profile
 message SetRepositoryPlacementResponse { string profile = 1; uint64 revision = 2; }
 message CheckPlacementProfileRequest { string profile = 1; repeated string commands = 2; }
 message CheckPlacementProfileResponse { Job job = 1; }
-message CollectSlotsRequest {}
+message CollectSlotsRequest {
+  // profile, when set, destroys the warm slots of this placement profile
+  // instead of orphans: how to start a profile from nothing. "local" names
+  // the host worktree slots no claim holds.
+  string profile = 1;
+  // repository_id limits profile to the warm slots of one repository.
+  string repository_id = 2;
+}
 message CollectSlotsResponse { Job job = 1; }

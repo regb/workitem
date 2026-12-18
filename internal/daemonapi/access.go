@@ -102,7 +102,7 @@ var itemLevels = map[string]model.AccessLevel{
 // usersOnly are decisions a person makes: what agents may do, whose items
 // are whose, what is filed or deleted, and the installation itself.
 var usersOnly = map[string]string{
-	corev1connect.PlacementProfileServiceCollectSlotsProcedure:       "collecting orphan slots",
+	corev1connect.PlacementProfileServiceCollectSlotsProcedure:       "collecting slots",
 	corev1connect.ItemServiceDeleteItemProcedure:                     "deleting an item",
 	corev1connect.ItemServiceCheckAccessProcedure:                    "reading access",
 	corev1connect.WorkspaceServiceRunCommandAsMeProcedure:            "running a command as a person",

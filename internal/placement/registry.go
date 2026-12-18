@@ -301,15 +301,12 @@ func (r *Registry) Profile(ctx context.Context, p model.PlacementProfile) (*Back
 	if p.CheckoutMode == "clone" && p.Driver == "host" {
 		return nil, description, fmt.Errorf("the host driver's checkout is a worktree of the store; use a slot driver for a clone")
 	}
-	if p.Reuse != "slot" && p.Reuse != "none" {
-		return nil, description, fmt.Errorf("prepared-image reuse is not implemented")
-	}
-	// A reused slot is cleaned at each claim: its processes stopped, wi's
-	// files for the previous item removed, its checkout reset. Its home
-	// directory and caches carry over: reuse is for items trusted alike,
-	// whatever isolation the slot gives the host.
-	if p.Driver == "host" && (p.Reuse != "slot" || len(p.Config) > 0) {
-		return nil, description, fmt.Errorf("host requires reuse slot and no driver settings")
+	// A driver whose slots persist has them reused, cleaned at each claim:
+	// its processes stopped, wi's files for the previous item removed, its
+	// checkout reset. Its home directory and caches carry over: reuse is
+	// for items trusted alike, whatever isolation the slot gives the host.
+	if p.Driver == "host" && len(p.Config) > 0 {
+		return nil, description, fmt.Errorf("host takes no driver settings")
 	}
 	if err := backend.Validate(ctx); err != nil {
 		return nil, description, err
