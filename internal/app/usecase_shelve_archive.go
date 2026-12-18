@@ -369,7 +369,7 @@ func (a *App) closeWorkspace(ctx context.Context, m model.Manifest, force, destr
 		if err != nil {
 			warnings = append(warnings, "forced close could not release the clone slot: "+err.Error())
 		}
-		abandoned, abandonErr := a.workspaceService().AbandonClone(ctx, m)
+		abandoned, abandonErr := a.workspaceService().AbandonClone(ctx, m, destroy)
 		if abandonErr != nil {
 			return m, warnings, changed, abandonErr
 		}

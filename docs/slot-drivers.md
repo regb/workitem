@@ -211,8 +211,13 @@ bad object in an export; claiming a clone slot requires the latter. A clone
 slot that cannot be reached, or fails its release checks, cannot be closed
 or shelved unless forced: `--force` then tries one export (bounded to 30
 seconds), keeps the refs of the slot's last export in the store (the warning
-names it) and leaves the slot for collection. Unlike a host worktree, a
-forced close thus releases a dirty clone; its work stays in the export refs.
+names it) and leaves the slot for collection. With `--destroy`, or for an
+item made with `--fresh-slot`, it destroys the slot instead, as its release
+would: the export refs keep what the slot last exported, so nothing more is
+lost, and a VM whose filesystem went read-only does not linger as an orphan
+for `wi placement collect`. A destroy that fails is a warning; the claim is
+released all the same. Unlike a host worktree, a forced close thus releases
+a dirty clone; its work stays in the export refs.
 
 Commits wi makes in the slot (a workspace commit through the API, or
 `wi close --commit-changes`) run the clone's own hooks inside the slot;

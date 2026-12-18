@@ -200,3 +200,48 @@ func TestPlacementDoctorChecksCloneMode(t *testing.T) {
 		t.Fatalf("an absent helper passed: %v", helper)
 	}
 }
+
+// A forced close with destroy of a clone whose slot fails its checks
+// destroys the slot rather than leave it as an orphan: the claim's refs
+// keep its last export reachable. Without destroy, the slot is left.
+func TestCloneForcedDestroyOfUncheckableSlot(t *testing.T) {
+	t.Parallel()
+	f := newCloneFixture(t, "clone-uncheckable")
+	breakSlot := func(title string) (*v1.Item, string, string) {
+		item, claim := f.start(t, title, nil)
+		commitInSlot(t, claim.Path, "kept.txt")
+		call(t, f.Clients.Reviews.CaptureReviewRevision, &v1.CaptureReviewRevisionRequest{ItemId: item.Id, CaptureId: "before", ExpectedClaimId: claim.Id, ExpectedClaimGeneration: claim.Generation})
+		record := filepath.Join(f.slots, claim.GetPlacement().GetSlotId())
+		if !exists(record) {
+			t.Fatalf("slot record %s is missing", record)
+		}
+		// The slot is still there for its driver, but its checkout cannot
+		// be checked, as a VM whose filesystem went read-only.
+		if err := os.RemoveAll(claim.Path); err != nil {
+			t.Fatal(err)
+		}
+		return item, record, f.store(t, "rev-parse", "refs/wi/slot/"+item.Id+"/1/head")
+	}
+
+	item, record, head := breakSlot("destroyed")
+	job := apitest.WaitDone(t, f.Clients, call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: item.Id, Resolution: v1.Resolution_RESOLUTION_ABANDONED, Force: true, Destroy: true}).Job)
+	if job.State != v1.JobState_JOB_STATE_SUCCEEDED {
+		t.Fatal(job)
+	}
+	warnings := strings.Join(job.Warnings, "\n")
+	if exists(record) || !strings.Contains(warnings, "released the clone slot without its checks") || !strings.Contains(warnings, "destroyed slot "+filepath.Base(record)) {
+		t.Fatalf("the uncheckable slot was not destroyed:\n%s", warnings)
+	}
+	if f.store(t, "rev-parse", "refs/wi/slot/"+item.Id+"/1/head") != head || !strings.Contains(warnings, head) {
+		t.Fatalf("the last export's refs were dropped:\n%s", warnings)
+	}
+	if got := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item.Id}).Item; got.State != v1.ItemState_ITEM_STATE_CLOSED || got.GetCheckout().GetClaim() != nil {
+		t.Fatal(got)
+	}
+
+	item, record, _ = breakSlot("left")
+	job = apitest.WaitDone(t, f.Clients, call(t, f.Clients.Lifecycle.CloseItem, &v1.CloseItemRequest{ItemId: item.Id, Resolution: v1.Resolution_RESOLUTION_ABANDONED, Force: true}).Job)
+	if job.State != v1.JobState_JOB_STATE_SUCCEEDED || !exists(record) || !strings.Contains(strings.Join(job.Warnings, "\n"), "the slot remains for collection") {
+		t.Fatalf("without destroy the slot was not left: %v", job)
+	}
+}

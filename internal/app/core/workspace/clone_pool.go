@@ -203,8 +203,13 @@ func (s *Service) dropCloneRefs(ctx context.Context, m model.Manifest, claim mod
 // time, so that a slot still answering keeps its uncommitted work in the
 // snapshot ref; whether or not that works, the claim's refs stay in the
 // store, so its last export (head and snapshot) remains reachable, and the
-// warning names it. The slot is left for collection.
-func (s *Service) AbandonClone(ctx context.Context, m model.Manifest) (CheckoutRelease, error) {
+// warning names it. With destroy, or for an item that asked for a fresh
+// slot, the slot is then destroyed, as its release would: the refs keep
+// what the slot last exported, so destroying it loses nothing more, and a
+// VM left read-only does not linger as an orphan. A destroy that fails is
+// a warning, the claim is released all the same, and the slot is left for
+// collection; without destroy it is left for collection.
+func (s *Service) AbandonClone(ctx context.Context, m model.Manifest, destroy bool) (CheckoutRelease, error) {
 	if !IsClone(m) {
 		return CheckoutRelease{}, fmt.Errorf("claim is not a clone slot")
 	}
@@ -229,9 +234,18 @@ func (s *Service) AbandonClone(ctx context.Context, m model.Manifest) (CheckoutR
 	default:
 		kept = fmt.Sprintf("its last export is kept in the store under %s: head %s, snapshot %s", refs.Prefix, head, snapshot)
 	}
+	destroy = destroy || m.Checkout.Specification.FreshSlot
+	left, destroyed := "; the slot remains for collection", false
+	if destroy {
+		if err := s.destroyPlacement(ctx, m); err != nil {
+			left = fmt.Sprintf("; could not destroy slot %s (%v); it remains for collection", claim.Placement.SlotID, err)
+		} else {
+			left, destroyed = fmt.Sprintf("; destroyed slot %s", claim.Placement.SlotID), true
+		}
+	}
 	m.Checkout.ClearClaim()
-	warnings = append(warnings, "forced close released the clone slot without its checks; "+kept+"; the slot remains for collection")
-	return CheckoutRelease{Manifest: m, LastHead: head, Slot: true, Warnings: warnings}, nil
+	warnings = append(warnings, "forced close released the clone slot without its checks; "+kept+left)
+	return CheckoutRelease{Manifest: m, LastHead: head, Slot: true, Destroyed: destroyed, Warnings: warnings}, nil
 }
 
 // commitClone commits the clone's changes in the slot, then exports them.
