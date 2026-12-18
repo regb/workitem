@@ -176,7 +176,9 @@ Once an item's work is settled, merged or with nothing to merge (or accounted fo
 wi close --item ITEM_NAME --resolution completed|abandoned|superseded
 ```
 
-Close the items you delegated yourself, without asking: once one's work is merged (or, for work with nothing to merge such as a review, done), close it as `completed`; one that is no longer needed, as `abandoned` or `superseded`. Leaving finished delegations open makes them look active. Your own item is closed by whoever owns it, not by you: wi refuses it; what you may do to other items is what your access allows.
+Close an item as soon as its purpose is done, and keep it open only when you expect to send it a follow-up soon. An open item holds its slot (a worktree, or a container or VM with its disk) and its place in lists; closing costs nothing, since `wi reopen` resumes the same conversation and branch, in a slot taken again from the pool.
+
+Close the items you delegated yourself, without asking: once one's work is merged (or, for work with nothing to merge such as a review or a finder, as soon as you have read its result), close it as `completed`; one that is no longer needed, as `abandoned` or `superseded`. Leaving finished delegations open makes them look active and keeps their slots. Your own item is closed by whoever owns it, not by you: wi refuses it; what you may do to other items is what your access allows.
 
 ## Update item state
 
