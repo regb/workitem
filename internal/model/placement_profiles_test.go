@@ -32,3 +32,22 @@ func TestPlacementProfileValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestPlacementProfileWarmLimit(t *testing.T) {
+	p := PlacementProfile{Name: "box", Driver: "docker", CheckoutMode: "clone", Isolation: "container"}
+	if p.Validate() != nil || p.WarmSlots() != DefaultWarmLimit {
+		t.Fatalf("unset: %d", p.WarmSlots())
+	}
+	for _, limit := range []int{0, 1, MaxPoolLimit} {
+		p.WarmLimit = &limit
+		if err := p.Validate(); err != nil || p.WarmSlots() != limit {
+			t.Fatalf("%d: %v", limit, err)
+		}
+	}
+	for _, limit := range []int{-1, MaxPoolLimit + 1} {
+		p.WarmLimit = &limit
+		if err := p.Validate(); err == nil {
+			t.Fatalf("%d accepted", limit)
+		}
+	}
+}

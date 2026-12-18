@@ -33,7 +33,30 @@ type PlacementProfile struct {
 	// stopped, across repositories; zero sets no limit. A claim beyond it
 	// is refused until another item's slot is released.
 	PoolLimit int `json:"pool_limit,omitempty"`
+	// WarmLimit is the most released slots the profile keeps warm for
+	// each repository; nil keeps DefaultWarmLimit, zero keeps none. A
+	// release beyond it destroys its slot instead of parking it. Unlike
+	// PoolLimit it never refuses a claim: it bounds what idle slots hold
+	// after a peak.
+	WarmLimit *int `json:"warm_limit,omitempty"`
 }
+
+// DefaultWarmLimit is the warm limit of a profile that sets none, the
+// built-in local profile's included. A burst of parallel work leaves as
+// many warm slots as it held; four per repository keeps the common case
+// (a few items started one after another) warm, while a VM's slot of
+// several gigabytes cannot pile up past about 16 GB per profile and
+// repository.
+const DefaultWarmLimit = 4
+
+// WarmSlots is the profile's warm limit.
+func (p PlacementProfile) WarmSlots() int {
+	if p.WarmLimit == nil {
+		return DefaultWarmLimit
+	}
+	return *p.WarmLimit
+}
+
 type PlacementProfiles struct {
 	Owner              string             `json:"owner,omitempty"`
 	RepositoryDefaults map[string]string  `json:"repository_defaults,omitempty"`
@@ -102,6 +125,9 @@ func (p PlacementProfile) Validate() error {
 	}
 	if p.PoolLimit < 0 || p.PoolLimit > MaxPoolLimit {
 		return fmt.Errorf("pool limit must be between 0 (no limit) and %d", MaxPoolLimit)
+	}
+	if p.WarmLimit != nil && (*p.WarmLimit < 0 || *p.WarmLimit > MaxPoolLimit) {
+		return fmt.Errorf("warm limit must be between 0 (keep none warm) and %d", MaxPoolLimit)
 	}
 	if p.PoolLimit > 0 && p.Driver == "host" {
 		return fmt.Errorf("the host driver's worktrees have no pool limit")

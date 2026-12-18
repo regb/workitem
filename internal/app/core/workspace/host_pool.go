@@ -102,6 +102,13 @@ func (s *hostPool) assignSlot(ctx context.Context, m model.Manifest) (slotAssign
 		if assigned[slot.Path] {
 			continue
 		}
+		// A worktree that cannot be written (its filesystem full or
+		// read-only) would fail the claim later, less clearly: it is
+		// destroyed, and the claim takes another or a new one.
+		if err := probeSlot(slot.Path); err != nil {
+			warnings = append(warnings, s.dropUnwritable(ctx, m.Repository.OperationalRoot(), slot.Path, err))
+			continue
+		}
 		status, err := s.git.StatusPorcelain(ctx, slot.Path)
 		if err != nil {
 			warnings = append(warnings, "slot "+filepath.Base(slot.Path)+" is unavailable: "+err.Error())
@@ -149,6 +156,69 @@ func (s *hostPool) assignSlot(ctx context.Context, m model.Manifest) (slotAssign
 		return slotAssignment{}, err
 	}
 	return s.finishSlotAssignment(ctx, m, path, branch, source, warnings, false)
+}
+
+// probeSlot checks a warm worktree before a claim takes it; tests replace it.
+var probeSlot = probeWritable
+
+// probeWritable checks that wi can write in a warm worktree: a directory
+// of a new random name is made and removed in it, and in its Git
+// administrative directory when that is a directory of its own. mkdir
+// follows no link the previous item may have left.
+func probeWritable(path string) error {
+	dirs := []string{path}
+	if gitdir, err := worktreeGitDir(path); err == nil && gitdir != "" {
+		dirs = append(dirs, gitdir)
+	}
+	for _, dir := range dirs {
+		probe, err := os.MkdirTemp(dir, ".wi-probe-")
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(probe); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// worktreeGitDir reads the administrative directory a worktree's .git file
+// names, if it names one that exists.
+func worktreeGitDir(path string) (string, error) {
+	content, err := os.ReadFile(filepath.Join(path, ".git"))
+	if err != nil {
+		return "", err
+	}
+	dir, ok := strings.CutPrefix(strings.TrimSpace(string(content)), "gitdir: ")
+	if !ok {
+		return "", nil
+	}
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(path, dir)
+	}
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return "", err
+	}
+	return dir, nil
+}
+
+// dropUnwritable destroys a warm worktree wi cannot write in, and says so.
+func (s *hostPool) dropUnwritable(ctx context.Context, repoRoot, path string, cause error) string {
+	reason := "could not be written"
+	switch full, readOnly := storageFailure(cause); {
+	case readOnly:
+		reason = "had a read-only filesystem"
+	case full:
+		reason = "had a full filesystem"
+	}
+	// Changes to tracked files are someone's work: such a slot is left.
+	if status, err := s.git.StatusPorcelain(ctx, path); err != nil || trackedChanges(status) {
+		return fmt.Sprintf("warm slot %s %s (%v); it may hold changes, so it is left; skipped", filepath.Base(path), reason, cause)
+	}
+	if err := removeWorktreeSlot(ctx, s.git, repoRoot, path); err != nil {
+		return fmt.Sprintf("warm slot %s %s (%v); could not destroy it (%v); skipped", filepath.Base(path), reason, cause, err)
+	}
+	return fmt.Sprintf("warm slot %s %s (%v); destroyed it", filepath.Base(path), reason, cause)
 }
 
 // trackedChanges reports porcelain status lines other than untracked files.

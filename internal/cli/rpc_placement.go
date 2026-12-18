@@ -56,9 +56,10 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 	fs := newFlagSet("placement profile "+action, cfg.Stderr)
 	var driver, label, checkout, isolation string
 	var settings, passEnvironment repeatFlag
-	var poolLimit uint
+	var poolLimit, warmLimit uint
 	if action != "remove" {
 		fs.UintVar(&poolLimit, "pool-limit", 0, "most slots the profile keeps at once; 0 for no limit")
+		fs.UintVar(&warmLimit, "warm-limit", 0, "most released slots the profile keeps warm per repository; 0 for none (default 4)")
 		fs.StringVar(&driver, "driver", "host", "slot driver")
 		fs.StringVar(&label, "label", "", "label")
 		fs.StringVar(&checkout, "checkout-mode", "", "checkout mode")
@@ -114,6 +115,10 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 		return err
 	}
 	profile := &v1.PlacementProfile{Name: name, Driver: driver, Label: label, Config: config, PassEnvironment: passEnvironment, Environment: env, EnvironmentSecrets: secretNames, CheckoutMode: checkout, Isolation: isolation, PoolLimit: uint32(min(poolLimit, 1<<31))}
+	if visitedFlags(fs)["warm-limit"] {
+		limit := uint32(min(warmLimit, 1<<31))
+		profile.WarmLimit = &limit
+	}
 	value, err := cfg.API.Placements.PutPlacementProfile(ctx, rpcRequest(cfg, &v1.PutPlacementProfileRequest{Profile: profile, ExpectedRevision: &current.Msg.Revision}))
 	if err != nil {
 		return err

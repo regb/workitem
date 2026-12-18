@@ -10,6 +10,7 @@ import (
 
 	"github.com/regb/workitem/internal/app/contract"
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/placement"
 )
 
 type CheckoutCreateResult struct {
@@ -33,11 +34,12 @@ type ReleaseResult struct {
 	Warnings   []string       `json:"warnings"`
 }
 
-func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptions) (CheckoutCreateResult, error) {
+func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptions) (_ CheckoutCreateResult, err error) {
 	m, err := s.resolve(ctx, opts)
 	if err != nil {
 		return CheckoutCreateResult{}, err
 	}
+	defer func() { err = s.explainFailure(m, err) }()
 	if err := validateCheckoutKind(m.Checkout); err != nil {
 		return CheckoutCreateResult{}, err
 	}
@@ -165,7 +167,8 @@ func (s *Service) Ensure(ctx context.Context, opts contract.ResolveOptions) (Ens
 	return EnsureResult{WorkItemID: m.ID, Manifest: m, Warnings: warnings}, err
 }
 
-func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptions, m model.Manifest, create bool) (model.Manifest, []string, error) {
+func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptions, m model.Manifest, create bool) (_ model.Manifest, _ []string, err error) {
+	defer func() { err = s.explainFailure(m, err) }()
 	if err := validateCheckoutKind(m.Checkout); err != nil {
 		return model.Manifest{}, nil, err
 	}
@@ -216,11 +219,12 @@ func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptio
 // destroyed instead of kept for the next claim. A slot destroy that fails
 // once the claim is released is a partial outcome: the release is saved
 // and the error, a *SlotDestroyError, reported with it.
-func (s *Service) Release(ctx context.Context, opts contract.ResolveOptions, destroy bool) (ReleaseResult, error) {
+func (s *Service) Release(ctx context.Context, opts contract.ResolveOptions, destroy bool) (_ ReleaseResult, err error) {
 	m, err := s.resolve(ctx, opts)
 	if err != nil {
 		return ReleaseResult{}, err
 	}
+	defer func() { err = s.explainFailure(m, err) }()
 	if runtime, err := s.store.LoadAgentRuntime(m.ID); err != nil {
 		return ReleaseResult{}, err
 	} else if s.ownership != nil && s.ownership(runtime) {
@@ -300,7 +304,8 @@ func validateCheckoutKind(checkout model.Checkout) error {
 // included; the next claim adds a new one from the store. A worktree that
 // cannot be removed once the claim is released is reported as a
 // *SlotDestroyError with the released result: the claim's release stands.
-func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest, destroy bool) (CheckoutRelease, error) {
+func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest, destroy bool) (_ CheckoutRelease, err error) {
+	defer func() { err = s.explainFailure(m, err) }()
 	destroy = destroy || m.Checkout.Specification.FreshSlot
 	if IsClone(m) {
 		claim := *m.Checkout.Claim
@@ -308,13 +313,23 @@ func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest, destroy
 		if err != nil {
 			return released, err
 		}
+		capped := ""
+		if !destroy && Pooled(m) && claim.Placement.State == "ready" {
+			decision, warning := s.decideWarm(ctx, m)
+			defer decision.done()
+			released.Warnings = append(released.Warnings, warning...)
+			destroy, capped = !decision.keep, decision.reason
+		}
 		parked, err := s.releasePlacement(ctx, m, destroy)
 		released.Warnings = append(released.Warnings, parked...)
 		if err != nil {
 			return CheckoutRelease{}, &PlacementReleaseError{Err: err}
 		}
 		released.Destroyed = destroy || !Pooled(m)
-		if destroy {
+		switch {
+		case capped != "":
+			released.Warnings = append(released.Warnings, capped)
+		case destroy:
 			released.Warnings = append(released.Warnings, fmt.Sprintf("destroyed slot %s; the next claim gets a new one", claim.Placement.SlotID))
 		}
 		if err := s.dropCloneRefs(ctx, m, claim); err != nil {
@@ -331,6 +346,13 @@ func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest, destroy
 	if err != nil {
 		return released, err
 	}
+	capped := ""
+	if !destroy && released.Slot {
+		decision, warning := s.decideWarm(ctx, m)
+		defer decision.done()
+		released.Warnings = append(released.Warnings, warning...)
+		destroy, capped = !decision.keep, decision.reason
+	}
 	parked, err := s.releasePlacement(ctx, m, destroy)
 	released.Warnings = append(released.Warnings, parked...)
 	if err != nil {
@@ -341,9 +363,36 @@ func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest, destroy
 			return released, &SlotDestroyError{Slot: m.Checkout.Claim.Slot, Err: err}
 		}
 		released.Destroyed = true
-		released.Warnings = append(released.Warnings, fmt.Sprintf("destroyed slot %s; the next claim gets a new one", m.Checkout.Claim.Slot))
+		if capped == "" {
+			capped = fmt.Sprintf("destroyed slot %s; the next claim gets a new one", m.Checkout.Claim.Slot)
+		}
+		released.Warnings = append(released.Warnings, capped)
 	}
 	return released, nil
+}
+
+// decideWarm decides whether a released slot stays warm within its
+// profile's warm limit: a clone's driver slot by the profile's driver
+// slots, a worktree (and the driver slot that follows it) by the
+// repository's worktrees. A decision that cannot be made keeps the slot,
+// with a warning: the limit is a bound on idle slots, not a reason to fail
+// a release.
+func (s *Service) decideWarm(ctx context.Context, m model.Manifest) (warmDecision, []string) {
+	var decision warmDecision
+	var err error
+	if IsClone(m) {
+		p := m.Checkout.Claim.Placement
+		var backend *placement.Backend
+		if backend, err = s.registry.Driver(p.Driver, p.Config, p.DriverCommand, p.DriverPath); err == nil {
+			decision, err = s.decideWarmSlot(ctx, m, backend)
+		}
+	} else {
+		decision, err = s.decideWarmWorktree(ctx, m)
+	}
+	if err != nil {
+		return warmDecision{keep: true, done: func() {}}, []string{"could not check the warm limit; kept the slot warm: " + err.Error()}
+	}
+	return decision, nil
 }
 
 // SlotDestroyError reports a slot that could not be destroyed after its

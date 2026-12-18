@@ -107,8 +107,11 @@ func TestPlacementProfileCLI(t *testing.T) {
 	if code := Run(t.Context(), []string{"placement", "profile", "add", "box"}, f.cfg); code != ExitUsage {
 		t.Fatal(code)
 	}
-	f.run(t, "placement", "profile", "put", "box", "--set", "image=debian")
-	if c.put.Profile.Driver != "host" || c.put.Profile.Config.Fields["image"].GetStringValue() != "debian" {
+	if p.WarmLimit != nil {
+		t.Fatalf("an unset warm limit was sent: %d", p.GetWarmLimit())
+	}
+	f.run(t, "placement", "profile", "put", "box", "--set", "image=debian", "--warm-limit", "0")
+	if c.put.Profile.Driver != "host" || c.put.Profile.Config.Fields["image"].GetStringValue() != "debian" || c.put.Profile.WarmLimit == nil || c.put.Profile.GetWarmLimit() != 0 {
 		t.Fatal(c.put)
 	}
 	f.run(t, "placement", "profile", "remove", "box")

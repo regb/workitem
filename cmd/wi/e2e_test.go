@@ -770,7 +770,7 @@ func TestCLIPlacementEnvironmentEndToEnd(t *testing.T) {
 	if out := string(f.run("env", "set", "--place", "reviewer", "GH_CONFIG_DIR=/bot/gh", "EMPTY=")); strings.Contains(out, "/bot/gh") || !strings.Contains(out, "GH_CONFIG_DIR=[redacted]") {
 		t.Fatalf("set --place prints the value:\n%s", out)
 	}
-	f.run("placement", "profile", "put", "reviewer", "--label", "Reviews")
+	f.run("placement", "profile", "put", "reviewer", "--label", "Reviews", "--warm-limit", "2")
 	if out := string(f.run("env", "show", "--place", "reviewer")); !strings.Contains(out, "GH_CONFIG_DIR=[redacted]") {
 		t.Fatalf("placement environment:\n%s", out)
 	}
@@ -785,7 +785,7 @@ func TestCLIPlacementEnvironmentEndToEnd(t *testing.T) {
 	found := false
 	for _, p := range listed.Profiles {
 		if p.Name == "reviewer" {
-			found = p.Environment["GH_CONFIG_DIR"] == "/bot/gh" && len(p.Environment) == 2
+			found = p.Environment["GH_CONFIG_DIR"] == "/bot/gh" && len(p.Environment) == 2 && p.GetWarmLimit() == 2 && p.WarmLimit != nil
 		}
 	}
 	if !found {

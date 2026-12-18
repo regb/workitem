@@ -47,8 +47,14 @@ type PlacementProfile struct {
 	// value is never in a profile, a claim or a response. Starting an agent
 	// whose mapping names a secret not set fails with FAILED_PRECONDITION.
 	EnvironmentSecrets map[string]string `protobuf:"bytes,11,rep,name=environment_secrets,json=environmentSecrets,proto3" json:"environment_secrets,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// warm_limit is the most released slots the profile keeps warm for each
+	// repository; unset keeps the default (4), 0 keeps none. A release beyond
+	// it destroys its slot rather than keep it warm. Unlike pool_limit it
+	// never refuses a claim. Worktrees count per repository, whichever
+	// profile released them, under the releasing profile's limit.
+	WarmLimit     *uint32 `protobuf:"varint,12,opt,name=warm_limit,json=warmLimit,proto3,oneof" json:"warm_limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PlacementProfile) Reset() {
@@ -149,6 +155,13 @@ func (x *PlacementProfile) GetEnvironmentSecrets() map[string]string {
 		return x.EnvironmentSecrets
 	}
 	return nil
+}
+
+func (x *PlacementProfile) GetWarmLimit() uint32 {
+	if x != nil && x.WarmLimit != nil {
+		return *x.WarmLimit
+	}
+	return 0
 }
 
 type Placement struct {
@@ -1163,7 +1176,7 @@ var File_wi_core_v1_placements_proto protoreflect.FileDescriptor
 const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\n" +
 	"\x1bwi/core/v1/placements.proto\x12\n" +
-	"wi.core.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x15wi/core/v1/jobs.proto\"\xde\x04\n" +
+	"wi.core.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x15wi/core/v1/jobs.proto\"\x91\x05\n" +
 	"\x10PlacementProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x14\n" +
@@ -1176,13 +1189,16 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\n" +
 	"pool_limit\x18\n" +
 	" \x01(\rR\tpoolLimit\x12e\n" +
-	"\x13environment_secrets\x18\v \x03(\v24.wi.core.v1.PlacementProfile.EnvironmentSecretsEntryR\x12environmentSecrets\x1a>\n" +
+	"\x13environment_secrets\x18\v \x03(\v24.wi.core.v1.PlacementProfile.EnvironmentSecretsEntryR\x12environmentSecrets\x12\"\n" +
+	"\n" +
+	"warm_limit\x18\f \x01(\rH\x00R\twarmLimit\x88\x01\x01\x1a>\n" +
 	"\x10EnvironmentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aE\n" +
 	"\x17EnvironmentSecretsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\b\x10\tR\x05reuse\"\x85\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\r\n" +
+	"\v_warm_limitJ\x04\b\b\x10\tR\x05reuse\"\x85\x02\n" +
 	"\tPlacement\x12\x18\n" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x12\n" +
@@ -1340,6 +1356,7 @@ func file_wi_core_v1_placements_proto_init() {
 		return
 	}
 	file_wi_core_v1_jobs_proto_init()
+	file_wi_core_v1_placements_proto_msgTypes[0].OneofWrappers = []any{}
 	file_wi_core_v1_placements_proto_msgTypes[5].OneofWrappers = []any{}
 	file_wi_core_v1_placements_proto_msgTypes[7].OneofWrappers = []any{}
 	file_wi_core_v1_placements_proto_msgTypes[13].OneofWrappers = []any{}

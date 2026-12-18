@@ -122,7 +122,7 @@ func (s *cloneSlot) run(ctx context.Context, atRoot bool, argv []string, env []s
 		return ctx.Err()
 	}
 	if code != 0 {
-		return fmt.Errorf("%s in slot exited with status %d: %s", path.Base(argv[0]), code, strings.TrimSpace(stderr.String()))
+		return slotStorageError(s.claim().Placement.SlotID, fmt.Errorf("%s in slot exited with status %d: %s", path.Base(argv[0]), code, strings.TrimSpace(stderr.String())))
 	}
 	return nil
 }

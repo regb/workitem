@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/regb/workitem/internal/diskspace"
 	"strconv"
 	"strings"
 	"time"
@@ -129,8 +130,12 @@ type App struct {
 	Store Store
 	Git   Git
 	// WorkspaceSlots overrides host slots, for other placements and tests.
-	WorkspaceSlots          workspacecore.SlotProvider
-	PlacementRegistry       *placement.Registry
+	WorkspaceSlots    workspacecore.SlotProvider
+	PlacementRegistry *placement.Registry
+	// DiskSpace watches the host filesystems wi and its slot drivers write
+	// to: a claim, release or slot operation that fails while one is
+	// nearly full says so. Nil checks nothing.
+	DiskSpace               *diskspace.Monitor
 	LoadPlacementSources    func(context.Context) ([]model.PlacementSource, error)
 	RememberPlacementSource func(context.Context, model.PlacementSource) error
 	Tmux                    Tmux
@@ -258,7 +263,7 @@ func (a *App) itemService() *itemcore.Service {
 func (a *App) workspaceService() *workspacecore.Service {
 	return workspacecore.New(a.Store, a.Git, a.Tmux, a.Preparation.PrepareCheckout, a.ResolveItem, func(runtime *model.AgentRuntime) bool {
 		return a.primaryAgentService().ObserveOwnership(runtime).ProcessAlive
-	}, a.now).WithPlacementProfiles(a.LoadPlacementProfiles).WithPlacementRegistry(a.PlacementRegistry).WithClone(a.cloneOptions()).WithSlotMounts(a.SlotLoginMounts).WithKeepPaths(a.repositoryKeepPaths).WithSlotEnvironment(a.slotEnvironment)
+	}, a.now).WithPlacementProfiles(a.LoadPlacementProfiles).WithPlacementRegistry(a.PlacementRegistry).WithClone(a.cloneOptions()).WithSlotMounts(a.SlotLoginMounts).WithKeepPaths(a.repositoryKeepPaths).WithSlotEnvironment(a.slotEnvironment).WithDiskNote(a.DiskSpace.Note)
 }
 func (a *App) primaryAgentService() *agentcore.Service {
 	service := agentcore.New(a.Store, a.Process, a.Git, a.Tmux, a.ResolveItem, func() (string, error) { return a.NewID() }, a.now, func(ctx context.Context, itemID string) (bool, error) {

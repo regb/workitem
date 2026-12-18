@@ -59,6 +59,16 @@ Cleaning touches only the checkout. What a tool keeps outside it (in the home di
 
 Sandbox, container and VM slots are reused the same way: every driver whose slots persist reuses them, with no profile setting, and a driver that cannot keep a slot makes a new one for each claim. Release keeps the slot, stopped where its driver can, and a later claim takes it warm: what still runs in it is stopped, Wi's files for the previous item (its conversation's copy, runtime files) are removed, and the checkout is cleaned as above. A clone keeps only its Git objects: its refs, configuration and hooks are made afresh, so nothing a previous agent set in Git runs for the next item. A warm slot serves only items of the same repository, placement profile and [named environment](#named-environments) (at the same revision), and a slot made from other driver settings is destroyed rather than reused. Its home directory and caches carry over: reuse is for items you trust alike. See [Placements and slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md#slot-reuse).
 
+Before a claim takes a warm slot, Wi checks that it can still write there: in the slot's root, and in a clone's checkout and Git directory (a worktree's directory and its Git directory). A slot that fails, such as a VM whose filesystem went read-only when the host disk filled up, is destroyed, and the claim gets a new one with a warning that says why.
+
+### How many slots stay warm
+
+Each placement profile keeps at most its **warm limit** of released slots warm for each repository: 4 unless the profile sets another with `--warm-limit N` (0 keeps none). A release beyond it destroys its slot instead of keeping it, with a warning, so warm slots do not stay at the peak of a burst of parallel work. Worktrees count per repository, whichever profile released them. The warm limit never refuses a claim; that is the separate pool limit (`--pool-limit N`), which counts every slot of a profile, claimed or warm, and refuses a claim beyond it.
+
+### When the disk fills up
+
+The daemon watches the free space of the disks holding Wi's data and your home directory, where container and VM drivers keep their disk images. Under 5% free (at most 10 GB), it logs a warning once, `wi daemon doctor` and `wi daemon status` report it, and a claim, release or slot operation that fails says so first: `the host disk is nearly full (3.0 GB free …); …`. A slot operation that fails because a filesystem is full or read-only names the slot and the likely cause, whatever the free space. Free space, then destroy a broken slot with `wi workspace release --destroy`; a warm one is destroyed by the next claim that finds it broken.
+
 ## Placements
 
 A **placement profile** says where an item's checkout and agent run. The built-in `local` profile is the default: a reusable worktree on your machine, with no isolation, as described above. Other profiles select another slot driver:

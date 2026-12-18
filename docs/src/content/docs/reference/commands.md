@@ -182,7 +182,7 @@ The former title, label, and deep metadata commands have been removed; there are
 | `wi workspace setup` | Set the checkout up again: copy repository files and run the setup command |
 | `wi workspace release [--destroy]` | Release the item's checkout claim when safe; `--destroy` commits uncommitted changes to the item's branch, then destroys the slot instead of keeping it warm |
 | `wi workspace commit` | Commit the checkout's changes to the item's branch, or `--amend` its last commit |
-| `wi placement profile list\|add\|put\|remove` | Manage placement profiles, which select where checkouts and agents run |
+| `wi placement profile list\|add\|put\|remove` | Manage placement profiles, which select where checkouts and agents run. `--pool-limit N` refuses a claim beyond N slots of the profile, claimed or warm; `--warm-limit N` (default 4, 0 for none) keeps at most N released slots warm per repository, destroying a slot released beyond it |
 | `wi placement default [PROFILE] --repo NAME` | Read or set a repository's placement profile |
 | `wi placement drivers\|doctor PROFILE` | List slot drivers, check a profile in a throwaway slot |
 | `wi placement collect [--profile NAME [--repo REPO]]` | Destroy orphan slots, keeping warm ones; with `--profile`, destroy that profile's warm slots (of one repository with `--repo`) instead |
@@ -291,7 +291,7 @@ See [Schedule recurring work](../../guides/schedules/).
 
 | Command | Purpose |
 | --- | --- |
-| `wi daemon start\|status\|doctor\|stop` | Diagnose or control the local daemon |
+| `wi daemon start\|status\|doctor\|stop` | Diagnose or control the local daemon; `status` and `doctor` report a nearly full disk holding Wi's data or slot drivers' storage |
 | `wi info [data-root\|socket\|operator-credential\|caller]` | Print the daemon's information, or one value |
 | `wi version` | Print build identity |
 

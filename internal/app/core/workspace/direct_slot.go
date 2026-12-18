@@ -185,7 +185,10 @@ func (s *directSlot) execAt(ctx context.Context, dir string, req ExecRequest) (i
 		request.TTY = req.InheritProcessGroup
 		request.Terminals = req.Terminals
 	}
-	return b.Exec(ctx, p.Handle, request, slotprotocol.Stdio{Stdin: req.Stdin, Stdout: req.Stdout, Stderr: req.Stderr})
+	code, err := b.Exec(ctx, p.Handle, request, slotprotocol.Stdio{Stdin: req.Stdin, Stdout: req.Stdout, Stderr: req.Stderr})
+	// The driver could not start the process: a full or read-only
+	// filesystem in the slot is named as such.
+	return code, slotStorageError(p.SlotID, err)
 }
 
 // sandboxKind is the slot kind of the process sandbox drivers.

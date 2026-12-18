@@ -29,13 +29,20 @@ func TestSystemDescribesTheDaemon(t *testing.T) {
 	}
 	diagnostics := call(t, clients.System.RunDiagnostics, &v1.RunDiagnosticsRequest{}).Diagnostics
 	var checks []string
+	disks := 0
 	for _, diagnostic := range diagnostics {
+		// A disk check reports this host's free space, which the test
+		// does not control.
+		if strings.HasPrefix(diagnostic.Check, "disk ") {
+			disks++
+			continue
+		}
 		if !diagnostic.Ok {
 			t.Errorf("diagnostic %s failed: %s", diagnostic.Check, diagnostic.Detail)
 		}
 		checks = append(checks, diagnostic.Check)
 	}
-	if !slices.Equal(checks, []string{"database", "observations"}) {
+	if !slices.Equal(checks, []string{"database", "observations"}) || disks == 0 {
 		t.Fatalf("diagnostics: %v", diagnostics)
 	}
 	var config map[string]any

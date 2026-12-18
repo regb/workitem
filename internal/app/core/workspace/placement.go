@@ -257,12 +257,13 @@ func (s *Service) ensurePlacement(ctx context.Context, m model.Manifest) (model.
 	var placed slotprotocol.Slot
 	taken := false
 	if p.Reused {
-		placed, taken, err = s.takeWarmSlot(ctx, m, backend, request)
+		var reason string
+		placed, taken, reason, err = s.takeWarmSlot(ctx, m, backend, request)
 		if err != nil {
 			return m, nil, fmt.Errorf("take warm slot %s: %w", p.SlotID, err)
 		}
 		if !taken {
-			warnings = append(warnings, fmt.Sprintf("warm slot %s was not released through its checks; destroyed it and made a fresh slot", p.SlotID))
+			warnings = append(warnings, fmt.Sprintf("warm slot %s %s; destroyed it and made a fresh slot", p.SlotID, reason))
 			// A worktree's driver slot keeps its ID, which the destroy
 			// freed; a clone's fresh slot is named by its claim.
 			if p.CheckoutMode == "clone" {

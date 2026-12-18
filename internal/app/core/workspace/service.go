@@ -62,6 +62,7 @@ type Service struct {
 	slotMounts            SlotMounts
 	keepPaths             KeepPaths
 	slotEnvironment       SlotEnvironment
+	diskNote              DiskNote
 }
 
 // KeepPaths returns the checkout paths a repository keeps when a warm slot

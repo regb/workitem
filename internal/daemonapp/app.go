@@ -4,6 +4,7 @@ package daemonapp
 import (
 	"context"
 	"fmt"
+	"github.com/regb/workitem/internal/diskspace"
 	"os"
 	"strings"
 
@@ -27,6 +28,21 @@ func New(ctx context.Context, server *coordinator.Server, paths xdg.Paths, cfg c
 	return withClient(ctx, server.LocalClient(), paths, cfg, host, self, env, true)
 }
 
+// diskMonitor watches wi's data and state, and the home directory, where
+// slot drivers keep their storage by default (Apple container's and
+// colima's VM disks, Docker Desktop's).
+func diskMonitor(paths xdg.Paths, env map[string]string) *diskspace.Monitor {
+	watched := []string{paths.DataRoot, paths.DataStateRoot}
+	home := env["HOME"]
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	if filepath.IsAbs(home) {
+		watched = append(watched, home)
+	}
+	return &diskspace.Monitor{Paths: watched, Log: os.Stderr}
+}
+
 // Host composes a daemon-owned runtime child against its private host endpoint.
 func Host(ctx context.Context, client *coordinator.Client, paths xdg.Paths, cfg config.Config, host *plugin.Host, self string, env map[string]string) (*app.App, error) {
 	return withClient(ctx, client, paths, cfg, host, self, env, false)
@@ -40,6 +56,7 @@ func withClient(ctx context.Context, local *coordinator.Client, paths xdg.Paths,
 	a.Plugins, a.Tmux, a.SelfPath, a.Environment = host, tmux.New("tmux"), self, env
 	a.AgentRuntimeStateRoot, a.AgentRuntimeSocketRoot = paths.DataStateRoot, paths.DataRuntimeRoot
 	a.DataRoot = paths.DataRoot
+	a.DiskSpace = diskMonitor(paths, env)
 	a.Secrets = secrets.New(paths.DataRoot)
 	// The daemon names its socket; a runtime host is told it, or finds it
 	// where the daemon puts it by default.

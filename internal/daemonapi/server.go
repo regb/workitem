@@ -108,6 +108,8 @@ func New(ctx context.Context, core *coordinator.Server, a *app.App, cfg config.C
 	go s.blockerLoop()
 	s.callbacks.Add(1)
 	go s.heldNoticeLoop()
+	s.callbacks.Add(1)
+	go s.diskLoop()
 	a.ReviewRecords = core
 	a.TokenUsage = core
 	a.SlotNotice = s.slotNotice

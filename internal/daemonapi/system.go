@@ -38,6 +38,9 @@ func (s *Server) GetHealth(ctx context.Context, req *connect.Request[v1.GetHealt
 	if err != nil {
 		out.Problems = []string{err.Error()}
 	}
+	if disk := s.diskProblems(); len(disk) > 0 {
+		out.Healthy, out.Problems = false, append(out.Problems, disk...)
+	}
 	return response(out, nil)
 }
 func (s *Server) RunDiagnostics(ctx context.Context, req *connect.Request[v1.RunDiagnosticsRequest]) (*connect.Response[v1.RunDiagnosticsResponse], error) {
@@ -53,6 +56,7 @@ func (s *Server) RunDiagnostics(ctx context.Context, req *connect.Request[v1.Run
 	}
 	out.Diagnostics = append(out.Diagnostics, s.secretDiagnostics(ctx)...)
 	out.Diagnostics = append(out.Diagnostics, s.loginDiagnostics(ctx)...)
+	out.Diagnostics = append(out.Diagnostics, s.diskDiagnostics()...)
 	return response(out, nil)
 }
 func (s *Server) GetConfig(ctx context.Context, req *connect.Request[v1.GetConfigRequest]) (*connect.Response[v1.GetConfigResponse], error) {

@@ -16,7 +16,12 @@ import (
 
 func placementProfileAPI(p model.PlacementProfile) *v1.PlacementProfile {
 	config, _ := structpb.NewStruct(p.Config)
-	return &v1.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, Config: config, PassEnvironment: p.PassEnvironment, Environment: p.Environment, EnvironmentSecrets: p.EnvironmentSecrets, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, PoolLimit: uint32(p.PoolLimit)}
+	out := &v1.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, Config: config, PassEnvironment: p.PassEnvironment, Environment: p.Environment, EnvironmentSecrets: p.EnvironmentSecrets, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, PoolLimit: uint32(p.PoolLimit)}
+	if p.WarmLimit != nil {
+		limit := uint32(*p.WarmLimit)
+		out.WarmLimit = &limit
+	}
+	return out
 }
 func (s *Server) visiblePlacementProfiles(ctx context.Context, record model.PlacementProfiles) []*v1.PlacementProfile {
 	out := []*v1.PlacementProfile{}
@@ -40,7 +45,14 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 	if p.PoolLimit > model.MaxPoolLimit {
 		return nil, invalid(fmt.Sprintf("pool limit must be between 0 (no limit) and %d", model.MaxPoolLimit))
 	}
+	if p.WarmLimit != nil && *p.WarmLimit > model.MaxPoolLimit {
+		return nil, invalid(fmt.Sprintf("warm limit must be between 0 (keep none warm) and %d", model.MaxPoolLimit))
+	}
 	value := model.PlacementProfile{Name: p.Name, Driver: p.Driver, Label: p.Label, PassEnvironment: p.PassEnvironment, Environment: p.Environment, EnvironmentSecrets: p.EnvironmentSecrets, CheckoutMode: p.CheckoutMode, Isolation: p.Isolation, PoolLimit: int(p.PoolLimit)}
+	if p.WarmLimit != nil {
+		limit := int(*p.WarmLimit)
+		value.WarmLimit = &limit
+	}
 	if value.CheckoutMode == "" {
 		value.CheckoutMode = "worktree"
 	}

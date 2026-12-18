@@ -272,6 +272,51 @@ slot only if it holds that marker; a slot left by a forced close or a crash
 is destroyed instead, and the claim gets a fresh one with a warning. A slot
 that cannot be parked at release is destroyed.
 
+Before anything else, a claim checks that the warm slot can still be
+written where wi writes: it makes and removes a directory of a name of its
+own (`.wi-probe-CLAIM`) in the slot's root and, for a clone, in its checkout
+and Git directory; a worktree is checked in its directory and its Git
+administrative directory. `mkdir` follows no link the previous item may have
+left, and nothing the previous item wrote is trusted. A slot that fails (its
+filesystem read-only or full, a checkout replaced by a file or a link), or
+whose driver cannot run the check, is destroyed, and the claim gets a new
+slot with a warning that says why, for example `warm slot wi-01ab… had a
+read-only filesystem (…); destroyed it and made a fresh slot`. This is how a
+VM whose disk image is a sparse file on the host recovers from a host disk
+that filled up: ext4 aborts its journal and remounts itself read-only, and
+the slot is unusable until destroyed. A worktree with changes to tracked
+files is someone's work: it is left with a warning rather than destroyed.
+
+### Warm limit
+
+A burst of parallel work leaves as many warm slots as it held, each a VM
+disk of several gigabytes for a container or VM driver. A profile's warm
+limit (`warm_limit`, `--warm-limit N`) bounds that: at most N released slots
+of the profile stay warm for each repository. A release finds the slots
+already warm (unclaimed slots of the profile and repository its driver
+lists, or the repository's unclaimed worktrees) and, at the limit, destroys
+its slot rather than parking it, with a warning; below it, the slot is kept
+as before. Releases of one profile and repository decide one at a time, so
+parallel releases do not overshoot.
+
+- Unset, the limit is 4, the built-in `local` profile's included: a few
+  items started one after another stay warm, and a VM profile's idle slots
+  stay under about 16 GB per repository. It is per repository because a
+  warm slot serves only its repository's claims: a per-profile cap would let
+  one busy repository evict another's slots.
+- 0 keeps no slot warm: every release destroys its slot.
+- Worktrees are shared by every worktree profile of a repository: they count
+  per repository, whichever profile released them, under the releasing
+  profile's limit. A shared worktree's driver slot follows its worktree.
+- The limit never refuses a claim, and slots already warm beyond a lowered
+  limit stay until collected or taken; `wi placement collect --profile`
+  destroys them at once.
+
+The warm limit is distinct from the pool limit below: the pool limit counts
+every slot of the profile (claimed and warm, across repositories) and
+refuses a claim beyond it; the warm limit counts only released slots, per
+repository, and decides at release.
+
 Which warm slot a claim may take, its pool, is decided by labels the slot
 was created with (`wi.profile`, `wi.settings`, `wi.environment`, `wi.pool`,
 with `wi.repository`):
@@ -711,7 +756,33 @@ to stop using a driver.
 A profile's `pool_limit` (`--pool-limit N`) bounds the slots it keeps at
 once, running and stopped, across repositories. A claim beyond it is refused
 until another item's slot is released; 0, the default, sets no limit. The
-built-in host profile takes none.
+built-in host profile takes none. Its `warm_limit` (`--warm-limit N`, default
+4) bounds only the released slots kept warm per repository, and never refuses
+a claim; see [Warm limit](#warm-limit).
+
+### A full host disk
+
+The daemon watches the free space of the filesystems holding wi's data and
+state directories and the home directory, where slot drivers keep their
+storage by default (Apple container's and colima's VM disks, Docker
+Desktop's). A filesystem is nearly full under 5% of its size free, but never
+more than 10 GB: 5 GB on a 100 GB disk, 10 GB on a large one. It checks
+every minute and whenever a claim, release or slot operation fails, and
+logs once when a filesystem becomes nearly full and once when it recovers.
+
+While one is nearly full:
+
+- `wi daemon doctor` reports a failed `disk PATH` check, and `wi daemon
+  status` (`GetHealth`) reports the daemon unhealthy with the problem;
+- a claim, release or slot operation that fails says so first: `the host
+  disk is nearly full (3.0 GB free of 460 GB on the filesystem of …); …`.
+
+Whatever the free space, a slot operation that fails because a filesystem
+is full (`ENOSPC`, "no space left on device") or read-only (`EROFS`,
+"read-only file system") is reported naming the slot and the likely cause:
+a VM's or container's filesystem goes read-only after write errors, so free
+space on the host, then destroy the slot (`wi workspace release --destroy`);
+the next claim of a warm slot so broken destroys it on its own.
 
 A profile that unclaimed open items name cannot be removed; the refusal names
 them. Claimed items keep their pinned settings, and closed items do not hold

@@ -51,6 +51,12 @@ message PlacementProfile {
   // value is never in a profile, a claim or a response. Starting an agent
   // whose mapping names a secret not set fails with FAILED_PRECONDITION.
   map<string, string> environment_secrets = 11;
+  // warm_limit is the most released slots the profile keeps warm for each
+  // repository; unset keeps the default (4), 0 keeps none. A release beyond
+  // it destroys its slot rather than keep it warm. Unlike pool_limit it
+  // never refuses a claim. Worktrees count per repository, whichever
+  // profile released them, under the releasing profile's limit.
+  optional uint32 warm_limit = 12;
 }
 message Placement {
   string profile = 1;
