@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -160,5 +161,49 @@ func TestTmuxInterruptSendsSingleEscapeAndPreservesDrafts(t *testing.T) {
 	tmux.meta = "%99|1|0|0|0"
 	if err := input.Interrupt(context.Background()); err == nil {
 		t.Fatal("interrupted replacement pane")
+	}
+}
+
+// An abort whose Escape never reached Claude, as when its editor is not
+// visible, is not left awaiting confirmation: a later abort is tried, not
+// refused as already pending.
+func TestUndeliveredAbortDoesNotBlockLaterAborts(t *testing.T) {
+	s, input, events := testControls()
+	ctx := context.Background()
+	s.hook("SessionStart", "")
+	s.hook("PreToolUse", "")
+	input.err = beforeInputError{editorNotVisible{}}
+	first := control("abort-1", protocol.CommandAbort, "")
+	err := s.accept(ctx, first)
+	if err == nil || !strings.Contains(err.Error(), "not delivered") {
+		t.Fatalf("err = %v, want the abort reported undelivered", err)
+	}
+	if s.aborting != nil {
+		t.Fatal("an undelivered abort was left awaiting confirmation")
+	}
+	if last := (*events)[len(*events)-1]; last.Type != protocol.EventCommandRejected || last.CommandID != first.ID {
+		t.Fatal(last)
+	}
+	if phase, reason := s.deliveryFacts(first); phase != "not_sent" || reason != "editor_not_visible" {
+		t.Fatalf("facts = %s/%s", phase, reason)
+	}
+	input.err = nil
+	second := control("abort-2", protocol.CommandAbort, "")
+	if err := s.accept(ctx, second); err != nil {
+		t.Fatalf("a later abort was refused: %v", err)
+	}
+	if input.interrupts != 2 || s.aborting == nil {
+		t.Fatalf("interrupts=%d aborting=%v", input.interrupts, s.aborting)
+	}
+}
+
+// The terminal input reports an interrupt it refused before sending any key
+// as such, so the controls do not await its confirmation.
+func TestTmuxInterruptRefusedBeforeInput(t *testing.T) {
+	tmux := newFakeTmux(t, "a dialog, no editor")
+	err := tmux.input().Interrupt(context.Background())
+	var untouched beforeInputError
+	if !errors.As(err, &untouched) || failureCode(err) != "editor_not_visible" || tmux.count("send-keys") != 0 {
+		t.Fatalf("err = %v, calls %v", err, tmux.calls)
 	}
 }

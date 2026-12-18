@@ -2,6 +2,7 @@ package primaryagent
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -205,5 +206,112 @@ func TestStopForceFallsBackToTerminateGroupWhenSocketUnavailable(t *testing.T) {
 	}
 	if len(result.Warnings) != 1 || !strings.Contains(result.Warnings[0], "control socket unavailable") {
 		t.Fatalf("warnings=%+v", result.Warnings)
+	}
+}
+
+// stuckAbortRuntime serves a verified runtime's control socket that refuses
+// every abort as Claude's terminal driver does when it cannot confirm one,
+// and answers shutdown with shutdownErr.
+func stuckAbortRuntime(t *testing.T, runtime *model.AgentRuntime, shutdownErr error) (*Service, *identityProcess, <-chan string) {
+	t.Helper()
+	root := testutil.ShortTempDir(t)
+	st := &runtimeStore{itemDir: root, runtime: runtime}
+	p := &identityProcess{info: model.ProcessInfo{PID: 4242, PGRP: 4242, StartTime: 4242, State: "S"}}
+	resolve := func(context.Context, contract.ResolveOptions) (model.Manifest, error) {
+		return model.Manifest{ID: "item-1"}, nil
+	}
+	now := time.Now().UTC()
+	s := New(st, p, nil, nil, resolve, nil, func() time.Time { return now }, nil)
+	s.RuntimeSocketRoot = root
+	server, err := agent.ListenControlSocket(s.ControlSocketPath("item-1", runtime))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { server.Close() })
+	seen := make(chan string, 8)
+	aborts := 0
+	go func() {
+		for request := range server.Requests() {
+			seen <- request.Command.Type
+			switch request.Command.Type {
+			case agent.CommandAbort:
+				aborts++
+				if aborts == 1 {
+					request.Respond(errors.New("queued work cancelled; abort not confirmed: Claude prompt editor is not visible"))
+				} else {
+					request.Respond(errors.New("Claude abort is already awaiting confirmation"))
+				}
+			case agent.CommandShutdown:
+				if !request.Command.RequireIdle {
+					request.Respond(shutdownErr)
+				} else {
+					request.Respond(errors.New("Claude is busy; shutdown requires idle state"))
+				}
+			default:
+				request.Respond(errors.New("unexpected command"))
+			}
+		}
+	}()
+	return s, p, seen
+}
+
+func verifiedTUIRuntime() *model.AgentRuntime {
+	return &model.AgentRuntime{ID: "runtime-1", WorkItemID: "item-1", Mode: string(agent.ModeTUI), HostPID: 4242, HostProcessGroup: 4242, HostStartTime: 4242, Capabilities: model.RuntimeCapabilities{Cancel: true, IdleGuard: true}}
+}
+
+// A forced stop goes on to shut the runtime down when its abort cannot be
+// confirmed, and again while that abort still awaits confirmation.
+func TestForcedStopShutsDownPastAnUnconfirmedAbort(t *testing.T) {
+	s, p, seen := stuckAbortRuntime(t, verifiedTUIRuntime(), nil)
+	for attempt, want := range []string{"abort not confirmed", "already awaiting confirmation"} {
+		result, err := s.Stop(context.Background(), contract.ResolveOptions{}, true)
+		if err != nil || !result.Changed || p.terminated {
+			t.Fatalf("attempt %d: result=%+v terminated=%v err=%v", attempt, result, p.terminated, err)
+		}
+		if got := []string{<-seen, <-seen}; got[0] != agent.CommandAbort || got[1] != agent.CommandShutdown {
+			t.Fatalf("attempt %d: commands %v, want abort then shutdown", attempt, got)
+		}
+		if !strings.Contains(strings.Join(result.Warnings, "\n"), want) {
+			t.Fatalf("attempt %d: warnings=%+v, want the abort's failure reported", attempt, result.Warnings)
+		}
+	}
+}
+
+// When the driver refuses the shutdown too, a forced stop ends the verified
+// process group. A relayed runtime is ended the same way: its host process
+// owns the slot agent's session, whose end stops the slot's processes.
+func TestForcedStopTerminatesWhenShutdownIsRefused(t *testing.T) {
+	for _, relayed := range []bool{false, true} {
+		runtime := verifiedTUIRuntime()
+		if relayed {
+			runtime.Placement = "box"
+			runtime.Executor = "apple"
+		}
+		s, p, _ := stuckAbortRuntime(t, runtime, errors.New("Claude is stopping"))
+		result, err := s.Stop(context.Background(), contract.ResolveOptions{}, true)
+		if err != nil || !result.Changed || !p.terminated {
+			t.Fatalf("relayed=%v: result=%+v terminated=%v err=%v", relayed, result, p.terminated, err)
+		}
+		if !strings.Contains(strings.Join(result.Warnings, "\n"), "terminated verified agent runtime process group") {
+			t.Fatalf("relayed=%v: warnings=%+v", relayed, result.Warnings)
+		}
+	}
+}
+
+// Without force, a busy agent's stop is still refused, and nothing is
+// aborted or terminated.
+func TestUnforcedStopStillRefusesABusyAgent(t *testing.T) {
+	s, p, seen := stuckAbortRuntime(t, verifiedTUIRuntime(), nil)
+	s.busy = func(context.Context, string) (bool, error) { return true, nil }
+	if _, err := s.Stop(context.Background(), contract.ResolveOptions{}, false); !errors.Is(err, ErrBusy) {
+		t.Fatalf("err=%v, want busy", err)
+	}
+	select {
+	case command := <-seen:
+		t.Fatalf("sent %s to a busy agent", command)
+	default:
+	}
+	if p.terminated {
+		t.Fatal("terminated a busy agent without force")
 	}
 }

@@ -86,19 +86,27 @@ func (s *Service) Stop(ctx context.Context, opts contract.ResolveOptions, force 
 		}
 	}
 	now := s.now()
+	// A forced stop ends the runtime whatever its abort does: an abort the
+	// driver cannot deliver or confirm, or one already awaiting confirmation,
+	// is reported and the shutdown goes on; a shutdown the driver refuses
+	// ends the verified process group.
 	if force && runtime.Capabilities.Cancel {
 		abort := agent.ControlCommand{ID: fmt.Sprintf("abort-%d", now.UnixNano()), Type: agent.CommandAbort, Actor: "operator", CreatedAt: now}
 		if err := s.SubmitControl(ctx, m.ID, *runtime, abort); err != nil {
-			if errors.Is(err, agent.ErrControlSocketUnavailable) && ownership.IdentityVerified {
-				return s.terminateRuntimeGroup(ctx, m.ID, runtime, result, "control socket unavailable; terminated verified agent runtime process group")
+			if errors.Is(err, agent.ErrControlSocketUnavailable) {
+				return s.forceTerminate(ctx, m.ID, runtime, result, ownership, "control socket unavailable", err)
 			}
-			return result, err
+			result.Warnings = append(result.Warnings, "abort before stopping failed: "+err.Error())
 		}
 	}
 	shutdown := agent.ControlCommand{ID: fmt.Sprintf("shutdown-%d", now.UnixNano()), Type: agent.CommandShutdown, Actor: "operator", CreatedAt: now, RequireIdle: !force && runtime.Capabilities.IdleGuard}
 	if err := s.SubmitControl(ctx, m.ID, *runtime, shutdown); err != nil {
-		if force && errors.Is(err, agent.ErrControlSocketUnavailable) && ownership.IdentityVerified {
-			return s.terminateRuntimeGroup(ctx, m.ID, runtime, result, "control socket unavailable; terminated verified agent runtime process group")
+		if force {
+			reason := "driver refused shutdown"
+			if errors.Is(err, agent.ErrControlSocketUnavailable) {
+				reason = "control socket unavailable"
+			}
+			return s.forceTerminate(ctx, m.ID, runtime, result, ownership, reason, err)
 		}
 		return result, err
 	}
@@ -135,6 +143,19 @@ func (s *Service) TerminateVerified(ctx context.Context, itemID string, runtime 
 	}
 	if !ownership.IdentityVerified {
 		return result, fmt.Errorf("refusing to signal agent runtime %s because its process identity cannot be verified", runtime.ID)
+	}
+	return s.terminateRuntimeGroup(ctx, itemID, runtime, result, warning)
+}
+
+// forceTerminate ends a runtime whose control failed during a forced stop,
+// when its process identity is verified; otherwise it reports the failure.
+func (s *Service) forceTerminate(ctx context.Context, itemID string, runtime *model.AgentRuntime, result StopResult, ownership OwnershipStatus, reason string, cause error) (StopResult, error) {
+	if !ownership.IdentityVerified {
+		return result, cause
+	}
+	warning := reason + "; terminated verified agent runtime process group"
+	if reason != "control socket unavailable" {
+		warning = reason + " (" + cause.Error() + "); terminated verified agent runtime process group"
 	}
 	return s.terminateRuntimeGroup(ctx, itemID, runtime, result, warning)
 }

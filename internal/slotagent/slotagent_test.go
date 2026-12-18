@@ -270,3 +270,33 @@ func TestCopyInSkipsWhatTheSlotHas(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A relayed runtime's host process owns the slot agent's session: when a
+// forced stop terminates that process, the session ends, and the processes
+// it started in the slot are stopped with it.
+func TestEndingTheSessionStopsTheSlotsProcesses(t *testing.T) {
+	hostR, slotW := io.Pipe()
+	slotR, hostW := io.Pipe()
+	session := slotchannel.New(slotR, slotW, slotW, false)
+	served := make(chan error, 1)
+	go func() { served <- Serve(context.Background(), session) }()
+	client := NewClient(hostR, hostW, hostW)
+	marker := filepath.Join(t.TempDir(), "survived")
+	go func() {
+		_, _ = client.Exec(context.Background(), ExecRequest{Argv: []string{"sh", "-c", `(sleep 30; touch ` + marker + `) & echo started; wait`}}, nil, io.Discard, io.Discard)
+	}()
+	time.Sleep(300 * time.Millisecond)
+	// The host side goes away without a word, as a terminated process does.
+	_ = hostW.Close()
+	_ = hostR.Close()
+	select {
+	case <-served:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the slot agent did not stop with its session")
+	}
+	time.Sleep(200 * time.Millisecond)
+	out, _ := exec.Command("pgrep", "-f", "sleep 30; touch "+marker).Output()
+	if strings.TrimSpace(string(out)) != "" {
+		t.Fatalf("the slot's processes survived their session: %s", out)
+	}
+}

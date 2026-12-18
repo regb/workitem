@@ -120,6 +120,8 @@ wi workspace status ITEM
 
 `wi agent status` shows whether the agent runs and how many clients are attached to its terminal. Review and commit, stash, or otherwise resolve worktree changes with Git. Shelve and close stop an idle agent themselves. `close --force` may abort a busy agent's turn, but it does not discard a dirty checkout; `close --commit-changes` commits the changes to the item's branch instead. Stopping an agent with attached terminal clients needs `--confirm-attached-terminal`.
 
+A forced stop (`wi agent runtime stop --force`, `close --force`, `shelve --force`) ends the agent even when its abort cannot be confirmed, as when Claude's terminal shows no prompt editor or an earlier abort still awaits confirmation: it reports the abort's failure as a warning and shuts the agent down, and when the driver refuses the shutdown, or the agent does not exit after accepting it, wi terminates the agent's verified process group. For an agent relayed into a container or VM slot, that ends the slot agent's session, which stops the agent's processes in the slot.
+
 `wi state set closed` is not a cleanup shortcut: the daemon refuses it while the item still holds a checkout or a running agent.
 
 ## Merge refuses the source checkout

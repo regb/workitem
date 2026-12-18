@@ -181,7 +181,8 @@ func (t *tmuxInput) Interrupt(ctx context.Context) error {
 		return fmt.Errorf("Claude interrupt binding is unavailable")
 	}
 	if err := t.verify(ctx, true); err != nil {
-		return err
+		// Nothing was typed: the abort failed, it is not pending.
+		return beforeInputError{err}
 	}
 	if err := t.sendKeys(ctx, keys); err != nil {
 		return inputFailure("abort_uncertain", fmt.Errorf("Claude abort delivery uncertain; do not resend: %w", err))

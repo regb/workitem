@@ -260,3 +260,76 @@ func TestHeadlessOnlyArchiveDoesNotInspectTmux(t *testing.T) {
 		t.Fatalf("archive %+v %v", result, err)
 	}
 }
+
+// A forced close ends an agent whose abort is stuck awaiting confirmation
+// and whose process outlives the shutdown it accepted: it terminates the
+// verified process group and closes the item, in either runtime mode.
+func TestForcedCloseEndsAnAgentWithAStuckAbort(t *testing.T) {
+	for index, mode := range []agent.Mode{agent.ModeTUI, agent.ModeHeadless} {
+		t.Run(string(mode), func(t *testing.T) {
+			st := store.New(testutil.ShortTempDir(t))
+			proc := &fakeProcess{alive: map[int]bool{4321: true}}
+			application := newTestApp(st, newFakeGit(t))
+			application.Process = proc
+			application.Clock = fixedClock{testutil.Time()}
+			application.ArchiveRuntimeStopTimeout = 50 * time.Millisecond
+			itemID := testutil.ID(t, byte(180+index))
+			application.NewID = func() (string, error) { return itemID, nil }
+			created := createItem(t, application, app.NewWorkItemOptions{Title: "Stuck abort"})
+			_, server := liveRuntime(t, st, model.AgentRuntime{ID: "runtime-stuck", WorkItemID: itemID, Mode: string(mode), Capabilities: model.RuntimeCapabilities{Cancel: true, IdleGuard: true}})
+			go func() {
+				for request := range server.Requests() {
+					switch {
+					case request.Command.Type == agent.CommandAbort:
+						request.Respond(fmt.Errorf("Claude abort is already awaiting confirmation"))
+					case request.Command.Type == agent.CommandShutdown && !request.Command.RequireIdle:
+						// Accepted, but the process never exits on its own.
+						request.Respond(nil)
+					default:
+						request.Respond(fmt.Errorf("unexpected command: %+v", request.Command))
+					}
+				}
+			}()
+			closed, err := application.Close(context.Background(), app.ResolveOptions{Selector: created.ID}, app.CloseOptions{Resolution: model.ResolutionAbandoned, Force: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if closed.State != model.StateClosed || proc.Alive(4321) {
+				t.Fatalf("closed = %+v, alive = %v", closed, proc.Alive(4321))
+			}
+			warnings := strings.Join(closed.Warnings, "\n")
+			if !strings.Contains(warnings, "already awaiting confirmation") || !strings.Contains(warnings, "terminated verified agent runtime process group") {
+				t.Fatalf("warnings = %v", closed.Warnings)
+			}
+		})
+	}
+}
+
+// Without force, closing a busy agent is still refused.
+func TestUnforcedCloseRefusesABusyAgent(t *testing.T) {
+	st := store.New(testutil.ShortTempDir(t))
+	proc := &fakeProcess{alive: map[int]bool{4321: true}}
+	application := newTestApp(st, newFakeGit(t))
+	application.Process = proc
+	application.Clock = fixedClock{testutil.Time()}
+	application.ArchiveRuntimeStopTimeout = 50 * time.Millisecond
+	itemID := testutil.ID(t, 190)
+	application.NewID = func() (string, error) { return itemID, nil }
+	created := createItem(t, application, app.NewWorkItemOptions{Title: "Busy"})
+	_, server := liveRuntime(t, st, model.AgentRuntime{ID: "runtime-busy", WorkItemID: itemID, Mode: string(agent.ModeTUI), Capabilities: model.RuntimeCapabilities{Cancel: true, IdleGuard: true}})
+	go func() {
+		for request := range server.Requests() {
+			if request.Command.Type == agent.CommandShutdown && request.Command.RequireIdle {
+				request.Respond(fmt.Errorf("Claude is busy; shutdown requires idle state"))
+				continue
+			}
+			request.Respond(fmt.Errorf("unexpected command: %+v", request.Command))
+		}
+	}()
+	if _, err := application.Close(context.Background(), app.ResolveOptions{Selector: created.ID}, app.CloseOptions{Resolution: model.ResolutionAbandoned}); err == nil {
+		t.Fatal("closed a busy agent without force")
+	}
+	if !proc.Alive(4321) {
+		t.Fatal("terminated a busy agent without force")
+	}
+}

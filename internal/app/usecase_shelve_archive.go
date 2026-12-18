@@ -251,11 +251,24 @@ func (a *App) stopRuntimeForArchive(ctx context.Context, m model.Manifest, opts 
 		timeout = 10 * time.Second
 	}
 	deadline := time.Now().Add(timeout)
+	terminated := false
 	for a.primaryAgentService().ObserveOwnership(runtime).ProcessAlive {
 		if err := ctx.Err(); err != nil {
 			return warnings, err
 		}
 		if !time.Now().Before(deadline) {
+			// A forced stop does not wait on a runtime that accepted its
+			// shutdown and hangs: it ends the verified process group once.
+			if force && !terminated {
+				terminated = true
+				ended, err := a.primaryAgentService().TerminateVerified(ctx, m.ID, runtime, "agent runtime did not exit after shutdown; terminated verified agent runtime process group")
+				warnings = append(warnings, ended.Warnings...)
+				if err != nil {
+					return warnings, fmt.Errorf("stop agent runtime: %w", err)
+				}
+				deadline = time.Now().Add(timeout)
+				continue
+			}
 			return warnings, fmt.Errorf("agent runtime %s did not exit within %s; the item was not changed", runtime.ID, timeout)
 		}
 		timer := time.NewTimer(50 * time.Millisecond)

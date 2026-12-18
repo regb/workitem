@@ -191,6 +191,16 @@ func (s *tuiControls) abort(ctx context.Context, c protocol.ControlCommand) erro
 	}
 	s.aborting = d
 	if err := s.input.Interrupt(ctx); err != nil {
+		var untouched beforeInputError
+		if errors.As(err, &untouched) {
+			// No key reached Claude: nothing awaits confirmation, and a
+			// later abort (or a shutdown) is not held behind this one.
+			s.aborting = nil
+			d.err = fmt.Errorf("queued work cancelled; abort not delivered: %w", err)
+			d.phase = "failed"
+			s.emit(protocol.EventCommandRejected, c, true)
+			return d.err
+		}
 		d.err = fmt.Errorf("queued work cancelled; abort not confirmed: %w", err)
 		d.reasonCode = "abort_uncertain"
 		d.phase = "uncertain"
