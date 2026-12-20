@@ -16,6 +16,11 @@ type AttentionActivity struct {
 	LastRequestedAt *time.Time `json:"last_requested_at,omitempty"`
 	LastCompletedAt *time.Time `json:"last_completed_at,omitempty"`
 	LastDeferredAt  *time.Time `json:"last_deferred_at,omitempty"`
+	// In the durable projection, LastRequestedAt is the timestamp of the
+	// native prompt identified by LastNativePromptID. API handoffs use the
+	// receipt's creation time, independent of when the driver saves the prompt.
+	LastNativePromptID string     `json:"last_native_prompt_id,omitempty"`
+	LastAPIPromptAt    *time.Time `json:"last_api_prompt_at,omitempty"`
 	// Read markers are operator intent recorded through attention events. An
 	// unread mark keeps a response actionable even after it was opened.
 	LastReadAt   *time.Time `json:"last_read_at,omitempty"`

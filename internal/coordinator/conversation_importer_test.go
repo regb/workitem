@@ -92,6 +92,7 @@ var testConversationDecoders = ConversationDecoders{"pi": {Decode: func(_ contex
 func testConversationLineDecoder(_ model.Conversation, line uint64, raw []byte) (ConversationEventFact, bool) {
 	var value struct {
 		Type      string `json:"type"`
+		ID        string `json:"id"`
 		Timestamp string `json:"timestamp"`
 		Message   struct {
 			Role       string `json:"role"`
@@ -104,7 +105,7 @@ func testConversationLineDecoder(_ model.Conversation, line uint64, raw []byte) 
 	if json.Unmarshal(raw, &value) != nil {
 		return ConversationEventFact{}, false
 	}
-	fact := ConversationEventFact{Line: line, Type: value.Type, Role: value.Message.Role, StopReason: value.Message.StopReason}
+	fact := ConversationEventFact{Line: line, Type: value.Type, Role: value.Message.Role, NativeID: value.ID, StopReason: value.Message.StopReason}
 	fact.Timestamp, _ = time.Parse(time.RFC3339Nano, value.Timestamp)
 	for _, block := range value.Message.Content {
 		fact.ContentTypes = append(fact.ContentTypes, block.Type)

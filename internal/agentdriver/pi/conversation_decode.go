@@ -11,6 +11,7 @@ import (
 
 type conversationLine struct {
 	Type       string `json:"type"`
+	ID         string `json:"id"`
 	Timestamp  string `json:"timestamp"`
 	StopReason string `json:"stopReason"`
 	Message    struct {
@@ -33,6 +34,9 @@ func SummarizeConversationFact(line uint64, raw []byte) (driverprotocol.Conversa
 		return driverprotocol.ConversationFact{}, false
 	}
 	fact := driverprotocol.ConversationFact{Line: line, Type: compactMetadata(value.Type, 128), Role: compactMetadata(value.Message.Role, 32), StopReason: compactStopReason(firstNonEmpty(value.Message.StopReason, value.StopReason))}
+	if fact.Role == "user" {
+		fact.NativeID = value.ID
+	}
 	if value.Timestamp != "" {
 		fact.Timestamp, _ = time.Parse(time.RFC3339Nano, value.Timestamp)
 	}

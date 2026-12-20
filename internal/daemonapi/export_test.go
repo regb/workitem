@@ -147,6 +147,8 @@ func (s *Server) SetLastActivity(when time.Time) { s.usage.lastActivity.Store(wh
 func (s *Server) MaybeCheckUsage(now time.Time)       { s.maybeCheckUsage(now) }
 func (s *Server) UsageSnapshot() *v1.GetUsageResponse { return s.usageSnapshot() }
 
+func (s *Server) RunBlockers(now time.Time) { s.runBlockers(now) }
+
 // UsageRetryAt is when a usage blocker set at now is first retried.
 var UsageRetryAt = usageRetryAt
 

@@ -4,9 +4,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/regb/workitem/internal/apperr"
-	bolt "go.etcd.io/bbolt"
 	"time"
+
+	"github.com/regb/workitem/internal/apperr"
+	"github.com/regb/workitem/internal/model"
+	bolt "go.etcd.io/bbolt"
 )
 
 const apiMessagesProjection = "api_message_receipts"
@@ -32,6 +34,8 @@ type APIMessageReceipt struct {
 	// AwaitsReply says the sender waits for the reply, so it needs no
 	// notice of the turn's end.
 	AwaitsReply bool `json:"awaits_reply,omitempty"`
+	// A blocker follow-up does not supersede other follow-ups.
+	BlockerFollowUp bool `json:"blocker_follow_up,omitempty"`
 }
 
 func apiMessageKey(itemID, messageID string) string {
@@ -61,6 +65,7 @@ func (d *Database) RecordAPIMessage(value APIMessageReceipt) error {
 			if old.Delivered {
 				return nil
 			}
+			value.CreatedAt, value.BlockerFollowUp = old.CreatedAt, old.BlockerFollowUp
 			value.Accepted = value.Accepted || old.Accepted
 			if value.Marker == "" {
 				value.Sender, value.Marker = old.Sender, old.Marker
@@ -70,7 +75,22 @@ func (d *Database) RecordAPIMessage(value APIMessageReceipt) error {
 		if err != nil {
 			return err
 		}
-		return bucket.Put(key, data)
+		if err := bucket.Put(key, data); err != nil {
+			return err
+		}
+		if (!value.Accepted && !value.Delivered) || value.BlockerFollowUp || !model.ValidID(value.ItemID) {
+			return nil
+		}
+		activity, _, err := readAttentionActivityTx(tx, value.ItemID)
+		if err != nil {
+			return err
+		}
+		at := value.CreatedAt.UTC()
+		if activity.LastAPIPromptAt != nil && !at.After(*activity.LastAPIPromptAt) {
+			return nil
+		}
+		activity.LastAPIPromptAt = &at
+		return putAttentionActivityTx(tx, activity)
 	})
 }
 func (d *Database) ForgetAPIMessage(itemID, messageID string) error {

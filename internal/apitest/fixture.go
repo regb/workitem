@@ -83,8 +83,11 @@ func New(t testing.TB, opts ...Option) *Fixture {
 		opt(&o)
 	}
 	root := testutil.ShortTempDir(t)
-	f := &Fixture{Root: root, Env: testutil.IsolatedEnvironment(os.Environ(), root)}
-	for _, part := range []string{"home", "data", "config/wi", "cache", "state", "run", "pi", "tmux"} {
+	// Keep Unix socket paths short even when both temporary directory
+	// names have their maximum length. This root is already private.
+	envList := append(testutil.IsolatedEnvironment(os.Environ(), root), "XDG_RUNTIME_DIR="+root)
+	f := &Fixture{Root: root, Env: envList}
+	for _, part := range []string{"home", "data", "config/wi", "cache", "state", "pi", "tmux"} {
 		if err := os.MkdirAll(filepath.Join(root, part), 0700); err != nil {
 			t.Fatal(err)
 		}

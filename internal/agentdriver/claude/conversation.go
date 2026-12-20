@@ -211,6 +211,7 @@ func fork(source, target, cwd string) error {
 }
 func summarize(line uint64, data []byte) (protocol.ConversationFact, bool) {
 	var record struct {
+		ID                  string          `json:"uuid"`
 		Type                string          `json:"type"`
 		Timestamp           time.Time       `json:"timestamp"`
 		Sidechain           bool            `json:"isSidechain"`
@@ -256,6 +257,7 @@ func summarize(line uint64, data []byte) (protocol.ConversationFact, bool) {
 	}
 	fact := protocol.ConversationFact{Line: line, Type: "message", Role: record.Type, Timestamp: record.Timestamp, StopReason: record.Message.Stop, Failed: record.APIError}
 	if record.Type == "user" {
+		fact.NativeID = record.ID
 		fact.BackgroundStarted, fact.BackgroundEnded = backgroundWork(record.ToolUseResult, record.Message.Content)
 		fact.BackgroundLabels, fact.BackgroundCalls = backgroundLaunch(fact.BackgroundStarted, record.ToolUseResult, record.Message.Content)
 	} else {

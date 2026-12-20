@@ -279,24 +279,20 @@ func agentBusy(err error) bool {
 func (s *Server) send(ctx context.Context, r *v1.SendMessageRequest) error {
 	sender := model.ActorFrom(ctx)
 	s.grantMentioned(ctx, r.ItemId, r.Text)
-	// What another item's agent sends is recorded, so its envelope is kept
-	// for retries and its history entry can name its sender.
-	if r.ClientMessageId == "" && model.PrincipalItem(sender) != "" {
-		r.ClientMessageId = "agent-" + id()
+	// Every API prompt has a receipt, even when its client doesn't need a
+	// stable ID for retries. Its creation time survives late native saves.
+	if r.ClientMessageId == "" {
+		r.ClientMessageId = "message-" + id()
 	}
-	var receipt coordinator.APIMessageReceipt
-	pending := false
-	if r.ClientMessageId != "" {
-		var err error
-		receipt, pending, err = s.Core.Database().APIMessage(r.ItemId, r.ClientMessageId)
-		if err != nil {
+	database := s.Core.Database()
+	receipt, pending, err := database.APIMessage(r.ItemId, r.ClientMessageId)
+	if err != nil {
+		return err
+	}
+	if pending {
+		done, err := s.messageReceiptResult(receipt)
+		if done || err != nil {
 			return err
-		}
-		if pending {
-			done, err := s.messageReceiptResult(receipt)
-			if done || err != nil {
-				return err
-			}
 		}
 	}
 	current, err := s.generation(ctx, r.ItemId, r.ExpectedGeneration)
@@ -360,18 +356,19 @@ func (s *Server) send(ctx context.Context, r *v1.SendMessageRequest) error {
 	if envelope.Marker != "" {
 		text = envelope.Wrap(text)
 	}
-	commandID := ""
-	if r.ClientMessageId != "" {
-		commandID = messageCommandID(r.ItemId, r.ClientMessageId)
-		if !pending {
-			receipt = coordinator.APIMessageReceipt{ItemID: r.ItemId, MessageID: r.ClientMessageId, RuntimeID: runtime.Runtime.ID, Generation: current.Generation, CreatedAt: time.Now().UTC(), Sender: sender, Marker: envelope.Marker, AwaitsReply: r.AwaitsReply}
+	commandID := messageCommandID(r.ItemId, r.ClientMessageId)
+	if !pending {
+		receipt = coordinator.APIMessageReceipt{
+			ItemID: r.ItemId, MessageID: r.ClientMessageId, RuntimeID: runtime.Runtime.ID, Generation: current.Generation,
+			CreatedAt: time.Now().UTC(), Sender: sender, Marker: envelope.Marker, AwaitsReply: r.AwaitsReply,
+			BlockerFollowUp: strings.HasPrefix(model.ActingOrigin(ctx).Cause, "follow-up:"),
 		}
-		if receipt.RuntimeID != runtime.Runtime.ID {
-			return aborted("message delivery belongs to another runtime")
-		}
-		if err := s.Core.Database().RecordAPIMessage(receipt); err != nil {
-			return connect.NewError(connect.CodeInternal, err)
-		}
+	}
+	if receipt.RuntimeID != runtime.Runtime.ID {
+		return aborted("message delivery belongs to another runtime")
+	}
+	if err := database.RecordAPIMessage(receipt); err != nil {
+		return connect.NewError(connect.CodeInternal, err)
 	}
 	// Claude acknowledges queue acceptance before native submission.
 	m, err := s.App.Store.LoadManifest(r.ItemId)
@@ -387,21 +384,19 @@ func (s *Server) send(ctx context.Context, r *v1.SendMessageRequest) error {
 	if err == nil && nativeConfirmation && delivery != "follow_up" {
 		err = s.waitMessageConfirmation(ctx, r.ItemId, runtime.Runtime.ID, result.Command.ID)
 	}
-	if r.ClientMessageId != "" {
-		if err != nil {
-			var refused *driver.ControlRejectedError
-			if !nativeConfirmation && (errors.Is(err, driver.ErrNotIdle) || errors.As(err, &refused)) {
-				_ = s.Core.Database().ForgetAPIMessage(r.ItemId, r.ClientMessageId)
-			}
-			return err
+	if err != nil {
+		var refused *driver.ControlRejectedError
+		if !nativeConfirmation && (errors.Is(err, driver.ErrNotIdle) || errors.As(err, &refused)) {
+			_ = database.ForgetAPIMessage(r.ItemId, r.ClientMessageId)
 		}
-		receipt.Accepted = true
-		receipt.Delivered = !nativeConfirmation || delivery != "follow_up"
-		if err := s.Core.Database().RecordAPIMessage(receipt); err != nil {
-			return partial(err, r.ItemId, "accepted message")
-		}
+		return err
 	}
-	return err
+	receipt.Accepted = true
+	receipt.Delivered = !nativeConfirmation || delivery != "follow_up"
+	if err := database.RecordAPIMessage(receipt); err != nil {
+		return partial(err, r.ItemId, "accepted message")
+	}
+	return nil
 }
 
 // messageEnvelope says how a message from sender reaches itemID's agent. An

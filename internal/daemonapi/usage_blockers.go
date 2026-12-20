@@ -86,7 +86,7 @@ func (s *Server) runBlockers(now time.Time) {
 		case len(m.FollowUps) > 0 && !m.Waiting(now):
 			// Before a new usage blocker: the agent still shows the failure
 			// its follow-up is about to continue.
-			s.sendFollowUps(ctx, m, observation)
+			s.sendFollowUps(ctx, m.ID, now)
 		case observation.Status == "problem" && observation.FailureReason == "usage_limit":
 			s.blockOnUsage(ctx, m, observation, now)
 			usageBlocked = true
@@ -247,29 +247,39 @@ func (s *Server) clearUsageBlocker(ctx context.Context, m model.Manifest, blocke
 // sendFollowUps sends an item's follow-ups, in the order their blockers
 // cleared, as messages from the operator. A follow-up whose item was
 // prompted after its blocker was set is dropped: the operator has moved on.
-func (s *Server) sendFollowUps(ctx context.Context, m model.Manifest, observation coordinator.AgentObservation) {
-	requested := observation.Activity.LastRequestedAt
-	if activity, err := s.Local.AttentionActivity(ctx, m.ID); err == nil {
-		requested = laterOf(requested, activity.Activity.LastRequestedAt)
+func (s *Server) sendFollowUps(ctx context.Context, itemID string, now time.Time) {
+	// Check again under the same lock as API sends and blocker changes:
+	// either a new API prompt supersedes the follow-up or the follow-up
+	// starts delivery first.
+	unlock := s.lock(itemID)
+	defer unlock()
+	current, err := s.canonical(ctx, itemID, 0)
+	if err != nil || current.Manifest.State != model.StateActive || current.Manifest.Waiting(now) {
+		return
 	}
-	for _, followUp := range m.FollowUps {
+	requested, err := s.Core.Database().LastPromptAt(itemID)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "wi: read latest prompt for %s: %v\n", itemID, err)
+		return
+	}
+	for _, followUp := range current.Manifest.FollowUps {
 		outcome, reason := coordinator.FollowUpSent, ""
 		if requested != nil && requested.After(followUp.BlockedAt) {
 			outcome, reason = coordinator.FollowUpDropped, "the item was prompted after the blocker was set"
-		} else if err := s.sendFollowUp(ctx, m.ID, followUp); err != nil {
+		} else if err := s.sendFollowUp(ctx, itemID, followUp); err != nil {
 			if connect.CodeOf(err) == connect.CodeUnavailable || ctx.Err() != nil {
 				return
 			}
 			outcome, reason = coordinator.FollowUpDropped, err.Error()
-			fmt.Fprintf(os.Stderr, "wi: send follow-up %s to %s: %v\n", followUp.ID, m.ID, err)
+			fmt.Fprintf(os.Stderr, "wi: send follow-up %s to %s: %v\n", followUp.ID, itemID, err)
 		}
-		revision, err := s.canonical(ctx, m.ID, 0)
+		revision, err := s.canonical(ctx, itemID, 0)
 		if err != nil {
 			return
 		}
-		command := coordinator.ManifestCommand{ID: "follow-up-" + followUp.ID, ProtocolVersion: coordinator.ProtocolVersion, Type: coordinator.CommandFollowUpDone, ItemID: m.ID, ExpectedRevision: &revision.Revision, Actor: model.SystemActor, FollowUpID: followUp.ID, FollowUpOutcome: outcome, Reason: reason, CreatedAt: time.Now().UTC()}
+		command := coordinator.ManifestCommand{ID: "follow-up-" + followUp.ID, ProtocolVersion: coordinator.ProtocolVersion, Type: coordinator.CommandFollowUpDone, ItemID: itemID, ExpectedRevision: &revision.Revision, Actor: model.SystemActor, FollowUpID: followUp.ID, FollowUpOutcome: outcome, Reason: reason, CreatedAt: time.Now().UTC()}
 		if _, err := s.executeCurrentCommand(ctx, command); err != nil {
-			fmt.Fprintf(os.Stderr, "wi: record follow-up %s of %s: %v\n", followUp.ID, m.ID, err)
+			fmt.Fprintf(os.Stderr, "wi: record follow-up %s of %s: %v\n", followUp.ID, itemID, err)
 			return
 		}
 	}
@@ -343,11 +353,4 @@ func quotaAvailability(quota *v1.UsageQuota) (bool, *time.Time) {
 		}
 	}
 	return available, reset
-}
-
-func laterOf(a, b *time.Time) *time.Time {
-	if a == nil || b != nil && b.After(*a) {
-		return b
-	}
-	return a
 }

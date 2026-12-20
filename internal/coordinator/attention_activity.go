@@ -88,7 +88,11 @@ func mergeImportedAttentionTx(tx *bolt.Tx, itemID string, data []byte) error {
 	imported.LastReadAt = laterTime(imported.LastReadAt, current.LastReadAt)
 	imported.LastUnreadAt = laterTime(imported.LastUnreadAt, current.LastUnreadAt)
 	imported.LastDeferredAt = laterTime(imported.LastDeferredAt, current.LastDeferredAt)
-	imported.LastRequestedAt = laterTime(imported.LastRequestedAt, current.LastRequestedAt)
+	if current.LastRequestedAt != nil && (imported.LastRequestedAt == nil || current.LastRequestedAt.After(*imported.LastRequestedAt)) {
+		imported.LastRequestedAt = current.LastRequestedAt
+		imported.LastNativePromptID = current.LastNativePromptID
+	}
+	imported.LastAPIPromptAt = laterTime(imported.LastAPIPromptAt, current.LastAPIPromptAt)
 	imported.LastCompletedAt = laterTime(imported.LastCompletedAt, current.LastCompletedAt)
 	return putAttentionActivityTx(tx, imported)
 }

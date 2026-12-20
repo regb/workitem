@@ -53,7 +53,7 @@ func ConversationDecoders(cfg config.Config, selfPath string, environment map[st
 			}
 			converted := make([]coordinator.ConversationEventFact, len(response.Facts))
 			for i, f := range response.Facts {
-				converted[i] = coordinator.ConversationEventFact{Line: f.Line, Type: f.Type, Role: f.Role, Timestamp: f.Timestamp, StopReason: f.StopReason, UsageProvider: f.UsageProvider, ContentTypes: f.ContentTypes, Terminal: f.Terminal, Failed: f.Failed, BackgroundStarted: f.BackgroundStarted, BackgroundEnded: f.BackgroundEnded, BackgroundLabels: f.BackgroundLabels, BackgroundCalls: f.BackgroundCalls}
+				converted[i] = coordinator.ConversationEventFact{Line: f.Line, Type: f.Type, Role: f.Role, NativeID: f.NativeID, Timestamp: f.Timestamp, StopReason: f.StopReason, UsageProvider: f.UsageProvider, ContentTypes: f.ContentTypes, Terminal: f.Terminal, Failed: f.Failed, BackgroundStarted: f.BackgroundStarted, BackgroundEnded: f.BackgroundEnded, BackgroundLabels: f.BackgroundLabels, BackgroundCalls: f.BackgroundCalls}
 			}
 			return coordinator.DecodedConversation{Facts: converted, Decoded: response.Decoded, Usage: response.Usage}, nil
 		}

@@ -196,7 +196,7 @@ func latestSession(path string) (string, string, error) {
 func fact(line uint64, r Record) (protocol.ConversationFact, bool) {
 	switch r.Type {
 	case recordUser:
-		return protocol.ConversationFact{Line: line, Type: "message", Role: "user", Timestamp: r.Timestamp, ContentTypes: []string{"text"}}, true
+		return protocol.ConversationFact{Line: line, Type: "message", Role: "user", NativeID: r.ID, Timestamp: r.Timestamp, ContentTypes: []string{"text"}}, true
 	case recordAssistant:
 		f := protocol.ConversationFact{Line: line, Type: "message", Role: "assistant", Timestamp: r.Timestamp, StopReason: r.StopReason, Failed: r.Failed, Terminal: !r.Steered}
 		if r.Reason != "" {

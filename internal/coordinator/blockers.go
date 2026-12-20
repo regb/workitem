@@ -325,20 +325,14 @@ func sweepBlockersTx(tx *bolt.Tx, now time.Time, apply bool) (int, error) {
 	for _, manifest := range all {
 		byID[manifest.ID] = manifest
 	}
-	attention := tx.Bucket(bucketProjections).Bucket([]byte(AttentionActivityProjection))
 	cleared := 0
 	for _, manifest := range all {
 		if manifest.State == model.StateClosed || len(manifest.Blockers) == 0 {
 			continue
 		}
-		var requested *time.Time
-		if attention != nil {
-			if encoded := attention.Get([]byte(manifest.ID)); encoded != nil {
-				var activity AttentionActivity
-				if json.Unmarshal(encoded, &activity) == nil {
-					requested = activity.LastRequestedAt
-				}
-			}
+		requested, err := lastPromptAtTx(tx, manifest.ID)
+		if err != nil {
+			return 0, err
 		}
 		pending := []commandEvent{}
 		remaining := []model.Blocker{}

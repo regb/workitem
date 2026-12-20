@@ -127,6 +127,8 @@ type ConversationObservation struct {
 }
 
 type ConversationFact struct {
+	// NativeID identifies a user message as it appears in a prompt link.
+	NativeID   string    `json:"native_id,omitempty"`
 	Line       uint64    `json:"line"`
 	Type       string    `json:"type,omitempty"`
 	Role       string    `json:"role,omitempty"`

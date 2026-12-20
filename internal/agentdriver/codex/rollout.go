@@ -324,7 +324,7 @@ func fact(number uint64, line rolloutLine) (protocol.ConversationFact, bool) {
 		}
 		switch item.Type {
 		case "UserMessage":
-			f.Role, f.ContentTypes = "user", []string{"text"}
+			f.NativeID, f.Role, f.ContentTypes = item.ID, "user", []string{"text"}
 			return f, true
 		case "AgentMessage":
 			f.Role, f.ContentTypes = "assistant", []string{"text"}

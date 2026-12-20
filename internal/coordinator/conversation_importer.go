@@ -26,6 +26,7 @@ type ConversationEventFact struct {
 	Line       uint64    `json:"line"`
 	Type       string    `json:"type,omitempty"`
 	Role       string    `json:"role,omitempty"`
+	NativeID   string    `json:"native_id,omitempty"`
 	Timestamp  time.Time `json:"timestamp,omitempty"`
 	StopReason string    `json:"stop_reason,omitempty"`
 	// UsageProvider names whose quota ran out when StopReason is
@@ -465,6 +466,9 @@ func importConversationFile(ctx context.Context, database *Database, from import
 }
 
 func applyConversationFact(index *ConversationIndex, attention *AttentionActivity, fact ConversationEventFact) {
+	if len(fact.NativeID) > 200 {
+		fact.NativeID = ""
+	}
 	copyFact := fact
 	index.LastEvent = &copyFact
 	turnActivity := fact.Role == "user" || fact.Role == "assistant" || fact.Role == "toolResult" || fact.Type == "toolResult" || containsCoordinator(fact.ContentTypes, "toolCall", "toolResult", "bashExecution", "tool_use", "tool_result")
@@ -472,11 +476,12 @@ func applyConversationFact(index *ConversationIndex, attention *AttentionActivit
 		index.LastTurnActivity = &copyFact
 	}
 	switch {
-	case fact.Role == "user" && !fact.Terminal && !containsCoordinator(fact.ContentTypes, "tool_result"):
+	case fact.Role == "user" && !fact.Terminal && !containsCoordinator(fact.ContentTypes, "tool_result", "toolResult") && len(fact.BackgroundEnded) == 0:
 		index.LastUserPrompt = &copyFact
-		if !fact.Timestamp.IsZero() && (attention.LastRequestedAt == nil || fact.Timestamp.After(*attention.LastRequestedAt)) {
+		if !fact.Timestamp.IsZero() && (attention.LastRequestedAt == nil || !fact.Timestamp.Before(*attention.LastRequestedAt)) {
 			at := fact.Timestamp.UTC()
 			attention.LastRequestedAt = &at
+			attention.LastNativePromptID = fact.NativeID
 		}
 	case fact.Role == "assistant":
 		index.LastAssistantMessage = &copyFact
