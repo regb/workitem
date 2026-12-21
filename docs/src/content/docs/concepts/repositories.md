@@ -59,6 +59,8 @@ wi new --title "Prepare release fix" --base=release-branch
 
 Contextual expressions require a current item, a present claim, an actual current directory inside that checkout, and the same repository. A nested unrelated Git repository, missing Git revision, or cross-repository `--repo` fails. Explicitly selecting the same repository is allowed. Wi never silently resolves worktree-relative meanings in the bare store.
 
+An item whose checkout is a clone slot (a sandbox, a container or a VM) shares no objects with the owned store: its commits reach the store only on its own branch, at checkpoints and release. When an item's agent names a full commit, or a contextual base that resolves to one, that only its own clone has, such as a pull request head it fetched itself, creation first copies that commit from the clone into the store, then creates the item from it. The slot sends a bundle of the commit, the store checks it as it checks an export and keeps the commit under a private, create-only pin ref; no branch moves. Only the caller's own checkout is copied from, with the access creation already needs. A commit the store already has is not copied. If the copy fails, for example because the slot cannot be reached or the clone lacks the commit, creation fails with that reason and creates nothing.
+
 The created-from commit is provenance, not the current task tip. The task branch in the owned store tracks committed progress and survives workspace release. See [Workspaces](../workspaces/) for materialization and branch-divergence rules.
 
 ## Rename without moving resources

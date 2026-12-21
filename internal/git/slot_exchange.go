@@ -216,56 +216,13 @@ const maxBundleHeader = 1 << 20
 // leaves nothing behind.
 func (c Client) FetchSlotExport(ctx context.Context, store, bundle string, refs SlotRefs) (ExportedSnapshot, error) {
 	var result ExportedSnapshot
-	info, err := os.Stat(bundle)
+	q, err := c.quarantineBundle(ctx, store, bundle, ExportSnapshotRef)
 	if err != nil {
 		return result, err
 	}
-	if info.Size() > MaxExportBundle {
-		return result, fmt.Errorf("export bundle exceeds %d bytes", MaxExportBundle)
-	}
-	heads, err := c.storeOutput(ctx, store, "bundle", "list-heads", bundle)
-	if err != nil {
-		return result, fmt.Errorf("read export bundle: %w", err)
-	}
-	lines := strings.Split(heads, "\n")
-	if len(lines) != 1 {
-		return result, fmt.Errorf("export bundle must carry only %s, it carries %d refs", ExportSnapshotRef, len(lines))
-	}
-	sha, ref, ok := strings.Cut(lines[0], " ")
-	if !ok || ref != ExportSnapshotRef || !ValidCommitSHA(sha) {
-		return result, fmt.Errorf("export bundle carries %q, not %s", lines[0], ExportSnapshotRef)
-	}
-	if _, err := c.storeOutput(ctx, store, "bundle", "verify", "-q", bundle); err != nil {
-		return result, fmt.Errorf("export bundle does not apply to the store: %w", err)
-	}
-	objects, err := c.storeObjectDirectory(ctx, store)
-	if err != nil {
-		return result, err
-	}
-	quarantine, err := os.MkdirTemp(objects, "wi-incoming-")
-	if err != nil {
-		return result, fmt.Errorf("export quarantine: %w", err)
-	}
-	defer os.RemoveAll(quarantine)
-	if err := os.Mkdir(filepath.Join(quarantine, "pack"), 0o755); err != nil {
-		return result, fmt.Errorf("export quarantine: %w", err)
-	}
-	// GIT_QUARANTINE_PATH makes Git refuse any ref update while objects are
-	// only in the quarantine.
-	env := []string{"GIT_OBJECT_DIRECTORY=" + quarantine, "GIT_ALTERNATE_OBJECT_DIRECTORIES=" + objects, "GIT_QUARANTINE_PATH=" + quarantine}
-	if err := c.indexBundlePack(ctx, store, bundle, env); err != nil {
-		return result, fmt.Errorf("fetch export bundle: %w", err)
-	}
-	quarantined := func(args ...string) (string, error) {
-		var out limitedReviewBuffer
-		out.limit = 8 << 20
-		err := c.storeCommandEnv(ctx, store, env, nil, &out, args...)
-		return strings.TrimSpace(out.String()), err
-	}
-	if kind, err := quarantined("cat-file", "-t", sha); err != nil || kind != "commit" {
-		return result, fmt.Errorf("export bundle snapshot %s did not arrive", sha)
-	}
-	parents, err := quarantined("rev-list", "--parents", "--max-count=1", sha)
+	defer q.close()
+	sha := q.sha
+	parents, err := q.run("rev-list", "--parents", "--max-count=1", sha)
 	if err != nil {
 		return result, err
 	}
@@ -275,10 +232,10 @@ func (c Client) FetchSlotExport(ctx context.Context, store, bundle string, refs 
 	}
 	// Everything the snapshot reaches is either new and checked, or already
 	// the store's.
-	if _, err := quarantined("rev-list", "--objects", "--quiet", sha, "--not", "--all"); err != nil {
+	if _, err := q.run("rev-list", "--objects", "--quiet", sha, "--not", "--all"); err != nil {
 		return result, fmt.Errorf("export snapshot %s is not connected: %w", sha, err)
 	}
-	size, err := acceptWithinBudget(store, quarantine, objects, refs, time.Now().UTC())
+	size, err := acceptWithinBudget(store, q.dir, q.objects, refs, time.Now().UTC())
 	if err != nil {
 		return result, err
 	}
@@ -292,6 +249,119 @@ func (c Client) FetchSlotExport(ctx context.Context, store, bundle string, refs 
 		return result, err
 	}
 	return result, nil
+}
+
+// ExportCommitRef is the only ref a commit bundle from a slot may carry: the
+// one commit the slot was asked for.
+const ExportCommitRef = "refs/wi/export/commit"
+
+// PinRef is the private ref that keeps a commit an item starts from
+// reachable in the store.
+func PinRef(commit string) string { return "refs/wi/pins/" + commit }
+
+// FetchSlotCommit validates a bundle from a slot that carries commit, and
+// only it, as ExportCommitRef, and keeps commit in the store under its pin
+// ref, which it creates and never moves. Its objects are checked in
+// quarantine and counted against the budget of the item whose slot sent
+// them, as an export's are; a refused bundle leaves nothing behind.
+func (c Client) FetchSlotCommit(ctx context.Context, store, bundle string, refs SlotRefs, commit string) error {
+	if !ValidCommitSHA(commit) {
+		return fmt.Errorf("a full commit ID is required, not %q", commit)
+	}
+	q, err := c.quarantineBundle(ctx, store, bundle, ExportCommitRef)
+	if err != nil {
+		return err
+	}
+	defer q.close()
+	if q.sha != commit {
+		return fmt.Errorf("commit bundle carries %s, not %s", q.sha, commit)
+	}
+	if _, err := q.run("rev-list", "--objects", "--quiet", commit, "--not", "--all"); err != nil {
+		return fmt.Errorf("commit %s is not connected: %w", commit, err)
+	}
+	if _, err := acceptWithinBudget(store, q.dir, q.objects, refs, time.Now().UTC()); err != nil {
+		return err
+	}
+	pin := PinRef(commit)
+	if err := c.UpdateStoreRefs(ctx, store, []RefUpdate{{Ref: pin, New: commit, Old: RefAbsent}}); err != nil {
+		// A pin made meanwhile for the same commit is as good.
+		if current, e := c.StoreRef(ctx, store, pin); e == nil && current == commit {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+// bundleQuarantine is a bundle from a slot indexed into a temporary object
+// directory inside the store, with the store as an alternate, as Git
+// quarantines a push. Its objects enter the store only through
+// acceptWithinBudget.
+type bundleQuarantine struct {
+	sha, dir, objects string
+	run               func(args ...string) (string, error)
+}
+
+func (q *bundleQuarantine) close() { os.RemoveAll(q.dir) }
+
+// quarantineBundle checks that bundle carries exactly ref, a commit, and
+// applies to the store, then indexes its pack with `index-pack --strict`
+// (object checks that do not depend on whether this Git checks objects when
+// fetching from a bundle) into a quarantine.
+func (c Client) quarantineBundle(ctx context.Context, store, bundle, ref string) (*bundleQuarantine, error) {
+	info, err := os.Stat(bundle)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > MaxExportBundle {
+		return nil, fmt.Errorf("export bundle exceeds %d bytes", MaxExportBundle)
+	}
+	heads, err := c.storeOutput(ctx, store, "bundle", "list-heads", bundle)
+	if err != nil {
+		return nil, fmt.Errorf("read export bundle: %w", err)
+	}
+	lines := strings.Split(heads, "\n")
+	if len(lines) != 1 {
+		return nil, fmt.Errorf("export bundle must carry only %s, it carries %d refs", ref, len(lines))
+	}
+	sha, carried, ok := strings.Cut(lines[0], " ")
+	if !ok || carried != ref || !ValidCommitSHA(sha) {
+		return nil, fmt.Errorf("export bundle carries %q, not %s", lines[0], ref)
+	}
+	if _, err := c.storeOutput(ctx, store, "bundle", "verify", "-q", bundle); err != nil {
+		return nil, fmt.Errorf("export bundle does not apply to the store: %w", err)
+	}
+	objects, err := c.storeObjectDirectory(ctx, store)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp(objects, "wi-incoming-")
+	if err != nil {
+		return nil, fmt.Errorf("export quarantine: %w", err)
+	}
+	q := &bundleQuarantine{sha: sha, dir: dir, objects: objects}
+	if err := os.Mkdir(filepath.Join(dir, "pack"), 0o755); err != nil {
+		q.close()
+		return nil, fmt.Errorf("export quarantine: %w", err)
+	}
+	// GIT_QUARANTINE_PATH makes Git refuse any ref update while objects are
+	// only in the quarantine.
+	env := []string{"GIT_OBJECT_DIRECTORY=" + dir, "GIT_ALTERNATE_OBJECT_DIRECTORIES=" + objects, "GIT_QUARANTINE_PATH=" + dir}
+	q.run = func(args ...string) (string, error) {
+		var out limitedReviewBuffer
+		out.limit = 8 << 20
+		err := c.storeCommandEnv(ctx, store, env, nil, &out, args...)
+		return strings.TrimSpace(out.String()), err
+	}
+	if err := c.indexBundlePack(ctx, store, bundle, env); err != nil {
+		q.close()
+		return nil, fmt.Errorf("fetch export bundle: %w", err)
+	}
+	if kind, err := q.run("cat-file", "-t", sha); err != nil || kind != "commit" {
+		q.close()
+		return nil, fmt.Errorf("export bundle commit %s did not arrive", sha)
+	}
+	return q, nil
 }
 
 // storeObjectDirectory is the store's object directory, absolute.

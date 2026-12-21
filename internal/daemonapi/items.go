@@ -30,6 +30,12 @@ import (
 )
 
 func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateItemRequest]) (*connect.Response[v1.CreateItemResponse], error) {
+	// A base commit that only the calling agent's clone slot has, such as
+	// one it fetched itself, is copied into the store first. This runs
+	// before the creation lock: it may take a while, and is idempotent.
+	if _, err := s.App.CopyBaseFromCheckout(ctx, caller(ctx).principal.itemID, req.Msg.RepositoryId, req.Msg.Base); err != nil {
+		return nil, rpcError(err)
+	}
 	unlock := s.lock(":create")
 	defer unlock()
 	r := proto.Clone(req.Msg).(*v1.CreateItemRequest)

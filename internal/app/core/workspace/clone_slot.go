@@ -964,3 +964,61 @@ func (w *limitedFile) Write(p []byte) (int, error) {
 	w.written += int64(n)
 	return n, err
 }
+
+// CommitExporter is a slot whose commits reach the store only through it:
+// a clone slot.
+type CommitExporter interface {
+	// ExportCommit copies commit, which the slot's checkout has, into the
+	// store, where its pin ref keeps it.
+	ExportCommit(ctx context.Context, commit string) error
+}
+
+var _ CommitExporter = (*cloneSlot)(nil)
+
+const exportCommitScript = `set -e
+g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+commit=$1; shift
+if ! g cat-file -e "$commit^{commit}" 2>/dev/null; then echo "commit $commit is not in the slot's checkout" >&2; exit 3; fi
+negatives=
+for have in "$@"; do
+	if g cat-file -e "$have^{commit}" 2>/dev/null; then negatives="$negatives ^$have"; fi
+done
+g update-ref refs/wi/export/commit "$commit"
+g bundle create -q - refs/wi/export/commit $negatives
+g update-ref -d refs/wi/export/commit`
+
+// ExportCommit sends the store a bundle of commit from the slot's checkout,
+// leaving out what the store already has of what the slot's refs name, and
+// keeps it under its pin ref. It moves no other ref of the store.
+func (s *cloneSlot) ExportCommit(ctx context.Context, commit string) error {
+	if !gitpkg.ValidCommitSHA(commit) {
+		return fmt.Errorf("a full commit ID is required, not %q", commit)
+	}
+	if _, err := s.direct.host.current(ctx); err != nil {
+		return err
+	}
+	g, store := s.git(), s.store()
+	known, err := g.StoreHasCommits(ctx, store, s.slotHave(ctx))
+	if err != nil {
+		return err
+	}
+	argv := []string{"sh", "-c", exportCommitScript, "sh", commit}
+	for sha := range known {
+		argv = append(argv, sha)
+	}
+	file, err := os.CreateTemp("", "wi-commit-*.bundle")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	out := &limitedFile{file: file, limit: gitpkg.MaxExportBundle}
+	runErr := s.run(ctx, false, argv, slotGitEnvironment(), nil, out)
+	closeErr := file.Close()
+	if out.exceeded {
+		return fmt.Errorf("commit bundle from slot exceeds %d bytes", gitpkg.MaxExportBundle)
+	}
+	if err := errors.Join(runErr, closeErr); err != nil {
+		return fmt.Errorf("export commit from slot: %w", err)
+	}
+	return g.FetchSlotCommit(ctx, store, file.Name(), s.refs(), commit)
+}

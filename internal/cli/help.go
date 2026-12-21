@@ -300,7 +300,7 @@ var helpDocs = map[string]helpDoc{
 			{"--repo <name>", "Select a registered repository; overrides the current item’s repository."},
 			{"--upstream <item|branch>", "Record where the item starts and merges back. Items use their usual selectors; branch:NAME disambiguates. An explicit --base wins for creation; an upstream item without a branch supplies its immutable starting commit. Independent of ownership."},
 			{"--no-upstream", "Explicitly use the integration branch instead of defaulting to the creating item. Cannot combine with --upstream."},
-			{"--base <revision>", "Use a named branch, tag, or commit from the owned store. ^ selects integration. HEAD, @, - and contextual expressions resolve in the current claimed worktree, or fail if context is missing or the repository differs."},
+			{"--base <revision>", "Use a named branch, tag, or commit from the owned store. ^ selects integration. HEAD, @, - and contextual expressions resolve in the current claimed worktree, or fail if context is missing or the repository differs. A commit only the calling agent's clone slot has is first copied from it into the store."},
 		},
 		Environment: []helpOption{{"WI_ITEM_DEFAULT_LABELS", "Comma-separated additive default labels."}, {"WI_API_SOCKET", "Use the daemon's socket mounted at this absolute path, as in a sandbox; the daemon is never started from it."}, {"WI_ITEM_CREDENTIAL_FILE", "Set by wi in an agent's environment: calls act as that item's agent."}},
 		Examples: []string{

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
+	"github.com/regb/workitem/internal/apperr"
 	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/lock"
 	"github.com/regb/workitem/internal/model"
@@ -145,4 +146,58 @@ func (a *App) afterCloneExport(ctx context.Context, m model.Manifest, previous, 
 	if head != previous {
 		a.RefreshCloneUpstreams(ctx, m.Repository.ID, branch)
 	}
+}
+
+// CopyBaseFromCheckout makes commit, a full commit ID an item is about to
+// be created from in repository, available in the repository's store when
+// only the checkout of item, the caller's own, has it. Only a clone slot
+// needs this: a worktree shares the store's objects. The slot sends the
+// commit as a checked bundle, which the store keeps under the commit's pin
+// ref. A commit the store has, or one that is not a full ID, is left to the
+// store to resolve; so is any caller whose checkout is not a clone slot of
+// that repository. It reports whether it copied the commit.
+func (a *App) CopyBaseFromCheckout(ctx context.Context, item, repository, commit string) (bool, error) {
+	if item == "" || !gitpkg.ValidCommitSHA(commit) {
+		return false, nil
+	}
+	m, err := a.Store.LoadManifest(item)
+	if err != nil || m.Repository.ID != repository || m.State != model.StateActive || !workspacecore.IsClone(m) || workspacecore.SlotDestroying(m) {
+		return false, err
+	}
+	has := func() (bool, error) {
+		found, err := gitpkg.New("git").StoreHasCommits(ctx, m.Repository.OperationalRoot(), []string{commit})
+		return found[commit], err
+	}
+	if found, err := has(); err != nil || found {
+		return false, err
+	}
+	operation, err := lock.AcquireOperation(ctx, a.Store.LockPath(item))
+	if err != nil {
+		return false, err
+	}
+	defer operation.Release()
+	if m, err = a.Store.LoadManifest(item); err != nil {
+		return false, err
+	}
+	if m.State != model.StateActive || !workspacecore.IsClone(m) || workspacecore.SlotDestroying(m) {
+		return false, apperr.Preconditionf("copy base %s: the checkout of item %s was released meanwhile", commit, item)
+	}
+	if found, err := has(); err != nil || found {
+		return false, err
+	}
+	fail := func(err error) error {
+		return apperr.Preconditionf("copy base %s from the clone slot of item %s into the store: %v", commit, item, err)
+	}
+	slot, err := a.workspaceSlots().Slot(ctx, m)
+	if err != nil {
+		return false, fail(err)
+	}
+	exporter, ok := slot.(workspacecore.CommitExporter)
+	if !ok {
+		return false, nil
+	}
+	if err := exporter.ExportCommit(ctx, commit); err != nil {
+		return false, fail(err)
+	}
+	return true, nil
 }
