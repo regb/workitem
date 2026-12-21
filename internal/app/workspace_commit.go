@@ -59,8 +59,9 @@ func (a *App) CommitItemCheckout(ctx context.Context, opts ResolveOptions, commi
 	if err != nil {
 		return "", nil, err
 	}
-	if branch != m.Checkout.Specification.Branch {
-		return "", nil, fmt.Errorf("checkout branch does not match its claim")
+	expected := m.Checkout.Specification.Branch
+	if branch != expected && commit.Amend {
+		return "", nil, workspacecore.BranchMismatch(expected, branch)
 	}
 	removed, err := a.removeAttachedCopies(ctx, m)
 	if err != nil {
@@ -72,6 +73,14 @@ func (a *App) CommitItemCheckout(ctx context.Context, opts ResolveOptions, commi
 	}
 	if err != nil {
 		return "", removed, err
+	}
+	// Wi commits only to the item's branch. A clean checkout on another
+	// branch has nothing to commit: releasing it keeps that branch.
+	if branch != expected {
+		if status.Git.Dirty {
+			return "", removed, workspacecore.UncommittedElsewhere(expected, branch)
+		}
+		return "", removed, nil
 	}
 	var head string
 	if commit.Amend {

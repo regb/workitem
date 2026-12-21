@@ -109,7 +109,7 @@ wi switch ITEM
 
 ## Shelve or close refuses cleanup
 
-These operations protect dirty, branch-mismatched, active, or currently attached resources.
+These operations protect dirty, active, or currently attached resources. A clean checkout on another branch than the item's is not refused: it is released with a warning that says where its commits are kept (see [Branch divergence](../../concepts/workspaces/#branch-divergence)). Uncommitted changes on another branch are refused even with `--commit-changes` or `--destroy`, which commit only to the item's branch: run `git checkout <item branch>` in the checkout, or commit or stash them where they are.
 
 Inspect each concern:
 

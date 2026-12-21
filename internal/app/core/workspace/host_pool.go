@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/regb/workitem/internal/app/contract"
+	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/model"
 )
 
@@ -21,11 +22,38 @@ type hostPool struct {
 	git     Git
 	prepare PrepareCheckout
 	keep    func(context.Context, model.Manifest) ([]string, error)
+	// refs runs Git on the repository's store, for the refs that keep a
+	// released checkout's commits.
+	refs gitpkg.Client
 }
 
 func (s *Service) hostPool() *hostPool {
-	return &hostPool{store: s.store, git: s.git, prepare: s.prepare, keep: s.keep}
+	return &hostPool{store: s.store, git: s.git, prepare: s.prepare, keep: s.keep, refs: s.cloneGit()}
 }
+
+// BranchMismatch says that a checkout is not on its item's branch, and how
+// to put it back: current is "" for a detached HEAD.
+func BranchMismatch(expected, current string) error {
+	return fmt.Errorf("checkout is on %s, not the item's branch %s; run `git checkout %s` in the checkout", checkedOut(current), expected, expected)
+}
+
+// checkedOut names what a checkout is on: a branch, or a detached HEAD.
+func checkedOut(branch string) string {
+	if branch == "" {
+		return "a detached HEAD"
+	}
+	return "branch " + branch
+}
+
+// UncommittedElsewhere refuses to commit changes in a checkout that is not
+// on its item's branch: wi commits only to the item's branch.
+func UncommittedElsewhere(expected, current string) error {
+	return fmt.Errorf("checkout has uncommitted changes on %s, not the item's branch %s; commit or stash them there, or run `git checkout %s` to carry them to the item's branch, then retry", checkedOut(current), expected, expected)
+}
+
+// ensureCheckoutBranch checks that the checkout is on the item's branch:
+// what reads or writes the item's branch through it (a merge's capture, a
+// commit of its changes) needs it there. Releasing it does not.
 func (s *Service) ensureCheckoutBranch(ctx context.Context, m model.Manifest) error {
 	if IsClone(m) {
 		if SlotDestroying(m) {
@@ -36,7 +64,7 @@ func (s *Service) ensureCheckoutBranch(ctx context.Context, m model.Manifest) er
 			return fmt.Errorf("could not inspect checkout branch: %w", err)
 		}
 		if expected := expectedCheckoutBranch(m); expected != "" && branch != expected {
-			return fmt.Errorf("checkout branch mismatch in slot: expected %s, found %s; repair the clone before continuing", expected, branch)
+			return BranchMismatch(expected, branch)
 		}
 		return nil
 	}
@@ -415,13 +443,47 @@ func (s *hostPool) ensureCheckoutBranch(ctx context.Context, m model.Manifest) e
 	if err != nil {
 		return fmt.Errorf("could not inspect checkout branch: %w", err)
 	}
-	if current == "" {
-		return fmt.Errorf("checkout at %s is detached; expected branch %s", path, expected)
-	}
 	if current != expected {
-		return fmt.Errorf("checkout branch mismatch at %s: expected %s, found %s; repair the worktree before continuing", path, expected, current)
+		return BranchMismatch(expected, current)
 	}
 	return nil
+}
+
+// keepOtherBranch reports a clean checkout released on another branch than
+// the item's. The worktree shares the store's refs, so a branch keeps its
+// commits by itself; a detached HEAD no ref reaches is kept under a private
+// ref of the item. It returns the warnings that say so.
+func (s *hostPool) keepOtherBranch(ctx context.Context, m model.Manifest, head string) ([]string, error) {
+	path, expected := m.Checkout.Claim.Path, expectedCheckoutBranch(m)
+	if expected == "" {
+		return nil, nil
+	}
+	current, err := s.git.CurrentBranch(ctx, path)
+	if err != nil {
+		return nil, fmt.Errorf("could not inspect checkout branch: %w", err)
+	}
+	if current == expected {
+		return nil, nil
+	}
+	if current != "" {
+		return []string{fmt.Sprintf("checkout was on %s, not the item's branch %s; its commits stay on that branch", current, expected)}, nil
+	}
+	if !gitpkg.ValidCommitSHA(head) {
+		return nil, fmt.Errorf("checkout is on a detached HEAD whose commit could not be read; run `git checkout %s` in the checkout", expected)
+	}
+	store := m.Repository.OperationalRoot()
+	reached, err := s.refs.StoreReachesCommit(ctx, store, head)
+	if err != nil {
+		return nil, fmt.Errorf("check the detached HEAD's commits: %w", err)
+	}
+	if reached {
+		return []string{fmt.Sprintf("checkout was on a detached HEAD at %.12s, not the item's branch %s; its commits are on existing refs", head, expected)}, nil
+	}
+	ref := gitpkg.KeptRef(m.ID, head)
+	if err := s.refs.KeepCommit(ctx, store, ref, head); err != nil {
+		return nil, fmt.Errorf("keep the detached HEAD's commits under %s: %w", ref, err)
+	}
+	return []string{fmt.Sprintf("checkout was on a detached HEAD at %.12s, not the item's branch %s; its commits are kept under %s", head, expected, ref)}, nil
 }
 
 func (s *hostPool) releaseCheckout(ctx context.Context, m model.Manifest) (CheckoutRelease, error) {
@@ -433,9 +495,6 @@ func (s *hostPool) releaseCheckout(ctx context.Context, m model.Manifest) (Check
 	}
 	path := m.Checkout.Claim.Path
 	if err := s.validateManagedCheckoutPath(path); err != nil {
-		return CheckoutRelease{}, err
-	}
-	if err := s.ensureCheckoutBranch(ctx, m); err != nil {
 		return CheckoutRelease{}, err
 	}
 	warnings := []string{}
@@ -457,6 +516,12 @@ func (s *hostPool) releaseCheckout(ctx context.Context, m model.Manifest) (Check
 	if !slot {
 		return CheckoutRelease{}, fmt.Errorf("managed checkout %s is outside the slot directory", path)
 	}
+	// Nothing uncommitted: a checkout on another branch loses nothing.
+	kept, err := s.keepOtherBranch(ctx, m, lastHead)
+	if err != nil {
+		return CheckoutRelease{}, err
+	}
+	warnings = append(warnings, kept...)
 	m.Checkout.ClearClaim()
 	return CheckoutRelease{Manifest: m, LastHead: lastHead, Dirty: dirty, Slot: slot, Warnings: warnings}, nil
 }
@@ -537,9 +602,8 @@ func (s *hostPool) ensureReleasable(ctx context.Context, m model.Manifest) error
 	if err := s.validateManagedCheckoutPath(path); err != nil {
 		return err
 	}
-	if err := s.ensureCheckoutBranch(ctx, m); err != nil {
-		return err
-	}
+	// The branch the checkout is on does not matter: release keeps its
+	// commits. Only uncommitted changes would be lost.
 	status, err := s.git.StatusPorcelain(ctx, path)
 	if err != nil {
 		return fmt.Errorf("could not inspect checkout status: %w", err)
@@ -564,15 +628,22 @@ func (s *hostPool) commitChanges(ctx context.Context, m model.Manifest, message 
 	if err := s.validateManagedCheckoutPath(path); err != nil {
 		return "", err
 	}
-	if err := s.ensureCheckoutBranch(ctx, m); err != nil {
-		return "", err
-	}
 	status, err := s.git.StatusPorcelain(ctx, path)
 	if err != nil {
 		return "", fmt.Errorf("could not inspect checkout status: %w", err)
 	}
 	if strings.TrimSpace(status) == "" {
 		return "", nil
+	}
+	// Changes are committed to the item's branch only, never to another.
+	if expected := expectedCheckoutBranch(m); expected != "" {
+		current, err := s.git.CurrentBranch(ctx, path)
+		if err != nil {
+			return "", fmt.Errorf("could not inspect checkout branch: %w", err)
+		}
+		if current != expected {
+			return "", UncommittedElsewhere(expected, current)
+		}
 	}
 	commit, err := s.git.CommitAll(ctx, path, message)
 	if err != nil {

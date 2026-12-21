@@ -34,9 +34,9 @@ wi workspace ensure add-pagination
 wi workspace release add-pagination
 ```
 
-Release refuses while the item's agent runs in the checkout. It also requires the recorded implementation branch and a clean worktree. The slot directory is retained for reuse, and the task branch survives release.
+Release refuses while the item's agent runs in the checkout. It also requires a clean worktree: uncommitted changes are refused. The slot directory is retained for reuse, and the task branch survives release. A clean checkout left on another branch is released too, since nothing is lost; see [Branch divergence](#branch-divergence).
 
-`wi workspace release --destroy` (and `wi shelve --destroy`, `wi close --destroy`) destroys the slot instead: uncommitted changes are first committed to the item's branch, so a dirty worktree is no reason to refuse, then the worktree is removed with everything in it, kept paths included. The item's next claim adds a new worktree from the store.
+`wi workspace release --destroy` (and `wi shelve --destroy`, `wi close --destroy`) destroys the slot instead: uncommitted changes are first committed to the item's branch, so a dirty worktree is no reason to refuse (unless the checkout is on another branch: Wi commits only to the item's branch), then the worktree is removed with everything in it, kept paths included. The item's next claim adds a new worktree from the store.
 
 ### Reusing a slot
 
@@ -194,7 +194,17 @@ The daemon starts agents and setup commands, so they never inherit the shell tha
 
 ## Branch divergence
 
-Checking out another branch or detaching HEAD in an assigned slot is reported as `changed`, with branch-divergence details. Inspection, navigation, and agent access remain available. Release and merge still require the recorded implementation branch. Wi does not automatically switch branches to repair divergence.
+Checking out another branch or detaching HEAD in an assigned slot is reported as `changed`, with branch-divergence details. Inspection, navigation, and agent access remain available. Wi does not automatically switch branches to repair divergence.
+
+What reads or writes the item's branch through the checkout still requires it: a merge's capture, a review revision, saving a file through Wi, and committing changes (`wi workspace commit`, `close --commit-changes`, `--destroy`). They refuse with the fix, `git checkout <item branch>` in the checkout.
+
+Releasing does not, so shelve and close go ahead as long as nothing would be lost. This is the usual state after an agent opens a pull request from a branch of its own:
+
+- **Worktree slot.** A clean checkout on another branch is released as usual: its branches live in the shared store, so a warning only names the branch, such as `checkout was on regb/ownership-docs, not the item's branch wi/…; its commits stay on that branch`. A detached HEAD whose commits no branch, tag, remote-tracking ref or pin reaches is kept under the private ref `refs/wi/kept/<item ID>/<commit>`, and the warning names it.
+- **Clone slot** (sandbox, container, VM). The other branch's commits exist only in the clone. Release copies the tip of the branch (or the detached HEAD) into the store as a checked bundle, the way [a base commit is copied](../repositories/#select-a-starting-commit), keeps it under its pin ref `refs/wi/pins/<commit>`, and says so. The clone's own item branch, if it holds commits it never exported that nothing else keeps, is pinned the same way. The item's branch does not move. A commit the store already reaches is not copied again.
+- **Uncommitted changes** are still refused, on any branch: commit or stash them, or check out the item's branch and commit them there.
+
+The next claim of the warm slot cleans it and moves it to its own item's branch, as for any warm slot.
 
 ## Starting commit versus current progress
 

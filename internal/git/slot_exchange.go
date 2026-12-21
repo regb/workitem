@@ -282,15 +282,8 @@ func (c Client) FetchSlotCommit(ctx context.Context, store, bundle string, refs 
 	if _, err := acceptWithinBudget(store, q.dir, q.objects, refs, time.Now().UTC()); err != nil {
 		return err
 	}
-	pin := PinRef(commit)
-	if err := c.UpdateStoreRefs(ctx, store, []RefUpdate{{Ref: pin, New: commit, Old: RefAbsent}}); err != nil {
-		// A pin made meanwhile for the same commit is as good.
-		if current, e := c.StoreRef(ctx, store, pin); e == nil && current == commit {
-			return nil
-		}
-		return err
-	}
-	return nil
+	// A pin made meanwhile for the same commit is as good.
+	return c.KeepCommit(ctx, store, PinRef(commit), commit)
 }
 
 // bundleQuarantine is a bundle from a slot indexed into a temporary object

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/apperr"
@@ -157,8 +158,8 @@ func (a *App) SaveWorkspaceFile(ctx context.Context, opts ResolveOptions, claim 
 	if err != nil {
 		return workspacefiles.File{}, err
 	}
-	if branch != expectedCheckoutBranch(m) {
-		return workspacefiles.File{}, ErrCheckoutBranch
+	if expected := expectedCheckoutBranch(m); branch != expected {
+		return workspacefiles.File{}, fmt.Errorf("%w: %w", ErrCheckoutBranch, workspacecore.BranchMismatch(expected, branch))
 	}
 	return slot.Save(ctx, p, content, digest)
 }

@@ -112,8 +112,9 @@ func (s *Service) cloneSlotOf(m model.Manifest) (*cloneSlot, error) {
 	return slot, nil
 }
 
-// ensureCloneReleasable checks the clone through the slot: on the item's
-// branch, nothing uncommitted, no operation in progress.
+// ensureCloneReleasable checks the clone through the slot: nothing
+// uncommitted, no operation in progress. The branch it is on does not
+// matter: its release keeps another branch's commits in the store.
 func (s *Service) ensureCloneReleasable(ctx context.Context, m model.Manifest) error {
 	if SlotDestroying(m) {
 		return nil
@@ -129,9 +130,6 @@ func (s *Service) ensureCloneReleasable(ctx context.Context, m model.Manifest) e
 	if status.Git.BranchError != nil {
 		return fmt.Errorf("could not inspect checkout branch: %w", status.Git.BranchError)
 	}
-	if status.Git.CurrentBranch != status.Git.ExpectedBranch {
-		return fmt.Errorf("checkout branch mismatch in slot: expected %s, found %s; repair the clone before continuing", status.Git.ExpectedBranch, status.Git.CurrentBranch)
-	}
 	if status.Git.StatusError != nil {
 		return fmt.Errorf("could not inspect checkout status: %w", status.Git.StatusError)
 	}
@@ -142,8 +140,11 @@ func (s *Service) ensureCloneReleasable(ctx context.Context, m model.Manifest) e
 }
 
 // releaseClone exports the clone, requires the item's branch to hold its
-// head, and clears the claim. A claim already destroying skips the slot,
-// which runs no more commands: its checks passed before the destroy began.
+// head, and clears the claim. A clone on another branch, or on a detached
+// HEAD, has commits only it holds: their tip is copied into the store and
+// pinned there instead, as is the clone's own item branch if the store's
+// lacks it. A claim already destroying skips the slot, which runs no more
+// commands: its checks passed before the destroy began.
 func (s *Service) releaseClone(ctx context.Context, m model.Manifest) (CheckoutRelease, error) {
 	warnings := []string{}
 	lastHead := ""
@@ -154,6 +155,18 @@ func (s *Service) releaseClone(ctx context.Context, m model.Manifest) (CheckoutR
 		slot, err := s.cloneSlotOf(m)
 		if err != nil {
 			return CheckoutRelease{}, err
+		}
+		status, err := slot.Status(ctx)
+		if err != nil {
+			return CheckoutRelease{}, err
+		}
+		if status.Git.CurrentBranch != status.Git.ExpectedBranch {
+			kept, err := s.keepCloneBranches(ctx, m, slot, status.Git.CurrentBranch, status.Git.CurrentHead)
+			if err != nil {
+				return CheckoutRelease{}, err
+			}
+			m.Checkout.ClearClaim()
+			return CheckoutRelease{Manifest: m, LastHead: status.Git.CurrentHead, Slot: true, Warnings: kept}, nil
 		}
 		exported, err := slot.Export(ctx)
 		if err != nil {
@@ -166,6 +179,80 @@ func (s *Service) releaseClone(ctx context.Context, m model.Manifest) (CheckoutR
 	}
 	m.Checkout.ClearClaim()
 	return CheckoutRelease{Manifest: m, LastHead: lastHead, Slot: true, Warnings: warnings}, nil
+}
+
+// keepCloneBranches keeps in the store what a clean clone left on another
+// branch than the item's (current, "" for a detached HEAD, at head) holds:
+// head, and the clone's own item branch when the store's does not contain
+// it. Each is copied as a checked bundle and pinned, unless the store
+// already reaches it. It returns the warnings that say where they are.
+func (s *Service) keepCloneBranches(ctx context.Context, m model.Manifest, slot *cloneSlot, current, head string) ([]string, error) {
+	expected := ExpectedBranch(m)
+	if !gitpkg.ValidCommitSHA(head) {
+		return nil, fmt.Errorf("checkout is on %s, whose commit could not be read; run `git checkout %s` in the checkout", checkedOut(current), expected)
+	}
+	g, store := slot.git(), slot.store()
+	storeHead, err := g.StoreRef(ctx, store, "refs/heads/"+expected)
+	if err != nil {
+		return nil, err
+	}
+	warnings := []string{}
+	where, _, err := s.keepCloneCommit(ctx, slot, head, storeHead)
+	if err != nil {
+		return nil, fmt.Errorf("keep the commits of %s in the store: %w", checkedOut(current), err)
+	}
+	warnings = append(warnings, fmt.Sprintf("checkout was on %s, not the item's branch %s; its tip %.12s %s", checkedOut(current), expected, head, where))
+	// The clone's item branch may hold commits it never exported.
+	own, err := slot.output(ctx, 1<<10, slot.gitExecutable(), "for-each-ref", "--format=%(objectname)", "refs/heads/"+expected)
+	if err != nil {
+		return nil, fmt.Errorf("read the clone's branch %s: %w", expected, err)
+	}
+	if own = strings.TrimSpace(own); gitpkg.ValidCommitSHA(own) && own != head && own != storeHead {
+		where, pinned, err := s.keepCloneCommit(ctx, slot, own, storeHead)
+		if err != nil {
+			return nil, fmt.Errorf("keep the clone's branch %s in the store: %w", expected, err)
+		}
+		if pinned {
+			warnings = append(warnings, fmt.Sprintf("the clone's branch %s at %.12s was not exported; it %s", expected, own, where))
+		}
+	}
+	return warnings, nil
+}
+
+// keepCloneCommit keeps commit, which the slot's checkout has, in the
+// store: as it is when the item's branch (at storeHead) or another of the
+// store's refs reaches it, under its pin otherwise, copied first from the
+// slot when the store lacks it. It says where commit is kept, and whether
+// it was pinned.
+func (s *Service) keepCloneCommit(ctx context.Context, slot *cloneSlot, commit, storeHead string) (string, bool, error) {
+	g, store := slot.git(), slot.store()
+	has, err := g.StoreHasCommits(ctx, store, []string{commit})
+	if err != nil {
+		return "", false, err
+	}
+	pin := gitpkg.PinRef(commit)
+	if !has[commit] {
+		if err := slot.ExportCommit(ctx, commit); err != nil {
+			return "", false, err
+		}
+		return "is kept in the store under " + pin, true, nil
+	}
+	if storeHead != "" {
+		if contained, err := g.IsAncestor(ctx, store, commit, storeHead); err != nil {
+			return "", false, err
+		} else if contained {
+			return "is on the item's branch", false, nil
+		}
+	}
+	if reached, err := g.StoreReachesCommit(ctx, store, commit); err != nil {
+		return "", false, err
+	} else if reached {
+		return "is on existing refs of the store", false, nil
+	}
+	if err := g.KeepCommit(ctx, store, pin, commit); err != nil {
+		return "", false, err
+	}
+	return "is kept in the store under " + pin, true, nil
 }
 
 // dropCloneRefs removes a released claim's slot refs from the store. They
@@ -258,14 +345,18 @@ func (s *Service) commitClone(ctx context.Context, m model.Manifest, message str
 	if err != nil {
 		return "", err
 	}
-	if status.Git.CurrentBranch != status.Git.ExpectedBranch {
-		return "", fmt.Errorf("checkout branch mismatch in slot: expected %s, found %s", status.Git.ExpectedBranch, status.Git.CurrentBranch)
-	}
 	if status.Git.StatusError != nil {
 		return "", status.Git.StatusError
 	}
 	if !status.Git.Dirty {
 		return "", nil
+	}
+	// Changes are committed to the item's branch only, never to another.
+	if status.Git.BranchError != nil {
+		return "", fmt.Errorf("could not inspect checkout branch: %w", status.Git.BranchError)
+	}
+	if status.Git.CurrentBranch != status.Git.ExpectedBranch {
+		return "", UncommittedElsewhere(status.Git.ExpectedBranch, status.Git.CurrentBranch)
 	}
 	commit, err := GitOperations(slot).CommitAll(ctx, message)
 	if err != nil {

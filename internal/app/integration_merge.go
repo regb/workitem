@@ -162,11 +162,8 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if err != nil {
 		return res, fmt.Errorf("inspect source branch: %w", err)
 	}
-	if branch == "" {
-		return res, fmt.Errorf("source checkout is detached; expected branch %s", res.SourceBranch)
-	}
 	if branch != res.SourceBranch {
-		return res, fmt.Errorf("checkout branch mismatch at %s: expected %s, found %s; repair the worktree before continuing", res.SourcePath, res.SourceBranch, branch)
+		return res, workspacecore.BranchMismatch(res.SourceBranch, branch)
 	}
 	if err := workspacecore.GitOperations(slot).EnsureNoUnmerged(ctx); err != nil {
 		return res, err
@@ -713,8 +710,8 @@ func (a *App) captureMergeInput(ctx context.Context, opts MergeOptions) (mergeIn
 	if err != nil {
 		return mergeInput{}, err
 	}
-	if branch != expectedCheckoutBranch(m) {
-		return mergeInput{}, fmt.Errorf("checkout branch mismatch: expected %s, found %s", expectedCheckoutBranch(m), branch)
+	if expected := expectedCheckoutBranch(m); branch != expected {
+		return mergeInput{}, workspacecore.BranchMismatch(expected, branch)
 	}
 	if err := a.ensureMergeIdle(ctx, m.ID, opts.ByOwnAgent); err != nil {
 		return mergeInput{}, err

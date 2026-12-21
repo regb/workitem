@@ -129,8 +129,8 @@ func (a *App) reviewRevision(ctx context.Context, m model.Manifest, g reviewGit,
 		if err != nil {
 			return r, "", err
 		}
-		if branch != expectedCheckoutBranch(m) {
-			return r, "", errors.New("checkout branch does not match its claim")
+		if expected := expectedCheckoutBranch(m); branch != expected {
+			return r, "", workspacecore.BranchMismatch(expected, branch)
 		}
 		actual, err := workspacecore.GitOperations(slot).ReviewResolve(ctx, "HEAD")
 		if err != nil {
