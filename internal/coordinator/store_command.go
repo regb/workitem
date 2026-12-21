@@ -189,6 +189,11 @@ func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json
 			if previous.State != model.StateClosed && previous.Slug != "" {
 				normalized.ClosedSlug = previous.Slug
 			}
+			if previous.State != model.StateClosed {
+				if err := pruneAPIMessagesTx(tx, command.ItemID, true); err != nil {
+					return "", nil, err
+				}
+			}
 		}
 		if err := validateRepositoryReference(tx, normalized); err != nil {
 			return "", nil, err
@@ -337,12 +342,15 @@ func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json
 		if err := tx.Bucket(bucketReviewRecords).Delete([]byte(command.ItemID)); err != nil {
 			return "", nil, err
 		}
-		for _, name := range []string{AgentObservationProjection, AttentionActivityProjection, RuntimeActivityProjection, ConversationProjection, RuntimeOwnershipProjection, TerminalOwnershipProjection, ItemCredentialProjection} {
+		for _, name := range []string{AgentObservationProjection, AttentionActivityProjection, RuntimeActivityProjection, ConversationProjection, RuntimeOwnershipProjection, TerminalOwnershipProjection, ItemCredentialProjection, PromptLinksProjection} {
 			if bucket := tx.Bucket(bucketProjections).Bucket([]byte(name)); bucket != nil {
 				_ = bucket.Delete([]byte(command.ItemID))
 			}
 		}
 		if err := deleteItemUsageTx(tx, command.ItemID); err != nil {
+			return "", nil, err
+		}
+		if err := deleteItemAPIMessagesTx(tx, command.ItemID); err != nil {
 			return "", nil, err
 		}
 		return "work_item.deleted", compact, nil

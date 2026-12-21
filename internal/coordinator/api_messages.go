@@ -1,9 +1,10 @@
 package coordinator
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"bytes"
 	"encoding/json"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/regb/workitem/internal/apperr"
@@ -11,7 +12,36 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-const apiMessagesProjection = "api_message_receipts"
+// apiMessagesProjection keeps the receipts of the messages sent through the
+// API, keyed by item ID, a zero byte and the message ID: an item's receipts
+// are one prefix scan, and no reader looks at another item's.
+const apiMessagesProjection = "api_messages"
+
+// apiMessageEnvelopesProjection keeps, keyed like receipts by item ID, a zero
+// byte and the envelope's marker, who sent each message that reached an
+// item's agent wrapped. History names its sender for as long as the
+// conversation shows it, so an envelope outlives its receipt, until the
+// item is deleted.
+const apiMessageEnvelopesProjection = "api_message_envelopes"
+
+// legacyAPIMessagesProjection held receipts keyed by a hash of the item and
+// message IDs, which no reader could find by item. Opening the database
+// moves them to apiMessagesProjection.
+const legacyAPIMessagesProjection = "api_message_receipts"
+
+// Receipts are pruned per item as messages arrive, and when the item
+// closes. A receipt serves retries of its send and the delivery state they
+// report, which matter briefly; the latest also answers who the item heard
+// from last. An item keeps its latest receipt, its undelivered ones for
+// undeliveredAPIMessageAge, and its delivered ones for
+// deliveredAPIMessageAge, at most maxDeliveredAPIMessages of them. Ages
+// count back from the item's latest receipt, not the clock, so an idle
+// item keeps what it had.
+const (
+	maxDeliveredAPIMessages  = 100
+	deliveredAPIMessageAge   = 7 * 24 * time.Hour
+	undeliveredAPIMessageAge = 30 * 24 * time.Hour
+)
 
 // APIMessageReceipt records the external handoff, not native conversation text.
 // A pending handoff is retried only with the same deterministic command ID on
@@ -38,23 +68,54 @@ type APIMessageReceipt struct {
 	BlockerFollowUp bool `json:"blocker_follow_up,omitempty"`
 }
 
-func apiMessageKey(itemID, messageID string) string {
-	sum := sha256.Sum256([]byte(itemID + "\x00" + messageID))
-	return hex.EncodeToString(sum[:])
+// APIMessageEnvelope is who sent the message an envelope wrapped.
+type APIMessageEnvelope struct {
+	MessageID string    `json:"message_id"`
+	Sender    string    `json:"sender"`
+	Marker    string    `json:"marker"`
+	CreatedAt time.Time `json:"created_at"`
 }
+
+// itemKeyPrefix is the prefix of an item's keys in the receipt and envelope
+// projections. Item IDs hold no zero byte.
+func itemKeyPrefix(itemID string) []byte { return []byte(itemID + "\x00") }
+
+func apiMessageKey(itemID, messageID string) []byte {
+	return []byte(itemID + "\x00" + messageID)
+}
+
 func (d *Database) APIMessage(itemID, messageID string) (APIMessageReceipt, bool, error) {
 	var value APIMessageReceipt
-	found, err := d.ReadProjection(apiMessagesProjection, apiMessageKey(itemID, messageID), &value)
+	found := false
+	err := d.db.View(func(tx *bolt.Tx) error {
+		var err error
+		value, found, err = readAPIMessageTx(tx, itemID, messageID)
+		return err
+	})
 	return value, found, err
 }
+
+func readAPIMessageTx(tx *bolt.Tx, itemID, messageID string) (APIMessageReceipt, bool, error) {
+	var value APIMessageReceipt
+	if itemID == "" || strings.Contains(itemID, "\x00") {
+		return value, false, nil
+	}
+	found, err := readProjectionTx(tx, apiMessagesProjection, string(apiMessageKey(itemID, messageID)), &value)
+	return value, found, err
+}
+
 func (d *Database) RecordAPIMessage(value APIMessageReceipt) error {
+	if value.ItemID == "" || strings.Contains(value.ItemID, "\x00") {
+		return apperr.Invalidf("message receipt requires an item ID")
+	}
 	return d.db.Update(func(tx *bolt.Tx) error {
 		bucket, err := tx.Bucket(bucketProjections).CreateBucketIfNotExists([]byte(apiMessagesProjection))
 		if err != nil {
 			return err
 		}
-		key := []byte(apiMessageKey(value.ItemID, value.MessageID))
-		if raw := bucket.Get(key); raw != nil {
+		key := apiMessageKey(value.ItemID, value.MessageID)
+		raw := bucket.Get(key)
+		if raw != nil {
 			var old APIMessageReceipt
 			if err := json.Unmarshal(raw, &old); err != nil {
 				return err
@@ -71,12 +132,14 @@ func (d *Database) RecordAPIMessage(value APIMessageReceipt) error {
 				value.Sender, value.Marker = old.Sender, old.Marker
 			}
 		}
-		data, err := json.Marshal(value)
-		if err != nil {
+		if err := putAPIMessageTx(tx, value); err != nil {
 			return err
 		}
-		if err := bucket.Put(key, data); err != nil {
-			return err
+		if raw == nil {
+			// Only a new receipt adds to what the item keeps.
+			if err := pruneAPIMessagesTx(tx, value.ItemID, false); err != nil {
+				return err
+			}
 		}
 		if (!value.Accepted && !value.Delivered) || value.BlockerFollowUp || !model.ValidID(value.ItemID) {
 			return nil
@@ -93,54 +156,198 @@ func (d *Database) RecordAPIMessage(value APIMessageReceipt) error {
 		return putAttentionActivityTx(tx, activity)
 	})
 }
+
+// putAPIMessageTx stores a receipt and the envelope it names.
+func putAPIMessageTx(tx *bolt.Tx, value APIMessageReceipt) error {
+	if err := putRawProjectionTx(tx, apiMessagesProjection, apiMessageKey(value.ItemID, value.MessageID), value); err != nil {
+		return err
+	}
+	if value.Marker == "" {
+		return nil
+	}
+	envelope := APIMessageEnvelope{MessageID: value.MessageID, Sender: value.Sender, Marker: value.Marker, CreatedAt: value.CreatedAt}
+	return putRawProjectionTx(tx, apiMessageEnvelopesProjection, apiMessageKey(value.ItemID, value.Marker), envelope)
+}
+
+func putRawProjectionTx(tx *bolt.Tx, projection string, key []byte, value any) error {
+	bucket, err := tx.Bucket(bucketProjections).CreateBucketIfNotExists([]byte(projection))
+	if err != nil {
+		return err
+	}
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return bucket.Put(key, data)
+}
+
+// ForgetAPIMessage removes the receipt of a send the agent refused, and its
+// envelope: the agent never saw it.
 func (d *Database) ForgetAPIMessage(itemID, messageID string) error {
 	return d.db.Update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(bucketProjections).Bucket([]byte(apiMessagesProjection))
 		if bucket == nil {
 			return nil
 		}
-		return bucket.Delete([]byte(apiMessageKey(itemID, messageID)))
+		key := apiMessageKey(itemID, messageID)
+		var old APIMessageReceipt
+		if raw := bucket.Get(key); raw != nil && json.Unmarshal(raw, &old) == nil && old.Marker != "" {
+			if envelopes := tx.Bucket(bucketProjections).Bucket([]byte(apiMessageEnvelopesProjection)); envelopes != nil {
+				if err := envelopes.Delete(apiMessageKey(itemID, old.Marker)); err != nil {
+					return err
+				}
+			}
+		}
+		return bucket.Delete(key)
 	})
 }
 
 // LatestAPIMessage is the last message sent to an item through the API.
 func (d *Database) LatestAPIMessage(itemID string) (APIMessageReceipt, bool, error) {
-	raw, err := d.ListProjection(apiMessagesProjection)
-	if err != nil {
-		return APIMessageReceipt{}, false, err
-	}
 	var latest APIMessageReceipt
 	found := false
-	for _, data := range raw {
-		var value APIMessageReceipt
-		if err := json.Unmarshal(data, &value); err != nil {
-			return APIMessageReceipt{}, false, err
+	err := d.db.View(func(tx *bolt.Tx) error {
+		receipts, err := itemAPIMessagesTx(tx, itemID)
+		if err != nil {
+			return err
 		}
-		if value.ItemID == itemID && (!found || value.CreatedAt.After(latest.CreatedAt)) {
-			latest, found = value, true
+		for _, value := range receipts {
+			if !found || value.CreatedAt.After(latest.CreatedAt) {
+				latest, found = value, true
+			}
 		}
-	}
-	return latest, found, nil
+		return nil
+	})
+	return latest, found, err
 }
 
-// EnvelopedAPIMessages are the receipts of the messages that reached an
-// item's agent in an envelope, by the envelope's marker: a history entry
-// that shows a marker was that message, even when its delivery was never
-// linked to the entry.
-func (d *Database) EnvelopedAPIMessages(itemID string) (map[string]APIMessageReceipt, error) {
-	raw, err := d.ListProjection(apiMessagesProjection)
-	if err != nil {
-		return nil, err
+// APIMessageByEnvelope is the envelope of the message that reached an item's
+// agent wrapped with marker: a history entry that shows the marker was that
+// message, even when its delivery was never linked to the entry, or its
+// receipt is gone.
+func (d *Database) APIMessageByEnvelope(itemID, marker string) (APIMessageEnvelope, bool, error) {
+	var value APIMessageEnvelope
+	if itemID == "" || marker == "" || strings.Contains(itemID, "\x00") {
+		return value, false, nil
 	}
-	out := map[string]APIMessageReceipt{}
-	for _, data := range raw {
+	found, err := d.ReadProjection(apiMessageEnvelopesProjection, string(apiMessageKey(itemID, marker)), &value)
+	return value, found, err
+}
+
+// itemAPIMessagesTx lists an item's receipts, and only its.
+func itemAPIMessagesTx(tx *bolt.Tx, itemID string) ([]APIMessageReceipt, error) {
+	bucket := tx.Bucket(bucketProjections).Bucket([]byte(apiMessagesProjection))
+	if bucket == nil || itemID == "" || strings.Contains(itemID, "\x00") {
+		return nil, nil
+	}
+	var out []APIMessageReceipt
+	prefix := itemKeyPrefix(itemID)
+	cursor := bucket.Cursor()
+	for key, raw := cursor.Seek(prefix); key != nil && bytes.HasPrefix(key, prefix); key, raw = cursor.Next() {
 		var value APIMessageReceipt
-		if err := json.Unmarshal(data, &value); err != nil {
+		if err := json.Unmarshal(raw, &value); err != nil {
 			return nil, err
 		}
-		if value.ItemID == itemID && value.Marker != "" {
-			out[value.Marker] = value
-		}
+		out = append(out, value)
 	}
 	return out, nil
+}
+
+// pruneAPIMessagesTx removes an item's receipts that no longer serve a
+// purpose. A closed item keeps no delivered receipt but its latest: no
+// message reaches it, and none is retried until it is reopened. Envelopes
+// stay.
+func pruneAPIMessagesTx(tx *bolt.Tx, itemID string, closed bool) error {
+	receipts, err := itemAPIMessagesTx(tx, itemID)
+	if err != nil || len(receipts) < 2 {
+		return err
+	}
+	// Newest first; ties by message ID, so pruning is deterministic.
+	slices.SortFunc(receipts, func(a, b APIMessageReceipt) int {
+		if c := b.CreatedAt.Compare(a.CreatedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(b.MessageID, a.MessageID)
+	})
+	newest := receipts[0].CreatedAt
+	bucket := tx.Bucket(bucketProjections).Bucket([]byte(apiMessagesProjection))
+	delivered := 0
+	for _, value := range receipts[1:] {
+		age := newest.Sub(value.CreatedAt)
+		keep := false
+		if value.Delivered {
+			delivered++
+			keep = !closed && delivered < maxDeliveredAPIMessages && age <= deliveredAPIMessageAge
+		} else {
+			keep = age <= undeliveredAPIMessageAge
+		}
+		if !keep {
+			if err := bucket.Delete(apiMessageKey(itemID, value.MessageID)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// deleteItemAPIMessagesTx removes a deleted item's receipts and envelopes.
+func deleteItemAPIMessagesTx(tx *bolt.Tx, itemID string) error {
+	if itemID == "" || strings.Contains(itemID, "\x00") {
+		return nil
+	}
+	prefix := itemKeyPrefix(itemID)
+	for _, name := range []string{apiMessagesProjection, apiMessageEnvelopesProjection} {
+		bucket := tx.Bucket(bucketProjections).Bucket([]byte(name))
+		if bucket == nil {
+			continue
+		}
+		var keys [][]byte
+		cursor := bucket.Cursor()
+		for key, _ := cursor.Seek(prefix); key != nil && bytes.HasPrefix(key, prefix); key, _ = cursor.Next() {
+			keys = append(keys, append([]byte(nil), key...))
+		}
+		for _, key := range keys {
+			if err := bucket.Delete(key); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// migrateAPIMessagesTx moves receipts from their former hashed keys to
+// item-scoped ones, with their envelopes, and prunes each item's. Receipts
+// are a projection: one that no longer decodes, or names no item, serves no
+// reader and is dropped. The move is one transaction, and a database
+// without the former projection is left as it is.
+func migrateAPIMessagesTx(tx *bolt.Tx) error {
+	projections := tx.Bucket(bucketProjections)
+	legacy := projections.Bucket([]byte(legacyAPIMessagesProjection))
+	if legacy == nil {
+		return nil
+	}
+	items := map[string]bool{}
+	err := legacy.ForEach(func(_, raw []byte) error {
+		var value APIMessageReceipt
+		if raw == nil || json.Unmarshal(raw, &value) != nil || value.ItemID == "" || strings.Contains(value.ItemID, "\x00") {
+			return nil
+		}
+		items[value.ItemID] = true
+		return putAPIMessageTx(tx, value)
+	})
+	if err != nil {
+		return err
+	}
+	if err := projections.DeleteBucket([]byte(legacyAPIMessagesProjection)); err != nil {
+		return err
+	}
+	manifests := projections.Bucket([]byte(ManifestProjection))
+	for itemID := range items {
+		var manifest model.Manifest
+		closed := manifests != nil && json.Unmarshal(manifests.Get([]byte(itemID)), &manifest) == nil && manifest.State == model.StateClosed
+		if err := pruneAPIMessagesTx(tx, itemID, closed); err != nil {
+			return err
+		}
+	}
+	return nil
 }

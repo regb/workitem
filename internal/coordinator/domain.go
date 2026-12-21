@@ -238,6 +238,7 @@ func (d *Database) executeManifestCommand(command ManifestCommand, queueOptions 
 		if err := json.Unmarshal(encodedManifest, &manifest); err != nil {
 			return err
 		}
+		wasClosed := manifest.State == model.StateClosed
 		revisions := tx.Bucket(bucketRevisions)
 		revision := decodeUint64(revisions.Get([]byte(command.ItemID)))
 		if revision != *command.ExpectedRevision {
@@ -260,6 +261,11 @@ func (d *Database) executeManifestCommand(command ManifestCommand, queueOptions 
 			result.Events = events
 			result.Manifest = manifest
 			result.Revision = newRevision
+		}
+		if changed && !wasClosed && manifest.State == model.StateClosed {
+			if err := pruneAPIMessagesTx(tx, manifest.ID, true); err != nil {
+				return err
+			}
 		}
 		if command.Type == CommandEdit && command.Edit != nil && command.Edit.DescriptionDigest != "" && command.Edit.DescriptionDigest != command.Edit.PreviousDescriptionDigest {
 			write := pendingNativeWrite{CommandID: command.ID, Operation: "edit-description", Manifest: manifest, DescriptionDigest: command.Edit.DescriptionDigest, PreviousDescriptionDigest: command.Edit.PreviousDescriptionDigest}

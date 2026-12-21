@@ -40,8 +40,7 @@ func lastPromptAtTx(tx *bolt.Tx, itemID string) (*time.Time, error) {
 		if !slices.Contains(link.NativeIDs, activity.LastNativePromptID) {
 			continue
 		}
-		var receipt APIMessageReceipt
-		found, err := readProjectionTx(tx, apiMessagesProjection, apiMessageKey(itemID, link.RequestID), &receipt)
+		receipt, found, err := readAPIMessageTx(tx, itemID, link.RequestID)
 		if err != nil {
 			return nil, err
 		}

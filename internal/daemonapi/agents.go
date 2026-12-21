@@ -744,9 +744,9 @@ func (s *Server) linkPrompts(itemID string, messages []*v1.ConversationMessage) 
 		requests = nil
 	}
 	// A message whose delivery was never linked to its history entry, as
-	// when a driver could not confirm it, still shows its envelope: its
-	// marker, which only wi knows, names the message it was.
-	var enveloped map[string]coordinator.APIMessageReceipt
+	// when a driver could not confirm it, or whose receipt was pruned, still
+	// shows its envelope: its marker, which only wi knows, names the message
+	// it was.
 	for _, m := range messages {
 		for _, id := range append([]string{m.Id}, m.NativeIds...) {
 			if request, ok := requests[id]; ok {
@@ -759,15 +759,14 @@ func (s *Server) linkPrompts(itemID string, messages []*v1.ConversationMessage) 
 		if m.ClientMessageId != "" {
 			receipt, found, err = s.Core.Database().APIMessage(itemID, m.ClientMessageId)
 			found = found && err == nil
-		} else if marker := envelopeMarker(m); marker != "" {
-			if enveloped == nil {
-				if enveloped, err = s.Core.Database().EnvelopedAPIMessages(itemID); err != nil {
-					enveloped = map[string]coordinator.APIMessageReceipt{}
+		}
+		if !found {
+			if marker := envelopeMarker(m); marker != "" {
+				envelope, ok, err := s.Core.Database().APIMessageByEnvelope(itemID, marker)
+				if found = ok && err == nil && (m.ClientMessageId == "" || m.ClientMessageId == envelope.MessageID); found {
+					receipt = coordinator.APIMessageReceipt{ItemID: itemID, MessageID: envelope.MessageID, Sender: envelope.Sender, Marker: envelope.Marker}
+					m.ClientMessageId = envelope.MessageID
 				}
-			}
-			receipt, found = enveloped[marker]
-			if found {
-				m.ClientMessageId = receipt.MessageID
 			}
 		}
 		if !found {

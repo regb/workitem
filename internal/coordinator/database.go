@@ -244,6 +244,9 @@ func (d *Database) initialize() error {
 		if err := removeFormerPricesTx(tx); err != nil {
 			return err
 		}
+		if err := migrateAPIMessagesTx(tx); err != nil {
+			return fmt.Errorf("migrate message receipts: %w", err)
+		}
 		return removeIntegrationBranchDefaults(tx)
 	})
 }
