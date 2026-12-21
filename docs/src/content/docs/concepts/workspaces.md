@@ -182,7 +182,7 @@ A named environment is for access only some items should have, such as a deploy 
 
 Giving an environment to an item is a person's, or an agent's granted write on it: `wi access grant --item ITEM --on-env NAME --level write`. Another item's agent needs that grant too to work in, or drive, an item that holds the environment; its own item aside. An agent can read the variables of the environment its own item holds.
 
-An environment works on any placement, with secrets or without. `wi env create|edit NAME --isolation process` (or `container`, `vm`) asks for a placement isolated at least that much: an item placed on a less isolated one is refused the environment when it is given, and wi starts no agent, setup command, `wi run` command or terminal for it.
+An environment works on any placement, with secrets or without: wi checks no isolation when it is given or when an item's processes start.
 
 An environment says what an agent is handed, not what it can reach. An agent on a placement without isolation, such as `local`, runs as your user and can read the secrets wi stores on disk, whatever environment it was given. To keep a secret from an agent, run that agent on an isolated placement.
 

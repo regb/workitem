@@ -15,13 +15,10 @@ type RepositoryEnvironment struct {
 	RepositoryID string `json:"repository_id"`
 	// Name is empty for the repository's default environment, which every
 	// item of the repository gets; a named one is chosen per item.
-	Name        string `json:"name,omitempty"`
-	Description string `json:"description,omitempty"`
-	// MinIsolation is the least isolation (none, process, container, vm) a
-	// placement must have for an item that holds the environment to start.
-	MinIsolation string   `json:"min_isolation,omitempty"`
-	Revision     uint64   `json:"revision"`
-	Vars         []EnvVar `json:"vars"`
+	Name        string   `json:"name,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Revision    uint64   `json:"revision"`
+	Vars        []EnvVar `json:"vars"`
 	// ChangedAt is when the variables last changed; agents started earlier
 	// run with the previous ones.
 	ChangedAt *time.Time `json:"changed_at,omitempty"`
@@ -149,17 +146,5 @@ func (e RepositoryEnvironment) ValidateSettings() error {
 	if len([]rune(e.Description)) > 500 {
 		return fmt.Errorf("environment description exceeds 500 characters")
 	}
-	if e.MinIsolation != "" && IsolationRank(e.MinIsolation) < 0 {
-		return fmt.Errorf("unknown isolation %q: use none, process, container or vm", e.MinIsolation)
-	}
 	return nil
-}
-
-// RequiredIsolation is the least isolation an item holding the environment
-// needs: its own setting, or none. Holding secrets asks for nothing more.
-func (e RepositoryEnvironment) RequiredIsolation() string {
-	if e.MinIsolation != "" {
-		return e.MinIsolation
-	}
-	return "none"
 }

@@ -1,7 +1,6 @@
 package daemonapi_test
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,8 +11,8 @@ import (
 )
 
 // A named environment applies over the repository's default to the items
-// given it; giving it takes a grant for an agent and a placement isolated
-// enough for it; another agent's write on an item holding it takes the grant
+// given it, on any placement; giving it takes a grant for an agent; another
+// agent's write on an item holding it takes the grant
 // too; it is not deleted while an open item holds it.
 func TestNamedEnvironmentsReachTheItemsGivenThem(t *testing.T) {
 	t.Parallel()
@@ -27,14 +26,8 @@ func TestNamedEnvironmentsReachTheItemsGivenThem(t *testing.T) {
 	call(t, f.Clients.Repositories.UpdateEnvironment, &v1.UpdateEnvironmentRequest{RepositoryId: repo, Environment: "prod", ExpectedRevision: 1, Set: []*v1.EnvironmentVariable{{Key: "PORT", Value: "prod"}}})
 	refused(t, connect.CodeNotFound, f.Clients.Repositories.UpdateEnvironment, &v1.UpdateEnvironmentRequest{RepositoryId: repo, Environment: "missing", Set: []*v1.EnvironmentVariable{{Key: "PORT", Value: "x"}}})
 
-	// An environment may ask for more isolation than the local placement has.
-	process := "process"
-	call(t, f.Clients.Repositories.PutEnvironment, &v1.PutEnvironmentRequest{RepositoryId: repo, Name: "deploy", Create: true, MinIsolation: &process})
+	call(t, f.Clients.Repositories.PutEnvironment, &v1.PutEnvironmentRequest{RepositoryId: repo, Name: "deploy", Create: true})
 	call(t, f.Clients.Repositories.UpdateEnvironment, &v1.UpdateEnvironmentRequest{RepositoryId: repo, Environment: "deploy", ExpectedRevision: 1, Set: []*v1.EnvironmentVariable{{Key: "TOKEN", Secret: "deploy-token"}}})
-	err := refused(t, connect.CodeFailedPrecondition, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "Deploy", Environment: "deploy"})
-	if !strings.Contains(err.Error(), "needs isolation process") {
-		t.Fatalf("isolation refusal: %v", err)
-	}
 	refused(t, connect.CodeNotFound, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "Nowhere", Environment: "missing"})
 
 	held := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "Prod", Environment: "prod"}).Item
@@ -65,11 +58,11 @@ func TestNamedEnvironmentsReachTheItemsGivenThem(t *testing.T) {
 		names = append(names, e.Name)
 		switch e.Name {
 		case "prod":
-			if !slices.Equal(e.ItemIds, []string{held.Id}) || e.Description != "production" || !slices.Equal(e.Variables, []string{"PORT"}) || e.MinIsolation != "" {
+			if !slices.Equal(e.ItemIds, []string{held.Id}) || e.Description != "production" || !slices.Equal(e.Variables, []string{"PORT"}) {
 				t.Fatalf("prod: %v", e)
 			}
 		case "deploy":
-			if !slices.Equal(e.SecretVariables, []string{"TOKEN"}) || e.MinIsolation != "process" {
+			if !slices.Equal(e.SecretVariables, []string{"TOKEN"}) {
 				t.Fatalf("deploy: %v", e)
 			}
 		}
@@ -125,71 +118,30 @@ func TestEnvironmentChangesNameTheAgentsTheyConcern(t *testing.T) {
 	call(t, f.Clients.Agents.StopAgent, &v1.StopAgentRequest{ItemId: plain.Id})
 }
 
-// An environment that holds a secret works on any placement unless it asks
-// for isolation; one that does gives its variables to nothing wi starts on a
-// less isolated placement, whenever the requirement came.
-func TestEnvironmentIsolationIsAskedForAndHoldsForEveryProcess(t *testing.T) {
+// An environment that holds a secret works on any placement, the local one
+// included: its variables reach every process wi starts for an item holding it.
+func TestEnvironmentWithASecretWorksOnEveryPlacement(t *testing.T) {
 	t.Parallel()
 	f := apitest.New(t, apitest.WithAgents())
 	repo := f.Repository(t, "test")
 	call(t, f.Clients.Secrets.SetSecret, &v1.SetSecretRequest{Name: "logs", Value: []byte("secret-value")})
 	call(t, f.Clients.Repositories.UpdateCheckoutSetup, &v1.UpdateCheckoutSetupRequest{RepositoryId: repo, Setup: &v1.CheckoutSetup{Run: `echo "setup=$TOKEN"`, Trust: v1.SetupTrust_SETUP_TRUST_ALWAYS, TimeoutSeconds: 120}})
 	call(t, f.Clients.Repositories.PutEnvironment, &v1.PutEnvironmentRequest{RepositoryId: repo, Name: "prod", Create: true})
-	updated := call(t, f.Clients.Repositories.UpdateEnvironment, &v1.UpdateEnvironmentRequest{RepositoryId: repo, Environment: "prod", ExpectedRevision: 1, Set: []*v1.EnvironmentVariable{{Key: "TOKEN", Secret: "logs"}}})
-	give := func(title string) *v1.Item {
-		t.Helper()
-		item := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: title, Environment: "prod"}).Item
-		call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: item.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
-		return item
-	}
-	ensure := func(item string) *v1.Job {
-		t.Helper()
-		return apitest.WaitDone(t, f.Clients, call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: item}).Job)
-	}
-	run := func(item string) *v1.Job {
-		t.Helper()
-		return apitest.WaitDone(t, f.Clients, call(t, f.Clients.Workspaces.RunCommand, &v1.RunCommandRequest{ItemId: item, Command: `echo "run=$TOKEN"`}).Job)
-	}
-	held, waiting := give("Held"), give("Waiting")
-	if job := ensure(held.Id); job.State != v1.JobState_JOB_STATE_SUCCEEDED {
+	call(t, f.Clients.Repositories.UpdateEnvironment, &v1.UpdateEnvironmentRequest{RepositoryId: repo, Environment: "prod", ExpectedRevision: 1, Set: []*v1.EnvironmentVariable{{Key: "TOKEN", Secret: "logs"}}})
+	item := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "Held", Environment: "prod"}).Item
+	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: item.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
+	if job := apitest.WaitDone(t, f.Clients, call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: item.Id}).Job); job.State != v1.JobState_JOB_STATE_SUCCEEDED {
 		t.Fatalf("ensure: %v", job)
 	}
-	if job := run(held.Id); job.State != v1.JobState_JOB_STATE_SUCCEEDED || !strings.Contains(job.LogTail, "run=secret-value") {
+	job := apitest.WaitDone(t, f.Clients, call(t, f.Clients.Workspaces.RunCommand, &v1.RunCommandRequest{ItemId: item.Id, Command: `echo "run=$TOKEN"`}).Job)
+	if job.State != v1.JobState_JOB_STATE_SUCCEEDED || !strings.Contains(job.LogTail, "run=secret-value") {
 		t.Fatalf("run: %v", job)
 	}
-
-	process := "process"
-	call(t, f.Clients.Repositories.PutEnvironment, &v1.PutEnvironmentRequest{RepositoryId: repo, Name: "prod", ExpectedRevision: updated.Revision, MinIsolation: &process})
-	for what, job := range map[string]*v1.Job{"run": run(held.Id), "setup": ensure(waiting.Id)} {
-		if job.State != v1.JobState_JOB_STATE_FAILED || !strings.Contains(job.String(), "needs isolation process") || strings.Contains(job.String(), "secret-value") {
-			t.Fatalf("%s: %v", what, job)
-		}
+	started := call(t, f.Clients.Agents.StartAgent, &v1.StartAgentRequest{ItemId: item.Id, Mode: v1.AgentMode_AGENT_MODE_HEADLESS})
+	if job := apitest.WaitDone(t, f.Clients, started.Job); job.State != v1.JobState_JOB_STATE_SUCCEEDED {
+		t.Fatalf("agent: %v", job)
 	}
-	// An agent's start fails in its job or at once, depending on what it
-	// finds to do first; a terminal's stream ends with the refusal.
-	started, err := f.Clients.Agents.StartAgent(t.Context(), connect.NewRequest(&v1.StartAgentRequest{ItemId: held.Id, Mode: v1.AgentMode_AGENT_MODE_HEADLESS}))
-	reason := fmt.Sprint(err)
-	if err == nil {
-		job := apitest.WaitDone(t, f.Clients, started.Msg.Job)
-		if job.State != v1.JobState_JOB_STATE_FAILED {
-			t.Fatalf("agent: %v", job)
-		}
-		reason = job.Error
-	}
-	if !strings.Contains(reason, "needs isolation process") {
-		t.Fatalf("agent: %s", reason)
-	}
-	stream, err := f.Clients.Workspaces.OpenTerminal(t.Context(), connect.NewRequest(&v1.OpenTerminalRequest{ItemId: held.Id, Rows: 25, Columns: 90}))
-	if err == nil {
-		defer stream.Close()
-		if stream.Receive() {
-			t.Fatalf("terminal opened: %v", stream.Msg())
-		}
-		err = stream.Err()
-	}
-	if err == nil || !strings.Contains(err.Error(), "needs isolation process") {
-		t.Fatalf("terminal: %v", err)
-	}
+	call(t, f.Clients.Agents.StopAgent, &v1.StopAgentRequest{ItemId: item.Id})
 }
 
 // Deleting an environment leaves nothing that an environment created later

@@ -80,3 +80,41 @@ func TestRepositoryEnvironmentKeepsValuesOutOfHistory(t *testing.T) {
 		t.Fatalf("events = %d", events)
 	}
 }
+
+// A named environment stored when environments could ask for a least
+// isolation still reads, and changes, with that setting dropped.
+func TestEnvironmentStoredWithIsolationStillReads(t *testing.T) {
+	db := registeredDatabase(t, "project")
+	created, err := db.PutEnvironmentSettings(PutEnvironmentSettingsCommand{Selector: "project", Name: "prod", Create: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.Repository.ID
+	stored := []byte(`{"repository_id":"` + id + `","name":"prod","min_isolation":"container","revision":1,"vars":[{"key":"A","value":"1"}]}`)
+	if err := db.db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket(bucketProjections).Bucket([]byte(RepositoryEnvironmentProjection)).Put(environmentKey(id, "prod"), stored)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	read, err := db.NamedEnvironment("project", "prod")
+	if err != nil || read.Environment.Revision != 1 || !reflect.DeepEqual(read.Environment.Vars, []model.EnvVar{{Key: "A", Value: "1"}}) {
+		t.Fatal(read, err)
+	}
+	listed, err := db.ListEnvironments("project")
+	if err != nil {
+		t.Fatal(listed, err)
+	}
+	description := "production"
+	changed, err := db.PutEnvironmentSettings(PutEnvironmentSettingsCommand{Selector: "project", Name: "prod", Description: &description})
+	if err != nil || changed.Environment.Revision != 2 || changed.Environment.Description != description {
+		t.Fatal(changed, err)
+	}
+	if err := db.db.View(func(tx *bolt.Tx) error {
+		if raw := tx.Bucket(bucketProjections).Bucket([]byte(RepositoryEnvironmentProjection)).Get(environmentKey(id, "prod")); bytes.Contains(raw, []byte("isolation")) {
+			t.Fatalf("rewritten with isolation: %s", raw)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

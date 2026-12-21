@@ -205,9 +205,8 @@ func (v *itemVariables) set(source string, vars []model.EnvVar) {
 }
 
 // resolveItemVariables reads the item's layers. It fails, without falling
-// back, when the environment the item holds no longer exists or asks for
-// more isolation than the item's checkout has. Every process wi starts for
-// an item gets its variables from here, so the requirement holds for all.
+// back, when the environment the item holds no longer exists. Every process
+// wi starts for an item gets its variables from here.
 func (a *App) resolveItemVariables(ctx context.Context, m model.Manifest) (itemVariables, error) {
 	out := itemVariables{Values: map[string]string{}, Secrets: map[string]string{}, Sources: map[string]string{}}
 	placement := "placement profile " + m.PlacementProfileName()
@@ -235,13 +234,6 @@ func (a *App) resolveItemVariables(ctx context.Context, m model.Manifest) (itemV
 		}
 		if err != nil {
 			return out, fmt.Errorf("read environment %s: %w", m.Environment, err)
-		}
-		required, isolation := environment.RequiredIsolation(), "none"
-		if c := m.Checkout.Claim; c != nil && c.Placement != nil && c.Placement.Isolation != "" {
-			isolation = c.Placement.Isolation
-		}
-		if model.IsolationRank(isolation) < model.IsolationRank(required) {
-			return out, apperr.Preconditionf("environment %s needs isolation %s at least, and item %s's placement %s has %s: place it on a more isolated profile", m.Environment, required, m.ID, m.PlacementProfileName(), isolation)
 		}
 		out.set("environment "+m.Environment, environment.Vars)
 		out.Environment = &environment

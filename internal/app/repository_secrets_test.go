@@ -84,9 +84,9 @@ func TestRepositorySecretsReachOnlyStartingProcesses(t *testing.T) {
 		t.Fatalf("plain values by layer: %v %v", runtimeEnv, err)
 	}
 
-	// The environment the item holds applies over both. It requires
-	// isolation, and a missing one fails without falling back.
-	logs := model.RepositoryEnvironment{RepositoryID: repository, Name: "prod-logs", MinIsolation: "container", Vars: []model.EnvVar{{Key: "PLAIN", Secret: "logs"}, {Key: "GH_TOKEN", Value: "not-a-secret-here"}}}
+	// The environment the item holds applies over both, whatever the
+	// placement's isolation, and a missing one fails without falling back.
+	logs := model.RepositoryEnvironment{RepositoryID: repository, Name: "prod-logs", Vars: []model.EnvVar{{Key: "PLAIN", Secret: "logs"}, {Key: "GH_TOKEN", Value: "not-a-secret-here"}}}
 	a.NamedEnvironment = func(_ context.Context, id, name string) (model.RepositoryEnvironment, error) {
 		if id == repository && name == logs.Name {
 			return logs, nil
@@ -97,10 +97,10 @@ func TestRepositorySecretsReachOnlyStartingProcesses(t *testing.T) {
 	if _, err := a.Secrets.Set("logs", []byte("log-token")); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.checkAgentLogins(ctx, m); !errors.Is(err, apperr.Precondition) || !strings.Contains(err.Error(), "isolation container") {
-		t.Fatalf("a placement less isolated than the environment needs: %v", err)
+	if err := a.checkAgentLogins(ctx, m); err != nil {
+		t.Fatal(err)
 	}
-	m.Checkout.Claim.Placement.Isolation = "container"
+	m.Checkout.Claim.Placement.Isolation = "none"
 	if err := a.checkAgentLogins(ctx, m); err != nil {
 		t.Fatal(err)
 	}

@@ -136,7 +136,7 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 	prepared.Manifest.Checkout.Specification.Executor = placement.Name
 	prepared.Manifest.Checkout.Specification.FreshSlot = r.FreshSlot
 	if r.Environment != "" && r.Environment != model.DefaultEnvironment {
-		if err := s.requireEnvironmentChoice(ctx, source.Repository.ID, r.Environment, placement.Isolation); err != nil {
+		if err := s.requireEnvironmentChoice(ctx, source.Repository.ID, r.Environment); err != nil {
 			return nil, err
 		}
 		prepared.Manifest.Environment, prepared.Manifest.EnvironmentChosenBy = r.Environment, caller(ctx).principal.String()
@@ -1233,25 +1233,16 @@ func plural(n int) string {
 	return "s"
 }
 
-// requireEnvironmentChoice checks that the caller may give an item a named
-// environment of a repository, and that a placement of the isolation given
-// is isolated enough for it.
-func (s *Server) requireEnvironmentChoice(ctx context.Context, repositoryID, name, isolation string) error {
+// requireEnvironmentChoice checks that a repository has the named
+// environment and that the caller may give it to an item.
+func (s *Server) requireEnvironmentChoice(ctx context.Context, repositoryID, name string) error {
 	if !model.ValidEnvironmentName(name) {
 		return invalid(fmt.Sprintf("%q is not an environment name", name))
 	}
-	value, err := s.Local.NamedEnvironment(ctx, repositoryID, name)
-	if err != nil {
+	if _, err := s.Local.NamedEnvironment(ctx, repositoryID, name); err != nil {
 		return rpcError(err)
 	}
-	if err := s.requireTargetLevel(ctx, "give an item an environment", environmentTarget(repositoryID, name), model.AccessWrite); err != nil {
-		return err
-	}
-	required := value.Environment.RequiredIsolation()
-	if model.IsolationRank(isolation) < model.IsolationRank(required) {
-		return precondition(fmt.Sprintf("environment %s needs isolation %s at least, and the placement has %s: choose a placement with --place", name, required, isolation))
-	}
-	return nil
+	return s.requireTargetLevel(ctx, "give an item an environment", environmentTarget(repositoryID, name), model.AccessWrite)
 }
 
 // checkEnvironmentChange allows changing an item's environment only while
@@ -1267,9 +1258,5 @@ func (s *Server) checkEnvironmentChange(ctx context.Context, m model.Manifest, n
 	if name == "" {
 		return nil
 	}
-	isolation, err := s.itemIsolation(ctx, m.ID)
-	if err != nil {
-		return err
-	}
-	return s.requireEnvironmentChoice(ctx, m.Repository.ID, name, isolation)
+	return s.requireEnvironmentChoice(ctx, m.Repository.ID, name)
 }

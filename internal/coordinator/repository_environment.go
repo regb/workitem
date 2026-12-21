@@ -52,14 +52,13 @@ type SetRepositoryEnvironmentCommand struct {
 }
 
 // PutEnvironmentSettingsCommand creates a named environment, or changes its
-// description and isolation requirement; a nil field is unchanged.
+// description; a nil field is unchanged.
 type PutEnvironmentSettingsCommand struct {
 	Selector         string  `json:"selector"`
 	Name             string  `json:"name"`
 	Create           bool    `json:"create,omitempty"`
 	ExpectedRevision *uint64 `json:"expected_revision,omitempty"`
 	Description      *string `json:"description,omitempty"`
-	MinIsolation     *string `json:"min_isolation,omitempty"`
 }
 
 // DeleteEnvironmentCommand deletes a named environment, the access granted
@@ -258,9 +257,6 @@ func (d *Database) PutEnvironmentSettings(command PutEnvironmentSettingsCommand)
 		}
 		if command.Description != nil {
 			environment.Description = strings.TrimSpace(*command.Description)
-		}
-		if command.MinIsolation != nil {
-			environment.MinIsolation = *command.MinIsolation
 		}
 		if err := environment.ValidateSettings(); err != nil {
 			return apperr.Invalidf("%s", err.Error())

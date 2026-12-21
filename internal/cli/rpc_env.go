@@ -27,7 +27,6 @@ func rpcEnv(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 	showValues := fs.Bool("show-values", false, "show values")
 	secret := fs.String("secret", "", "with set, the stored secret KEY refers to")
 	description := fs.String("description", "", "with create or edit, what the environment is for")
-	isolation := fs.String("isolation", "", "with create or edit, the least isolation an item's placement needs: none, process, container or vm")
 	if err := rpcParse(fs, args); err != nil {
 		return err
 	}
@@ -69,9 +68,6 @@ func rpcEnv(ctx context.Context, args []string, cfg Config, jsonOut bool) error 
 		r := &v1.PutEnvironmentRequest{RepositoryId: repo, Name: fs.Arg(0), Create: action == "create"}
 		if set["description"] {
 			r.Description = description
-		}
-		if set["isolation"] {
-			r.MinIsolation = isolation
 		}
 		if action == "edit" {
 			current, err := rpcFindEnvironment(ctx, cfg, repo, fs.Arg(0))
@@ -257,9 +253,6 @@ func renderEnvironments(w io.Writer, environments []*v1.Environment) {
 		}
 		if len(variables) > 0 {
 			fmt.Fprintf(w, "  variables: %s\n", strings.Join(variables, ", "))
-		}
-		if e.MinIsolation != "" && e.MinIsolation != "none" {
-			fmt.Fprintf(w, "  isolation: %s at least\n", e.MinIsolation)
 		}
 		if len(e.ItemIds) > 0 {
 			fmt.Fprintf(w, "  items: %s\n", strings.Join(e.ItemIds, ", "))

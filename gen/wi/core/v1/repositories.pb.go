@@ -3230,11 +3230,8 @@ func (x *SearchRepositoryFilesResponse) GetPaths() []string {
 type Environment struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// name is "default" for the repository's default environment.
-	Name        string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
-	// min_isolation is the least isolation (none, process, container, vm) an
-	// item's placement needs to start with it; empty asks for none.
-	MinIsolation    string                 `protobuf:"bytes,3,opt,name=min_isolation,json=minIsolation,proto3" json:"min_isolation,omitempty"`
+	Name            string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Description     string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
 	Revision        uint32                 `protobuf:"varint,6,opt,name=revision,proto3" json:"revision,omitempty"`
 	Variables       []string               `protobuf:"bytes,7,rep,name=variables,proto3" json:"variables,omitempty"`
 	SecretVariables []string               `protobuf:"bytes,8,rep,name=secret_variables,json=secretVariables,proto3" json:"secret_variables,omitempty"`
@@ -3285,13 +3282,6 @@ func (x *Environment) GetName() string {
 func (x *Environment) GetDescription() string {
 	if x != nil {
 		return x.Description
-	}
-	return ""
-}
-
-func (x *Environment) GetMinIsolation() string {
-	if x != nil {
-		return x.MinIsolation
 	}
 	return ""
 }
@@ -3427,7 +3417,6 @@ type PutEnvironmentRequest struct {
 	Create           bool    `protobuf:"varint,3,opt,name=create,proto3" json:"create,omitempty"`
 	ExpectedRevision uint32  `protobuf:"varint,4,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
 	Description      *string `protobuf:"bytes,5,opt,name=description,proto3,oneof" json:"description,omitempty"`
-	MinIsolation     *string `protobuf:"bytes,6,opt,name=min_isolation,json=minIsolation,proto3,oneof" json:"min_isolation,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -3493,13 +3482,6 @@ func (x *PutEnvironmentRequest) GetExpectedRevision() uint32 {
 func (x *PutEnvironmentRequest) GetDescription() string {
 	if x != nil && x.Description != nil {
 		return *x.Description
-	}
-	return ""
-}
-
-func (x *PutEnvironmentRequest) GetMinIsolation() string {
-	if x != nil && x.MinIsolation != nil {
-		return *x.MinIsolation
 	}
 	return ""
 }
@@ -3855,31 +3837,28 @@ const file_wi_core_v1_repositories_proto_rawDesc = "" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\rR\x05limit\"5\n" +
 	"\x1dSearchRepositoryFilesResponse\x12\x14\n" +
-	"\x05paths\x18\x01 \x03(\tR\x05paths\"\xca\x02\n" +
+	"\x05paths\x18\x01 \x03(\tR\x05paths\"\xba\x02\n" +
 	"\vEnvironment\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
-	"\vdescription\x18\x02 \x01(\tR\vdescription\x12#\n" +
-	"\rmin_isolation\x18\x03 \x01(\tR\fminIsolation\x12\x1a\n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x1a\n" +
 	"\brevision\x18\x06 \x01(\rR\brevision\x12\x1c\n" +
 	"\tvariables\x18\a \x03(\tR\tvariables\x12)\n" +
 	"\x10secret_variables\x18\b \x03(\tR\x0fsecretVariables\x129\n" +
 	"\n" +
 	"changed_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tchangedAt\x12\x19\n" +
 	"\bitem_ids\x18\n" +
-	" \x03(\tR\aitemIdsJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06R\x12required_isolationR\x05hosts\">\n" +
+	" \x03(\tR\aitemIdsJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06R\rmin_isolationR\x12required_isolationR\x05hosts\">\n" +
 	"\x17ListEnvironmentsRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\"W\n" +
 	"\x18ListEnvironmentsResponse\x12;\n" +
-	"\fenvironments\x18\x01 \x03(\v2\x17.wi.core.v1.EnvironmentR\fenvironments\"\xaa\x02\n" +
+	"\fenvironments\x18\x01 \x03(\v2\x17.wi.core.v1.EnvironmentR\fenvironments\"\x83\x02\n" +
 	"\x15PutEnvironmentRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
 	"\x06create\x18\x03 \x01(\bR\x06create\x12+\n" +
 	"\x11expected_revision\x18\x04 \x01(\rR\x10expectedRevision\x12%\n" +
-	"\vdescription\x18\x05 \x01(\tH\x00R\vdescription\x88\x01\x01\x12(\n" +
-	"\rmin_isolation\x18\x06 \x01(\tH\x01R\fminIsolation\x88\x01\x01B\x0e\n" +
-	"\f_descriptionB\x10\n" +
-	"\x0e_min_isolationJ\x04\b\a\x10\bJ\x04\b\b\x10\tR\rreplace_hostsR\x05hosts\"S\n" +
+	"\vdescription\x18\x05 \x01(\tH\x00R\vdescription\x88\x01\x01B\x0e\n" +
+	"\f_descriptionJ\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\b\x10\tR\rmin_isolationR\rreplace_hostsR\x05hosts\"S\n" +
 	"\x16PutEnvironmentResponse\x129\n" +
 	"\venvironment\x18\x01 \x01(\v2\x17.wi.core.v1.EnvironmentR\venvironment\"S\n" +
 	"\x18DeleteEnvironmentRequest\x12#\n" +

@@ -610,7 +610,7 @@ func environmentMessage(e model.RepositoryEnvironment, holders []string) *v1.Env
 	if name == "" {
 		name = model.DefaultEnvironment
 	}
-	out := &v1.Environment{Name: name, Description: e.Description, MinIsolation: e.MinIsolation, Revision: uint32(e.Revision), Variables: []string{}, SecretVariables: []string{}, ChangedAt: optionalStamp(e.ChangedAt), ItemIds: append([]string{}, holders...)}
+	out := &v1.Environment{Name: name, Description: e.Description, Revision: uint32(e.Revision), Variables: []string{}, SecretVariables: []string{}, ChangedAt: optionalStamp(e.ChangedAt), ItemIds: append([]string{}, holders...)}
 	for _, v := range e.Vars {
 		if v.Secret != "" {
 			out.SecretVariables = append(out.SecretVariables, v.Key)
@@ -639,7 +639,7 @@ func (s *Server) ListEnvironments(ctx context.Context, req *connect.Request[v1.L
 
 func (s *Server) PutEnvironment(ctx context.Context, req *connect.Request[v1.PutEnvironmentRequest]) (*connect.Response[v1.PutEnvironmentResponse], error) {
 	r := req.Msg
-	command := coordinator.PutEnvironmentSettingsCommand{Selector: r.RepositoryId, Name: r.Name, Create: r.Create, Description: r.Description, MinIsolation: r.MinIsolation}
+	command := coordinator.PutEnvironmentSettingsCommand{Selector: r.RepositoryId, Name: r.Name, Create: r.Create, Description: r.Description}
 	if !r.Create {
 		revision := uint64(r.ExpectedRevision)
 		command.ExpectedRevision = &revision

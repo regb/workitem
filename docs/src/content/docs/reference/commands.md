@@ -76,7 +76,7 @@ Single-repository commands default to the current item's registered repository w
 | `wi repo files list\|add\|cat\|remove [NAME] [PATH]` | Manage untracked files, such as a `.env`, that Wi copies into each checkout |
 | `wi env [list\|show\|set\|unset] [--env NAME \| --place PROFILE] [--repo REPO] [KEY=VALUE...\|KEY]` | Manage the environments set for the processes Wi starts for items: a repository's default, a named one, or a placement profile's |
 | `wi env set KEY --secret NAME` | Make a variable refer to a stored secret, whose value only the processes Wi starts get |
-| `wi env create\|edit\|remove NAME [--description TEXT] [--isolation LEVEL]` | Manage a repository's named environments, given to items with `wi new --env` or `wi edit --env` |
+| `wi env create\|edit\|remove NAME [--description TEXT]` | Manage a repository's named environments, given to items with `wi new --env` or `wi edit --env` |
 | `wi repo upstream [NAME] URL [--branch BRANCH]` | Edit origin and integration branch tracking in Git; `--clear` removes tracking but keeps origin |
 | `wi repo status [NAME] [--fetch]` | Inspect cached ahead/behind history, optionally fetching without integrating |
 | `wi repo sync [NAME]` | Fetch and fast-forward integration, refusing divergence; defaults to the current item’s repository |

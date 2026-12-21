@@ -460,11 +460,8 @@ message Environment {
   // name is "default" for the repository's default environment.
   string name = 1;
   string description = 2;
-  // min_isolation is the least isolation (none, process, container, vm) an
-  // item's placement needs to start with it; empty asks for none.
-  string min_isolation = 3;
-  reserved 4, 5;
-  reserved "required_isolation", "hosts";
+  reserved 3, 4, 5;
+  reserved "min_isolation", "required_isolation", "hosts";
   uint32 revision = 6;
   repeated string variables = 7;
   repeated string secret_variables = 8;
@@ -488,9 +485,8 @@ message PutEnvironmentRequest {
   bool create = 3;
   uint32 expected_revision = 4;
   optional string description = 5;
-  optional string min_isolation = 6;
-  reserved 7, 8;
-  reserved "replace_hosts", "hosts";
+  reserved 6, 7, 8;
+  reserved "min_isolation", "replace_hosts", "hosts";
 }
 
 message PutEnvironmentResponse {
