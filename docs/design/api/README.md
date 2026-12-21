@@ -70,6 +70,7 @@ under `proto/wi/core/v1/`.
 - A failure after a durable step returns an error with a `PartialOutcome` detail.
 - Times are absolute (`Timestamp`); clients parse human input such as "tomorrow".
 - Files and stdin arrive as content; `checkout_path` only records where an attachment came from.
+- A `FOLLOW_UP` sent while the agent works, or behind follow-ups already held, is held by the daemon (`internal/daemonapi/queued_messages.go`), not queued in the driver, where it could not be taken back. Held follow-ups are coordinator records listed in `Agent.queued`. When the agent settles, the oldest is delivered as an ordinary prompt under its sender's origin, with its own receipt; the next waits for the end of the turn it started. A stopped agent keeps them until it runs again; a closed item drops them. Delivery and `WithdrawMessage` hold the item lock, so a message is either withdrawn or handed to the agent, never both; a message the agent was handed has a receipt, and withdrawing it is refused. Held notices follow a delivered follow-up.
 - An agent is a durable conversation that is running or not. How it runs is the daemon's business: clients see its state, mode, capabilities and a generation that changes on each start. `SendMessage` starts it when needed; `StartAgent`, `StopAgent` and `RestartAgent` are the explicit controls.
 - An agent in TUI mode reports its `Terminal` (tmux socket, session, window, attached clients). Clients attach with tmux themselves; the daemon doesn't mediate attaching. TUI mode exists because native TUIs have interactions the API doesn't model (the agent's questions, permission prompts). The item's own tmux session with shell windows is a client feature, not core.
 
@@ -112,6 +113,7 @@ Transitions through `SetItemState`: backlog → active, active → backlog, acti
 | `AgentService.StopAgent` | not busy, unless `force`; attached terminal clients need `confirm_attached_terminal` | none | yes: not running succeeds |
 | `AgentService.RestartAgent` | running and idle | `expected_generation` (optional) | no: each call restarts |
 | `AgentService.SendMessage` | item active with a claim; `PROMPT` needs an idle agent; `STEER` and `FOLLOW_UP` need a running, busy agent; the caller holds the control lease, or it is vacant and taken | `expected_generation` (optional) | with `client_message_id` |
+| `AgentService.WithdrawMessage` | the message is a follow-up the daemon still holds (`SendMessageResponse.queued`); `FAILED_PRECONDITION` once the agent took it, `NOT_FOUND` for an unknown ID; records `message.withdrawn` naming the actor | none (the item lock orders it with the delivery) | no: once withdrawn, `NOT_FOUND` |
 | `AgentService.AbortTurn` | caller holds the control lease | none | yes: no turn running succeeds |
 | `AgentService.UpdateAgentSettings` | values valid for the driver; changing a running agent needs the control lease | none | yes |
 | `ControlService.AcquireControl` | taking from another holder needs `confirm` | `plan_token` required with `confirm`; stale or missing is `ABORTED` | yes: the caller\'s own lease is renewed |

@@ -47,6 +47,9 @@ const (
 	// AgentServiceSendMessageProcedure is the fully-qualified name of the AgentService's SendMessage
 	// RPC.
 	AgentServiceSendMessageProcedure = "/wi.core.v1.AgentService/SendMessage"
+	// AgentServiceWithdrawMessageProcedure is the fully-qualified name of the AgentService's
+	// WithdrawMessage RPC.
+	AgentServiceWithdrawMessageProcedure = "/wi.core.v1.AgentService/WithdrawMessage"
 	// AgentServiceAbortTurnProcedure is the fully-qualified name of the AgentService's AbortTurn RPC.
 	AgentServiceAbortTurnProcedure = "/wi.core.v1.AgentService/AbortTurn"
 	// AgentServiceAnswerQuestionProcedure is the fully-qualified name of the AgentService's
@@ -103,6 +106,11 @@ type AgentServiceClient interface {
 	// [title](wi:<id>), lets the agent read them: its item gains view access
 	// to each it could not view.
 	SendMessage(context.Context, *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error)
+	// WithdrawMessage takes back a follow-up the daemon still holds for the
+	// end of the agent's turn (SendMessageResponse.queued), before the agent
+	// gets it. A message the agent already took cannot be withdrawn: that
+	// fails with FAILED_PRECONDITION. It needs message access, like sending.
+	WithdrawMessage(context.Context, *connect.Request[v1.WithdrawMessageRequest]) (*connect.Response[v1.WithdrawMessageResponse], error)
 	// AbortTurn stops the agent's current turn.
 	AbortTurn(context.Context, *connect.Request[v1.AbortTurnRequest]) (*connect.Response[v1.AbortTurnResponse], error)
 	// AnswerQuestion answers the question the agent waits on, an
@@ -171,6 +179,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("SendMessage")),
 			connect.WithClientOptions(opts...),
 		),
+		withdrawMessage: connect.NewClient[v1.WithdrawMessageRequest, v1.WithdrawMessageResponse](
+			httpClient,
+			baseURL+AgentServiceWithdrawMessageProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("WithdrawMessage")),
+			connect.WithClientOptions(opts...),
+		),
 		abortTurn: connect.NewClient[v1.AbortTurnRequest, v1.AbortTurnResponse](
 			httpClient,
 			baseURL+AgentServiceAbortTurnProcedure,
@@ -232,6 +246,7 @@ type agentServiceClient struct {
 	stopAgent           *connect.Client[v1.StopAgentRequest, v1.StopAgentResponse]
 	restartAgent        *connect.Client[v1.RestartAgentRequest, v1.RestartAgentResponse]
 	sendMessage         *connect.Client[v1.SendMessageRequest, v1.SendMessageResponse]
+	withdrawMessage     *connect.Client[v1.WithdrawMessageRequest, v1.WithdrawMessageResponse]
 	abortTurn           *connect.Client[v1.AbortTurnRequest, v1.AbortTurnResponse]
 	answerQuestion      *connect.Client[v1.AnswerQuestionRequest, v1.AnswerQuestionResponse]
 	getAgentSettings    *connect.Client[v1.GetAgentSettingsRequest, v1.GetAgentSettingsResponse]
@@ -265,6 +280,11 @@ func (c *agentServiceClient) RestartAgent(ctx context.Context, req *connect.Requ
 // SendMessage calls wi.core.v1.AgentService.SendMessage.
 func (c *agentServiceClient) SendMessage(ctx context.Context, req *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error) {
 	return c.sendMessage.CallUnary(ctx, req)
+}
+
+// WithdrawMessage calls wi.core.v1.AgentService.WithdrawMessage.
+func (c *agentServiceClient) WithdrawMessage(ctx context.Context, req *connect.Request[v1.WithdrawMessageRequest]) (*connect.Response[v1.WithdrawMessageResponse], error) {
+	return c.withdrawMessage.CallUnary(ctx, req)
 }
 
 // AbortTurn calls wi.core.v1.AgentService.AbortTurn.
@@ -327,6 +347,11 @@ type AgentServiceHandler interface {
 	// [title](wi:<id>), lets the agent read them: its item gains view access
 	// to each it could not view.
 	SendMessage(context.Context, *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error)
+	// WithdrawMessage takes back a follow-up the daemon still holds for the
+	// end of the agent's turn (SendMessageResponse.queued), before the agent
+	// gets it. A message the agent already took cannot be withdrawn: that
+	// fails with FAILED_PRECONDITION. It needs message access, like sending.
+	WithdrawMessage(context.Context, *connect.Request[v1.WithdrawMessageRequest]) (*connect.Response[v1.WithdrawMessageResponse], error)
 	// AbortTurn stops the agent's current turn.
 	AbortTurn(context.Context, *connect.Request[v1.AbortTurnRequest]) (*connect.Response[v1.AbortTurnResponse], error)
 	// AnswerQuestion answers the question the agent waits on, an
@@ -389,6 +414,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		AgentServiceSendMessageProcedure,
 		svc.SendMessage,
 		connect.WithSchema(agentServiceMethods.ByName("SendMessage")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceWithdrawMessageHandler := connect.NewUnaryHandler(
+		AgentServiceWithdrawMessageProcedure,
+		svc.WithdrawMessage,
+		connect.WithSchema(agentServiceMethods.ByName("WithdrawMessage")),
 		connect.WithHandlerOptions(opts...),
 	)
 	agentServiceAbortTurnHandler := connect.NewUnaryHandler(
@@ -454,6 +485,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceRestartAgentHandler.ServeHTTP(w, r)
 		case AgentServiceSendMessageProcedure:
 			agentServiceSendMessageHandler.ServeHTTP(w, r)
+		case AgentServiceWithdrawMessageProcedure:
+			agentServiceWithdrawMessageHandler.ServeHTTP(w, r)
 		case AgentServiceAbortTurnProcedure:
 			agentServiceAbortTurnHandler.ServeHTTP(w, r)
 		case AgentServiceAnswerQuestionProcedure:
@@ -497,6 +530,10 @@ func (UnimplementedAgentServiceHandler) RestartAgent(context.Context, *connect.R
 
 func (UnimplementedAgentServiceHandler) SendMessage(context.Context, *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.AgentService.SendMessage is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) WithdrawMessage(context.Context, *connect.Request[v1.WithdrawMessageRequest]) (*connect.Response[v1.WithdrawMessageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.AgentService.WithdrawMessage is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) AbortTurn(context.Context, *connect.Request[v1.AbortTurnRequest]) (*connect.Response[v1.AbortTurnResponse], error) {

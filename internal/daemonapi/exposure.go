@@ -59,6 +59,7 @@ var webProcedures = map[string]bool{
 	corev1connect.AgentServiceGetSubagentHistoryProcedure:                true,
 	corev1connect.AgentServiceRestartAgentProcedure:                      true,
 	corev1connect.AgentServiceSendMessageProcedure:                       true,
+	corev1connect.AgentServiceWithdrawMessageProcedure:                   true,
 	corev1connect.AgentServiceSuggestTitleProcedure:                      true,
 	corev1connect.AgentServiceUpdateAgentSettingsProcedure:               true,
 	corev1connect.AgentServiceWatchLiveContentProcedure:                  true,

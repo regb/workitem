@@ -1603,3 +1603,55 @@ func TestCLIWarmCloneSlotEndToEnd(t *testing.T) {
 		t.Fatalf("collect --profile destroyed %v; the warm slot remains: %t", got, exists(warm))
 	}
 }
+
+// A follow-up sent while the agent works is held, and wi send --withdraw
+// takes it back until the agent gets it; once delivered, it is refused.
+func TestCLIWithdrawFollowUpEndToEnd(t *testing.T) {
+	f := newBinaryFixture(t)
+	var added v1.AddRepositoryResponse
+	f.json(&added, "repo", "add", "withdraw", "--from", f.source, "--local")
+	var started v1.CreateAndStartItemResponse
+	f.json(&started, "new", "--repo", added.Repository.Id, "--title", "Queued", "--start", "--agent-mode", "headless", "--prompt", "hold on")
+	item := started.Item.Id
+	f.historyReady(item, 1)
+	for deadline := time.Now().Add(apitest.AgentWait); ; time.Sleep(50 * time.Millisecond) {
+		agent, err := f.clients.Agents.GetAgent(t.Context(), connect.NewRequest(&v1.GetAgentRequest{ItemId: item}))
+		if err == nil && agent.Msg.Agent.GetStatus() == v1.AgentStatus_AGENT_STATUS_BUSY {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the agent is not seen at work")
+		}
+	}
+	if out := string(f.run("send", item, "--follow-up", "--client-message-id", "later", "take this back")); !strings.Contains(out, "wi send "+item+" --withdraw later") {
+		t.Fatalf("send --follow-up printed %q", out)
+	}
+	var kept v1.SendMessageResponse
+	f.json(&kept, "send", item, "--follow-up", "--client-message-id", "kept", "keep this")
+	if !kept.Queued {
+		t.Fatalf("follow-up not held: %v", kept.String())
+	}
+	if out := string(f.run("send", item, "--withdraw", "later")); !strings.Contains(out, "withdrew later") {
+		t.Fatalf("withdraw printed %q", out)
+	}
+	if out, err := f.command("send", item, "--withdraw", "later"); err == nil {
+		t.Fatalf("a second withdrawal succeeded: %s", out)
+	}
+	f.run("agent", "control", "abort", "--item", item)
+	f.historyReady(item, 3)
+	f.idle(item)
+	if out, err := f.command("send", item, "--withdraw", "kept"); err == nil || !strings.Contains(string(out), "already took") {
+		t.Fatalf("withdrawing a delivered follow-up: %v %s", err, out)
+	}
+	history, err := f.clients.Agents.GetHistory(t.Context(), connect.NewRequest(&v1.GetHistoryRequest{ItemId: item}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range history.Msg.Messages {
+		for _, part := range message.Parts {
+			if strings.Contains(part.GetText(), "take this back") {
+				t.Fatalf("the withdrawn follow-up reached the agent: %v", history.Msg.Messages)
+			}
+		}
+	}
+}

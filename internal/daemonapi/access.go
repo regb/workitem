@@ -56,6 +56,7 @@ var itemLevels = map[string]model.AccessLevel{
 	corev1connect.WorkspaceServiceSearchWorkspaceFilesProcedure:  model.AccessView,
 
 	corev1connect.AgentServiceSendMessageProcedure:         model.AccessMessage,
+	corev1connect.AgentServiceWithdrawMessageProcedure:     model.AccessMessage,
 	corev1connect.ItemServiceAddBlockerProcedure:           model.AccessMessage,
 	corev1connect.ItemServiceAddNoteProcedure:              model.AccessMessage,
 	corev1connect.ItemServiceAttachProcedure:               model.AccessMessage,

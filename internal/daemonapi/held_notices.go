@@ -107,7 +107,20 @@ func (s *Server) heldFor(receiver string) ([]heldNotice, error) {
 // deliverHeld sends receiver's held notices once its agent is not busy:
 // the first as a prompt, the others to follow it, each written now.
 func (s *Server) deliverHeld(ctx context.Context, receiver string) {
-	if s.App.AgentBusy(ctx, receiver) {
+	s.deliverHeldAfter(ctx, receiver, false)
+}
+
+// deliverSettled delivers what waits for receiver's agent to settle: a
+// follow-up a person or an agent sent while it worked comes first, and
+// notices then follow it. Its callers hold no item's lock.
+func (s *Server) deliverSettled(ctx context.Context, receiver string) {
+	s.deliverHeldAfter(ctx, receiver, s.deliverQueued(ctx, receiver))
+}
+
+// deliverHeldAfter delivers receiver's held notices; sent says a prompt was
+// just delivered, which they then follow.
+func (s *Server) deliverHeldAfter(ctx context.Context, receiver string, sent bool) {
+	if !sent && s.App.AgentBusy(ctx, receiver) {
 		if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(receiver)); running.Online {
 			return
 		}
@@ -116,7 +129,6 @@ func (s *Server) deliverHeld(ctx context.Context, receiver string) {
 	if err != nil || len(held) == 0 {
 		return
 	}
-	sent := false
 	for _, notice := range held {
 		// A merge request waits for its requesting turn as well as the
 		// receiver's. Delivering it earlier invites a merge that must fail.
@@ -252,7 +264,7 @@ func (s *Server) deliverHeldSoon(ctx context.Context, receiver string) {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	s.deliverHeld(ctx, receiver)
+	s.deliverSettled(ctx, receiver)
 }
 
 // sendNotice writes and sends one notice, unless its sender or receiver
@@ -336,6 +348,19 @@ func (s *Server) heldNoticeLoop() {
 				continue
 			}
 			seen := map[string]bool{}
+			// Follow-ups held for an agent whose settle was missed, or
+			// that started again.
+			if queued, err := s.queuedFor(""); err == nil {
+				for _, message := range queued {
+					if seen[message.ItemID] {
+						continue
+					}
+					seen[message.ItemID] = true
+					ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
+					s.deliverSettled(ctx, message.ItemID)
+					cancel()
+				}
+			}
 			for _, notice := range held {
 				if seen[notice.Receiver] {
 					continue

@@ -256,6 +256,14 @@ func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json
 				data["distance"] = distance
 			}
 		}
+		if typeName == "message.withdrawn" {
+			// Which message, and who had sent it; the actor is the event's.
+			for _, key := range []string{"message_id", "sender"} {
+				if value, ok := event.Data[key].(string); ok {
+					data[key] = compactIdentifier(value, 256)
+				}
+			}
+		}
 		compact, _ = json.Marshal(data)
 		if typeName == "attention.deferred" || typeName == "attention.read" || typeName == "attention.unread" {
 			if err := recordAttentionMarkerTx(tx, command.ItemID, typeName, event.Time); err != nil {

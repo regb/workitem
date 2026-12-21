@@ -34,7 +34,7 @@ func (s *Server) agent(ctx context.Context, itemID string) (*v1.Agent, *v1.Contr
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	out := &v1.Agent{AgentProfile: m.Agent, Online: runtime.Online}
+	out := &v1.Agent{AgentProfile: m.Agent, Online: runtime.Online, Queued: s.queuedMessages(itemID)}
 	if profile, ok := s.App.Agents()[m.Agent]; ok {
 		out.Driver = profile.Driver
 	}
@@ -113,7 +113,13 @@ func (s *Server) startAgent(ctx context.Context, itemID string, wanted v1.AgentM
 	if err != nil {
 		return err
 	}
-	return s.App.WaitForAgentStarted(ctx, itemID, &result.Runtime)
+	if err := s.App.WaitForAgentStarted(ctx, itemID, &result.Runtime); err != nil {
+		return err
+	}
+	// Follow-ups held while it was stopped reach it now it runs, after
+	// whatever started it.
+	s.deliverQueuedLater(itemID, 0)
+	return nil
 }
 func (s *Server) StartAgent(ctx context.Context, req *connect.Request[v1.StartAgentRequest]) (*connect.Response[v1.StartAgentResponse], error) {
 	m, err := s.requireActive(ctx, req.Msg.ItemId)
@@ -212,6 +218,9 @@ func (s *Server) RestartAgent(ctx context.Context, req *connect.Request[v1.Resta
 		}
 		j.phase("restarting agent")
 		_, err := s.App.RestartAgent(ctx, resolve(req.Msg.ItemId))
+		if err == nil {
+			s.deliverQueuedLater(req.Msg.ItemId, 0)
+		}
 		if err != nil {
 			after, _, _, readErr := s.agent(ctx, req.Msg.ItemId)
 			if readErr == nil && (!after.Online || after.Generation != current.Generation) {
@@ -277,8 +286,18 @@ func agentBusy(err error) bool {
 }
 
 func (s *Server) send(ctx context.Context, r *v1.SendMessageRequest) error {
+	_, err := s.deliver(ctx, r)
+	return err
+}
+
+// deliver sends a message to the item's running agent, or holds a
+// follow-up for the end of its turn (queued_messages.go), which it then
+// reports.
+func (s *Server) deliver(ctx context.Context, r *v1.SendMessageRequest) (bool, error) {
 	sender := model.ActorFrom(ctx)
-	s.grantMentioned(ctx, r.ItemId, r.Text)
+	if !dequeuing(ctx) {
+		s.grantMentioned(ctx, r.ItemId, r.Text)
+	}
 	// Every API prompt has a receipt, even when its client doesn't need a
 	// stable ID for retries. Its creation time survives late native saves.
 	if r.ClientMessageId == "" {
@@ -287,23 +306,23 @@ func (s *Server) send(ctx context.Context, r *v1.SendMessageRequest) error {
 	database := s.Core.Database()
 	receipt, pending, err := database.APIMessage(r.ItemId, r.ClientMessageId)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if pending {
 		done, err := s.messageReceiptResult(receipt)
 		if done || err != nil {
-			return err
+			return false, err
 		}
 	}
 	current, err := s.generation(ctx, r.ItemId, r.ExpectedGeneration)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !current.Online {
-		return precondition("agent is not running")
+		return false, precondition("agent is not running")
 	}
 	if pending && receipt.Generation != current.Generation {
-		return aborted("message delivery was reserved on an older agent generation; inspect history before retrying")
+		return false, aborted("message delivery was reserved on an older agent generation; inspect history before retrying")
 	}
 	busy := s.App.AgentBusy(ctx, r.ItemId)
 	delivery := "prompt"
@@ -314,21 +333,46 @@ func (s *Server) send(ctx context.Context, r *v1.SendMessageRequest) error {
 		}
 	case v1.Delivery_DELIVERY_PROMPT:
 		if busy && !pending {
-			return precondition(agentBusyMessage)
+			return false, precondition(agentBusyMessage)
 		}
 	case v1.Delivery_DELIVERY_STEER:
 		delivery = "steer"
 		if !busy && !pending {
-			return precondition("steer requires a busy agent")
+			return false, precondition("steer requires a busy agent")
 		}
 	case v1.Delivery_DELIVERY_FOLLOW_UP:
 		delivery = "follow_up"
 	default:
-		return invalid("unknown message delivery")
+		return false, invalid("unknown message delivery")
 	}
 	lease, err := s.controlLease(ctx, r.ItemId, r.LeaseId, true)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if delivery == "follow_up" && !pending && !dequeuing(ctx) {
+		// A follow-up for an agent at work, or behind follow-ups already
+		// held, is held until the agent settles, so it can be withdrawn.
+		held, err := s.queuedFor(r.ItemId)
+		if err != nil {
+			return false, err
+		}
+		if busy || len(held) > 0 {
+			if _, found, err := s.queuedMessage(r.ItemId, r.ClientMessageId); err != nil || found {
+				return found, err
+			}
+			if err := s.queueMessage(ctx, r, held); err != nil {
+				return false, err
+			}
+			// The agent may have settled before it was held, or settle
+			// while the settle's delivery finds it still looking busy:
+			// look again (the sweep covers the rest).
+			recheck := time.Duration(0)
+			if busy {
+				recheck = heldNoticeRetry
+			}
+			s.deliverQueuedLater(r.ItemId, recheck)
+			return true, nil
+		}
 	}
 	images := []agent.ImageContent{}
 	for _, image := range r.Images {
@@ -336,19 +380,19 @@ func (s *Server) send(ctx context.Context, r *v1.SendMessageRequest) error {
 	}
 	runtime, err := s.App.AgentRuntimeStatus(ctx, resolve(r.ItemId))
 	if err != nil {
-		return err
+		return false, err
 	}
 	if runtime.Runtime == nil {
-		return precondition("agent stopped before delivery")
+		return false, precondition("agent stopped before delivery")
 	}
 	envelope := model.Envelope{Marker: receipt.Marker}
 	if !pending {
 		if envelope, err = s.messageEnvelope(ctx, r.ItemId, sender); err != nil {
-			return err
+			return false, err
 		}
 	} else if receipt.Marker != "" {
 		if envelope, err = s.messageEnvelope(ctx, r.ItemId, receipt.Sender); err != nil {
-			return err
+			return false, err
 		}
 		envelope.Marker = receipt.Marker
 	}
@@ -365,15 +409,15 @@ func (s *Server) send(ctx context.Context, r *v1.SendMessageRequest) error {
 		}
 	}
 	if receipt.RuntimeID != runtime.Runtime.ID {
-		return aborted("message delivery belongs to another runtime")
+		return false, aborted("message delivery belongs to another runtime")
 	}
 	if err := database.RecordAPIMessage(receipt); err != nil {
-		return connect.NewError(connect.CodeInternal, err)
+		return false, connect.NewError(connect.CodeInternal, err)
 	}
 	// Claude acknowledges queue acceptance before native submission.
 	m, err := s.App.Store.LoadManifest(r.ItemId)
 	if err != nil {
-		return err
+		return false, err
 	}
 	nativeConfirmation := m.PrimaryConversation != nil && m.PrimaryConversation.Driver == "claude"
 	result, err := s.App.AgentControl(ctx, app.AgentControlOptions{ResolveOptions: resolve(r.ItemId), CommandType: delivery, Message: text, Images: images, Actor: controlActor(ctx), RequestID: r.ClientMessageId, CommandID: commandID, ExpectedRuntimeID: runtime.Runtime.ID, RequireIdle: delivery == "prompt" && runtime.Runtime.Capabilities.IdleGuard, ControllerHolder: lease.Holder, ControllerClientID: lease.ClientID, ControllerLeaseID: lease.ID})
@@ -389,14 +433,14 @@ func (s *Server) send(ctx context.Context, r *v1.SendMessageRequest) error {
 		if !nativeConfirmation && (errors.Is(err, driver.ErrNotIdle) || errors.As(err, &refused)) {
 			_ = database.ForgetAPIMessage(r.ItemId, r.ClientMessageId)
 		}
-		return err
+		return false, err
 	}
 	receipt.Accepted = true
 	receipt.Delivered = !nativeConfirmation || delivery != "follow_up"
 	if err := database.RecordAPIMessage(receipt); err != nil {
-		return partial(err, r.ItemId, "accepted message")
+		return false, partial(err, r.ItemId, "accepted message")
 	}
-	return nil
+	return false, nil
 }
 
 // messageEnvelope says how a message from sender reaches itemID's agent. An
@@ -452,6 +496,9 @@ func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMe
 			if done || err != nil {
 				return response(&v1.SendMessageResponse{Generation: receipt.Generation}, err)
 			}
+		} else if _, queued, err := s.queuedMessage(r.ItemId, r.ClientMessageId); err != nil || queued {
+			// A retry of a follow-up still held is held once.
+			return response(&v1.SendMessageResponse{Queued: queued}, rpcError(err))
 		}
 	}
 	var record *v1.PromptRenderRecord
@@ -512,8 +559,8 @@ func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMe
 		return nil, precondition("agent is not running")
 	}
 	if current.Online {
-		err = s.send(ctx, r)
-		return response(&v1.SendMessageResponse{Generation: current.Generation, RenderRecord: record, Warnings: warnings}, err)
+		queued, err := s.deliver(ctx, r)
+		return response(&v1.SendMessageResponse{Generation: current.Generation, RenderRecord: record, Warnings: warnings, Queued: queued}, err)
 	}
 	if r.Delivery == v1.Delivery_DELIVERY_STEER || r.Delivery == v1.Delivery_DELIVERY_FOLLOW_UP {
 		return nil, precondition("delivery requires a running, busy agent")

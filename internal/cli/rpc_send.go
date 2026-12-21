@@ -25,6 +25,7 @@ func rpcSend(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	file := fs.String("file", "", "read the message from a file")
 	fromStdin := fs.Bool("stdin", false, "read the message from standard input")
 	clientMessage := fs.String("client-message-id", "", "message idempotency key")
+	withdraw := fs.String("withdraw", "", "withdraw the held follow-up sent with this client message ID")
 	templateFlags := addPromptFlags(fs)
 	var imagePaths repeatFlag
 	fs.Var(&imagePaths, "image", "image path; repeatable")
@@ -36,7 +37,7 @@ func rpcSend(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	selector := *selected
 	if selector == "" {
 		if len(rest) == 0 {
-			return usageErr{errors.New("usage: wi send (ITEM | --item ITEM) [--wait] [--follow-up] [--image PATH] [--file PATH | --stdin | MESSAGE...]")}
+			return usageErr{errors.New("usage: wi send (ITEM | --item ITEM) [--wait] [--follow-up] [--image PATH] [--file PATH | --stdin | MESSAGE...]\n       wi send (ITEM | --item ITEM) --withdraw CLIENT_MESSAGE_ID")}
 		}
 		selector, rest = rest[0], rest[1:]
 	}
@@ -50,6 +51,20 @@ func rpcSend(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	id, err := rpcSelect(ctx, cfg, selector)
 	if err != nil {
 		return err
+	}
+	if *withdraw != "" {
+		if len(rest) > 0 || *file != "" || *fromStdin || template != nil || len(imagePaths) > 0 || *wait || *followUp || *clientMessage != "" {
+			return usageErr{errors.New("--withdraw takes only the item")}
+		}
+		value, err := cfg.API.Agents.WithdrawMessage(ctx, rpcRequest(cfg, &v1.WithdrawMessageRequest{ItemId: id, ClientMessageId: *withdraw}))
+		if err != nil {
+			return err
+		}
+		if jsonOut {
+			return rpcEmit(cfg, true, value.Msg)
+		}
+		fmt.Fprintf(cfg.Stdout, "withdrew %s from %s\n", *withdraw, id)
+		return nil
 	}
 	var images []*v1.Image
 	content, err := readAgentControlImages(cfg.CWD, imagePaths)
@@ -87,6 +102,10 @@ func rpcSend(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	if !*wait {
 		if jsonOut {
 			return rpcEmit(cfg, true, value.Msg)
+		}
+		if value.Msg.Queued {
+			fmt.Fprintf(cfg.Stdout, "queued for %s until its turn ends; withdraw with: wi send %s --withdraw %s\n", id, id, *clientMessage)
+			return nil
 		}
 		fmt.Fprintf(cfg.Stdout, "sent to %s\n", id)
 		return nil

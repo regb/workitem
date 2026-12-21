@@ -44,6 +44,11 @@ service AgentService {
   // [title](wi:<id>), lets the agent read them: its item gains view access
   // to each it could not view.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+  // WithdrawMessage takes back a follow-up the daemon still holds for the
+  // end of the agent's turn (SendMessageResponse.queued), before the agent
+  // gets it. A message the agent already took cannot be withdrawn: that
+  // fails with FAILED_PRECONDITION. It needs message access, like sending.
+  rpc WithdrawMessage(WithdrawMessageRequest) returns (WithdrawMessageResponse);
   // AbortTurn stops the agent's current turn.
   rpc AbortTurn(AbortTurnRequest) returns (AbortTurnResponse);
   // AnswerQuestion answers the question the agent waits on, an
@@ -140,6 +145,21 @@ message Agent {
   // so input never reaches an agent started since the caller looked.
   uint32 generation = 11;
   google.protobuf.Timestamp started_at = 12;
+  // queued are the follow-ups waiting for the end of the agent's turn,
+  // oldest first, in the order they will be delivered. Each can still be
+  // withdrawn.
+  repeated QueuedMessage queued = 13;
+}
+
+// QueuedMessage is a follow-up the daemon holds until the agent settles.
+message QueuedMessage {
+  string client_message_id = 1;
+  string text = 2;
+  // sender is who sent it: a user, or another item's agent ("item:<id>").
+  string sender = 3;
+  google.protobuf.Timestamp queued_at = 4;
+  // images counts the images sent with it.
+  uint32 images = 5;
 }
 
 message GetAgentRequest {
@@ -193,7 +213,10 @@ enum Delivery {
   DELIVERY_PROMPT = 1;
   // STEER adds to the turn in progress.
   DELIVERY_STEER = 2;
-  // FOLLOW_UP waits for the end of the turn in progress, or delivers while idle.
+  // FOLLOW_UP waits for the end of the turn in progress, or delivers while
+  // idle. While the agent works, the daemon holds it, behind any follow-up
+  // held before it, and prompts the agent with it once it settles: until
+  // then, WithdrawMessage takes it back.
   DELIVERY_FOLLOW_UP = 3;
 }
 
@@ -235,7 +258,18 @@ message SendMessageResponse {
   Job job = 2;
   PromptRenderRecord render_record = 3;
   repeated string warnings = 4;
+  // queued means the message is a follow-up held for the end of the
+  // agent's turn: WithdrawMessage can still take it back.
+  bool queued = 5;
 }
+
+message WithdrawMessageRequest {
+  string item_id = 1;
+  // client_message_id is the ID the message was sent with.
+  string client_message_id = 2;
+}
+
+message WithdrawMessageResponse {}
 
 message AbortTurnRequest {
   string item_id = 1;

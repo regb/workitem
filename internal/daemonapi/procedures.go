@@ -160,6 +160,7 @@ var procedures = map[string]procedure{
 	c.AgentServiceStopAgentProcedure:           changeItem,
 	c.AgentServiceRestartAgentProcedure:        changeItem,
 	c.AgentServiceSendMessageProcedure:         changeItem,
+	c.AgentServiceWithdrawMessageProcedure:     changeItem,
 	c.AgentServiceAbortTurnProcedure:           changeItem,
 	c.AgentServiceAnswerQuestionProcedure:      changeItem,
 	c.AgentServiceGetAgentSettingsProcedure:    readItem,

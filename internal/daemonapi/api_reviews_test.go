@@ -384,6 +384,13 @@ func TestReviewsNotifyTheAgent(t *testing.T) {
 				t.Fatalf("round: %v, %v", published, err)
 			}
 			call(t, f.Clients.Reviews.NotifyReviewRound, &v1.NotifyReviewRoundRequest{ItemId: item.Id, RoundId: "q1", ClientMessageId: "first-explicit"})
+			if busy {
+				// The follow-up waits for the end of the turn.
+				if queued := agentsGet(t, f, item.Id).Queued; len(queued) != 1 || queued[0].ClientMessageId != "first-explicit" {
+					t.Fatalf("held notification: %v", queued)
+				}
+				call(t, f.Clients.Agents.AbortTurn, &v1.AbortTurnRequest{ItemId: item.Id})
+			}
 			history := apitest.WaitHistory(t, f.Clients, item.Id, expected)
 			apitest.WaitIdle(t, f.Clients, item.Id)
 			round := call(t, f.Clients.Reviews.GetReviewThreads, &v1.GetReviewThreadsRequest{ItemId: item.Id}).Rounds[0]

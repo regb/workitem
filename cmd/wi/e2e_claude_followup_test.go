@@ -17,7 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
-func TestClaudeFollowUpAcknowledgesQueueBeforeNativeSubmission(t *testing.T) {
+func TestClaudeFollowUpIsHeldUntilTheTurnEnds(t *testing.T) {
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("tmux unavailable")
 	}
@@ -61,6 +61,7 @@ func TestClaudeFollowUpAcknowledgesQueueBeforeNativeSubmission(t *testing.T) {
 			}
 			item := started.Msg.Item.Id
 			waitClaudeJob(t, ctx, f, started.Msg.Job)
+			held := false
 			send := func() {
 				t.Helper()
 				short, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -75,6 +76,7 @@ func TestClaudeFollowUpAcknowledgesQueueBeforeNativeSubmission(t *testing.T) {
 				if result.Msg.Job != nil {
 					waitClaudeJob(t, ctx, f, result.Msg.Job)
 				}
+				held = held || result.Msg.Queued
 			}
 			send()
 			send() // Same identity while still queued must not add another entry.
@@ -111,8 +113,17 @@ func TestClaudeFollowUpAcknowledgesQueueBeforeNativeSubmission(t *testing.T) {
 					queued = true
 				}
 			}
-			if !queued {
-				t.Fatal("missing queued follow-up fact")
+			// The daemon holds a follow-up for an agent at work, so it can be
+			// withdrawn: Claude's own queue never sees it.
+			if !held || queued {
+				t.Fatalf("follow-up held by the daemon: %v, queued in Claude: %v", held, queued)
+			}
+			agent, err := f.clients.Agents.GetAgent(ctx, connect.NewRequest(&v1.GetAgentRequest{ItemId: item}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if q := agent.Msg.Agent.Queued; len(q) != 1 || q[0].ClientMessageId != "later" {
+				t.Fatalf("held follow-ups: %v", q)
 			}
 			readPrompts := func() []string {
 				t.Helper()
