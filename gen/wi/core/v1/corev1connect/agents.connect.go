@@ -61,6 +61,9 @@ const (
 	// AgentServiceUpdateAgentSettingsProcedure is the fully-qualified name of the AgentService's
 	// UpdateAgentSettings RPC.
 	AgentServiceUpdateAgentSettingsProcedure = "/wi.core.v1.AgentService/UpdateAgentSettings"
+	// AgentServiceSetAgentProfileProcedure is the fully-qualified name of the AgentService's
+	// SetAgentProfile RPC.
+	AgentServiceSetAgentProfileProcedure = "/wi.core.v1.AgentService/SetAgentProfile"
 	// AgentServiceSuggestTitleProcedure is the fully-qualified name of the AgentService's SuggestTitle
 	// RPC.
 	AgentServiceSuggestTitleProcedure = "/wi.core.v1.AgentService/SuggestTitle"
@@ -123,6 +126,14 @@ type AgentServiceClient interface {
 	// UpdateAgentSettings saves settings for every later start, applies them
 	// live where the agent can, and restarts it when restart is set.
 	UpdateAgentSettings(context.Context, *connect.Request[v1.UpdateAgentSettingsRequest]) (*connect.Response[v1.UpdateAgentSettingsResponse], error)
+	// SetAgentProfile moves the item to another agent profile, such as
+	// another account, or one that replaces a removed profile. No agent may
+	// run for the item (FAILED_PRECONDITION). Its conversation belongs to its
+	// driver, so once it has one only a profile of that driver can take it
+	// over; before, any profile can. settings changes the item's model or
+	// reasoning in the same step, as UpdateAgentSettings does, and the merged
+	// configuration is validated by the driver as a start would.
+	SetAgentProfile(context.Context, *connect.Request[v1.SetAgentProfileRequest]) (*connect.Response[v1.SetAgentProfileResponse], error)
 	// SuggestTitle asks the item's agent driver for a short title for a
 	// description, without starting the agent. The caller sets it with
 	// ItemService.UpdateItem.
@@ -210,6 +221,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("UpdateAgentSettings")),
 			connect.WithClientOptions(opts...),
 		),
+		setAgentProfile: connect.NewClient[v1.SetAgentProfileRequest, v1.SetAgentProfileResponse](
+			httpClient,
+			baseURL+AgentServiceSetAgentProfileProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("SetAgentProfile")),
+			connect.WithClientOptions(opts...),
+		),
 		suggestTitle: connect.NewClient[v1.SuggestTitleRequest, v1.SuggestTitleResponse](
 			httpClient,
 			baseURL+AgentServiceSuggestTitleProcedure,
@@ -251,6 +268,7 @@ type agentServiceClient struct {
 	answerQuestion      *connect.Client[v1.AnswerQuestionRequest, v1.AnswerQuestionResponse]
 	getAgentSettings    *connect.Client[v1.GetAgentSettingsRequest, v1.GetAgentSettingsResponse]
 	updateAgentSettings *connect.Client[v1.UpdateAgentSettingsRequest, v1.UpdateAgentSettingsResponse]
+	setAgentProfile     *connect.Client[v1.SetAgentProfileRequest, v1.SetAgentProfileResponse]
 	suggestTitle        *connect.Client[v1.SuggestTitleRequest, v1.SuggestTitleResponse]
 	getHistory          *connect.Client[v1.GetHistoryRequest, v1.GetHistoryResponse]
 	getSubagentHistory  *connect.Client[v1.GetSubagentHistoryRequest, v1.GetSubagentHistoryResponse]
@@ -305,6 +323,11 @@ func (c *agentServiceClient) GetAgentSettings(ctx context.Context, req *connect.
 // UpdateAgentSettings calls wi.core.v1.AgentService.UpdateAgentSettings.
 func (c *agentServiceClient) UpdateAgentSettings(ctx context.Context, req *connect.Request[v1.UpdateAgentSettingsRequest]) (*connect.Response[v1.UpdateAgentSettingsResponse], error) {
 	return c.updateAgentSettings.CallUnary(ctx, req)
+}
+
+// SetAgentProfile calls wi.core.v1.AgentService.SetAgentProfile.
+func (c *agentServiceClient) SetAgentProfile(ctx context.Context, req *connect.Request[v1.SetAgentProfileRequest]) (*connect.Response[v1.SetAgentProfileResponse], error) {
+	return c.setAgentProfile.CallUnary(ctx, req)
 }
 
 // SuggestTitle calls wi.core.v1.AgentService.SuggestTitle.
@@ -364,6 +387,14 @@ type AgentServiceHandler interface {
 	// UpdateAgentSettings saves settings for every later start, applies them
 	// live where the agent can, and restarts it when restart is set.
 	UpdateAgentSettings(context.Context, *connect.Request[v1.UpdateAgentSettingsRequest]) (*connect.Response[v1.UpdateAgentSettingsResponse], error)
+	// SetAgentProfile moves the item to another agent profile, such as
+	// another account, or one that replaces a removed profile. No agent may
+	// run for the item (FAILED_PRECONDITION). Its conversation belongs to its
+	// driver, so once it has one only a profile of that driver can take it
+	// over; before, any profile can. settings changes the item's model or
+	// reasoning in the same step, as UpdateAgentSettings does, and the merged
+	// configuration is validated by the driver as a start would.
+	SetAgentProfile(context.Context, *connect.Request[v1.SetAgentProfileRequest]) (*connect.Response[v1.SetAgentProfileResponse], error)
 	// SuggestTitle asks the item's agent driver for a short title for a
 	// description, without starting the agent. The caller sets it with
 	// ItemService.UpdateItem.
@@ -447,6 +478,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("UpdateAgentSettings")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceSetAgentProfileHandler := connect.NewUnaryHandler(
+		AgentServiceSetAgentProfileProcedure,
+		svc.SetAgentProfile,
+		connect.WithSchema(agentServiceMethods.ByName("SetAgentProfile")),
+		connect.WithHandlerOptions(opts...),
+	)
 	agentServiceSuggestTitleHandler := connect.NewUnaryHandler(
 		AgentServiceSuggestTitleProcedure,
 		svc.SuggestTitle,
@@ -495,6 +532,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceGetAgentSettingsHandler.ServeHTTP(w, r)
 		case AgentServiceUpdateAgentSettingsProcedure:
 			agentServiceUpdateAgentSettingsHandler.ServeHTTP(w, r)
+		case AgentServiceSetAgentProfileProcedure:
+			agentServiceSetAgentProfileHandler.ServeHTTP(w, r)
 		case AgentServiceSuggestTitleProcedure:
 			agentServiceSuggestTitleHandler.ServeHTTP(w, r)
 		case AgentServiceGetHistoryProcedure:
@@ -550,6 +589,10 @@ func (UnimplementedAgentServiceHandler) GetAgentSettings(context.Context, *conne
 
 func (UnimplementedAgentServiceHandler) UpdateAgentSettings(context.Context, *connect.Request[v1.UpdateAgentSettingsRequest]) (*connect.Response[v1.UpdateAgentSettingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.AgentService.UpdateAgentSettings is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) SetAgentProfile(context.Context, *connect.Request[v1.SetAgentProfileRequest]) (*connect.Response[v1.SetAgentProfileResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.AgentService.SetAgentProfile is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) SuggestTitle(context.Context, *connect.Request[v1.SuggestTitleRequest]) (*connect.Response[v1.SuggestTitleResponse], error) {

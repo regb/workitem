@@ -2119,6 +2119,128 @@ func (x *UpdateAgentSettingsResponse) GetWarnings() []string {
 	return nil
 }
 
+type SetAgentProfileRequest struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ItemId       string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	AgentProfile string                 `protobuf:"bytes,2,opt,name=agent_profile,json=agentProfile,proto3" json:"agent_profile,omitempty"`
+	// settings to change; an empty value resets one to the profile.
+	Settings         map[string]string `protobuf:"bytes,3,rep,name=settings,proto3" json:"settings,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	ExpectedRevision uint32            `protobuf:"varint,4,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *SetAgentProfileRequest) Reset() {
+	*x = SetAgentProfileRequest{}
+	mi := &file_wi_core_v1_agents_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAgentProfileRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAgentProfileRequest) ProtoMessage() {}
+
+func (x *SetAgentProfileRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_agents_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAgentProfileRequest.ProtoReflect.Descriptor instead.
+func (*SetAgentProfileRequest) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *SetAgentProfileRequest) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *SetAgentProfileRequest) GetAgentProfile() string {
+	if x != nil {
+		return x.AgentProfile
+	}
+	return ""
+}
+
+func (x *SetAgentProfileRequest) GetSettings() map[string]string {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+func (x *SetAgentProfileRequest) GetExpectedRevision() uint32 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+type SetAgentProfileResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Item  *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
+	// changed are the settings that changed with the profile.
+	Changed       []string `protobuf:"bytes,2,rep,name=changed,proto3" json:"changed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAgentProfileResponse) Reset() {
+	*x = SetAgentProfileResponse{}
+	mi := &file_wi_core_v1_agents_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAgentProfileResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAgentProfileResponse) ProtoMessage() {}
+
+func (x *SetAgentProfileResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_agents_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAgentProfileResponse.ProtoReflect.Descriptor instead.
+func (*SetAgentProfileResponse) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *SetAgentProfileResponse) GetItem() *Item {
+	if x != nil {
+		return x.Item
+	}
+	return nil
+}
+
+func (x *SetAgentProfileResponse) GetChanged() []string {
+	if x != nil {
+		return x.Changed
+	}
+	return nil
+}
+
 type SuggestTitleRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	ItemId string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
@@ -2130,7 +2252,7 @@ type SuggestTitleRequest struct {
 
 func (x *SuggestTitleRequest) Reset() {
 	*x = SuggestTitleRequest{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[26]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2142,7 +2264,7 @@ func (x *SuggestTitleRequest) String() string {
 func (*SuggestTitleRequest) ProtoMessage() {}
 
 func (x *SuggestTitleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[26]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2155,7 +2277,7 @@ func (x *SuggestTitleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuggestTitleRequest.ProtoReflect.Descriptor instead.
 func (*SuggestTitleRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{26}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SuggestTitleRequest) GetItemId() string {
@@ -2181,7 +2303,7 @@ type SuggestTitleResponse struct {
 
 func (x *SuggestTitleResponse) Reset() {
 	*x = SuggestTitleResponse{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[27]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2193,7 +2315,7 @@ func (x *SuggestTitleResponse) String() string {
 func (*SuggestTitleResponse) ProtoMessage() {}
 
 func (x *SuggestTitleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[27]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2206,7 +2328,7 @@ func (x *SuggestTitleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuggestTitleResponse.ProtoReflect.Descriptor instead.
 func (*SuggestTitleResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{27}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SuggestTitleResponse) GetTitle() string {
@@ -2229,7 +2351,7 @@ type SubagentRef struct {
 
 func (x *SubagentRef) Reset() {
 	*x = SubagentRef{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[28]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2241,7 +2363,7 @@ func (x *SubagentRef) String() string {
 func (*SubagentRef) ProtoMessage() {}
 
 func (x *SubagentRef) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[28]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2254,7 +2376,7 @@ func (x *SubagentRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubagentRef.ProtoReflect.Descriptor instead.
 func (*SubagentRef) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{28}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SubagentRef) GetId() string {
@@ -2301,7 +2423,7 @@ type ToolCall struct {
 
 func (x *ToolCall) Reset() {
 	*x = ToolCall{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[29]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2313,7 +2435,7 @@ func (x *ToolCall) String() string {
 func (*ToolCall) ProtoMessage() {}
 
 func (x *ToolCall) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[29]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2326,7 +2448,7 @@ func (x *ToolCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolCall.ProtoReflect.Descriptor instead.
 func (*ToolCall) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{29}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ToolCall) GetId() string {
@@ -2390,7 +2512,7 @@ type Thought struct {
 
 func (x *Thought) Reset() {
 	*x = Thought{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[30]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2402,7 +2524,7 @@ func (x *Thought) String() string {
 func (*Thought) ProtoMessage() {}
 
 func (x *Thought) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[30]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2415,7 +2537,7 @@ func (x *Thought) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Thought.ProtoReflect.Descriptor instead.
 func (*Thought) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{30}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *Thought) GetText() string {
@@ -2449,7 +2571,7 @@ type Part struct {
 
 func (x *Part) Reset() {
 	*x = Part{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[31]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2461,7 +2583,7 @@ func (x *Part) String() string {
 func (*Part) ProtoMessage() {}
 
 func (x *Part) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[31]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2474,7 +2596,7 @@ func (x *Part) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Part.ProtoReflect.Descriptor instead.
 func (*Part) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{31}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *Part) GetKind() isPart_Kind {
@@ -2560,7 +2682,7 @@ type Summary struct {
 
 func (x *Summary) Reset() {
 	*x = Summary{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[32]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2572,7 +2694,7 @@ func (x *Summary) String() string {
 func (*Summary) ProtoMessage() {}
 
 func (x *Summary) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[32]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2585,7 +2707,7 @@ func (x *Summary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Summary.ProtoReflect.Descriptor instead.
 func (*Summary) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{32}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *Summary) GetKind() string {
@@ -2637,7 +2759,7 @@ type ConversationMessage struct {
 
 func (x *ConversationMessage) Reset() {
 	*x = ConversationMessage{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[33]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2649,7 +2771,7 @@ func (x *ConversationMessage) String() string {
 func (*ConversationMessage) ProtoMessage() {}
 
 func (x *ConversationMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[33]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2662,7 +2784,7 @@ func (x *ConversationMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationMessage.ProtoReflect.Descriptor instead.
 func (*ConversationMessage) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{33}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ConversationMessage) GetId() string {
@@ -2762,7 +2884,7 @@ type GetHistoryRequest struct {
 
 func (x *GetHistoryRequest) Reset() {
 	*x = GetHistoryRequest{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[34]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2774,7 +2896,7 @@ func (x *GetHistoryRequest) String() string {
 func (*GetHistoryRequest) ProtoMessage() {}
 
 func (x *GetHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[34]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2787,7 +2909,7 @@ func (x *GetHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetHistoryRequest.ProtoReflect.Descriptor instead.
 func (*GetHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{34}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetHistoryRequest) GetItemId() string {
@@ -2828,7 +2950,7 @@ type GetHistoryResponse struct {
 
 func (x *GetHistoryResponse) Reset() {
 	*x = GetHistoryResponse{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[35]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2840,7 +2962,7 @@ func (x *GetHistoryResponse) String() string {
 func (*GetHistoryResponse) ProtoMessage() {}
 
 func (x *GetHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[35]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2853,7 +2975,7 @@ func (x *GetHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetHistoryResponse.ProtoReflect.Descriptor instead.
 func (*GetHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{35}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GetHistoryResponse) GetMessages() []*ConversationMessage {
@@ -2902,7 +3024,7 @@ type GetSubagentHistoryRequest struct {
 
 func (x *GetSubagentHistoryRequest) Reset() {
 	*x = GetSubagentHistoryRequest{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[36]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2914,7 +3036,7 @@ func (x *GetSubagentHistoryRequest) String() string {
 func (*GetSubagentHistoryRequest) ProtoMessage() {}
 
 func (x *GetSubagentHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[36]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2927,7 +3049,7 @@ func (x *GetSubagentHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSubagentHistoryRequest.ProtoReflect.Descriptor instead.
 func (*GetSubagentHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{36}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *GetSubagentHistoryRequest) GetItemId() string {
@@ -2962,7 +3084,7 @@ type GetSubagentHistoryResponse struct {
 
 func (x *GetSubagentHistoryResponse) Reset() {
 	*x = GetSubagentHistoryResponse{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[37]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2974,7 +3096,7 @@ func (x *GetSubagentHistoryResponse) String() string {
 func (*GetSubagentHistoryResponse) ProtoMessage() {}
 
 func (x *GetSubagentHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[37]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2987,7 +3109,7 @@ func (x *GetSubagentHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSubagentHistoryResponse.ProtoReflect.Descriptor instead.
 func (*GetSubagentHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{37}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *GetSubagentHistoryResponse) GetMessages() []*ConversationMessage {
@@ -3039,7 +3161,7 @@ type LiveContent struct {
 
 func (x *LiveContent) Reset() {
 	*x = LiveContent{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[38]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3051,7 +3173,7 @@ func (x *LiveContent) String() string {
 func (*LiveContent) ProtoMessage() {}
 
 func (x *LiveContent) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[38]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3064,7 +3186,7 @@ func (x *LiveContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LiveContent.ProtoReflect.Descriptor instead.
 func (*LiveContent) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{38}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *LiveContent) GetGeneration() uint32 {
@@ -3141,7 +3263,7 @@ type PromptLink struct {
 
 func (x *PromptLink) Reset() {
 	*x = PromptLink{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[39]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3153,7 +3275,7 @@ func (x *PromptLink) String() string {
 func (*PromptLink) ProtoMessage() {}
 
 func (x *PromptLink) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[39]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3166,7 +3288,7 @@ func (x *PromptLink) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromptLink.ProtoReflect.Descriptor instead.
 func (*PromptLink) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{39}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *PromptLink) GetClientMessageId() string {
@@ -3195,7 +3317,7 @@ type WatchLiveContentRequest struct {
 
 func (x *WatchLiveContentRequest) Reset() {
 	*x = WatchLiveContentRequest{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[40]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3207,7 +3329,7 @@ func (x *WatchLiveContentRequest) String() string {
 func (*WatchLiveContentRequest) ProtoMessage() {}
 
 func (x *WatchLiveContentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[40]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3220,7 +3342,7 @@ func (x *WatchLiveContentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchLiveContentRequest.ProtoReflect.Descriptor instead.
 func (*WatchLiveContentRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{40}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *WatchLiveContentRequest) GetItemId() string {
@@ -3247,7 +3369,7 @@ type MessageStarted struct {
 
 func (x *MessageStarted) Reset() {
 	*x = MessageStarted{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[41]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3259,7 +3381,7 @@ func (x *MessageStarted) String() string {
 func (*MessageStarted) ProtoMessage() {}
 
 func (x *MessageStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[41]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3272,7 +3394,7 @@ func (x *MessageStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageStarted.ProtoReflect.Descriptor instead.
 func (*MessageStarted) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{41}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *MessageStarted) GetMessageId() string {
@@ -3294,7 +3416,7 @@ type MessageDelta struct {
 
 func (x *MessageDelta) Reset() {
 	*x = MessageDelta{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[42]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3306,7 +3428,7 @@ func (x *MessageDelta) String() string {
 func (*MessageDelta) ProtoMessage() {}
 
 func (x *MessageDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[42]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3319,7 +3441,7 @@ func (x *MessageDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageDelta.ProtoReflect.Descriptor instead.
 func (*MessageDelta) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{42}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *MessageDelta) GetMessageId() string {
@@ -3355,7 +3477,7 @@ type MessageReplaced struct {
 
 func (x *MessageReplaced) Reset() {
 	*x = MessageReplaced{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[43]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3367,7 +3489,7 @@ func (x *MessageReplaced) String() string {
 func (*MessageReplaced) ProtoMessage() {}
 
 func (x *MessageReplaced) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[43]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3380,7 +3502,7 @@ func (x *MessageReplaced) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageReplaced.ProtoReflect.Descriptor instead.
 func (*MessageReplaced) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{43}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *MessageReplaced) GetMessageId() string {
@@ -3414,7 +3536,7 @@ type MessageCompleted struct {
 
 func (x *MessageCompleted) Reset() {
 	*x = MessageCompleted{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[44]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3426,7 +3548,7 @@ func (x *MessageCompleted) String() string {
 func (*MessageCompleted) ProtoMessage() {}
 
 func (x *MessageCompleted) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[44]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3439,7 +3561,7 @@ func (x *MessageCompleted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageCompleted.ProtoReflect.Descriptor instead.
 func (*MessageCompleted) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{44}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *MessageCompleted) GetMessageId() string {
@@ -3460,7 +3582,7 @@ type MessageSaved struct {
 
 func (x *MessageSaved) Reset() {
 	*x = MessageSaved{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[45]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3472,7 +3594,7 @@ func (x *MessageSaved) String() string {
 func (*MessageSaved) ProtoMessage() {}
 
 func (x *MessageSaved) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[45]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3485,7 +3607,7 @@ func (x *MessageSaved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageSaved.ProtoReflect.Descriptor instead.
 func (*MessageSaved) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{45}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *MessageSaved) GetMessageId() string {
@@ -3513,7 +3635,7 @@ type ThoughtDelta struct {
 
 func (x *ThoughtDelta) Reset() {
 	*x = ThoughtDelta{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[46]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3525,7 +3647,7 @@ func (x *ThoughtDelta) String() string {
 func (*ThoughtDelta) ProtoMessage() {}
 
 func (x *ThoughtDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[46]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3538,7 +3660,7 @@ func (x *ThoughtDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThoughtDelta.ProtoReflect.Descriptor instead.
 func (*ThoughtDelta) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{46}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ThoughtDelta) GetMessageId() string {
@@ -3566,7 +3688,7 @@ type ToolCallUpdate struct {
 
 func (x *ToolCallUpdate) Reset() {
 	*x = ToolCallUpdate{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[47]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3578,7 +3700,7 @@ func (x *ToolCallUpdate) String() string {
 func (*ToolCallUpdate) ProtoMessage() {}
 
 func (x *ToolCallUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[47]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3591,7 +3713,7 @@ func (x *ToolCallUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolCallUpdate.ProtoReflect.Descriptor instead.
 func (*ToolCallUpdate) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{47}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ToolCallUpdate) GetPhase() ToolCallPhase {
@@ -3618,7 +3740,7 @@ type PromptSaved struct {
 
 func (x *PromptSaved) Reset() {
 	*x = PromptSaved{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[48]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3630,7 +3752,7 @@ func (x *PromptSaved) String() string {
 func (*PromptSaved) ProtoMessage() {}
 
 func (x *PromptSaved) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[48]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3643,7 +3765,7 @@ func (x *PromptSaved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromptSaved.ProtoReflect.Descriptor instead.
 func (*PromptSaved) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{48}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *PromptSaved) GetLink() *PromptLink {
@@ -3664,7 +3786,7 @@ type ActivityChanged struct {
 
 func (x *ActivityChanged) Reset() {
 	*x = ActivityChanged{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[49]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3676,7 +3798,7 @@ func (x *ActivityChanged) String() string {
 func (*ActivityChanged) ProtoMessage() {}
 
 func (x *ActivityChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[49]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3689,7 +3811,7 @@ func (x *ActivityChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityChanged.ProtoReflect.Descriptor instead.
 func (*ActivityChanged) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{49}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ActivityChanged) GetActivity() string {
@@ -3708,7 +3830,7 @@ type TurnSettled struct {
 
 func (x *TurnSettled) Reset() {
 	*x = TurnSettled{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[50]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3720,7 +3842,7 @@ func (x *TurnSettled) String() string {
 func (*TurnSettled) ProtoMessage() {}
 
 func (x *TurnSettled) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[50]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3733,7 +3855,7 @@ func (x *TurnSettled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnSettled.ProtoReflect.Descriptor instead.
 func (*TurnSettled) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{50}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{52}
 }
 
 // QuestionChanged sets the question the agent waits on; without one, the
@@ -3747,7 +3869,7 @@ type QuestionChanged struct {
 
 func (x *QuestionChanged) Reset() {
 	*x = QuestionChanged{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[51]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3759,7 +3881,7 @@ func (x *QuestionChanged) String() string {
 func (*QuestionChanged) ProtoMessage() {}
 
 func (x *QuestionChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[51]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3772,7 +3894,7 @@ func (x *QuestionChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuestionChanged.ProtoReflect.Descriptor instead.
 func (*QuestionChanged) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{51}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *QuestionChanged) GetQuestion() *ToolCall {
@@ -3807,7 +3929,7 @@ type WatchLiveContentResponse struct {
 
 func (x *WatchLiveContentResponse) Reset() {
 	*x = WatchLiveContentResponse{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[52]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3819,7 +3941,7 @@ func (x *WatchLiveContentResponse) String() string {
 func (*WatchLiveContentResponse) ProtoMessage() {}
 
 func (x *WatchLiveContentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[52]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3832,7 +3954,7 @@ func (x *WatchLiveContentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchLiveContentResponse.ProtoReflect.Descriptor instead.
 func (*WatchLiveContentResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{52}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *WatchLiveContentResponse) GetCursor() string {
@@ -4052,7 +4174,7 @@ type ControlLease struct {
 
 func (x *ControlLease) Reset() {
 	*x = ControlLease{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[53]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4064,7 +4186,7 @@ func (x *ControlLease) String() string {
 func (*ControlLease) ProtoMessage() {}
 
 func (x *ControlLease) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[53]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4077,7 +4199,7 @@ func (x *ControlLease) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlLease.ProtoReflect.Descriptor instead.
 func (*ControlLease) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{53}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ControlLease) GetId() string {
@@ -4152,7 +4274,7 @@ type ControlPlan struct {
 
 func (x *ControlPlan) Reset() {
 	*x = ControlPlan{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[54]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4164,7 +4286,7 @@ func (x *ControlPlan) String() string {
 func (*ControlPlan) ProtoMessage() {}
 
 func (x *ControlPlan) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[54]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4177,7 +4299,7 @@ func (x *ControlPlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlPlan.ProtoReflect.Descriptor instead.
 func (*ControlPlan) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{54}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ControlPlan) GetNeedsConfirmation() bool {
@@ -4260,7 +4382,7 @@ type ControlStatus struct {
 
 func (x *ControlStatus) Reset() {
 	*x = ControlStatus{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[55]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4272,7 +4394,7 @@ func (x *ControlStatus) String() string {
 func (*ControlStatus) ProtoMessage() {}
 
 func (x *ControlStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[55]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4285,7 +4407,7 @@ func (x *ControlStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlStatus.ProtoReflect.Descriptor instead.
 func (*ControlStatus) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{55}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ControlStatus) GetLease() *ControlLease {
@@ -4326,7 +4448,7 @@ type GetControlRequest struct {
 
 func (x *GetControlRequest) Reset() {
 	*x = GetControlRequest{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[56]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4338,7 +4460,7 @@ func (x *GetControlRequest) String() string {
 func (*GetControlRequest) ProtoMessage() {}
 
 func (x *GetControlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[56]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4351,7 +4473,7 @@ func (x *GetControlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetControlRequest.ProtoReflect.Descriptor instead.
 func (*GetControlRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{56}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *GetControlRequest) GetItemId() string {
@@ -4377,7 +4499,7 @@ type GetControlResponse struct {
 
 func (x *GetControlResponse) Reset() {
 	*x = GetControlResponse{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[57]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4389,7 +4511,7 @@ func (x *GetControlResponse) String() string {
 func (*GetControlResponse) ProtoMessage() {}
 
 func (x *GetControlResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[57]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4402,7 +4524,7 @@ func (x *GetControlResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetControlResponse.ProtoReflect.Descriptor instead.
 func (*GetControlResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{57}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *GetControlResponse) GetControl() *ControlStatus {
@@ -4429,7 +4551,7 @@ type AcquireControlRequest struct {
 
 func (x *AcquireControlRequest) Reset() {
 	*x = AcquireControlRequest{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[58]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4441,7 +4563,7 @@ func (x *AcquireControlRequest) String() string {
 func (*AcquireControlRequest) ProtoMessage() {}
 
 func (x *AcquireControlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[58]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4454,7 +4576,7 @@ func (x *AcquireControlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcquireControlRequest.ProtoReflect.Descriptor instead.
 func (*AcquireControlRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{58}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *AcquireControlRequest) GetItemId() string {
@@ -4509,7 +4631,7 @@ type AcquireControlResponse struct {
 
 func (x *AcquireControlResponse) Reset() {
 	*x = AcquireControlResponse{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[59]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4521,7 +4643,7 @@ func (x *AcquireControlResponse) String() string {
 func (*AcquireControlResponse) ProtoMessage() {}
 
 func (x *AcquireControlResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[59]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4534,7 +4656,7 @@ func (x *AcquireControlResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcquireControlResponse.ProtoReflect.Descriptor instead.
 func (*AcquireControlResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{59}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *AcquireControlResponse) GetControl() *ControlStatus {
@@ -4560,7 +4682,7 @@ type RenewControlRequest struct {
 
 func (x *RenewControlRequest) Reset() {
 	*x = RenewControlRequest{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[60]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4572,7 +4694,7 @@ func (x *RenewControlRequest) String() string {
 func (*RenewControlRequest) ProtoMessage() {}
 
 func (x *RenewControlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[60]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4585,7 +4707,7 @@ func (x *RenewControlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewControlRequest.ProtoReflect.Descriptor instead.
 func (*RenewControlRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{60}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *RenewControlRequest) GetLeaseId() string {
@@ -4604,7 +4726,7 @@ type RenewControlResponse struct {
 
 func (x *RenewControlResponse) Reset() {
 	*x = RenewControlResponse{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[61]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4616,7 +4738,7 @@ func (x *RenewControlResponse) String() string {
 func (*RenewControlResponse) ProtoMessage() {}
 
 func (x *RenewControlResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[61]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4629,7 +4751,7 @@ func (x *RenewControlResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewControlResponse.ProtoReflect.Descriptor instead.
 func (*RenewControlResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{61}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *RenewControlResponse) GetLease() *ControlLease {
@@ -4652,7 +4774,7 @@ type ReleaseControlRequest struct {
 
 func (x *ReleaseControlRequest) Reset() {
 	*x = ReleaseControlRequest{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[62]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4664,7 +4786,7 @@ func (x *ReleaseControlRequest) String() string {
 func (*ReleaseControlRequest) ProtoMessage() {}
 
 func (x *ReleaseControlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[62]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4677,7 +4799,7 @@ func (x *ReleaseControlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseControlRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseControlRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{62}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *ReleaseControlRequest) GetLeaseId() string {
@@ -4702,7 +4824,7 @@ type ReleaseControlResponse struct {
 
 func (x *ReleaseControlResponse) Reset() {
 	*x = ReleaseControlResponse{}
-	mi := &file_wi_core_v1_agents_proto_msgTypes[63]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4714,7 +4836,7 @@ func (x *ReleaseControlResponse) String() string {
 func (*ReleaseControlResponse) ProtoMessage() {}
 
 func (x *ReleaseControlResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_agents_proto_msgTypes[63]
+	mi := &file_wi_core_v1_agents_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4727,7 +4849,7 @@ func (x *ReleaseControlResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseControlResponse.ProtoReflect.Descriptor instead.
 func (*ReleaseControlResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{63}
+	return file_wi_core_v1_agents_proto_rawDescGZIP(), []int{65}
 }
 
 var File_wi_core_v1_agents_proto protoreflect.FileDescriptor
@@ -4735,7 +4857,7 @@ var File_wi_core_v1_agents_proto protoreflect.FileDescriptor
 const file_wi_core_v1_agents_proto_rawDesc = "" +
 	"\n" +
 	"\x17wi/core/v1/agents.proto\x12\n" +
-	"wi.core.v1\x1a!wi/core/v1/prompt_templates.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17wi/core/v1/common.proto\x1a\x15wi/core/v1/jobs.proto\"\xd4\x02\n" +
+	"wi.core.v1\x1a!wi/core/v1/prompt_templates.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17wi/core/v1/common.proto\x1a\x16wi/core/v1/items.proto\x1a\x15wi/core/v1/jobs.proto\"\xd4\x02\n" +
 	"\x11AgentCapabilities\x124\n" +
 	"\acontrol\x18\x01 \x01(\x0e2\x1a.wi.core.v1.ControlChannelR\acontrol\x12\x16\n" +
 	"\x06prompt\x18\x02 \x01(\bR\x06prompt\x12\x1a\n" +
@@ -4897,7 +5019,18 @@ const file_wi_core_v1_agents_proto_rawDesc = "" +
 	"\bwarnings\x18\x06 \x03(\tR\bwarnings\x1a<\n" +
 	"\x0eOverridesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"P\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x8e\x02\n" +
+	"\x16SetAgentProfileRequest\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12#\n" +
+	"\ragent_profile\x18\x02 \x01(\tR\fagentProfile\x12L\n" +
+	"\bsettings\x18\x03 \x03(\v20.wi.core.v1.SetAgentProfileRequest.SettingsEntryR\bsettings\x12+\n" +
+	"\x11expected_revision\x18\x04 \x01(\rR\x10expectedRevision\x1a;\n" +
+	"\rSettingsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"Y\n" +
+	"\x17SetAgentProfileResponse\x12$\n" +
+	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12\x18\n" +
+	"\achanged\x18\x02 \x03(\tR\achanged\"P\n" +
 	"\x13SuggestTitleRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\",\n" +
@@ -5117,7 +5250,8 @@ const file_wi_core_v1_agents_proto_rawDesc = "" +
 	"\x17TOOL_CALL_PHASE_STARTED\x10\x01\x12\x1b\n" +
 	"\x17TOOL_CALL_PHASE_UPDATED\x10\x02\x12\x1d\n" +
 	"\x19TOOL_CALL_PHASE_COMPLETED\x10\x03\x12\x1b\n" +
-	"\x17TOOL_CALL_PHASE_CLEARED\x10\x042\xcf\t\n" +
+	"\x17TOOL_CALL_PHASE_CLEARED\x10\x042\xab\n" +
+	"\n" +
 	"\fAgentService\x12J\n" +
 	"\bGetAgent\x12\x1b.wi.core.v1.GetAgentRequest\x1a\x1c.wi.core.v1.GetAgentResponse\"\x03\x90\x02\x01\x12K\n" +
 	"\n" +
@@ -5129,7 +5263,8 @@ const file_wi_core_v1_agents_proto_rawDesc = "" +
 	"\tAbortTurn\x12\x1c.wi.core.v1.AbortTurnRequest\x1a\x1d.wi.core.v1.AbortTurnResponse\x12W\n" +
 	"\x0eAnswerQuestion\x12!.wi.core.v1.AnswerQuestionRequest\x1a\".wi.core.v1.AnswerQuestionResponse\x12b\n" +
 	"\x10GetAgentSettings\x12#.wi.core.v1.GetAgentSettingsRequest\x1a$.wi.core.v1.GetAgentSettingsResponse\"\x03\x90\x02\x01\x12f\n" +
-	"\x13UpdateAgentSettings\x12&.wi.core.v1.UpdateAgentSettingsRequest\x1a'.wi.core.v1.UpdateAgentSettingsResponse\x12Q\n" +
+	"\x13UpdateAgentSettings\x12&.wi.core.v1.UpdateAgentSettingsRequest\x1a'.wi.core.v1.UpdateAgentSettingsResponse\x12Z\n" +
+	"\x0fSetAgentProfile\x12\".wi.core.v1.SetAgentProfileRequest\x1a#.wi.core.v1.SetAgentProfileResponse\x12Q\n" +
 	"\fSuggestTitle\x12\x1f.wi.core.v1.SuggestTitleRequest\x1a .wi.core.v1.SuggestTitleResponse\x12P\n" +
 	"\n" +
 	"GetHistory\x12\x1d.wi.core.v1.GetHistoryRequest\x1a\x1e.wi.core.v1.GetHistoryResponse\"\x03\x90\x02\x01\x12h\n" +
@@ -5155,7 +5290,7 @@ func file_wi_core_v1_agents_proto_rawDescGZIP() []byte {
 }
 
 var file_wi_core_v1_agents_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_wi_core_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 71)
+var file_wi_core_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 74)
 var file_wi_core_v1_agents_proto_goTypes = []any{
 	(ControlChannel)(0),                 // 0: wi.core.v1.ControlChannel
 	(Delivery)(0),                       // 1: wi.core.v1.Delivery
@@ -5188,174 +5323,182 @@ var file_wi_core_v1_agents_proto_goTypes = []any{
 	(*GetAgentSettingsResponse)(nil),    // 28: wi.core.v1.GetAgentSettingsResponse
 	(*UpdateAgentSettingsRequest)(nil),  // 29: wi.core.v1.UpdateAgentSettingsRequest
 	(*UpdateAgentSettingsResponse)(nil), // 30: wi.core.v1.UpdateAgentSettingsResponse
-	(*SuggestTitleRequest)(nil),         // 31: wi.core.v1.SuggestTitleRequest
-	(*SuggestTitleResponse)(nil),        // 32: wi.core.v1.SuggestTitleResponse
-	(*SubagentRef)(nil),                 // 33: wi.core.v1.SubagentRef
-	(*ToolCall)(nil),                    // 34: wi.core.v1.ToolCall
-	(*Thought)(nil),                     // 35: wi.core.v1.Thought
-	(*Part)(nil),                        // 36: wi.core.v1.Part
-	(*Summary)(nil),                     // 37: wi.core.v1.Summary
-	(*ConversationMessage)(nil),         // 38: wi.core.v1.ConversationMessage
-	(*GetHistoryRequest)(nil),           // 39: wi.core.v1.GetHistoryRequest
-	(*GetHistoryResponse)(nil),          // 40: wi.core.v1.GetHistoryResponse
-	(*GetSubagentHistoryRequest)(nil),   // 41: wi.core.v1.GetSubagentHistoryRequest
-	(*GetSubagentHistoryResponse)(nil),  // 42: wi.core.v1.GetSubagentHistoryResponse
-	(*LiveContent)(nil),                 // 43: wi.core.v1.LiveContent
-	(*PromptLink)(nil),                  // 44: wi.core.v1.PromptLink
-	(*WatchLiveContentRequest)(nil),     // 45: wi.core.v1.WatchLiveContentRequest
-	(*MessageStarted)(nil),              // 46: wi.core.v1.MessageStarted
-	(*MessageDelta)(nil),                // 47: wi.core.v1.MessageDelta
-	(*MessageReplaced)(nil),             // 48: wi.core.v1.MessageReplaced
-	(*MessageCompleted)(nil),            // 49: wi.core.v1.MessageCompleted
-	(*MessageSaved)(nil),                // 50: wi.core.v1.MessageSaved
-	(*ThoughtDelta)(nil),                // 51: wi.core.v1.ThoughtDelta
-	(*ToolCallUpdate)(nil),              // 52: wi.core.v1.ToolCallUpdate
-	(*PromptSaved)(nil),                 // 53: wi.core.v1.PromptSaved
-	(*ActivityChanged)(nil),             // 54: wi.core.v1.ActivityChanged
-	(*TurnSettled)(nil),                 // 55: wi.core.v1.TurnSettled
-	(*QuestionChanged)(nil),             // 56: wi.core.v1.QuestionChanged
-	(*WatchLiveContentResponse)(nil),    // 57: wi.core.v1.WatchLiveContentResponse
-	(*ControlLease)(nil),                // 58: wi.core.v1.ControlLease
-	(*ControlPlan)(nil),                 // 59: wi.core.v1.ControlPlan
-	(*ControlStatus)(nil),               // 60: wi.core.v1.ControlStatus
-	(*GetControlRequest)(nil),           // 61: wi.core.v1.GetControlRequest
-	(*GetControlResponse)(nil),          // 62: wi.core.v1.GetControlResponse
-	(*AcquireControlRequest)(nil),       // 63: wi.core.v1.AcquireControlRequest
-	(*AcquireControlResponse)(nil),      // 64: wi.core.v1.AcquireControlResponse
-	(*RenewControlRequest)(nil),         // 65: wi.core.v1.RenewControlRequest
-	(*RenewControlResponse)(nil),        // 66: wi.core.v1.RenewControlResponse
-	(*ReleaseControlRequest)(nil),       // 67: wi.core.v1.ReleaseControlRequest
-	(*ReleaseControlResponse)(nil),      // 68: wi.core.v1.ReleaseControlResponse
-	nil,                                 // 69: wi.core.v1.Agent.RunningSettingsEntry
-	nil,                                 // 70: wi.core.v1.AnswerQuestionRequest.AnswersEntry
-	nil,                                 // 71: wi.core.v1.GetAgentSettingsResponse.ValuesEntry
-	nil,                                 // 72: wi.core.v1.GetAgentSettingsResponse.OverridesEntry
-	nil,                                 // 73: wi.core.v1.GetAgentSettingsResponse.RunningEntry
-	nil,                                 // 74: wi.core.v1.UpdateAgentSettingsRequest.SettingsEntry
-	nil,                                 // 75: wi.core.v1.UpdateAgentSettingsResponse.OverridesEntry
-	(AgentMode)(0),                      // 76: wi.core.v1.AgentMode
-	(AgentStatus)(0),                    // 77: wi.core.v1.AgentStatus
-	(*timestamppb.Timestamp)(nil),       // 78: google.protobuf.Timestamp
-	(*Job)(nil),                         // 79: wi.core.v1.Job
-	(*Image)(nil),                       // 80: wi.core.v1.Image
-	(*PromptTemplateUse)(nil),           // 81: wi.core.v1.PromptTemplateUse
-	(*PromptRenderRecord)(nil),          // 82: wi.core.v1.PromptRenderRecord
+	(*SetAgentProfileRequest)(nil),      // 31: wi.core.v1.SetAgentProfileRequest
+	(*SetAgentProfileResponse)(nil),     // 32: wi.core.v1.SetAgentProfileResponse
+	(*SuggestTitleRequest)(nil),         // 33: wi.core.v1.SuggestTitleRequest
+	(*SuggestTitleResponse)(nil),        // 34: wi.core.v1.SuggestTitleResponse
+	(*SubagentRef)(nil),                 // 35: wi.core.v1.SubagentRef
+	(*ToolCall)(nil),                    // 36: wi.core.v1.ToolCall
+	(*Thought)(nil),                     // 37: wi.core.v1.Thought
+	(*Part)(nil),                        // 38: wi.core.v1.Part
+	(*Summary)(nil),                     // 39: wi.core.v1.Summary
+	(*ConversationMessage)(nil),         // 40: wi.core.v1.ConversationMessage
+	(*GetHistoryRequest)(nil),           // 41: wi.core.v1.GetHistoryRequest
+	(*GetHistoryResponse)(nil),          // 42: wi.core.v1.GetHistoryResponse
+	(*GetSubagentHistoryRequest)(nil),   // 43: wi.core.v1.GetSubagentHistoryRequest
+	(*GetSubagentHistoryResponse)(nil),  // 44: wi.core.v1.GetSubagentHistoryResponse
+	(*LiveContent)(nil),                 // 45: wi.core.v1.LiveContent
+	(*PromptLink)(nil),                  // 46: wi.core.v1.PromptLink
+	(*WatchLiveContentRequest)(nil),     // 47: wi.core.v1.WatchLiveContentRequest
+	(*MessageStarted)(nil),              // 48: wi.core.v1.MessageStarted
+	(*MessageDelta)(nil),                // 49: wi.core.v1.MessageDelta
+	(*MessageReplaced)(nil),             // 50: wi.core.v1.MessageReplaced
+	(*MessageCompleted)(nil),            // 51: wi.core.v1.MessageCompleted
+	(*MessageSaved)(nil),                // 52: wi.core.v1.MessageSaved
+	(*ThoughtDelta)(nil),                // 53: wi.core.v1.ThoughtDelta
+	(*ToolCallUpdate)(nil),              // 54: wi.core.v1.ToolCallUpdate
+	(*PromptSaved)(nil),                 // 55: wi.core.v1.PromptSaved
+	(*ActivityChanged)(nil),             // 56: wi.core.v1.ActivityChanged
+	(*TurnSettled)(nil),                 // 57: wi.core.v1.TurnSettled
+	(*QuestionChanged)(nil),             // 58: wi.core.v1.QuestionChanged
+	(*WatchLiveContentResponse)(nil),    // 59: wi.core.v1.WatchLiveContentResponse
+	(*ControlLease)(nil),                // 60: wi.core.v1.ControlLease
+	(*ControlPlan)(nil),                 // 61: wi.core.v1.ControlPlan
+	(*ControlStatus)(nil),               // 62: wi.core.v1.ControlStatus
+	(*GetControlRequest)(nil),           // 63: wi.core.v1.GetControlRequest
+	(*GetControlResponse)(nil),          // 64: wi.core.v1.GetControlResponse
+	(*AcquireControlRequest)(nil),       // 65: wi.core.v1.AcquireControlRequest
+	(*AcquireControlResponse)(nil),      // 66: wi.core.v1.AcquireControlResponse
+	(*RenewControlRequest)(nil),         // 67: wi.core.v1.RenewControlRequest
+	(*RenewControlResponse)(nil),        // 68: wi.core.v1.RenewControlResponse
+	(*ReleaseControlRequest)(nil),       // 69: wi.core.v1.ReleaseControlRequest
+	(*ReleaseControlResponse)(nil),      // 70: wi.core.v1.ReleaseControlResponse
+	nil,                                 // 71: wi.core.v1.Agent.RunningSettingsEntry
+	nil,                                 // 72: wi.core.v1.AnswerQuestionRequest.AnswersEntry
+	nil,                                 // 73: wi.core.v1.GetAgentSettingsResponse.ValuesEntry
+	nil,                                 // 74: wi.core.v1.GetAgentSettingsResponse.OverridesEntry
+	nil,                                 // 75: wi.core.v1.GetAgentSettingsResponse.RunningEntry
+	nil,                                 // 76: wi.core.v1.UpdateAgentSettingsRequest.SettingsEntry
+	nil,                                 // 77: wi.core.v1.UpdateAgentSettingsResponse.OverridesEntry
+	nil,                                 // 78: wi.core.v1.SetAgentProfileRequest.SettingsEntry
+	(AgentMode)(0),                      // 79: wi.core.v1.AgentMode
+	(AgentStatus)(0),                    // 80: wi.core.v1.AgentStatus
+	(*timestamppb.Timestamp)(nil),       // 81: google.protobuf.Timestamp
+	(*Job)(nil),                         // 82: wi.core.v1.Job
+	(*Image)(nil),                       // 83: wi.core.v1.Image
+	(*PromptTemplateUse)(nil),           // 84: wi.core.v1.PromptTemplateUse
+	(*PromptRenderRecord)(nil),          // 85: wi.core.v1.PromptRenderRecord
+	(*Item)(nil),                        // 86: wi.core.v1.Item
 }
 var file_wi_core_v1_agents_proto_depIdxs = []int32{
 	0,  // 0: wi.core.v1.AgentCapabilities.control:type_name -> wi.core.v1.ControlChannel
-	76, // 1: wi.core.v1.Agent.mode:type_name -> wi.core.v1.AgentMode
-	77, // 2: wi.core.v1.Agent.status:type_name -> wi.core.v1.AgentStatus
+	79, // 1: wi.core.v1.Agent.mode:type_name -> wi.core.v1.AgentMode
+	80, // 2: wi.core.v1.Agent.status:type_name -> wi.core.v1.AgentStatus
 	5,  // 3: wi.core.v1.Agent.capabilities:type_name -> wi.core.v1.AgentCapabilities
 	6,  // 4: wi.core.v1.Agent.terminal:type_name -> wi.core.v1.Terminal
-	69, // 5: wi.core.v1.Agent.running_settings:type_name -> wi.core.v1.Agent.RunningSettingsEntry
-	78, // 6: wi.core.v1.Agent.started_at:type_name -> google.protobuf.Timestamp
+	71, // 5: wi.core.v1.Agent.running_settings:type_name -> wi.core.v1.Agent.RunningSettingsEntry
+	81, // 6: wi.core.v1.Agent.started_at:type_name -> google.protobuf.Timestamp
 	8,  // 7: wi.core.v1.Agent.queued:type_name -> wi.core.v1.QueuedMessage
-	78, // 8: wi.core.v1.QueuedMessage.queued_at:type_name -> google.protobuf.Timestamp
+	81, // 8: wi.core.v1.QueuedMessage.queued_at:type_name -> google.protobuf.Timestamp
 	7,  // 9: wi.core.v1.GetAgentResponse.agent:type_name -> wi.core.v1.Agent
-	60, // 10: wi.core.v1.GetAgentResponse.control:type_name -> wi.core.v1.ControlStatus
-	76, // 11: wi.core.v1.StartAgentRequest.mode:type_name -> wi.core.v1.AgentMode
+	62, // 10: wi.core.v1.GetAgentResponse.control:type_name -> wi.core.v1.ControlStatus
+	79, // 11: wi.core.v1.StartAgentRequest.mode:type_name -> wi.core.v1.AgentMode
 	7,  // 12: wi.core.v1.StartAgentResponse.agent:type_name -> wi.core.v1.Agent
-	79, // 13: wi.core.v1.StartAgentResponse.job:type_name -> wi.core.v1.Job
+	82, // 13: wi.core.v1.StartAgentResponse.job:type_name -> wi.core.v1.Job
 	7,  // 14: wi.core.v1.RestartAgentResponse.agent:type_name -> wi.core.v1.Agent
-	79, // 15: wi.core.v1.RestartAgentResponse.job:type_name -> wi.core.v1.Job
-	80, // 16: wi.core.v1.SendMessageRequest.images:type_name -> wi.core.v1.Image
+	82, // 15: wi.core.v1.RestartAgentResponse.job:type_name -> wi.core.v1.Job
+	83, // 16: wi.core.v1.SendMessageRequest.images:type_name -> wi.core.v1.Image
 	1,  // 17: wi.core.v1.SendMessageRequest.delivery:type_name -> wi.core.v1.Delivery
-	76, // 18: wi.core.v1.SendMessageRequest.start_mode:type_name -> wi.core.v1.AgentMode
-	81, // 19: wi.core.v1.SendMessageRequest.prompt_template:type_name -> wi.core.v1.PromptTemplateUse
-	79, // 20: wi.core.v1.SendMessageResponse.job:type_name -> wi.core.v1.Job
-	82, // 21: wi.core.v1.SendMessageResponse.render_record:type_name -> wi.core.v1.PromptRenderRecord
-	70, // 22: wi.core.v1.AnswerQuestionRequest.answers:type_name -> wi.core.v1.AnswerQuestionRequest.AnswersEntry
+	79, // 18: wi.core.v1.SendMessageRequest.start_mode:type_name -> wi.core.v1.AgentMode
+	84, // 19: wi.core.v1.SendMessageRequest.prompt_template:type_name -> wi.core.v1.PromptTemplateUse
+	82, // 20: wi.core.v1.SendMessageResponse.job:type_name -> wi.core.v1.Job
+	85, // 21: wi.core.v1.SendMessageResponse.render_record:type_name -> wi.core.v1.PromptRenderRecord
+	72, // 22: wi.core.v1.AnswerQuestionRequest.answers:type_name -> wi.core.v1.AnswerQuestionRequest.AnswersEntry
 	25, // 23: wi.core.v1.ModelCatalog.models:type_name -> wi.core.v1.ModelOption
-	71, // 24: wi.core.v1.GetAgentSettingsResponse.values:type_name -> wi.core.v1.GetAgentSettingsResponse.ValuesEntry
-	72, // 25: wi.core.v1.GetAgentSettingsResponse.overrides:type_name -> wi.core.v1.GetAgentSettingsResponse.OverridesEntry
-	73, // 26: wi.core.v1.GetAgentSettingsResponse.running:type_name -> wi.core.v1.GetAgentSettingsResponse.RunningEntry
+	73, // 24: wi.core.v1.GetAgentSettingsResponse.values:type_name -> wi.core.v1.GetAgentSettingsResponse.ValuesEntry
+	74, // 25: wi.core.v1.GetAgentSettingsResponse.overrides:type_name -> wi.core.v1.GetAgentSettingsResponse.OverridesEntry
+	75, // 26: wi.core.v1.GetAgentSettingsResponse.running:type_name -> wi.core.v1.GetAgentSettingsResponse.RunningEntry
 	26, // 27: wi.core.v1.GetAgentSettingsResponse.catalog:type_name -> wi.core.v1.ModelCatalog
-	74, // 28: wi.core.v1.UpdateAgentSettingsRequest.settings:type_name -> wi.core.v1.UpdateAgentSettingsRequest.SettingsEntry
-	75, // 29: wi.core.v1.UpdateAgentSettingsResponse.overrides:type_name -> wi.core.v1.UpdateAgentSettingsResponse.OverridesEntry
-	2,  // 30: wi.core.v1.ToolCall.status:type_name -> wi.core.v1.ToolCallStatus
-	80, // 31: wi.core.v1.ToolCall.images:type_name -> wi.core.v1.Image
-	33, // 32: wi.core.v1.ToolCall.subagent:type_name -> wi.core.v1.SubagentRef
-	35, // 33: wi.core.v1.Part.thought:type_name -> wi.core.v1.Thought
-	34, // 34: wi.core.v1.Part.tool:type_name -> wi.core.v1.ToolCall
-	80, // 35: wi.core.v1.Part.image:type_name -> wi.core.v1.Image
-	3,  // 36: wi.core.v1.ConversationMessage.role:type_name -> wi.core.v1.MessageRole
-	78, // 37: wi.core.v1.ConversationMessage.time:type_name -> google.protobuf.Timestamp
-	36, // 38: wi.core.v1.ConversationMessage.parts:type_name -> wi.core.v1.Part
-	37, // 39: wi.core.v1.ConversationMessage.summary:type_name -> wi.core.v1.Summary
-	33, // 40: wi.core.v1.ConversationMessage.subagent:type_name -> wi.core.v1.SubagentRef
-	38, // 41: wi.core.v1.GetHistoryResponse.messages:type_name -> wi.core.v1.ConversationMessage
-	38, // 42: wi.core.v1.GetSubagentHistoryResponse.messages:type_name -> wi.core.v1.ConversationMessage
-	36, // 43: wi.core.v1.LiveContent.parts:type_name -> wi.core.v1.Part
-	44, // 44: wi.core.v1.LiveContent.prompts:type_name -> wi.core.v1.PromptLink
-	34, // 45: wi.core.v1.LiveContent.question:type_name -> wi.core.v1.ToolCall
-	4,  // 46: wi.core.v1.ToolCallUpdate.phase:type_name -> wi.core.v1.ToolCallPhase
-	34, // 47: wi.core.v1.ToolCallUpdate.tool:type_name -> wi.core.v1.ToolCall
-	44, // 48: wi.core.v1.PromptSaved.link:type_name -> wi.core.v1.PromptLink
-	34, // 49: wi.core.v1.QuestionChanged.question:type_name -> wi.core.v1.ToolCall
-	43, // 50: wi.core.v1.WatchLiveContentResponse.snapshot:type_name -> wi.core.v1.LiveContent
-	46, // 51: wi.core.v1.WatchLiveContentResponse.message_started:type_name -> wi.core.v1.MessageStarted
-	47, // 52: wi.core.v1.WatchLiveContentResponse.message_delta:type_name -> wi.core.v1.MessageDelta
-	48, // 53: wi.core.v1.WatchLiveContentResponse.message_replaced:type_name -> wi.core.v1.MessageReplaced
-	49, // 54: wi.core.v1.WatchLiveContentResponse.message_completed:type_name -> wi.core.v1.MessageCompleted
-	50, // 55: wi.core.v1.WatchLiveContentResponse.message_saved:type_name -> wi.core.v1.MessageSaved
-	51, // 56: wi.core.v1.WatchLiveContentResponse.thought_delta:type_name -> wi.core.v1.ThoughtDelta
-	52, // 57: wi.core.v1.WatchLiveContentResponse.tool:type_name -> wi.core.v1.ToolCallUpdate
-	53, // 58: wi.core.v1.WatchLiveContentResponse.prompt_saved:type_name -> wi.core.v1.PromptSaved
-	54, // 59: wi.core.v1.WatchLiveContentResponse.activity:type_name -> wi.core.v1.ActivityChanged
-	55, // 60: wi.core.v1.WatchLiveContentResponse.turn_settled:type_name -> wi.core.v1.TurnSettled
-	56, // 61: wi.core.v1.WatchLiveContentResponse.question:type_name -> wi.core.v1.QuestionChanged
-	78, // 62: wi.core.v1.ControlLease.acquired_at:type_name -> google.protobuf.Timestamp
-	78, // 63: wi.core.v1.ControlLease.expires_at:type_name -> google.protobuf.Timestamp
-	58, // 64: wi.core.v1.ControlPlan.displaces:type_name -> wi.core.v1.ControlLease
-	76, // 65: wi.core.v1.ControlPlan.restarts_in:type_name -> wi.core.v1.AgentMode
-	76, // 66: wi.core.v1.ControlPlan.starts_in:type_name -> wi.core.v1.AgentMode
-	58, // 67: wi.core.v1.ControlStatus.lease:type_name -> wi.core.v1.ControlLease
-	59, // 68: wi.core.v1.ControlStatus.plan:type_name -> wi.core.v1.ControlPlan
-	60, // 69: wi.core.v1.GetControlResponse.control:type_name -> wi.core.v1.ControlStatus
-	60, // 70: wi.core.v1.AcquireControlResponse.control:type_name -> wi.core.v1.ControlStatus
-	79, // 71: wi.core.v1.AcquireControlResponse.job:type_name -> wi.core.v1.Job
-	58, // 72: wi.core.v1.RenewControlResponse.lease:type_name -> wi.core.v1.ControlLease
-	9,  // 73: wi.core.v1.AgentService.GetAgent:input_type -> wi.core.v1.GetAgentRequest
-	11, // 74: wi.core.v1.AgentService.StartAgent:input_type -> wi.core.v1.StartAgentRequest
-	13, // 75: wi.core.v1.AgentService.StopAgent:input_type -> wi.core.v1.StopAgentRequest
-	15, // 76: wi.core.v1.AgentService.RestartAgent:input_type -> wi.core.v1.RestartAgentRequest
-	17, // 77: wi.core.v1.AgentService.SendMessage:input_type -> wi.core.v1.SendMessageRequest
-	19, // 78: wi.core.v1.AgentService.WithdrawMessage:input_type -> wi.core.v1.WithdrawMessageRequest
-	21, // 79: wi.core.v1.AgentService.AbortTurn:input_type -> wi.core.v1.AbortTurnRequest
-	23, // 80: wi.core.v1.AgentService.AnswerQuestion:input_type -> wi.core.v1.AnswerQuestionRequest
-	27, // 81: wi.core.v1.AgentService.GetAgentSettings:input_type -> wi.core.v1.GetAgentSettingsRequest
-	29, // 82: wi.core.v1.AgentService.UpdateAgentSettings:input_type -> wi.core.v1.UpdateAgentSettingsRequest
-	31, // 83: wi.core.v1.AgentService.SuggestTitle:input_type -> wi.core.v1.SuggestTitleRequest
-	39, // 84: wi.core.v1.AgentService.GetHistory:input_type -> wi.core.v1.GetHistoryRequest
-	41, // 85: wi.core.v1.AgentService.GetSubagentHistory:input_type -> wi.core.v1.GetSubagentHistoryRequest
-	45, // 86: wi.core.v1.AgentService.WatchLiveContent:input_type -> wi.core.v1.WatchLiveContentRequest
-	61, // 87: wi.core.v1.ControlService.GetControl:input_type -> wi.core.v1.GetControlRequest
-	63, // 88: wi.core.v1.ControlService.AcquireControl:input_type -> wi.core.v1.AcquireControlRequest
-	65, // 89: wi.core.v1.ControlService.RenewControl:input_type -> wi.core.v1.RenewControlRequest
-	67, // 90: wi.core.v1.ControlService.ReleaseControl:input_type -> wi.core.v1.ReleaseControlRequest
-	10, // 91: wi.core.v1.AgentService.GetAgent:output_type -> wi.core.v1.GetAgentResponse
-	12, // 92: wi.core.v1.AgentService.StartAgent:output_type -> wi.core.v1.StartAgentResponse
-	14, // 93: wi.core.v1.AgentService.StopAgent:output_type -> wi.core.v1.StopAgentResponse
-	16, // 94: wi.core.v1.AgentService.RestartAgent:output_type -> wi.core.v1.RestartAgentResponse
-	18, // 95: wi.core.v1.AgentService.SendMessage:output_type -> wi.core.v1.SendMessageResponse
-	20, // 96: wi.core.v1.AgentService.WithdrawMessage:output_type -> wi.core.v1.WithdrawMessageResponse
-	22, // 97: wi.core.v1.AgentService.AbortTurn:output_type -> wi.core.v1.AbortTurnResponse
-	24, // 98: wi.core.v1.AgentService.AnswerQuestion:output_type -> wi.core.v1.AnswerQuestionResponse
-	28, // 99: wi.core.v1.AgentService.GetAgentSettings:output_type -> wi.core.v1.GetAgentSettingsResponse
-	30, // 100: wi.core.v1.AgentService.UpdateAgentSettings:output_type -> wi.core.v1.UpdateAgentSettingsResponse
-	32, // 101: wi.core.v1.AgentService.SuggestTitle:output_type -> wi.core.v1.SuggestTitleResponse
-	40, // 102: wi.core.v1.AgentService.GetHistory:output_type -> wi.core.v1.GetHistoryResponse
-	42, // 103: wi.core.v1.AgentService.GetSubagentHistory:output_type -> wi.core.v1.GetSubagentHistoryResponse
-	57, // 104: wi.core.v1.AgentService.WatchLiveContent:output_type -> wi.core.v1.WatchLiveContentResponse
-	62, // 105: wi.core.v1.ControlService.GetControl:output_type -> wi.core.v1.GetControlResponse
-	64, // 106: wi.core.v1.ControlService.AcquireControl:output_type -> wi.core.v1.AcquireControlResponse
-	66, // 107: wi.core.v1.ControlService.RenewControl:output_type -> wi.core.v1.RenewControlResponse
-	68, // 108: wi.core.v1.ControlService.ReleaseControl:output_type -> wi.core.v1.ReleaseControlResponse
-	91, // [91:109] is the sub-list for method output_type
-	73, // [73:91] is the sub-list for method input_type
-	73, // [73:73] is the sub-list for extension type_name
-	73, // [73:73] is the sub-list for extension extendee
-	0,  // [0:73] is the sub-list for field type_name
+	76, // 28: wi.core.v1.UpdateAgentSettingsRequest.settings:type_name -> wi.core.v1.UpdateAgentSettingsRequest.SettingsEntry
+	77, // 29: wi.core.v1.UpdateAgentSettingsResponse.overrides:type_name -> wi.core.v1.UpdateAgentSettingsResponse.OverridesEntry
+	78, // 30: wi.core.v1.SetAgentProfileRequest.settings:type_name -> wi.core.v1.SetAgentProfileRequest.SettingsEntry
+	86, // 31: wi.core.v1.SetAgentProfileResponse.item:type_name -> wi.core.v1.Item
+	2,  // 32: wi.core.v1.ToolCall.status:type_name -> wi.core.v1.ToolCallStatus
+	83, // 33: wi.core.v1.ToolCall.images:type_name -> wi.core.v1.Image
+	35, // 34: wi.core.v1.ToolCall.subagent:type_name -> wi.core.v1.SubagentRef
+	37, // 35: wi.core.v1.Part.thought:type_name -> wi.core.v1.Thought
+	36, // 36: wi.core.v1.Part.tool:type_name -> wi.core.v1.ToolCall
+	83, // 37: wi.core.v1.Part.image:type_name -> wi.core.v1.Image
+	3,  // 38: wi.core.v1.ConversationMessage.role:type_name -> wi.core.v1.MessageRole
+	81, // 39: wi.core.v1.ConversationMessage.time:type_name -> google.protobuf.Timestamp
+	38, // 40: wi.core.v1.ConversationMessage.parts:type_name -> wi.core.v1.Part
+	39, // 41: wi.core.v1.ConversationMessage.summary:type_name -> wi.core.v1.Summary
+	35, // 42: wi.core.v1.ConversationMessage.subagent:type_name -> wi.core.v1.SubagentRef
+	40, // 43: wi.core.v1.GetHistoryResponse.messages:type_name -> wi.core.v1.ConversationMessage
+	40, // 44: wi.core.v1.GetSubagentHistoryResponse.messages:type_name -> wi.core.v1.ConversationMessage
+	38, // 45: wi.core.v1.LiveContent.parts:type_name -> wi.core.v1.Part
+	46, // 46: wi.core.v1.LiveContent.prompts:type_name -> wi.core.v1.PromptLink
+	36, // 47: wi.core.v1.LiveContent.question:type_name -> wi.core.v1.ToolCall
+	4,  // 48: wi.core.v1.ToolCallUpdate.phase:type_name -> wi.core.v1.ToolCallPhase
+	36, // 49: wi.core.v1.ToolCallUpdate.tool:type_name -> wi.core.v1.ToolCall
+	46, // 50: wi.core.v1.PromptSaved.link:type_name -> wi.core.v1.PromptLink
+	36, // 51: wi.core.v1.QuestionChanged.question:type_name -> wi.core.v1.ToolCall
+	45, // 52: wi.core.v1.WatchLiveContentResponse.snapshot:type_name -> wi.core.v1.LiveContent
+	48, // 53: wi.core.v1.WatchLiveContentResponse.message_started:type_name -> wi.core.v1.MessageStarted
+	49, // 54: wi.core.v1.WatchLiveContentResponse.message_delta:type_name -> wi.core.v1.MessageDelta
+	50, // 55: wi.core.v1.WatchLiveContentResponse.message_replaced:type_name -> wi.core.v1.MessageReplaced
+	51, // 56: wi.core.v1.WatchLiveContentResponse.message_completed:type_name -> wi.core.v1.MessageCompleted
+	52, // 57: wi.core.v1.WatchLiveContentResponse.message_saved:type_name -> wi.core.v1.MessageSaved
+	53, // 58: wi.core.v1.WatchLiveContentResponse.thought_delta:type_name -> wi.core.v1.ThoughtDelta
+	54, // 59: wi.core.v1.WatchLiveContentResponse.tool:type_name -> wi.core.v1.ToolCallUpdate
+	55, // 60: wi.core.v1.WatchLiveContentResponse.prompt_saved:type_name -> wi.core.v1.PromptSaved
+	56, // 61: wi.core.v1.WatchLiveContentResponse.activity:type_name -> wi.core.v1.ActivityChanged
+	57, // 62: wi.core.v1.WatchLiveContentResponse.turn_settled:type_name -> wi.core.v1.TurnSettled
+	58, // 63: wi.core.v1.WatchLiveContentResponse.question:type_name -> wi.core.v1.QuestionChanged
+	81, // 64: wi.core.v1.ControlLease.acquired_at:type_name -> google.protobuf.Timestamp
+	81, // 65: wi.core.v1.ControlLease.expires_at:type_name -> google.protobuf.Timestamp
+	60, // 66: wi.core.v1.ControlPlan.displaces:type_name -> wi.core.v1.ControlLease
+	79, // 67: wi.core.v1.ControlPlan.restarts_in:type_name -> wi.core.v1.AgentMode
+	79, // 68: wi.core.v1.ControlPlan.starts_in:type_name -> wi.core.v1.AgentMode
+	60, // 69: wi.core.v1.ControlStatus.lease:type_name -> wi.core.v1.ControlLease
+	61, // 70: wi.core.v1.ControlStatus.plan:type_name -> wi.core.v1.ControlPlan
+	62, // 71: wi.core.v1.GetControlResponse.control:type_name -> wi.core.v1.ControlStatus
+	62, // 72: wi.core.v1.AcquireControlResponse.control:type_name -> wi.core.v1.ControlStatus
+	82, // 73: wi.core.v1.AcquireControlResponse.job:type_name -> wi.core.v1.Job
+	60, // 74: wi.core.v1.RenewControlResponse.lease:type_name -> wi.core.v1.ControlLease
+	9,  // 75: wi.core.v1.AgentService.GetAgent:input_type -> wi.core.v1.GetAgentRequest
+	11, // 76: wi.core.v1.AgentService.StartAgent:input_type -> wi.core.v1.StartAgentRequest
+	13, // 77: wi.core.v1.AgentService.StopAgent:input_type -> wi.core.v1.StopAgentRequest
+	15, // 78: wi.core.v1.AgentService.RestartAgent:input_type -> wi.core.v1.RestartAgentRequest
+	17, // 79: wi.core.v1.AgentService.SendMessage:input_type -> wi.core.v1.SendMessageRequest
+	19, // 80: wi.core.v1.AgentService.WithdrawMessage:input_type -> wi.core.v1.WithdrawMessageRequest
+	21, // 81: wi.core.v1.AgentService.AbortTurn:input_type -> wi.core.v1.AbortTurnRequest
+	23, // 82: wi.core.v1.AgentService.AnswerQuestion:input_type -> wi.core.v1.AnswerQuestionRequest
+	27, // 83: wi.core.v1.AgentService.GetAgentSettings:input_type -> wi.core.v1.GetAgentSettingsRequest
+	29, // 84: wi.core.v1.AgentService.UpdateAgentSettings:input_type -> wi.core.v1.UpdateAgentSettingsRequest
+	31, // 85: wi.core.v1.AgentService.SetAgentProfile:input_type -> wi.core.v1.SetAgentProfileRequest
+	33, // 86: wi.core.v1.AgentService.SuggestTitle:input_type -> wi.core.v1.SuggestTitleRequest
+	41, // 87: wi.core.v1.AgentService.GetHistory:input_type -> wi.core.v1.GetHistoryRequest
+	43, // 88: wi.core.v1.AgentService.GetSubagentHistory:input_type -> wi.core.v1.GetSubagentHistoryRequest
+	47, // 89: wi.core.v1.AgentService.WatchLiveContent:input_type -> wi.core.v1.WatchLiveContentRequest
+	63, // 90: wi.core.v1.ControlService.GetControl:input_type -> wi.core.v1.GetControlRequest
+	65, // 91: wi.core.v1.ControlService.AcquireControl:input_type -> wi.core.v1.AcquireControlRequest
+	67, // 92: wi.core.v1.ControlService.RenewControl:input_type -> wi.core.v1.RenewControlRequest
+	69, // 93: wi.core.v1.ControlService.ReleaseControl:input_type -> wi.core.v1.ReleaseControlRequest
+	10, // 94: wi.core.v1.AgentService.GetAgent:output_type -> wi.core.v1.GetAgentResponse
+	12, // 95: wi.core.v1.AgentService.StartAgent:output_type -> wi.core.v1.StartAgentResponse
+	14, // 96: wi.core.v1.AgentService.StopAgent:output_type -> wi.core.v1.StopAgentResponse
+	16, // 97: wi.core.v1.AgentService.RestartAgent:output_type -> wi.core.v1.RestartAgentResponse
+	18, // 98: wi.core.v1.AgentService.SendMessage:output_type -> wi.core.v1.SendMessageResponse
+	20, // 99: wi.core.v1.AgentService.WithdrawMessage:output_type -> wi.core.v1.WithdrawMessageResponse
+	22, // 100: wi.core.v1.AgentService.AbortTurn:output_type -> wi.core.v1.AbortTurnResponse
+	24, // 101: wi.core.v1.AgentService.AnswerQuestion:output_type -> wi.core.v1.AnswerQuestionResponse
+	28, // 102: wi.core.v1.AgentService.GetAgentSettings:output_type -> wi.core.v1.GetAgentSettingsResponse
+	30, // 103: wi.core.v1.AgentService.UpdateAgentSettings:output_type -> wi.core.v1.UpdateAgentSettingsResponse
+	32, // 104: wi.core.v1.AgentService.SetAgentProfile:output_type -> wi.core.v1.SetAgentProfileResponse
+	34, // 105: wi.core.v1.AgentService.SuggestTitle:output_type -> wi.core.v1.SuggestTitleResponse
+	42, // 106: wi.core.v1.AgentService.GetHistory:output_type -> wi.core.v1.GetHistoryResponse
+	44, // 107: wi.core.v1.AgentService.GetSubagentHistory:output_type -> wi.core.v1.GetSubagentHistoryResponse
+	59, // 108: wi.core.v1.AgentService.WatchLiveContent:output_type -> wi.core.v1.WatchLiveContentResponse
+	64, // 109: wi.core.v1.ControlService.GetControl:output_type -> wi.core.v1.GetControlResponse
+	66, // 110: wi.core.v1.ControlService.AcquireControl:output_type -> wi.core.v1.AcquireControlResponse
+	68, // 111: wi.core.v1.ControlService.RenewControl:output_type -> wi.core.v1.RenewControlResponse
+	70, // 112: wi.core.v1.ControlService.ReleaseControl:output_type -> wi.core.v1.ReleaseControlResponse
+	94, // [94:113] is the sub-list for method output_type
+	75, // [75:94] is the sub-list for method input_type
+	75, // [75:75] is the sub-list for extension type_name
+	75, // [75:75] is the sub-list for extension extendee
+	0,  // [0:75] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_agents_proto_init() }
@@ -5365,14 +5508,15 @@ func file_wi_core_v1_agents_proto_init() {
 	}
 	file_wi_core_v1_prompt_templates_proto_init()
 	file_wi_core_v1_common_proto_init()
+	file_wi_core_v1_items_proto_init()
 	file_wi_core_v1_jobs_proto_init()
-	file_wi_core_v1_agents_proto_msgTypes[31].OneofWrappers = []any{
+	file_wi_core_v1_agents_proto_msgTypes[33].OneofWrappers = []any{
 		(*Part_Text)(nil),
 		(*Part_Thought)(nil),
 		(*Part_Tool)(nil),
 		(*Part_Image)(nil),
 	}
-	file_wi_core_v1_agents_proto_msgTypes[52].OneofWrappers = []any{
+	file_wi_core_v1_agents_proto_msgTypes[54].OneofWrappers = []any{
 		(*WatchLiveContentResponse_Snapshot)(nil),
 		(*WatchLiveContentResponse_MessageStarted)(nil),
 		(*WatchLiveContentResponse_MessageDelta)(nil),
@@ -5392,7 +5536,7 @@ func file_wi_core_v1_agents_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_agents_proto_rawDesc), len(file_wi_core_v1_agents_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   71,
+			NumMessages:   74,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

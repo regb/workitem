@@ -77,6 +77,7 @@ var itemLevels = map[string]model.AccessLevel{
 	corev1connect.AgentServiceStopAgentProcedure:             model.AccessControl,
 	corev1connect.AgentServiceSuggestTitleProcedure:          model.AccessControl,
 	corev1connect.AgentServiceUpdateAgentSettingsProcedure:   model.AccessControl,
+	corev1connect.AgentServiceSetAgentProfileProcedure:       model.AccessControl,
 	corev1connect.ControlServiceAcquireControlProcedure:      model.AccessControl,
 	corev1connect.ControlServiceReleaseControlProcedure:      model.AccessControl,
 	corev1connect.ItemServiceSetItemStateProcedure:           model.AccessControl,

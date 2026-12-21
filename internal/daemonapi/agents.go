@@ -707,6 +707,39 @@ func (s *Server) UpdateAgentSettings(ctx context.Context, req *connect.Request[v
 	}
 	return response(&v1.UpdateAgentSettingsResponse{Overrides: result.Overrides, Changed: result.Changed, Applied: result.Applied, Pending: result.Pending, Restarted: result.Restarted, Warnings: result.Warnings}, err)
 }
+
+// SetAgentProfile moves the item to another agent profile while no agent
+// runs for it.
+func (s *Server) SetAgentProfile(ctx context.Context, req *connect.Request[v1.SetAgentProfileRequest]) (*connect.Response[v1.SetAgentProfileResponse], error) {
+	if req.Msg.AgentProfile == "" {
+		return nil, invalid("agent_profile is required")
+	}
+	if _, err := s.canonical(ctx, req.Msg.ItemId, req.Msg.ExpectedRevision); err != nil {
+		return nil, rpcError(err)
+	}
+	// The daemon's own observation decides: a runtime it hosts or relays
+	// counts as running even before the app sees its process.
+	runtime, err := s.App.AgentRuntimeStatus(ctx, resolve(req.Msg.ItemId))
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	if runtime.Online {
+		return nil, precondition(fmt.Sprintf("an agent is running for item %s; stop it before moving it to another profile", req.Msg.ItemId))
+	}
+	result, err := s.App.SetAgentProfile(ctx, resolve(req.Msg.ItemId), req.Msg.AgentProfile, req.Msg.Settings)
+	if err != nil {
+		// The move was saved, but recording it failed.
+		if result.Manifest.ID != "" {
+			return nil, partial(err, req.Msg.ItemId, "moved the item to agent profile "+result.Manifest.Agent)
+		}
+		return nil, rpcError(err)
+	}
+	after, err := s.canonical(ctx, req.Msg.ItemId, 0)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	return response(&v1.SetAgentProfileResponse{Item: item(after.Manifest, after.Revision), Changed: result.Changed}, nil)
+}
 func (s *Server) SuggestTitle(ctx context.Context, req *connect.Request[v1.SuggestTitleRequest]) (*connect.Response[v1.SuggestTitleResponse], error) {
 	description := req.Msg.Description
 	if description == "" {

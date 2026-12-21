@@ -203,7 +203,7 @@ See [Placements](../../concepts/workspaces/#placements).
 | `wi agent profile edit NAME [--label LABEL] [KEY=VALUE...]` | Change a profile's label or settings; `KEY=` removes one |
 | `wi agent profile remove NAME` / `wi agent profile default NAME` | Remove a profile, or make one the default |
 | `wi agent profile title-model [DRIVER [model=MODEL] [reasoning=LEVEL] \| --clear]` | Show or set the model that writes item titles, whatever agent an item uses; cleared, the default profile's model does |
-| `wi agent profile set PROFILE [NAME=VALUE...]` | Move a stopped item to another profile of its conversation's driver |
+| `wi agent profile set [--item <selector>] PROFILE [NAME=VALUE...]` | Move a stopped item to another profile: one of its conversation's driver, or any before it has a conversation; `NAME=VALUE` changes its model or reasoning in the same step |
 | `wi agent control abort` | Abort the current agent run |
 | `wi agent answer [ANSWER...]` | Show the question the agent waits on, or answer it: one answer per question, an option number or label, or your own text |
 

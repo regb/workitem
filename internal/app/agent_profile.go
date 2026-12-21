@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/regb/workitem/internal/apperr"
 	"github.com/regb/workitem/internal/model"
 )
 
@@ -68,4 +69,72 @@ func (a *App) profilesFor(driver string) []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// SetAgentProfileResult is an item moved to another profile.
+type SetAgentProfileResult struct {
+	Manifest model.Manifest
+	// Changed are the settings that changed with the profile.
+	Changed []string
+}
+
+// SetAgentProfile moves an item to another agent profile while no agent runs
+// for it. Its conversation belongs to one driver, so only a profile of that
+// driver can resume it; before it has one, any profile can. Settings changes
+// the item's own model and reasoning in the same step, as SetAgentSettings
+// does, since they must suit the new profile, and the driver validates the
+// merged configuration as a start would.
+func (a *App) SetAgentProfile(ctx context.Context, opts ResolveOptions, profile string, settings map[string]string) (SetAgentProfileResult, error) {
+	profile = strings.TrimSpace(profile)
+	if profile == "" {
+		return SetAgentProfileResult{}, apperr.Invalidf("an agent profile is required")
+	}
+	m, operation, err := a.lockItemOperation(ctx, opts)
+	if err != nil {
+		return SetAgentProfileResult{}, err
+	}
+	defer operation.Release()
+	if m.State == model.StateClosed {
+		return SetAgentProfileResult{}, apperr.Preconditionf("work item %s is closed", m.ID)
+	}
+	definition, ok := a.Agents()[profile]
+	if !ok {
+		return SetAgentProfileResult{}, apperr.NotFoundf("no agent profile %s", profile)
+	}
+	name, err := a.resolveAgentName(profile)
+	if err != nil {
+		return SetAgentProfileResult{}, apperr.Preconditionf("%v", err)
+	}
+	if driver := conversationDriver(m); driver != "" && definition.Driver != driver {
+		return SetAgentProfileResult{}, apperr.Preconditionf("the conversation of work item %s belongs to driver %q, which profile %q does not use; profiles that can resume it: %s", m.ID, driver, name, strings.Join(a.profilesFor(driver), ", "))
+	}
+	overrides, changed, err := mergeSettings(m.AgentSettings, settings)
+	if err != nil {
+		return SetAgentProfileResult{}, apperr.Invalidf("%v", err)
+	}
+	if name == a.agentProfileName(m.Agent) && len(changed) == 0 {
+		return SetAgentProfileResult{Manifest: m, Changed: changed}, nil
+	}
+	runtime, err := a.Store.LoadAgentRuntime(m.ID)
+	if err != nil {
+		return SetAgentProfileResult{}, err
+	}
+	if a.primaryAgentService().ObserveOwnership(runtime).ProcessAlive {
+		return SetAgentProfileResult{}, apperr.Preconditionf("an agent is running for work item %s; stop it first with `wi agent runtime stop --item %s`", m.ID, m.ID)
+	}
+	if err := a.ValidateAgentConfig(ctx, name, overrides); err != nil {
+		return SetAgentProfileResult{}, apperr.Invalidf("%v; change the item's model or reasoning in the same step, such as model=VALUE, or reset it with model=", err)
+	}
+	previous := m.Agent
+	m.Agent = name
+	m.AgentSettings = overrides
+	m.UpdatedAt = a.now()
+	if err := a.Store.SaveManifest(ctx, m); err != nil {
+		return SetAgentProfileResult{}, err
+	}
+	result := SetAgentProfileResult{Manifest: m, Changed: changed}
+	if err := a.Store.AppendEvent(ctx, m.ID, model.NewEventFrom(ctx, m.UpdatedAt, "agent.profile_changed", map[string]any{"from": previous, "to": name, "settings": changed})); err != nil {
+		return result, err
+	}
+	return result, nil
 }

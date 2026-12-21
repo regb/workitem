@@ -6,6 +6,7 @@ import "wi/core/v1/prompt_templates.proto";
 
 import "google/protobuf/timestamp.proto";
 import "wi/core/v1/common.proto";
+import "wi/core/v1/items.proto";
 import "wi/core/v1/jobs.proto";
 
 option go_package = "github.com/regb/workitem/gen/wi/core/v1;corev1";
@@ -63,6 +64,14 @@ service AgentService {
   // UpdateAgentSettings saves settings for every later start, applies them
   // live where the agent can, and restarts it when restart is set.
   rpc UpdateAgentSettings(UpdateAgentSettingsRequest) returns (UpdateAgentSettingsResponse);
+  // SetAgentProfile moves the item to another agent profile, such as
+  // another account, or one that replaces a removed profile. No agent may
+  // run for the item (FAILED_PRECONDITION). Its conversation belongs to its
+  // driver, so once it has one only a profile of that driver can take it
+  // over; before, any profile can. settings changes the item's model or
+  // reasoning in the same step, as UpdateAgentSettings does, and the merged
+  // configuration is validated by the driver as a start would.
+  rpc SetAgentProfile(SetAgentProfileRequest) returns (SetAgentProfileResponse);
   // SuggestTitle asks the item's agent driver for a short title for a
   // description, without starting the agent. The caller sets it with
   // ItemService.UpdateItem.
@@ -350,6 +359,20 @@ message UpdateAgentSettingsResponse {
   repeated string pending = 4;
   bool restarted = 5;
   repeated string warnings = 6;
+}
+
+message SetAgentProfileRequest {
+  string item_id = 1;
+  string agent_profile = 2;
+  // settings to change; an empty value resets one to the profile.
+  map<string, string> settings = 3;
+  uint32 expected_revision = 4;
+}
+
+message SetAgentProfileResponse {
+  Item item = 1;
+  // changed are the settings that changed with the profile.
+  repeated string changed = 2;
 }
 
 message SuggestTitleRequest {

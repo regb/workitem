@@ -408,7 +408,24 @@ func TestCLIAPIEndToEnd(t *testing.T) {
 	if data, err := os.ReadFile(running[0]); err != nil || os.WriteFile(staleCopy, data, 0o600) != nil {
 		t.Fatalf("copy credential: %v", err)
 	}
+	// The item moves to another profile of its driver only while no agent
+	// runs for it.
+	f.run("agent", "profile", "put", "pi-second", "--driver", "pi")
+	if out, err := f.command("agent", "profile", "set", "--item", agentItem, "pi-second"); err == nil || !strings.Contains(string(out), "running") {
+		t.Fatalf("moved a running agent: %v %s", err, out)
+	}
 	f.run("agent", "runtime", "stop", "--item", agentItem, "--force")
+	var moved v1.SetAgentProfileResponse
+	f.json(&moved, "agent", "profile", "set", "--item", agentItem, "pi-second", "reasoning=high")
+	if moved.Item.GetAgentProfile() != "pi-second" || moved.Item.GetAgentSettings()["reasoning"] != "high" {
+		t.Fatalf("agent profile set: %s", moved.String())
+	}
+	if out := f.run("agent", "profile", "set", "--item", agentItem, "pi-second", "reasoning="); !strings.Contains(string(out), "agent profile pi-second") || strings.Contains(string(out), "reasoning") {
+		t.Fatalf("agent profile set output: %s", out)
+	}
+	if out, err := f.command("agent", "profile", "set", "--item", agentItem, "absent"); err == nil || !strings.Contains(string(out), "no agent profile absent") {
+		t.Fatalf("moved to an absent profile: %v %s", err, out)
+	}
 	f.run("close", agentItem, "--resolution", "completed")
 	// Direct curl proves the public socket speaks the declared Connect API,
 	// to a caller presenting the operator's credential and to no other.

@@ -116,6 +116,7 @@ Transitions through `SetItemState`: backlog → active, active → backlog, acti
 | `AgentService.WithdrawMessage` | the message is a follow-up the daemon still holds (`SendMessageResponse.queued`); `FAILED_PRECONDITION` once the agent took it, `NOT_FOUND` for an unknown ID; records `message.withdrawn` naming the actor | none (the item lock orders it with the delivery) | no: once withdrawn, `NOT_FOUND` |
 | `AgentService.AbortTurn` | caller holds the control lease | none | yes: no turn running succeeds |
 | `AgentService.UpdateAgentSettings` | values valid for the driver; changing a running agent needs the control lease | none | yes |
+| `AgentService.SetAgentProfile` | the profile exists (`NOT_FOUND`); no agent runs for the item; once the item has a conversation, the profile uses its driver; settings as `UpdateAgentSettings`, and the driver validates the merged configuration (`INVALID_ARGUMENT`); records `agent.profile_changed` naming the actor | `expected_revision` (optional) | yes: the same profile and settings change nothing |
 | `ControlService.AcquireControl` | taking from another holder needs `confirm` | `plan_token` required with `confirm`; stale or missing is `ABORTED` | yes: the caller\'s own lease is renewed |
 | `ControlService.RenewControl`, `ReleaseControl` | the lease is the caller's | the lease ID | yes |
 | `RepositoryService.IntegrateItem` | item's branch exists; no reconciliation pending; target branch exists | none | yes: an already-integrated branch succeeds without change |

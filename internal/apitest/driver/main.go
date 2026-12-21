@@ -52,6 +52,9 @@ func run(ctx context.Context) error {
 	case p.OperationConfigValidate:
 		var c map[string]any
 		_ = json.Unmarshal(request.Config, &c)
+		if c["model"] == "test/invalid-config" {
+			return fail(fmt.Errorf("model %q does not suit this profile", c["model"]))
+		}
 		if reason, ok := c["reasoning"].(string); ok && reason != "" && !slices.Contains(p.ReasoningLevels, reason) {
 			return fail(fmt.Errorf("invalid reasoning level %q", reason))
 		}

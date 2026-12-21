@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
@@ -564,6 +566,8 @@ func rpcProfiles(ctx context.Context, args []string, cfg Config, jsonOut bool) e
 		return rpcEmit(cfg, jsonOut, value.Msg)
 	case "title-model":
 		return rpcTitleModel(ctx, args, cfg, jsonOut)
+	case "set":
+		return rpcSetAgentProfile(ctx, args, cfg, jsonOut)
 	}
 	fs := newFlagSet("agent profile "+action, cfg.Stderr)
 	driver := fs.String("driver", "pi", "driver")
@@ -700,4 +704,42 @@ func titleModelText(choice *v1.ModelChoice) string {
 		text += ", reasoning " + choice.Reasoning
 	}
 	return text
+}
+
+// rpcSetAgentProfile moves an item to another agent profile, optionally
+// changing its model or reasoning in the same step.
+func rpcSetAgentProfile(ctx context.Context, args []string, cfg Config, jsonOut bool) error {
+	fs := newFlagSet("agent profile set", cfg.Stderr)
+	selected := fs.String("item", "", "item")
+	if err := rpcParse(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() < 1 {
+		return usageErr{errors.New("usage: wi agent profile set [--item <selector>] PROFILE [NAME=VALUE...]")}
+	}
+	settings := map[string]string{}
+	for _, arg := range fs.Args()[1:] {
+		key, value, ok := strings.Cut(arg, "=")
+		if !ok || key == "" {
+			return usageErr{fmt.Errorf("setting %q must be NAME=VALUE; an empty VALUE resets it to the profile", arg)}
+		}
+		settings[key] = value
+	}
+	id, err := rpcSelect(ctx, cfg, *selected)
+	if err != nil {
+		return err
+	}
+	value, err := cfg.API.Agents.SetAgentProfile(ctx, rpcRequest(cfg, &v1.SetAgentProfileRequest{ItemId: id, AgentProfile: fs.Arg(0), Settings: settings}))
+	if err != nil {
+		return err
+	}
+	if jsonOut {
+		return rpcEmit(cfg, jsonOut, value.Msg)
+	}
+	moved := value.Msg.Item
+	fmt.Fprintf(cfg.Stdout, "%s: agent profile %s\n", moved.GetId(), moved.GetAgentProfile())
+	for _, key := range slices.Sorted(maps.Keys(moved.GetAgentSettings())) {
+		fmt.Fprintf(cfg.Stdout, "%s: %s\n", key, moved.GetAgentSettings()[key])
+	}
+	return nil
 }
