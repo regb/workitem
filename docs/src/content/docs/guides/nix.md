@@ -116,11 +116,13 @@ Thirteen tests are excluded from this sandbox check:
   `TestStructuredControlRequiresCurrentControllerAndLeaseGeneration`,
   `TestAgentExecHoldsLockAndRunsPiWithExplicitRootConversationLocator`,
   `TestAgentExecTUIDriverUsesPublicControlAndEventProtocol`,
-  `TestExternalObserverVerifiesRuntimeAndBuildsAgentProjection`,
-  `TestSingleProcessAndSnapshotAgreeOnIdentity` and
-  `TestDarwinIdentityIgnoresTheCallersLocale` verify process identity, which
-  on macOS reads `/bin/ps`. The macOS sandbox does not
-  allow running that setuid program. Linux reads `/proc` and runs them.
+  `TestExternalObserverVerifiesRuntimeAndBuildsAgentProjection` and
+  `TestSingleProcessAndSnapshotAgreeOnIdentity` verify process identity, which
+  on macOS used to read `/bin/ps`. The macOS sandbox does not allow running
+  that setuid program. Process inspection now reads the kernel through
+  sysctl; these exclusions stay until the macOS Nix CI job confirms the tests
+  pass in its sandbox. Linux reads `/proc` and runs them. The macOS tests that
+  compare the kernel read with `ps` skip themselves where `ps` cannot run.
 
 These exclusions do not affect ordinary `go test ./...` or the existing Go CI
 job. The Nix CI workflow builds, verifies clean revision provenance, exercises

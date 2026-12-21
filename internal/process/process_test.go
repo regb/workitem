@@ -3,10 +3,7 @@ package process
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"testing"
 )
 
@@ -17,20 +14,6 @@ func TestParseStatHandlesCommandWithSpaces(t *testing.T) {
 	}
 	if info.PID != 123 || info.PPID != 45 || info.PGRP != 123 || info.StartTime != 999 || info.Command != "pi worker" || info.State != "S" {
 		t.Fatalf("info = %+v", info)
-	}
-}
-
-func TestParseDarwinSnapshotNormalizesProcessState(t *testing.T) {
-	infos := parseDarwinSnapshot("42 1 42 Z+ Fri Aug 28 16:00:00 2026 /usr/bin/pi /usr/bin/pi --rpc\n43 1 43 S+ Fri Aug 28 16:00:01 2026 /bin/sh /bin/sh")
-	zombie := infos[42]
-	if zombie.State != "Z" || zombie.Command != "pi" || zombie.PID != 42 || zombie.PPID != 1 || zombie.PGRP != 42 || zombie.StartTime == 0 {
-		t.Fatalf("zombie = %+v", zombie)
-	}
-	if len(zombie.Cmdline) != 2 || zombie.Cmdline[0] != "/usr/bin/pi" || zombie.Cmdline[1] != "--rpc" {
-		t.Fatalf("zombie command line = %q", zombie.Cmdline)
-	}
-	if state := infos[43].State; state != "S" {
-		t.Fatalf("running state = %q", state)
 	}
 }
 
@@ -90,35 +73,5 @@ func TestSingleProcessAndSnapshotAgreeOnIdentity(t *testing.T) {
 	}
 	if _, err := inspector.Info(1 << 22); err == nil {
 		t.Fatal("a missing process was found")
-	}
-}
-
-// Identity must not depend on the locale of the process that reads it: a
-// runtime host records its own start time and the daemon checks it later.
-func TestDarwinIdentityIgnoresTheCallersLocale(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("ps start times are only read on macOS")
-	}
-	t.Setenv("LC_ALL", "de_DE.UTF-8")
-	got, err := New().Info(os.Getpid())
-	if err != nil {
-		t.Fatal(err)
-	}
-	command := exec.Command("/bin/ps", "-o", "pid=,ppid=,pgid=,state=,lstart=,comm=,args=", "-p", strconv.Itoa(os.Getpid()))
-	command.Env = append(os.Environ(), "LC_ALL=C")
-	out, err := command.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := parseDarwinSnapshot(string(out))[os.Getpid()]
-	if got.StartTime != want.StartTime {
-		t.Fatalf("identity read in the caller's locale: got %d want %d", got.StartTime, want.StartTime)
-	}
-}
-
-func TestStartedAsAcceptsTheLegacyIdentity(t *testing.T) {
-	info := Info{StartTime: 7, LegacyStartTime: 9}
-	if !info.StartedAs(7) || !info.StartedAs(9) || info.StartedAs(8) || (Info{}).StartedAs(0) {
-		t.Fatal("StartedAs")
 	}
 }

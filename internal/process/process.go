@@ -2,16 +2,13 @@ package process
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 
 	"github.com/regb/workitem/internal/model"
@@ -28,9 +25,9 @@ type Inspector struct {
 }
 
 // Snapshot returns an inspector for many lookups at one moment. On macOS
-// each lookup otherwise reads the whole process table through ps, so the
-// snapshot reads it once; elsewhere single lookups are cheap and stay live.
-// When ps fails, lookups stay live and report the failure themselves.
+// it reads the whole process table in one sysctl, which also serves
+// FindDescendant there; elsewhere single lookups are cheap and stay live.
+// When the read fails, lookups stay live and report the failure themselves.
 func (i Inspector) Snapshot() Inspector {
 	if !i.darwin() {
 		return i
@@ -49,7 +46,8 @@ func (i Inspector) darwin() bool {
 
 func New() Inspector { return Inspector{ProcRoot: "/proc"} }
 
-// List reads the process table. Callers must recheck identity before signalling.
+// List reads the process table. Callers must recheck identity before
+// signalling. On macOS its entries carry no command line.
 func (i Inspector) List() (map[int]Info, error) { return i.snapshot() }
 
 // Executable reads the kernel's executable path, not argv[0], which a caller
@@ -180,6 +178,9 @@ func (i Inspector) findDescendantSnapshot(rootPID int, needles []string) (Info, 
 		if !ok || info.State == "Z" {
 			continue
 		}
+		if i.darwin() {
+			info = darwinCommandLine(info)
+		}
 		if matches(info, needles) {
 			return info, true, nil
 		}
@@ -235,7 +236,7 @@ func (i Inspector) readInfo(pid int) (Info, error) {
 		if !ok {
 			return Info{}, os.ErrNotExist
 		}
-		return info, nil
+		return darwinCommandLine(info), nil
 	}
 	root := i.ProcRoot
 	if root == "" {
@@ -254,101 +255,6 @@ func (i Inspector) readInfo(pid int) (Info, error) {
 		info.Cmdline = cmdline
 	}
 	return info, nil
-}
-
-// darwinProcess reads one process like darwinSnapshot. ps exits non-zero
-// when the process does not exist, which reads as an empty table.
-func darwinProcess(pid int) (map[int]Info, error) {
-	return darwinPS("-o", "pid=,ppid=,pgid=,state=,lstart=,comm=,args=", "-p", strconv.Itoa(pid))
-}
-
-func darwinSnapshot() (map[int]Info, error) {
-	// lstart is stable for the life of a PID and avoids relying on Linux /proc.
-	return darwinPS("-axo", "pid=,ppid=,pgid=,state=,lstart=,comm=,args=")
-}
-
-// darwinPS runs ps in the C locale. Process identity hashes ps's start time
-// text, so every wi process must read it alike whatever its own locale; a
-// runtime host and the daemon checking it can run under different locales.
-// Runtimes started before that recorded the text in their own locale, so in
-// any other locale ps also runs as before for their LegacyStartTime.
-func darwinPS(args ...string) (map[int]Info, error) {
-	read := func(environment []string) (map[int]Info, error) {
-		command := exec.Command("/bin/ps", args...)
-		command.Env = environment
-		out, err := command.Output()
-		var exit *exec.ExitError
-		if errors.As(err, &exit) && len(out) == 0 {
-			// A missing process.
-			return map[int]Info{}, nil
-		}
-		if err != nil {
-			return nil, fmt.Errorf("inspect processes with ps: %w", err)
-		}
-		return parseDarwinSnapshot(string(out)), nil
-	}
-	infos, err := read(append(os.Environ(), "LC_ALL=C"))
-	if err != nil || !localizedTime() {
-		return infos, err
-	}
-	legacy, err := read(os.Environ())
-	if err != nil {
-		return infos, nil
-	}
-	for pid, info := range infos {
-		if previous, ok := legacy[pid]; ok {
-			info.LegacyStartTime = previous.StartTime
-			infos[pid] = info
-		}
-	}
-	return infos, nil
-}
-
-// localizedTime reports whether this process's locale may print times
-// differently from C.
-var localizedTime = sync.OnceValue(func() bool {
-	locale := ""
-	for _, name := range []string{"LC_ALL", "LC_TIME", "LANG"} {
-		if locale = os.Getenv(name); locale != "" {
-			break
-		}
-	}
-	return locale != "" && locale != "C" && locale != "POSIX"
-})
-
-func parseDarwinSnapshot(out string) map[int]Info {
-	infos := map[int]Info{}
-	for _, line := range strings.Split(out, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 10 {
-			continue
-		}
-		pid, e1 := strconv.Atoi(fields[0])
-		ppid, e2 := strconv.Atoi(fields[1])
-		pgrp, e3 := strconv.Atoi(fields[2])
-		if e1 != nil || e2 != nil || e3 != nil {
-			continue
-		}
-		// ps lstart occupies fields 4 through 8. Hash its text into the durable
-		// numeric identity used by the existing process contract.
-		startText := strings.Join(fields[4:9], " ")
-		var start uint64 = 1469598103934665603
-		for j := 0; j < len(startText); j++ {
-			start ^= uint64(startText[j])
-			start *= 1099511628211
-		}
-		command := filepath.Base(fields[9])
-		args := append([]string(nil), fields[10:]...)
-		if len(args) == 0 {
-			args = []string{fields[9]}
-		}
-		state := fields[3]
-		if state != "" {
-			state = state[:1]
-		}
-		infos[pid] = Info{PID: pid, PPID: ppid, PGRP: pgrp, State: state, StartTime: start, Command: command, Cmdline: args}
-	}
-	return infos
 }
 
 func parseStat(pid int, stat string) (Info, error) {
