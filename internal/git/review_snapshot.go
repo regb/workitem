@@ -209,6 +209,43 @@ func (c Client) snapshotScan(ctx context.Context, dir, head string, write bool, 
 	return hex.EncodeToString(fingerprint.Sum(nil)), excluded, nil
 }
 
+// ReviewHeadBranch returns the checkout's HEAD commit and current branch
+// (empty when detached), with the results and errors of ReviewResolve of HEAD
+// followed by CurrentBranch.
+func (c Client) ReviewHeadBranch(ctx context.Context, dir string) (string, string, error) {
+	head, branch, headErr, branchErr := c.reviewHeadBranch(ctx, dir)
+	if headErr != nil {
+		return "", "", headErr
+	}
+	return head, branch, branchErr
+}
+
+// reviewHeadBranch asks for HEAD's commit and symbolic name in one process.
+// When that call fails, HEAD is detached, or it prints anything unexpected,
+// it asks again as ReviewResolve and CurrentBranch do, so their errors and
+// Git's own answer for the branch stand. The trailing "--" keeps a file named
+// like a revision from making the arguments ambiguous.
+func (c Client) reviewHeadBranch(ctx context.Context, dir string) (head, branch string, headErr, branchErr error) {
+	out, err := c.reviewOutput(ctx, dir, "rev-parse", "HEAD^{commit}", "--symbolic-full-name", "HEAD", "--")
+	if err == nil {
+		lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+		if len(lines) == 3 && ValidCommitSHA(lines[0]) && lines[2] == "--" {
+			if name, ok := strings.CutPrefix(lines[1], "refs/heads/"); ok && name != "" {
+				return lines[0], name, nil, nil
+			}
+			if lines[1] == "HEAD" {
+				branch, branchErr = c.CurrentBranch(ctx, dir)
+				return lines[0], branch, nil, branchErr
+			}
+		}
+	}
+	if head, headErr = c.ReviewResolve(ctx, dir, "HEAD"); headErr != nil {
+		return "", "", headErr, nil
+	}
+	branch, branchErr = c.CurrentBranch(ctx, dir)
+	return head, branch, nil, branchErr
+}
+
 // CaptureReviewSnapshot writes only unreachable objects. Publication belongs to
 // the coordinator, after it revalidates claim/runtime ownership. No real index,
 // user branch, filters, hooks, or stash are changed.
@@ -227,11 +264,10 @@ func (c Client) CaptureReviewSnapshotExcluding(ctx context.Context, dir, expecte
 	if err := c.EnsureNoOperationInProgress(ctx, dir, "capture checkpoint"); err != nil {
 		return ReviewSnapshot{}, err
 	}
-	head, err := c.ReviewResolve(ctx, dir, "HEAD")
-	if err != nil {
-		return ReviewSnapshot{}, fmt.Errorf("checkpoint requires an existing HEAD: %w", err)
+	head, branch, headErr, err := c.reviewHeadBranch(ctx, dir)
+	if headErr != nil {
+		return ReviewSnapshot{}, fmt.Errorf("checkpoint requires an existing HEAD: %w", headErr)
 	}
-	branch, err := c.CurrentBranch(ctx, dir)
 	if err != nil {
 		return ReviewSnapshot{}, err
 	}
@@ -259,11 +295,7 @@ func (c Client) CaptureReviewSnapshotExcluding(ctx context.Context, dir, expecte
 	if err != nil {
 		return ReviewSnapshot{}, err
 	}
-	actual, err := c.ReviewResolve(ctx, dir, "HEAD")
-	if err != nil {
-		return ReviewSnapshot{}, err
-	}
-	actualBranch, err := c.CurrentBranch(ctx, dir)
+	actual, actualBranch, err := c.ReviewHeadBranch(ctx, dir)
 	if err != nil {
 		return ReviewSnapshot{}, err
 	}

@@ -46,8 +46,8 @@ func (s *hostSlot) Import(ctx context.Context) (ImportResult, error) {
 
 type SnapshotGit interface {
 	ValidateReviewCheckout(context.Context, string, string) error
-	ReviewResolve(context.Context, string, string) (string, error)
-	CurrentBranch(context.Context, string) (string, error)
+	// ReviewHeadBranch is ReviewResolve of HEAD then CurrentBranch, asked together.
+	ReviewHeadBranch(context.Context, string) (string, string, error)
 	CaptureReviewSnapshotExcluding(context.Context, string, string, string, []string) (gitpkg.ReviewSnapshot, error)
 }
 
@@ -63,11 +63,7 @@ func (s *hostSlot) CaptureReviewSnapshot(ctx context.Context, excluded ...string
 	if err := g.ValidateReviewCheckout(ctx, root, s.Path()); err != nil {
 		return contract.CheckoutSnapshot{}, err
 	}
-	head, err := g.ReviewResolve(ctx, s.Path(), "HEAD")
-	if err != nil {
-		return contract.CheckoutSnapshot{}, err
-	}
-	branch, err := g.CurrentBranch(ctx, s.Path())
+	head, branch, err := g.ReviewHeadBranch(ctx, s.Path())
 	if err != nil {
 		return contract.CheckoutSnapshot{}, err
 	}

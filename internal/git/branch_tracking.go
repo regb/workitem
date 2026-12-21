@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"syscall"
 
@@ -31,17 +32,66 @@ func (c Client) trackingValue(ctx context.Context, dir, key string) (string, err
 	return values[0], nil
 }
 
+// trackingValues reads, in one process, every local value of the branch's
+// remote and merge keys and of each remote's URL, by key as Git names it. It
+// reports false when that call fails for any reason but finding no key, so the
+// caller can ask key by key and keep that path's exact errors.
+func (c Client) trackingValues(ctx context.Context, dir, branch string) (map[string][]string, bool) {
+	pattern := `^(branch\.` + regexp.QuoteMeta(branch) + `\.(remote|merge)|remote\..*\.url)$`
+	matched, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, false
+	}
+	out, err := c.output(ctx, dir, "config", "--local", "--includes", "--null", "--get-regexp", pattern)
+	values := map[string][]string{}
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 && ctx.Err() == nil {
+			return values, true
+		}
+		return nil, false
+	}
+	if !strings.HasSuffix(out, "\x00") {
+		return nil, false
+	}
+	for _, entry := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
+		// A key without "=" has no value; Git prints it without a newline.
+		key, value, _ := strings.Cut(entry, "\n")
+		// Git's output and its messages share one stream: anything but a key
+		// the pattern names means the answer cannot be read this way.
+		if !matched.MatchString(key) {
+			return nil, false
+		}
+		values[key] = append(values[key], value)
+	}
+	return values, true
+}
+
 // BranchUpstream observes repository-local Git tracking. It does not fetch.
 // A missing pair means local-only; incomplete/unsafe configuration is an error.
 func (c Client) BranchUpstream(ctx context.Context, dir, branch string) (*model.RepositoryUpstream, error) {
 	if err := model.ValidateRepositoryBranch(branch); err != nil {
 		return nil, err
 	}
-	remote, err := c.trackingValue(ctx, dir, "branch."+branch+".remote")
+	values, read := c.trackingValues(ctx, dir, branch)
+	value := func(key string) (string, error) {
+		if !read {
+			return c.trackingValue(ctx, dir, key)
+		}
+		found := values[key]
+		if len(found) == 0 {
+			return "", nil
+		}
+		if len(found) != 1 || found[0] == "" {
+			return "", fmt.Errorf("Git tracking key %s must have one nonempty value", key)
+		}
+		return found[0], nil
+	}
+	remote, err := value("branch." + branch + ".remote")
 	if err != nil {
 		return nil, err
 	}
-	merge, err := c.trackingValue(ctx, dir, "branch."+branch+".merge")
+	merge, err := value("branch." + branch + ".merge")
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +104,7 @@ func (c Client) BranchUpstream(ctx context.Context, dir, branch string) (*model.
 	if remote == "." || strings.Contains(remote, "/") || model.ValidateRepositoryBranch(remote) != nil {
 		return nil, fmt.Errorf("Git upstream must use a named remote, not local branch tracking")
 	}
-	url, err := c.trackingValue(ctx, dir, "remote."+remote+".url")
+	url, err := value("remote." + remote + ".url")
 	if err != nil {
 		return nil, err
 	}

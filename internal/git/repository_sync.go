@@ -113,12 +113,13 @@ func (c Client) AbortReconciliation(ctx context.Context, path string) error {
 	return err
 }
 func (c Client) EnsureReconciliationOperation(ctx context.Context, path string) error {
-	for _, marker := range []string{"rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"} {
-		location, err := c.output(ctx, path, "rev-parse", "--git-path", marker)
+	markers := []string{"rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"}
+	locations := c.gitPaths(ctx, path, markers)
+	for i, marker := range markers {
+		location, err := c.gitPath(ctx, path, markers, locations, i)
 		if err != nil {
 			return err
 		}
-		location = strings.TrimSpace(location)
 		if !filepath.IsAbs(location) {
 			location = filepath.Join(path, location)
 		}

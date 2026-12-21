@@ -344,14 +344,55 @@ func (c Client) EnsureClean(ctx context.Context, dir string) error {
 	return nil
 }
 
+// operationMarkers name the files Git keeps, in each worktree's own Git
+// directory, while a multi-step operation is under way.
+var operationMarkers = []string{"rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"}
+
+// gitPaths asks Git for the path of each name, as --git-path gives it, in one
+// process. It returns nil when that call fails or prints anything but one
+// line per name, so the caller can ask one name at a time, with gitPath, and
+// keep that path's exact errors.
+func (c Client) gitPaths(ctx context.Context, dir string, names []string) []string {
+	args := []string{"rev-parse"}
+	for _, name := range names {
+		args = append(args, "--git-path", name)
+	}
+	out, err := c.output(ctx, dir, args...)
+	if err != nil {
+		return nil
+	}
+	paths := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(paths) != len(names) {
+		return nil
+	}
+	for i := range paths {
+		if paths[i] = strings.TrimSpace(paths[i]); paths[i] == "" {
+			return nil
+		}
+	}
+	return paths
+}
+
+// gitPath is the path of names[i]: from paths when gitPaths returned them,
+// otherwise from its own call.
+func (c Client) gitPath(ctx context.Context, dir string, names, paths []string, i int) (string, error) {
+	if paths != nil {
+		return paths[i], nil
+	}
+	out, err := c.output(ctx, dir, "rev-parse", "--git-path", names[i])
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
 func (c Client) EnsureNoOperationInProgress(ctx context.Context, dir, action string) error {
-	markers := []string{"rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"}
-	for _, marker := range markers {
-		path, err := c.output(ctx, dir, "rev-parse", "--git-path", marker)
+	paths := c.gitPaths(ctx, dir, operationMarkers)
+	for i, marker := range operationMarkers {
+		path, err := c.gitPath(ctx, dir, operationMarkers, paths, i)
 		if err != nil {
 			return err
 		}
-		path = strings.TrimSpace(path)
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(dir, path)
 		}
