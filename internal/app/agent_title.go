@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -60,6 +61,22 @@ func FallbackTitle(description string) string {
 		return line
 	}
 	return ""
+}
+
+// mentionLink is an item mention as the web writes it into a message:
+// @@[title](wi:ID "slug"), with brackets and backslashes in the title
+// escaped.
+var mentionLink = regexp.MustCompile(`@@\[((?:\\.|[^\]\\])*)\]\(wi:[0-9A-HJKMNP-TV-Z]{26}(?: "[^"]*")?\)`)
+
+// mentionEscape is an escaped character in a mention's title.
+var mentionEscape = regexp.MustCompile(`\\(.)`)
+
+// PlainMentions replaces the item mentions in text with the titles they
+// show, so a title is not written from their markup.
+func PlainMentions(text string) string {
+	return mentionLink.ReplaceAllStringFunc(text, func(link string) string {
+		return mentionEscape.ReplaceAllString(mentionLink.FindStringSubmatch(link)[1], "$1")
+	})
 }
 
 // TitleModel is the model that writes titles: the one set as title model,
@@ -126,6 +143,7 @@ func (a *App) GenerateTitle(ctx context.Context, itemID, task string) (string, e
 	if strings.TrimSpace(task) == "" {
 		return "", fmt.Errorf("a title needs a task description")
 	}
+	task = PlainMentions(task)
 	fallback := func(err error) (string, error) {
 		title := FallbackTitle(task)
 		if title == "" {
