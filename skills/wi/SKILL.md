@@ -42,6 +42,12 @@ To inspect the item description and the task:
 wi show --json
 ```
 
+Your checkout is on your item's branch: stay on it. To open a pull request under another name, push the item's branch under that name rather than checking out another branch:
+
+```bash
+git push origin HEAD:my-pr-branch
+```
+
 ## Notes and attachments
 
 Each item keeps an append-only log of short notes, useful for handover and for other items. Note only important events, such as a decision, an abandoned approach, a blocker, or a milestone, in a few lines.
