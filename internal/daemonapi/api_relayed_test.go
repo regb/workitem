@@ -182,6 +182,35 @@ func TestRelayedTurnSettlesWithItsAnswerInHistory(t *testing.T) {
 	}
 }
 
+// TestRelayedReplyReachesTheNotice has a relayed agent report its turn
+// ended before its reply reaches its conversation, as Claude's may: the
+// asker's notice still quotes the reply, once the host's copy has it,
+// rather than saying the turn gave none.
+func TestRelayedReplyReachesTheNotice(t *testing.T) {
+	f := newRelayedFixture(t, "late")
+	asker, _ := activeItem(t, f.Fixture, f.repo, "Asker")
+	startAgent(t, f.Fixture, asker.Id)
+	answerer := f.start(t, "Late answerer")
+	startAgent(t, f.Fixture, answerer.Id)
+	call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:" + asker.Id, Target: itemAccessTarget(answerer.Id), Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})
+	accessSend(t, accessRuntimeClients(t, f.Fixture, asker.Id), &v1.SendMessageRequest{ItemId: answerer.Id, Text: "late reply please"})
+	notice := ""
+	eventually(t, "the asker's notice", func() bool {
+		for _, m := range call(t, f.Clients.Agents.GetHistory, &v1.GetHistoryRequest{ItemId: asker.Id}).Messages {
+			if text := messageText(m); m.Role == v1.MessageRole_MESSAGE_ROLE_USER && strings.HasPrefix(text, "wi notice:") && strings.Contains(text, "finished its turn") && strings.Contains(text, answerer.Id) {
+				notice = text
+				return true
+			}
+		}
+		return false
+	})
+	if !strings.Contains(notice, "Its last reply:") || !strings.Contains(notice, "late reply please") || strings.Contains(notice, "did not reply") {
+		t.Fatalf("the notice of the relayed turn: %s", notice)
+	}
+	apitest.WaitIdle(t, f.Clients, asker.Id)
+	apitest.WaitIdle(t, f.Clients, answerer.Id)
+}
+
 // TestRelayedCommandRunsInTheSlotAsTheItem runs a command in a relayed slot:
 // in the slot's checkout, under the item's credential written there for the
 // command's life, reaching the daemon through the relayed socket.

@@ -115,6 +115,10 @@ func (s *Server) noticeOwner(ctx context.Context, event coordinator.RuntimeSeman
 	if askerID == "" || askerID == answering.ID {
 		return nil
 	}
+	if kind == "settled" {
+		// Every notice of the turn quotes its reply.
+		s.awaitRelayedReply(ctx, answering)
+	}
 	// A turn one of the item's own delegations asked for is work towards
 	// what the item's owner asked: the owner hears of it too, as of a turn
 	// spent on a notice, besides the delegation that asked.
@@ -279,6 +283,38 @@ func (s *Server) noticeText(ctx context.Context, delegation model.Manifest, aske
 		}
 	}
 	return b.String()
+}
+
+// replyGrace bounds how long a relayed agent's settled turn may wait for its
+// reply to reach the host's copy of its conversation.
+const replyGrace = 10 * time.Second
+
+// replyPoll is how often that copy is read again meanwhile.
+const replyPoll = 200 * time.Millisecond
+
+// awaitRelayedReply waits, within replyGrace, until the host's copy of a
+// relayed agent's conversation holds the reply of the turn that settled. The
+// copy follows the slot's apart from the agent's events: the relay brings it
+// up to date before passing on the end of a turn, but only within a moment,
+// and an agent may report its turn ended before writing the reply, as
+// Claude's Stop hook may. Without the wait a notice would say the turn did
+// not reply. A local agent's conversation is the host's own: it does not
+// wait. A relayed turn that truly gave no reply is noticed replyGrace late.
+func (s *Server) awaitRelayedReply(ctx context.Context, answering model.Manifest) {
+	if claim := answering.Checkout.Claim; claim == nil || !claim.Placement.Relayed() {
+		return
+	}
+	deadline := time.NewTimer(replyGrace)
+	defer deadline.Stop()
+	for s.lastReply(ctx, answering.ID) == "" {
+		select {
+		case <-ctx.Done():
+			return
+		case <-deadline.C:
+			return
+		case <-time.After(replyPoll):
+		}
+	}
 }
 
 // lastReply is the text of the agent's last reply, shortened.

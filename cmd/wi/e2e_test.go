@@ -689,12 +689,12 @@ func TestCLIDirectoryCloneEndToEnd(t *testing.T) {
 	}
 }
 
-// TestCLIRelayedEndToEnd places an item on a slot driver that shares no
-// sockets with the host: the agent's driver runs in the slot under a slot
-// agent, edits its clone, and its conversation comes back to the host; a
-// command's wi reaches the daemon as the item through the relayed socket.
-func TestCLIRelayedEndToEnd(t *testing.T) {
-	f := newBinaryFixture(t)
+// relayedPlacement registers the directory slot driver as relayed, and a
+// clone placement profile "test-relayed" on it, and adds a repository. It
+// returns the repository and the directory of the slots' metadata.
+func (f *binaryFixture) relayedPlacement() (string, string) {
+	t := f.t
+	t.Helper()
 	directory := apitest.Command(t, "./internal/apitest/directory")
 	f.run("daemon", "stop")
 	configPath := filepath.Join(f.root, "config", "wi", "config.toml")
@@ -718,9 +718,80 @@ func TestCLIRelayedEndToEnd(t *testing.T) {
 	t.Cleanup(func() { os.RemoveAll(short) })
 	metadata := filepath.Join(short, "s")
 	f.run("placement", "profile", "add", "test-relayed", "--driver", "relayed", "--checkout-mode", "clone", "--set", "dir="+metadata)
+	return added.Repository.Id, metadata
+}
+
+// A relayed agent, TUI or headless, may report its turn ended before its
+// reply reaches the conversation, as Claude's Stop hook may: the item that
+// messaged it still hears of the reply, not that the turn gave none.
+func TestCLIRelayedReplyNoticeEndToEnd(t *testing.T) {
+	for _, mode := range []string{"headless", "tui"} {
+		t.Run(mode, func(t *testing.T) { testCLIRelayedReplyNotice(t, mode) })
+	}
+}
+
+func testCLIRelayedReplyNotice(t *testing.T, mode string) {
+	if mode == "tui" {
+		if _, err := exec.LookPath("tmux"); err != nil {
+			t.Skip("tmux unavailable")
+		}
+	}
+	f := newBinaryFixture(t)
+	repo, _ := f.relayedPlacement()
+	var asker, answerer v1.CreateAndStartItemResponse
+	f.json(&asker, "new", "--repo", repo, "--title", "Asker", "--start", "--agent-mode", "headless", "--prompt", "hello")
+	f.json(&answerer, "new", "--repo", repo, "--title", "Late answerer", "--place", "test-relayed", "--start", "--agent-mode", mode, "--prompt", "hello")
+	for _, item := range []string{asker.Item.Id, answerer.Item.Id} {
+		f.historyReady(item, 2)
+		f.idle(item)
+	}
+	if _, err := f.clients.Items.GrantAccess(t.Context(), connect.NewRequest(&v1.GrantAccessRequest{Subject: "item:" + asker.Item.Id, Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM, Id: answerer.Item.Id}, Level: v1.AccessLevel_ACCESS_LEVEL_MESSAGE})); err != nil {
+		t.Fatal(err)
+	}
+	// The asker's wi sends it, as the asker's agent would.
+	running, err := f.clients.Workspaces.RunCommand(t.Context(), connect.NewRequest(&v1.RunCommandRequest{ItemId: asker.Item.Id, Command: "wi send " + answerer.Item.Id + " 'late reply please'", TimeoutSeconds: 30}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job := apitest.Wait(t, f.clients, running.Msg.Job); job.GetCommand().GetExitCode() != 0 {
+		t.Fatalf("wi send as the asker: %v", job)
+	}
+	notice := ""
+	for deadline := time.Now().Add(apitest.AgentWait); notice == ""; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no notice of the relayed turn")
+		}
+		history, err := f.clients.Agents.GetHistory(t.Context(), connect.NewRequest(&v1.GetHistoryRequest{ItemId: asker.Item.Id}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range history.Msg.Messages {
+			var text strings.Builder
+			for _, part := range m.Parts {
+				text.WriteString(part.GetText())
+			}
+			if m.Role == v1.MessageRole_MESSAGE_ROLE_USER && strings.Contains(text.String(), "finished its turn") && strings.Contains(text.String(), answerer.Item.Id) {
+				notice = text.String()
+			}
+		}
+	}
+	if !strings.Contains(notice, "Its last reply:") || !strings.Contains(notice, "late reply please") || strings.Contains(notice, "did not reply") {
+		t.Fatalf("the notice of the relayed turn: %s", notice)
+	}
+	f.idle(asker.Item.Id)
+	f.idle(answerer.Item.Id)
+}
+
+// TestCLIRelayedEndToEnd places an item on a slot driver that shares no
+// sockets with the host: the agent's driver runs in the slot under a slot
+// agent, edits its clone, and its conversation comes back to the host; a
+// command's wi reaches the daemon as the item through the relayed socket.
+func TestCLIRelayedEndToEnd(t *testing.T) {
+	f := newBinaryFixture(t)
+	repo, metadata := f.relayedPlacement()
 
 	var started v1.CreateAndStartItemResponse
-	f.json(&started, "new", "--repo", added.Repository.Id, "--title", "Relayed work", "--place", "test-relayed", "--start", "--agent-mode", "headless", "--prompt", "write file from-agent.txt")
+	f.json(&started, "new", "--repo", repo, "--title", "Relayed work", "--place", "test-relayed", "--start", "--agent-mode", "headless", "--prompt", "write file from-agent.txt")
 	item := started.Item.Id
 	f.historyReady(item, 2)
 	f.idle(item)

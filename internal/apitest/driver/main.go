@@ -417,6 +417,14 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 						answer += fmt.Sprintf("\noutput: %s\nstatus: %d %v", strings.TrimSpace(string(out)), status, err)
 					}
 				}
+				// A late reply reaches the conversation after the turn is
+				// reported ended, as Claude's Stop hook may come before its
+				// transcript has the reply.
+				late := strings.Contains(c.Message, "late reply")
+				if late {
+					_ = emit(p.RuntimeEvent{Type: p.EventAgentSettled, Outcome: "completed", Readiness: "ready"})
+					time.Sleep(700 * time.Millisecond)
+				}
 				content.Update(p.EventMessageDelta, answer, "")
 				mu.Lock()
 				assistant := appendMessage("assistant", answer)
@@ -425,7 +433,9 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 				mu.Unlock()
 				content.MarkSaved(answer, []string{assistant})
 				content.SetActivity("Idle")
-				_ = emit(p.RuntimeEvent{Type: p.EventAgentSettled, Outcome: "completed", Readiness: "ready"})
+				if !late {
+					_ = emit(p.RuntimeEvent{Type: p.EventAgentSettled, Outcome: "completed", Readiness: "ready"})
+				}
 				_ = emit(p.RuntimeEvent{Type: p.EventRuntimeStatus, Readiness: "ready", AgentState: "idle", LeafID: current})
 			}
 		}
