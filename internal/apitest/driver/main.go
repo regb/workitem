@@ -237,8 +237,10 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 			// from the fake "test" provider.
 			message = map[string]any{"role": "assistant", "content": []any{}, "stopReason": "error", "errorMessage": text, "provider": "test"}
 		}
+		// Written, the entry is visible to the daemon's reader: no fsync,
+		// which on macOS flushes the disk for every message and makes a
+		// long turn take seconds once many tests run at once.
 		_ = json.NewEncoder(file).Encode(map[string]any{"type": "message", "id": entry, "parentId": parent, "timestamp": time.Now().UTC().Format(time.RFC3339Nano), "message": message})
-		_ = file.Sync()
 		leaf = entry
 		return entry
 	}

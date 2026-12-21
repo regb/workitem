@@ -22,6 +22,13 @@ import (
 const (
 	SchemaVersion = 9
 	DatabaseFile  = "wi.db"
+	// SyncVariable set to "off" in the daemon's environment keeps it from
+	// flushing its database to disk on each commit: for throwaway daemons,
+	// such as the test suite's, whose data need not survive a crash. On
+	// macOS each flush is a full disk-cache flush (F_FULLFSYNC), which
+	// serializes every process on the machine; tests running many daemons
+	// at once spend most of their time waiting on it.
+	SyncVariable = "WI_DATABASE_SYNC"
 )
 
 var (
@@ -142,6 +149,7 @@ func OpenDatabase(dataRoot string) (*Database, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open coordinator database: %w", err)
 	}
+	db.NoSync = os.Getenv(SyncVariable) == "off"
 	result := &Database{path: path, db: db, changes: newChangeLog()}
 	if err := result.backupBeforeUpgrade(); err != nil {
 		db.Close()

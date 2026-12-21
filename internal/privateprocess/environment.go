@@ -23,6 +23,7 @@ func Environment(base []string, root string) []string {
 	} {
 		env = append(env, pair[0]+"="+filepath.Join(root, pair[1]))
 	}
-	// A private daemon does not read model prices from the network.
-	return append(env, "GIT_CONFIG_NOSYSTEM=1", "WI_MODEL_PRICES_URL=off")
+	// A private daemon does not read model prices from the network, nor
+	// flush its database to disk on each commit: its data is throwaway.
+	return append(env, "GIT_CONFIG_NOSYSTEM=1", "WI_MODEL_PRICES_URL=off", "WI_DATABASE_SYNC=off")
 }

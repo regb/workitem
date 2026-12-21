@@ -81,3 +81,24 @@ func TestDatabasePermissions(t *testing.T) {
 		t.Fatalf("database mode = %o", info.Mode().Perm())
 	}
 }
+
+// A throwaway daemon may skip flushing its database on each commit; any
+// other value, or none, keeps every commit durable.
+func TestDatabaseSyncsUnlessTurnedOff(t *testing.T) {
+	if SyncVariable != "WI_DATABASE_SYNC" {
+		t.Error("privateprocess.Environment turns the sync off by this name")
+	}
+	for _, value := range []string{"", "on", "off"} {
+		t.Setenv(SyncVariable, value)
+		db, err := OpenDatabase(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := db.db.NoSync; got != (value == "off") {
+			t.Errorf("%s=%q: NoSync=%v", SyncVariable, value, got)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
