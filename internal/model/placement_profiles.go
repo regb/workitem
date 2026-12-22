@@ -256,7 +256,7 @@ const SandboxKind = "sandbox"
 // run without a command: the process sandboxes and the container drivers.
 func BuiltInSlotDriver(name string) bool {
 	switch name {
-	case "seatbelt", "bwrap", "docker", "apple":
+	case "seatbelt", "bwrap", "docker", "apple", "ssh":
 		return true
 	}
 	return false

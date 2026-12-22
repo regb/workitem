@@ -108,6 +108,37 @@ func build(pkgs ...string) ([]string, error) {
 	return paths, nil
 }
 
+// BuildFor also builds Build's binaries for another platform, next to them
+// and named as wi looks for them (wi-linux-arm64), once per test process.
+func BuildFor(t testing.TB, goos, goarch string) {
+	t.Helper()
+	b := Build(t)
+	foreign.Lock()
+	defer foreign.Unlock()
+	platform := goos + "-" + goarch
+	if foreign.built[platform] {
+		return
+	}
+	_, file, _, _ := runtime.Caller(0)
+	for output, pkg := range map[string]string{b.Wi: "./cmd/wi", b.Driver: "./internal/apitest/driver"} {
+		cmd := exec.Command("go", "build", "-o", output+"-"+platform, pkg)
+		cmd.Dir = filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("build %s for %s: %v\n%s", pkg, platform, err, out)
+		}
+	}
+	if foreign.built == nil {
+		foreign.built = map[string]bool{}
+	}
+	foreign.built[platform] = true
+}
+
+var foreign struct {
+	sync.Mutex
+	built map[string]bool
+}
+
 // DirectoryExecLog is the file in a directory profile's configured directory
 // where ./internal/apitest/directory records the argv of every exec.
 const DirectoryExecLog = "exec.log"

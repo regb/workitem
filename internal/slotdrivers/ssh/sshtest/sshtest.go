@@ -1,0 +1,208 @@
+// Package sshtest gives tests a machine reached over SSH: a local Docker
+// container running sshd, behind a TCP bridge the test can break. It stands
+// in for a remote machine and its network.
+package sshtest
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"embed"
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// LiveVariable names the slot drivers whose Docker-backed tests run,
+// comma-separated: ssh here.
+const LiveVariable = "SLOTDRIVER_LIVE"
+
+// ImageVariable names an image to use instead of the harness's own: one
+// made from it, with more in it.
+const ImageVariable = "SLOTDRIVER_LIVE_SSH_IMAGE"
+
+// dockerHostVariable carries Docker's endpoint into isolated tests.
+const dockerHostVariable = "SLOTDRIVER_LIVE_DOCKER_HOST"
+
+// ContainerPrefix starts the names of the harness's containers.
+const ContainerPrefix = "wi-sshtest-"
+
+//go:embed Dockerfile start.sh
+var files embed.FS
+
+var live []string
+
+// Prepare reads what the harness needs of the caller's environment. Call it
+// in TestMain before the tests' isolation replaces HOME, and with it the
+// Docker client's context.
+func Prepare() {
+	live = strings.Split(os.Getenv(LiveVariable), ",")
+	if !Live("ssh") && !Live("docker") || os.Getenv(dockerHostVariable) != "" {
+		return
+	}
+	host := os.Getenv("DOCKER_HOST")
+	if host == "" {
+		if out, err := exec.Command("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}").Output(); err == nil {
+			host = strings.TrimSpace(string(out))
+		}
+	}
+	_ = os.Setenv(dockerHostVariable, host)
+}
+
+// Live reports a driver whose Docker-backed tests were asked for.
+func Live(name string) bool { return slices.Contains(live, name) }
+
+// RequireDocker skips the test unless name's Docker-backed tests were asked
+// for and Docker answers.
+func RequireDocker(t testing.TB, name string) {
+	t.Helper()
+	if !Live(name) {
+		t.Skipf("set %s=%s to run the Docker-backed tests of the %s slot driver", LiveVariable, name, name)
+	}
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker is not installed")
+	}
+	if out, err := docker(context.Background(), "version", "--format", "{{.Server.Version}}").CombinedOutput(); err != nil {
+		t.Skipf("docker does not answer: %s", bytes.TrimSpace(out))
+	}
+}
+
+// docker prepares the Docker client with the caller's endpoint, whatever the
+// test's environment.
+func docker(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd.Env = os.Environ()
+	if host := os.Getenv(dockerHostVariable); host != "" {
+		cmd.Env = append(cmd.Env, "DOCKER_HOST="+host)
+	}
+	return cmd
+}
+
+// Machine is a machine reached over SSH through a bridge.
+type Machine struct {
+	*Bridge
+	// Container is its Docker container.
+	Container string
+	// IdentityFile and KnownHosts are the client's key and the file that
+	// pins the machine's host key.
+	IdentityFile, KnownHosts string
+}
+
+// Start runs a machine for the test, and removes it when the test ends.
+func Start(t testing.TB) *Machine {
+	t.Helper()
+	RequireDocker(t, "ssh")
+	image := os.Getenv(ImageVariable)
+	if image == "" {
+		image = build(t)
+	}
+	dir := t.TempDir()
+	m := &Machine{Container: ContainerPrefix + strings.ToLower(rand.Text()[:10]), IdentityFile: filepath.Join(dir, "id"), KnownHosts: filepath.Join(dir, "known_hosts")}
+	command(t, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "wi-sshtest", "-f", m.IdentityFile)
+	key, err := os.ReadFile(m.IdentityFile + ".pub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if out, err := docker(context.Background(), "rm", "--force", m.Container).CombinedOutput(); err != nil {
+			t.Errorf("remove %s: %s", m.Container, bytes.TrimSpace(out))
+		}
+	})
+	command(t, "docker", "run", "--detach", "--init=false", "--name", m.Container, "--label", "wi.sshtest=1", "--env", "AUTHORIZED_KEY="+strings.TrimSpace(string(key)), "--publish", "127.0.0.1::22", image)
+	address, _, _ := strings.Cut(command(t, "docker", "port", m.Container, "22/tcp"), "\n")
+	waitForServer(t, m.Container, address)
+	hostKey := strings.Fields(command(t, "docker", "exec", m.Container, "cat", "/etc/ssh/ssh_host_ed25519_key.pub"))
+	if m.Bridge, err = NewBridge(address); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Bridge.Close)
+	if err := os.WriteFile(m.KnownHosts, []byte(fmt.Sprintf("[127.0.0.1]:%d %s %s\n", m.Port(), hostKey[0], hostKey[1])), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// Config is the ssh driver's settings for the machine. The user's OpenSSH
+// configuration plays no part.
+func (m *Machine) Config() map[string]any {
+	return map[string]any{"host": "127.0.0.1", "port": m.Port(), "user": "box", "identity_file": m.IdentityFile, "known_hosts": m.KnownHosts, "ssh_config": "/dev/null"}
+}
+
+// JSON is Config encoded.
+func (m *Machine) JSON() json.RawMessage {
+	data, _ := json.Marshal(m.Config())
+	return data
+}
+
+// Arch is the machine's architecture, with Go's name; its system is linux.
+func Arch(t testing.TB) string {
+	t.Helper()
+	return command(t, "docker", "version", "--format", "{{.Server.Arch}}")
+}
+
+// Run runs a shell script on the machine as its user, without SSH, and
+// returns what it printed.
+func (m *Machine) Run(t testing.TB, script string) string {
+	t.Helper()
+	return command(t, "docker", "exec", "--user", "box", "--env", "HOME=/home/box", m.Container, "/bin/sh", "-c", script)
+}
+
+func waitForServer(t testing.TB, container, address string) {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if conn, err := net.DialTimeout("tcp", address, time.Second); err == nil {
+			_ = conn.SetDeadline(time.Now().Add(time.Second))
+			banner := make([]byte, 4)
+			n, _ := conn.Read(banner)
+			_ = conn.Close()
+			if string(banner[:n]) == "SSH-" {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			out, _ := docker(context.Background(), "logs", container).CombinedOutput()
+			t.Fatalf("sshd does not answer on %s: %s", address, out)
+		}
+	}
+}
+
+// build builds the harness's image, or finds it built.
+func build(t testing.TB) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range []string{"Dockerfile", "start.sh"} {
+		data, err := files.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const image = "wi-sshtest"
+	command(t, "docker", "build", "--quiet", "--tag", image, dir)
+	return image
+}
+
+func command(t testing.TB, name string, args ...string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	if name == "docker" {
+		cmd = docker(ctx, args...)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("%s %s: %v: %s", name, args[0], err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	return strings.TrimSpace(stdout.String())
+}

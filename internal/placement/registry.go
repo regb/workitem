@@ -17,6 +17,7 @@ import (
 	"github.com/regb/workitem/internal/slotdrivers/container"
 	"github.com/regb/workitem/internal/slotdrivers/host"
 	"github.com/regb/workitem/internal/slotdrivers/sandbox"
+	"github.com/regb/workitem/internal/slotdrivers/ssh"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
@@ -78,6 +79,21 @@ func (r *Registry) containerDriver(name string) (container.Driver, bool) {
 	}
 	// Apple's container runs only on macOS.
 	return d, name != container.Apple || runtime.GOOS == "darwin"
+}
+
+// sshDriver returns the built-in ssh driver, unless the configuration names
+// a command for it.
+func (r *Registry) sshDriver(name string) (ssh.Driver, bool) {
+	if _, configured := r.Commands[name]; configured || name != ssh.Name {
+		return ssh.Driver{}, false
+	}
+	d := ssh.Driver{}
+	for _, entry := range r.environment("") {
+		if path, found := strings.CutPrefix(entry, "PATH="); found {
+			d.SearchPath = path
+		}
+	}
+	return d, true
 }
 
 // Unverified reports a driver whose isolation has not been verified on a
@@ -179,6 +195,9 @@ func (r *Registry) Names() []string {
 			names = append(names, name)
 		}
 	}
+	if _, ok := r.sshDriver(ssh.Name); ok {
+		names = append(names, ssh.Name)
+	}
 	for name := range r.Commands {
 		if name != "host" {
 			names = append(names, name)
@@ -222,6 +241,9 @@ func (r *Registry) Driver(name string, config json.RawMessage, pinnedCommand []s
 		return &Backend{Native: d, Config: config}, nil
 	}
 	if d, ok := r.containerDriver(name); ok && len(pinnedCommand) == 0 {
+		return &Backend{Native: d, Config: config}, nil
+	}
+	if d, ok := r.sshDriver(name); ok && len(pinnedCommand) == 0 {
 		return &Backend{Native: d, Config: config}, nil
 	}
 	command := append([]string(nil), pinnedCommand...)

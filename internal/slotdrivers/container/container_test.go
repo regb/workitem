@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/regb/workitem/internal/slotdrivers/posixslot"
 	"github.com/regb/workitem/internal/testutil"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 	"github.com/regb/workitem/slotdriver/slotdrivertest"
@@ -97,12 +98,12 @@ func TestConfig(t *testing.T) {
 
 func TestPlatform(t *testing.T) {
 	for out, want := range map[string]slotprotocol.Platform{"Linux aarch64\n": {OS: "linux", Arch: "arm64"}, "Linux x86_64": {OS: "linux", Arch: "amd64"}} {
-		if got, err := parsePlatform(out); err != nil || got != want {
+		if got, err := posixslot.ParsePlatform(out); err != nil || got != want {
 			t.Errorf("%q: %+v %v", out, got, err)
 		}
 	}
 	for _, out := range []string{"Linux", "Linux x/../../../etc/passwd", "../../x aarch64", "Plan9 x86_64", "Linux riscv64"} {
-		if got, err := parsePlatform(out); err == nil {
+		if got, err := posixslot.ParsePlatform(out); err == nil {
 			t.Errorf("%q was accepted as %+v", out, got)
 		}
 	}

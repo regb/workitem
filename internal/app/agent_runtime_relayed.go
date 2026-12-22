@@ -684,8 +684,9 @@ func (a *App) execRelayedTUI(ctx context.Context, slot workspacecore.Slot, clien
 
 // relayedDriverCommand is the driver's command in the slot. A driver bundled
 // in wi runs as the slot's copy of wi. A driver configured as a host
-// executable is uploaded too, when the slot runs this platform; otherwise
-// the command must be one the slot provides, named without a host path.
+// executable is uploaded too: itself when the slot runs this platform, else
+// the build next to it named with the slot's (DRIVER-OS-ARCH). A command
+// named without a host path is one the slot provides.
 func (a *App) relayedDriverCommand(ctx context.Context, slot workspacecore.Slot, p *model.Placement, driverPath string, args []string, binary string) ([]string, error) {
 	self := strings.TrimSpace(a.SelfPath)
 	if self == "" {
@@ -698,7 +699,12 @@ func (a *App) relayedDriverCommand(ctx context.Context, slot workspacecore.Slot,
 		return append([]string{driverPath}, args...), nil
 	}
 	if p.OS != "" && (p.OS != runtime.GOOS || p.Arch != runtime.GOARCH) {
-		return nil, fmt.Errorf("agent driver %s is built for this host, not the slot's %s/%s; configure a driver command the slot provides", driverPath, p.OS, p.Arch)
+		// As for wi, a build for the slot's platform may lie next to it.
+		build := driverPath + "-" + p.OS + "-" + p.Arch
+		if info, err := os.Stat(build); err != nil || !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("agent driver %s is built for this host, not the slot's %s/%s; put its build for that platform next to it as %s, or configure a driver command the slot provides", driverPath, p.OS, p.Arch, filepath.Base(build))
+		}
+		driverPath = build
 	}
 	remote, err := uploadExecutable(ctx, slot, p, driverPath, "driver")
 	if err != nil {

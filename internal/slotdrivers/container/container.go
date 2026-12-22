@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/regb/workitem/internal/slotdrivers/posixslot"
 	"github.com/regb/workitem/internal/slotdrivers/ttysession"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
@@ -309,13 +310,8 @@ func (d Driver) find(ctx context.Context, config Config, owner, slotID string) (
 	return &found[0], nil
 }
 
-// systemPath is the PATH of wi's own commands in a slot: system
-// directories only, never one the slot's user can write, such as a
-// ~/.local/bin an image puts first.
-const systemPath = "/usr/sbin:/usr/bin:/sbin:/bin"
-
 // ownExec runs one of wi's own scripts in the container, with /bin/sh and
-// systemPath: as root when asRoot, else as the slot's user.
+// the system's PATH: as root when asRoot, else as the slot's user.
 func (d Driver) ownExec(ctx context.Context, config Config, h handle, asRoot bool, script string, args ...string) (string, error) {
 	argv := []string{"exec"}
 	switch {
@@ -324,7 +320,7 @@ func (d Driver) ownExec(ctx context.Context, config Config, h handle, asRoot boo
 	case config.User != "":
 		argv = append(argv, "--user", config.User)
 	}
-	argv = append(argv, h.Container, "/bin/sh", "-c", "PATH="+systemPath+"; export PATH\n"+script, "sh")
+	argv = append(argv, h.Container, "/bin/sh", "-c", "PATH="+posixslot.SystemPath+"; export PATH\n"+script, "sh")
 	return d.cli(ctx, config, nil, append(argv, args...)...)
 }
 
@@ -333,27 +329,7 @@ func (d Driver) platform(ctx context.Context, config Config, h handle) (slotprot
 	if err != nil {
 		return slotprotocol.Platform{}, fmt.Errorf("inspect the slot's platform: %w", err)
 	}
-	return parsePlatform(out)
-}
-
-func parsePlatform(out string) (slotprotocol.Platform, error) {
-	fields := strings.Fields(out)
-	if len(fields) != 2 {
-		return slotprotocol.Platform{}, fmt.Errorf("unexpected uname output %q", strings.TrimSpace(out))
-	}
-	platform := slotprotocol.Platform{OS: strings.ToLower(fields[0])}
-	switch fields[1] {
-	case "x86_64", "amd64":
-		platform.Arch = "amd64"
-	case "aarch64", "arm64":
-		platform.Arch = "arm64"
-	default:
-		platform.Arch = fields[1]
-	}
-	if err := platform.Validate(); err != nil {
-		return slotprotocol.Platform{}, err
-	}
-	return platform, nil
+	return posixslot.ParsePlatform(out)
 }
 
 // gitIdentity gives the slot's user the Git identity of the daemon's user:
@@ -364,30 +340,14 @@ func parsePlatform(out string) (slotprotocol.Platform, error) {
 // agent's own commits. An identity the image or the user already set in the
 // slot is kept; an image without Git is left alone.
 func (d Driver) gitIdentity(ctx context.Context, config Config, h handle) error {
-	name, email := hostGitConfig(ctx, "user.name"), hostGitConfig(ctx, "user.email")
+	name, email := posixslot.HostGitIdentity(ctx)
 	if name == "" && email == "" {
 		return nil
 	}
-	const script = `command -v git >/dev/null 2>&1 || exit 0
-if [ -n "$1" ] && ! git config --global --get user.name >/dev/null; then git config --global user.name "$1" || exit 1; fi
-if [ -n "$2" ] && ! git config --global --get user.email >/dev/null; then git config --global user.email "$2" || exit 1; fi`
-	if _, err := d.ownExec(ctx, config, h, false, script, name, email); err != nil {
+	if _, err := d.ownExec(ctx, config, h, false, posixslot.GitIdentityScript, name, email); err != nil {
 		return fmt.Errorf("give the slot a Git identity: %w", err)
 	}
 	return nil
-}
-
-// hostGitConfig reads key from the host's global Git configuration, or ""
-// when it is unset, unreadable or not a single line.
-func hostGitConfig(ctx context.Context, key string) string {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "config", "--global", "--get", key).Output()
-	value := strings.TrimSpace(string(out))
-	if err != nil || strings.ContainsAny(value, "\n\x00") {
-		return ""
-	}
-	return value
 }
 
 // prepareRoot gives the exec user a private directory, created as root
@@ -503,7 +463,7 @@ const envPrefix = "WI_SLOT_ENV_"
 // a cancelled exec can be stopped, and becomes the requested process. It
 // first drops records of processes that have exited.
 const execWrapper = `dir=$1 pidfile=$2; shift 2
-user_path=$PATH; PATH=` + systemPath + `
+user_path=$PATH; PATH=` + posixslot.SystemPath + `
 mkdir -p "$dir" 2>/dev/null
 for f in "$dir"/*.pid; do [ -f "$f" ] && ! kill -0 "$(cat "$f" 2>/dev/null)" 2>/dev/null && rm -f "$f"; done
 echo $$ > "$pidfile"
@@ -518,16 +478,6 @@ func validOwner(owner string) bool {
 	}
 	return ok && numeric(uid) && numeric(gid)
 }
-
-// stopScript ends a cancelled exec's process (its group when it leads
-// one), escalating to SIGKILL after a grace period.
-const stopScript = `p=$(cat "$1" 2>/dev/null) || exit 0
-case $p in ''|*[!0-9]*) exit 0 ;; esac
-[ "$p" -gt 1 ] || exit 0
-kill -TERM "-$p" 2>/dev/null || kill -TERM "$p" 2>/dev/null || exit 0
-i=0; while kill -0 "$p" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
-kill -KILL "-$p" 2>/dev/null || kill -KILL "$p" 2>/dev/null
-rm -f "$1"`
 
 // stopGrace bounds how long a cancelled exec may take to end.
 const stopGrace = 10 * time.Second
@@ -567,9 +517,9 @@ func (d Driver) Exec(ctx context.Context, raw, rawHandle json.RawMessage, reques
 	sort.Strings(keys)
 	script := execWrapper
 	// Values travel only in the CLI's environment, never on a command line.
-	env := withoutPrefix(os.Environ(), envPrefix)
+	env := posixslot.WithoutPrefix(os.Environ(), envPrefix)
 	if d.SearchPath != "" {
-		env = append(withoutPrefix(env, "PATH="), "PATH="+d.SearchPath)
+		env = append(posixslot.WithoutPrefix(env, "PATH="), "PATH="+d.SearchPath)
 	}
 	for _, key := range keys {
 		args = append(args, "--env", envPrefix+key)
@@ -599,8 +549,8 @@ func (d Driver) Exec(ctx context.Context, raw, rawHandle json.RawMessage, reques
 		cmd.SysProcAttr = ttysession.Attr(stdio.Stdin)
 	}
 	cmd.Env = env
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.Stdin, stdio.Stdout, stdio.Stderr
-	if err := cmd.Start(); err != nil {
+	cmd.Stdout, cmd.Stderr = stdio.Stdout, stdio.Stderr
+	if err := posixslot.Start(cmd, stdio.Stdin); err != nil {
 		return 0, err
 	}
 	done := make(chan error, 1)
@@ -608,7 +558,7 @@ func (d Driver) Exec(ctx context.Context, raw, rawHandle json.RawMessage, reques
 	stop := func() {
 		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopGrace)
 		defer cancel()
-		_, _ = d.ownExec(stopCtx, config, h, false, stopScript, pidFile)
+		_, _ = d.ownExec(stopCtx, config, h, false, posixslot.StopScript, pidFile)
 	}
 	select {
 	case err = <-done:
@@ -630,7 +580,7 @@ func (d Driver) Exec(ctx context.Context, raw, rawHandle json.RawMessage, reques
 	}
 	if request.StopProcessGroup {
 		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopGrace)
-		_, _ = d.ownExec(stopCtx, config, h, false, stopScript, pidFile)
+		_, _ = d.ownExec(stopCtx, config, h, false, posixslot.StopScript, pidFile)
 		cancel()
 	}
 	var exit *exec.ExitError
@@ -646,16 +596,6 @@ func (d Driver) Exec(ctx context.Context, raw, rawHandle json.RawMessage, reques
 		return exit.ExitCode(), nil
 	}
 	return 0, err
-}
-
-func withoutPrefix(env []string, prefix string) []string {
-	result := make([]string, 0, len(env))
-	for _, entry := range env {
-		if !strings.HasPrefix(entry, prefix) {
-			result = append(result, entry)
-		}
-	}
-	return result
 }
 
 type cliError struct {
@@ -686,19 +626,7 @@ func (d Driver) command(config Config) (string, error) {
 	if cli == "" {
 		cli = d.engine.cli
 	}
-	if strings.ContainsRune(cli, os.PathSeparator) || d.SearchPath == "" {
-		return cli, nil
-	}
-	for _, dir := range strings.Split(d.SearchPath, string(os.PathListSeparator)) {
-		if dir == "" {
-			continue
-		}
-		candidate := dir + string(os.PathSeparator) + cli
-		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
-			return candidate, nil
-		}
-	}
-	return "", fmt.Errorf("%s slot driver: %s not found on the daemon's PATH", d.engine.name, cli)
+	return posixslot.Client(d.engine.name, cli, d.SearchPath)
 }
 
 func (d Driver) cli(ctx context.Context, config Config, stdin []byte, args ...string) (string, error) {
@@ -708,7 +636,7 @@ func (d Driver) cli(ctx context.Context, config Config, stdin []byte, args ...st
 	}
 	cmd := exec.CommandContext(ctx, cli, args...)
 	if d.SearchPath != "" {
-		cmd.Env = append(withoutPrefix(os.Environ(), "PATH="), "PATH="+d.SearchPath)
+		cmd.Env = append(posixslot.WithoutPrefix(os.Environ(), "PATH="), "PATH="+d.SearchPath)
 	}
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
