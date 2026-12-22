@@ -164,3 +164,59 @@ func TestReportedSettingsUpdateTheRuntimeRecord(t *testing.T) {
 		t.Fatalf("snapshot erased reported settings: %v", owner.Settings)
 	}
 }
+
+// A runtime host's own events change the runtime's record and the
+// observation's copy of it, not the agent's status.
+func TestHostEventsRecordConnectionAndEnd(t *testing.T) {
+	now := time.Now().UTC()
+	manifest := model.NewManifest(importTestID, "relayed", "Relayed", nil, false, now, model.Repository{}, model.Checkout{})
+	manifest.State = model.StateActive
+	db, _ := itemDatabase(t, manifest)
+	seedRuntimeOwner(t, db, importTestID, "runtime-1")
+	ingest := func(event RuntimeSemanticEvent) error {
+		event.RuntimeID, event.WorkItemID = "runtime-1", importTestID
+		_, err := IngestRuntimeEvent(context.Background(), db, event)
+		return err
+	}
+	owner := func() (runtime model.AgentRuntime) {
+		t.Helper()
+		if found, err := db.ReadProjection(RuntimeOwnershipProjection, importTestID, &runtime); err != nil || !found {
+			t.Fatal(found, err)
+		}
+		return runtime
+	}
+	if err := ingest(RuntimeSemanticEvent{ID: "e1", Type: "turn.started", Timestamp: now.Add(time.Second)}); err != nil {
+		t.Fatal(err)
+	}
+	lost := now.Add(2 * time.Second)
+	if err := ingest(RuntimeSemanticEvent{ID: "e2", Type: EventRuntimeConnection, Timestamp: lost, Connection: model.ConnectionReconnecting, ConnectionLostAt: &lost}); err != nil {
+		t.Fatal(err)
+	}
+	var seen AgentObservation
+	_, _ = db.ReadProjection(AgentObservationProjection, importTestID, &seen)
+	if got := owner(); got.Connection != model.ConnectionReconnecting || got.ConnectionLostAt == nil || !got.ConnectionLostAt.Equal(lost) || seen.Status != "busy" {
+		t.Fatalf("lost: %+v, status %s", got, seen.Status)
+	}
+	if err := ingest(RuntimeSemanticEvent{ID: "e3", Type: EventRuntimeConnection, Timestamp: now.Add(3 * time.Second)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := owner(); got.Connection != "" || got.ConnectionLostAt != nil {
+		t.Fatalf("back: %+v", got)
+	}
+	var rejected *RuntimeEventRejection
+	if err := ingest(RuntimeSemanticEvent{ID: "e4", Type: EventRuntimeConnection, Timestamp: now, Connection: "elsewhere"}); !errors.As(err, &rejected) {
+		t.Fatalf("invalid connection: %v", err)
+	}
+	if err := ingest(RuntimeSemanticEvent{ID: "e5", Type: EventRuntimeEnded, Timestamp: now, State: model.AgentRuntimeRunning}); !errors.As(err, &rejected) {
+		t.Fatalf("invalid end: %v", err)
+	}
+	if err := ingest(RuntimeSemanticEvent{ID: "e6", Type: EventRuntimeEnded, Timestamp: now.Add(4 * time.Second), State: model.AgentRuntimeStopped, Problem: "the slot stopped the agent"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := owner(); got.State != model.AgentRuntimeStopped || got.StoppedAt == nil || got.HostPID != 0 || got.Problem != "the slot stopped the agent" {
+		t.Fatalf("ended: %+v", got)
+	}
+	if err := ingest(RuntimeSemanticEvent{ID: "e7", Type: EventRuntimeConnection, Timestamp: now.Add(5 * time.Second), Connection: model.ConnectionReconnecting}); !errors.As(err, &rejected) {
+		t.Fatalf("a connection after the end: %v", err)
+	}
+}

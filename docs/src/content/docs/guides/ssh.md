@@ -44,7 +44,24 @@ If the doctor does not find an agent that your own login does, give the profile 
 wi env set --place build-box PATH=/home/wi/.local/bin:/usr/local/bin:/usr/bin:/bin
 ```
 
-An agent also needs a login there. Log in on the machine as that account, or pass a token by name from the daemon's environment with `--pass-environment CLAUDE_CODE_OAUTH_TOKEN`. A profile whose agents get a token from Wi's secrets works as on any placement.
+## Give the agent a login
+
+An agent needs a login on the machine; your own computer's does not reach it. For Claude Code, give your provider account a token for this placement:
+
+```sh
+claude setup-token                              # prints a token
+wi account login claude/NAME --place build-box  # asks for it, without showing it
+```
+
+If a secret of Wi already holds the token, name it instead. `wi account list` shows which secret each placement uses, by name only:
+
+```sh
+wi account login claude/NAME --place build-box --secret SECRET
+```
+
+You can also log in on the machine itself, as Wi's account there, and tell Wi so with `wi account login claude/NAME --place build-box --native`.
+
+Claude Code needs no first run on the machine. When an agent starts, Wi marks its onboarding done, its checkout trusted and its permission warning accepted, in the configuration of that account (`~/.claude.json` and `~/.claude/settings.json`). This is one more reason to give Wi an account of its own.
 
 ## Start work there
 
@@ -52,9 +69,30 @@ An agent also needs a login there. Log in on the machine as that account, or pas
 wi new --place build-box --title 'Speed up the build' --start --prompt 'Find what is slow.'
 ```
 
+## What it costs
+
+Everything crosses the connection as Git bundles, so only what changed is sent. Over a connection without delay, a repository of 40,000 files and 170 MB of history took:
+
+| Step | Time |
+| --- | --- |
+| First checkout in a new slot | 6.5 s |
+| Start in a slot kept from earlier work | 2.6 s |
+| Bringing a commit or changed files back | 0.6 s |
+| Releasing the checkout | 1.1 s |
+
+The first checkout sends the whole history, so on a real network its size over your bandwidth comes on top. Later work in a kept slot sends only what is new.
+
 ## When the connection drops
 
 The agent goes on with its turn. Meanwhile `wi agent status` says `reconnecting`, then `unreachable` after 30 seconds, with the time the connection was lost; messages to the agent are refused. When the machine is reached again, everything the agent did arrives, once and in order, and its status returns.
+
+## When Wi restarts
+
+Stopping Wi's daemon, or installing a new version of Wi, does not stop agents on the machine either. They go on with their turn, and the new daemon takes them up again with their conversation and changes, once. If an agent runs a `wi` command meanwhile, the command waits up to 30 seconds for the daemon.
+
+An agent keeps the version of Wi that started it. After an update, restart idle agents to give them the new one.
+
+## When the machine stays out of reach
 
 A machine that never comes back in reach should not run an agent forever. After the profile's orphan timeout, 24 hours unless you set another, the machine stops the agent by itself:
 

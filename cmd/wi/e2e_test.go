@@ -116,7 +116,10 @@ func newBinaryFixtureWith(t *testing.T, claude bool) *binaryFixture {
 	return f
 }
 func (f *binaryFixture) command(args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	return f.commandWithin(30*time.Second, args...)
+}
+func (f *binaryFixture) commandWithin(limit time.Duration, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, f.wi, args...)
 	cmd.Env = f.env

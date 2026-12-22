@@ -67,6 +67,13 @@ func (n *noticed) question(itemID string, asking bool) bool {
 // a notice to its owner. It schedules the work: the coordinator calls it
 // while recording the event.
 func (s *Server) observeRuntimeEvent(event coordinator.RuntimeSemanticEvent) {
+	if event.Type == coordinator.EventRuntimeConnection && event.Connection == "" && s.startCallback() {
+		go func() {
+			defer s.callbacks.Done()
+			s.captureMissed(event.WorkItemID)
+		}()
+		return
+	}
 	kind := ""
 	switch {
 	case event.Type == "agent.settled":

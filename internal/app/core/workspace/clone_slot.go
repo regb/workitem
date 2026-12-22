@@ -724,6 +724,11 @@ type ImportResult struct {
 	StoreHead string
 }
 
+// The snapshot's index is wi's own and stays in the slot between exports: it
+// remembers which files it read, so that an export reads only what changed
+// since, not the whole tree. An export takes it by renaming it, which keeps
+// its time (Git compares it with the files') and leaves none to another; one
+// that fails, or finds it unusable, starts from none.
 const exportScript = `set -e
 g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.splitIndex=false -c index.sparse=false "$@"; }
 branch=$1; shift
@@ -741,15 +746,17 @@ trap 'rm -f "$index"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+kept="$gitdir/wi-export-index"
 rm -f "$index"
+if [ -f "$kept" ] && [ ! -L "$kept" ]; then mv -f "$kept" "$index"; fi
 head=$(g rev-parse --verify "HEAD^{commit}")
 cat > "$gitdir/wi-exclude"
 export GIT_INDEX_FILE="$index"
-g read-tree "$head"
+g read-tree --reset "$head" 2>/dev/null || { rm -f "$index"; g read-tree "$head"; }
 g -c core.excludesFile="$gitdir/wi-exclude" add -A -- . "$@"
 tree=$(g write-tree)
 unset GIT_INDEX_FILE
-rm -f "$index"
+mv -f "$index" "$kept"
 snapshot=$(echo "wi export snapshot" | g -c commit.gpgsign=false commit-tree "$tree" -p "$head")
 g update-ref refs/wi/export/snapshot "$snapshot"
 g bundle create -q - refs/wi/export/snapshot $negatives`

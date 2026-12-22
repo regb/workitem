@@ -8,6 +8,7 @@ import (
 	"time"
 
 	reviewcore "github.com/regb/workitem/internal/app/core/review"
+	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/model"
 )
 
@@ -101,6 +102,27 @@ func (a *App) CaptureAfterSettlement(ctx context.Context, item string) {
 	if gapErr := a.recordCaptureGap(ctx, item, id, err.Error()); gapErr != nil {
 		fmt.Fprintf(os.Stderr, "wi: capture failed for %s: %v; recording capture gap failed: %v\n", item, err, gapErr)
 	}
+}
+
+// CaptureMissed reports a turn that settled at settled whose work is still
+// only in the item's slot: the daemon stopped before it exported it.
+func (a *App) CaptureMissed(ctx context.Context, m model.Manifest, settled time.Time) bool {
+	if m.State != model.StateActive || !workspacecore.IsClone(m) || m.Checkout.Claim.Placement.State != "ready" {
+		return false
+	}
+	slot, err := a.workspaceSlots().Slot(ctx, m)
+	if err != nil {
+		return false
+	}
+	exports, ok := slot.(interface {
+		ObservedAt(context.Context) (time.Time, bool)
+	})
+	if !ok {
+		return false
+	}
+	at, exported := exports.ObservedAt(ctx)
+	// An export's time is in whole seconds.
+	return !exported || at.Before(settled.Truncate(time.Second))
 }
 func (a *App) recordCaptureGap(ctx context.Context, item, id, reason string) error {
 	m, guard, err := a.lockItemOperation(ctx, ResolveOptions{Selector: item})

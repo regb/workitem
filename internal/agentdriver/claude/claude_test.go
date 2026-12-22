@@ -108,6 +108,15 @@ func TestStorageOwnership(t *testing.T) {
 	if _, _, err := prepareStorage(filepath.Join(t.TempDir(), filepath.Base(path)), uuid("test"), map[string]string{"HOME": home, "CLAUDE_CONFIG_DIR": ""}); err == nil {
 		t.Fatal("namespace reassigned another conversation directory")
 	}
+	// On a remote machine the item's next slot takes the conversation over.
+	next := filepath.Join(t.TempDir(), filepath.Base(path))
+	_, native, err = prepareStorage(next, uuid("test"), map[string]string{"HOME": home, "CLAUDE_CONFIG_DIR": "", SlotTransportVariable: "relayed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target, err := os.Readlink(filepath.Dir(native)); err != nil || target != filepath.Dir(next) {
+		t.Fatalf("namespace leads to %q (%v), not %s", target, err, filepath.Dir(next))
+	}
 }
 func TestHeadlessMissingExecutable(t *testing.T) {
 	var ready protocol.Ready

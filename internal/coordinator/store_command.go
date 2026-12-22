@@ -303,6 +303,11 @@ func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json
 			if current.ID == runtime.ID {
 				runtime.Settings = current.Settings
 			}
+			// The connection to its slot comes as events, not in a record that
+			// was read before one.
+			if current.ID == runtime.ID && runtime.StoppedAt == nil {
+				runtime.Connection, runtime.ConnectionLostAt = current.Connection, current.ConnectionLostAt
+			}
 			if current.ID == runtime.ID && current.ReadinessObservedAt != nil && (runtime.ReadinessObservedAt == nil || !runtime.ReadinessObservedAt.After(*current.ReadinessObservedAt)) {
 				runtime.Readiness = current.Readiness
 				runtime.ReadinessReasonCode = current.ReadinessReasonCode

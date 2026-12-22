@@ -46,7 +46,17 @@ SLOTDRIVER_LIVE=ssh,docker go test ./cmd/wi -run 'TestCLISSH|TestCLIDocker' -cou
 
 `internal/slotdrivers/ssh/sshtest` stands in for a remote machine: a container running `sshd`, named `wi-sshtest-*` and removed when its test ends, behind a TCP bridge the test can cut (`Kill`), silence (`Outage`) and restore. The end-to-end tests of `cmd/wi/e2e_ssh_test.go` do so during an agent's turn and check that it arrives whole, once. The default suite covers the same losses without Docker, over the `directory` driver: `internal/daemonapi/api_relayed_link_test.go`.
 
-`TestCLISSHRealClaude` runs a real Claude agent there, and spends tokens. It needs an image with Claude, made from `scripts/slot-image` by `Dockerfile.agents` in `sshtest`, and a token:
+`cmd/wi/e2e_restart_test.go` stops the daemon during a remote turn and starts it again, of the same build and of another, with the network up or down. `TestCLISSHLargeRepository` generates a large repository and logs what seeding, export and reuse take; it runs only when `SLOTDRIVER_LIVE` also names `large`.
+
+To try things by hand, a machine that stays until told otherwise:
+
+```sh
+go run ./internal/slotdrivers/ssh/sshtest/cmd/remote up       # prints its address, key and placement profile
+go run ./internal/slotdrivers/ssh/sshtest/cmd/remote kill     # or outage, restore, status
+go run ./internal/slotdrivers/ssh/sshtest/cmd/remote down
+```
+
+`TestCLISSHClaudeStarts` starts Claude's own program on the machine without a login, and needs the image below. `TestCLISSHRealClaude` runs a real Claude agent there, and spends tokens. It needs an image with Claude, made from `scripts/slot-image` by `Dockerfile.agents` in `sshtest`, and a token:
 
 ```sh
 SLOTDRIVER_LIVE=ssh SLOTDRIVER_LIVE_SSH_IMAGE=wi-sshtest-agents CLAUDE_CODE_OAUTH_TOKEN=... \

@@ -3,12 +3,14 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -16,7 +18,7 @@ import (
 
 	driverprotocol "github.com/regb/workitem/agentdriver/protocol"
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
-	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/slotagent"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
@@ -44,7 +46,10 @@ func slotAgentOptions(slot slotExec, binary, dir string) slotagent.StartOptions 
 		Dir: dir,
 		Exec: func(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 			stderr := &lockedTail{limit: 4096}
-			code, err := slot.Exec(ctx, workspacecore.ExecRequest{Argv: append([]string{binary, slotagent.Command}, args...), Stdin: stdin, Stdout: stdout, Stderr: stderr})
+			// Coming back to a slot agent, which knows its session, is no new
+			// use of the slot.
+			joins := !slices.Contains(args, "--start")
+			code, err := slot.Exec(ctx, workspacecore.ExecRequest{Joins: joins, Argv: append([]string{binary, slotagent.Command}, args...), Stdin: stdin, Stdout: stdout, Stderr: stderr})
 			if err == nil && code != 0 {
 				err = fmt.Errorf("slot agent exited with code %d: %s", code, stderr)
 			}
@@ -131,9 +136,6 @@ type connectionRecord struct {
 	wake   chan struct{}
 	done   chan struct{}
 	ended  chan struct{}
-	// saving orders the record's changes with the agent's events, which
-	// change it too.
-	saving sync.Mutex
 }
 
 func (a *App) recordConnection(item, runtimeID string, log io.Writer) *connectionRecord {
@@ -186,7 +188,11 @@ func (c *connectionRecord) keep() {
 			c.mu.Lock()
 			state, lostAt := c.state, c.lostAt
 			c.mu.Unlock()
-			if state == saved || c.save(state, lostAt) == nil {
+			change := coordinator.RuntimeSemanticEvent{ID: "connection-" + rand.Text(), RuntimeID: c.runtimeID, WorkItemID: c.item, Type: coordinator.EventRuntimeConnection, Timestamp: c.app.now().UTC()}
+			if state != slotagent.ConnectionUp {
+				change.Connection, change.ConnectionLostAt = state, &lostAt
+			}
+			if state == saved || c.save(change) == nil {
 				saved = state
 				break
 			}
@@ -200,24 +206,18 @@ func (c *connectionRecord) keep() {
 	}
 }
 
-func (c *connectionRecord) save(state string, lostAt time.Time) error {
-	c.saving.Lock()
-	defer c.saving.Unlock()
+// save tells the daemon, which may be of another build than this process: it
+// takes nothing but events from those.
+func (c *connectionRecord) save(change coordinator.RuntimeSemanticEvent) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	runtime, err := c.app.Store.LoadAgentRuntime(c.item)
-	if err != nil {
-		return err
-	}
-	if runtime == nil || runtime.ID != c.runtimeID || runtime.State == model.AgentRuntimeStopped {
+	_, err := c.app.coordinatorClient().IngestRuntimeEvent(ctx, change)
+	var retry *driverprotocol.EventRejectedError
+	if err := runtimeRelayError(err); err != nil && !errors.As(err, &retry) {
+		fmt.Fprintf(c.log, "relayed agent: the daemon does not record the connection: %v\n", err)
 		return nil
 	}
-	runtime.Connection, runtime.ConnectionLostAt = "", nil
-	if state != slotagent.ConnectionUp {
-		runtime.Connection, runtime.ConnectionLostAt = state, &lostAt
-	}
-	runtime.UpdatedAt = c.app.now()
-	return c.app.Store.SaveAgentRuntime(ctx, c.item, *runtime)
+	return err
 }
 
 func (c *connectionRecord) close() {
@@ -230,11 +230,9 @@ func (c *connectionRecord) close() {
 // now is tried again; only a refusal for good is returned.
 func (c *connectionRecord) submitEvent(ctx context.Context, socket string, event driverprotocol.RuntimeEvent) error {
 	for wait := 50 * time.Millisecond; ; wait = min(wait*2, 5*time.Second) {
-		c.saving.Lock()
 		submit, cancel := context.WithTimeout(ctx, 5*time.Second)
 		err := driverprotocol.SubmitEvent(submit, socket, event)
 		cancel()
-		c.saving.Unlock()
 		if err == nil {
 			return nil
 		}

@@ -39,6 +39,20 @@ func newRemoteFixture(t *testing.T, profile ...string) *remoteFixture {
 func newPlacedFixture(t *testing.T, driver string, config map[string]any, profile ...string) *remoteFixture {
 	t.Helper()
 	f := &remoteFixture{binaryFixture: newBinaryFixture(t)}
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		// What the runtime hosts said of their slots.
+		_ = filepath.WalkDir(filepath.Join(f.root, "state"), func(path string, entry os.DirEntry, err error) error {
+			if err == nil && entry.Type().IsRegular() && strings.HasSuffix(path, ".log") {
+				if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
+					t.Logf("%s:\n%s", path, data[max(len(data)-3000, 0):])
+				}
+			}
+			return nil
+		})
+	})
 	// The slot's commits carry the identity of the daemon's user.
 	if err := os.WriteFile(filepath.Join(f.root, "home", ".gitconfig"), []byte("[user]\n\tname = Remote Test\n\temail = remote@example.invalid\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -279,6 +293,12 @@ func TestCLISSHOutage(t *testing.T) {
 	})
 }
 
+// agentProcesses are the agent drivers running on the machine.
+func (f *remoteFixture) agentProcesses() string {
+	f.t.Helper()
+	return strings.TrimSpace(f.machine.Run(f.t, `for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2>/dev/null; echo; done | grep "[/]driver " || true`))
+}
+
 // TestCLISSHOrphan keeps the network away beyond the profile's orphan
 // timeout: the machine stops the agent by itself, and the host says so once
 // it reaches it.
@@ -288,16 +308,13 @@ func TestCLISSHOrphan(t *testing.T) {
 	item := f.start("Orphan", "headless", "hello")
 	f.historyReady(item.Id, 2)
 	f.idle(item.Id)
-	processes := func() string {
-		return strings.TrimSpace(f.machine.Run(t, `for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2>/dev/null; echo; done | grep "[/]driver " || true`))
-	}
 	f.run("send", item.Id, "work for 120s")
 	f.until("the turn", func() bool { return strings.Contains(strings.Join(f.said(item, "work for"), " "), "working 3") })
-	if processes() == "" {
+	if f.agentProcesses() == "" {
 		t.Fatal("no agent driver runs on the machine")
 	}
 	f.machine.Outage()
-	f.until("the machine stopping the agent", func() bool { return processes() == "" })
+	f.until("the machine stopping the agent", func() bool { return f.agentProcesses() == "" })
 	if agent := f.agent(item); !agent.Online {
 		t.Fatalf("the host gave up on the machine: %v", agent)
 	}

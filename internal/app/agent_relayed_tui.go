@@ -101,7 +101,8 @@ func (a *App) execRelayedTUI(ctx context.Context, slot workspacecore.Slot, clien
 		stderr.limit = 1024
 		go func() {
 			code, err := slot.Exec(attachCtx, workspacecore.ExecRequest{
-				Argv: attach, Environment: terminal, Explicit: names,
+				Joins: true,
+				Argv:  attach, Environment: terminal, Explicit: names,
 				Stdin: os.Stdin, Stdout: os.Stdout, Stderr: &stderr,
 				// The process keeps the runtime host's terminal: the driver
 				// allocates one in the slot and relays it.

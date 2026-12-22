@@ -22,8 +22,11 @@ type Bridge struct {
 }
 
 // NewBridge listens on a port of 127.0.0.1 and relays to target.
-func NewBridge(target string) (*Bridge, error) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+func NewBridge(target string) (*Bridge, error) { return ListenBridge("127.0.0.1:0", target) }
+
+// ListenBridge is NewBridge on an address of its own.
+func ListenBridge(address, target string) (*Bridge, error) {
+	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return nil, err
 	}

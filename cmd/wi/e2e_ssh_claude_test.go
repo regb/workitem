@@ -10,9 +10,39 @@ import (
 	"github.com/regb/workitem/internal/slotdrivers/ssh/sshtest"
 )
 
-// TestCLISSHRealClaude runs a real Claude agent on the machine, cuts its
-// connection during a turn, and takes its work back. It spends tokens, and
-// runs only when given a login and an image with claude in it:
+// Claude's own program takes its first prompt on a machine it never ran on,
+// in either mode: no onboarding, trust or permission dialog waits for an
+// answer. It has no login and reaches no API, so it spends nothing. It needs
+// an image with claude in it:
+//
+//	SLOTDRIVER_LIVE=ssh SLOTDRIVER_LIVE_SSH_IMAGE=wi-sshtest-agents \
+//	go test ./cmd/wi -run TestCLISSHClaudeStarts -v
+func TestCLISSHClaudeStarts(t *testing.T) {
+	if os.Getenv(sshtest.ImageVariable) == "" {
+		t.Skipf("set %s to an image with claude in it", sshtest.ImageVariable)
+	}
+	for _, mode := range []string{"headless", "tui"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newRemoteFixture(t)
+			f.run("env", "set", "--place", "remote", "ANTHROPIC_BASE_URL=http://127.0.0.1:9", "ANTHROPIC_AUTH_TOKEN=none", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
+			var started v1.CreateAndStartItemResponse
+			f.json(&started, "new", "--repo", f.repo, "--title", "Claude starts", "--agent", "claude", "--place", "remote", "--start", "--agent-mode", mode, "--prompt", "Say hello.")
+			f.until("the prompt in Claude's conversation", func() bool {
+				for _, message := range f.history(started.Item.Id) {
+					if message.Role == v1.MessageRole_MESSAGE_ROLE_USER && strings.Contains(historyText(message), "Say hello.") {
+						return true
+					}
+				}
+				return false
+			})
+		})
+	}
+}
+
+// TestCLISSHRealClaude runs a real Claude agent on the machine, resets its
+// connection and then silences its network during a turn, and takes its work
+// back. It spends tokens, and runs only when given a login and an image with
+// claude in it:
 //
 //	SLOTDRIVER_LIVE=ssh SLOTDRIVER_LIVE_SSH_IMAGE=wi-sshtest-agents \
 //	CLAUDE_CODE_OAUTH_TOKEN=... go test ./cmd/wi -run TestCLISSHRealClaude -v
@@ -24,12 +54,16 @@ func TestCLISSHRealClaude(t *testing.T) {
 	f := newRemoteFixture(t, "--pass-environment", token)
 	var started v1.CreateAndStartItemResponse
 	f.json(&started, "new", "--repo", f.repo, "--title", "Real Claude", "--agent", "claude", "--place", "remote", "--start", "--agent-mode", "headless",
-		"--prompt", "Run `sleep 15` with your Bash tool, in the foreground. Then write the output of `uname -s` to the file claude.txt in the current directory, and answer with the single word finished. Commit nothing.")
+		"--prompt", "Run `sleep 50` with your Bash tool, in the foreground. Then write the output of `uname -s` to the file claude.txt in the current directory, and answer with the single word finished. Commit nothing.")
 	item := started.Item
 	busy := func() bool { return f.agent(item).Status == v1.AgentStatus_AGENT_STATUS_BUSY }
 	f.until("the turn", busy)
 	time.Sleep(5 * time.Second)
 	f.machine.Kill()
+	time.Sleep(5 * time.Second)
+	f.machine.Outage()
+	time.Sleep(25 * time.Second)
+	f.machine.Restore()
 	f.until("the turn's end", func() bool {
 		history := f.history(item.Id)
 		return !busy() && len(history) > 1 && history[len(history)-1].Role == v1.MessageRole_MESSAGE_ROLE_ASSISTANT

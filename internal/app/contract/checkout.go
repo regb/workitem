@@ -25,7 +25,13 @@ type ReviewPath struct{ Path, Change string }
 // TerminalSize requests a pseudo-terminal with the given initial dimensions.
 type TerminalSize struct{ Rows, Columns uint16 }
 type ExecRequest struct {
-	Argv []string
+	// Joins says that the process only joins what runs in the slot under
+	// this claim, which itself refuses a stranger: the claim is not looked up
+	// again. The lookup needs the daemon, and a runtime host reaches its
+	// agent while the daemon is stopped, or after it was updated and answers
+	// only processes of its own build.
+	Joins bool
+	Argv  []string
 	// Argv0 overrides the child's process name, for login shells.
 	Argv0       string
 	Environment []string

@@ -117,7 +117,42 @@ func New(ctx context.Context, core *coordinator.Server, a *app.App, cfg config.C
 	a.ReviewCaptures = app.NewReviewCaptureQueue(ctx, a.CaptureAfterSettlement)
 	a.ReviewCaptures.Changed = core.Database().NotifyAll
 	core.SetRuntimeSettlementObserver(a.ReviewCaptures.Trigger)
+	s.callbacks.Add(1)
+	go func() {
+		defer s.callbacks.Done()
+		s.captureMissed("")
+	}()
 	return s, nil
+}
+
+// captureMissed captures what the last turn of an item, or of each, left in
+// a slot of its own when the daemon stopped before it had: nothing else
+// would bring that work back before the agent's next turn. A slot out of
+// reach is captured once it is reached again.
+func (s *Server) captureMissed(itemID string) {
+	manifests, err := s.Core.Database().ListManifests()
+	if err != nil {
+		return
+	}
+	for _, m := range manifests {
+		if s.ctx.Err() != nil {
+			return
+		}
+		if m.State != model.StateActive || itemID != "" && m.ID != itemID {
+			continue
+		}
+		var activity coordinator.RuntimeActivity
+		if found, err := s.Core.Database().ReadProjection(coordinator.RuntimeActivityProjection, m.ID, &activity); err != nil || !found || activity.LastCompletedAt == nil || activity.AgentState == "active" {
+			continue
+		}
+		var runtime model.AgentRuntime
+		if found, err := s.Core.Database().ReadProjection(coordinator.RuntimeOwnershipProjection, m.ID, &runtime); err == nil && found && runtime.Connection != "" {
+			continue
+		}
+		if s.App.CaptureMissed(s.ctx, m, *activity.LastCompletedAt) {
+			s.App.ReviewCaptures.Trigger(m.ID)
+		}
+	}
 }
 func (s *Server) Close() {
 	s.callbackMu.Lock()

@@ -14,6 +14,13 @@ import (
 // own, not the user's.
 const SlotIsolationVariable = "WI_SLOT_ISOLATION"
 
+// SlotTransportVariable is "relayed" in a slot whose files the host does not
+// share: a container, a VM, or a remote machine, whose isolation may be none.
+const SlotTransportVariable = "WI_SLOT_TRANSPORT"
+
+// relayedSlot reports a driver running in such a slot.
+func relayedSlot(value string) bool { return value == "relayed" }
+
 // AccountConfigVariable tells the driver that CLAUDE_CONFIG_DIR is the
 // configuration directory of the item's account, which wi prepares: one wi
 // keeps for a token, or one the user gave the account. It is
@@ -24,7 +31,9 @@ const AccountConfigVariable = "WI_ACCOUNT_CONFIG"
 // directory is private to the slot and starts empty: onboarding is marked
 // done, the working directory trusted when wi says it may be, and Claude's
 // temporary files kept in the slot. An account's configuration directory
-// on the host is prepared the same way. The user's own configuration is
+// on the host is prepared the same way, and so is that of the account wi
+// uses on a remote machine: every checkout there has a path of its own, which
+// nobody could trust beforehand. The user's own configuration on wi's host is
 // never written.
 func enclosedSetup(env []string, cwd string, trusted bool) ([]string, error) {
 	values := map[string]string{}
@@ -45,7 +54,7 @@ func enclosedSetup(env []string, cwd string, trusted bool) ([]string, error) {
 		}
 		env = kept
 	}
-	if !enclosed && !account {
+	if !enclosed && !account && !relayedSlot(values[SlotTransportVariable]) {
 		return env, nil
 	}
 	root := values["CLAUDE_CONFIG_DIR"]

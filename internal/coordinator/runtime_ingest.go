@@ -40,6 +40,59 @@ type RuntimeSemanticEvent struct {
 	Settings map[string]string `json:"settings,omitempty"`
 	// NativeIDs are the history entries a prompt became (prompt.saved).
 	NativeIDs []string `json:"native_ids,omitempty"`
+	// Connection and ConnectionLostAt are those of runtime.connection: the
+	// state of the runtime host's connection to its slot, empty once back.
+	Connection       string     `json:"connection,omitempty"`
+	ConnectionLostAt *time.Time `json:"connection_lost_at,omitempty"`
+	// State and Problem are how the runtime ended (runtime.ended).
+	State   string `json:"state,omitempty"`
+	Problem string `json:"problem,omitempty"`
+}
+
+// Events a runtime host reports itself; a driver's are refused. A daemon
+// takes events from a host of another build, and nothing else: the host of an
+// agent that was running when wi was updated says these things this way.
+const (
+	// EventRuntimeConnection: the connection to the slot was lost, or is back.
+	EventRuntimeConnection = "runtime.connection"
+	// EventRuntimeEnded: the runtime ended, and how.
+	EventRuntimeEnded = "runtime.ended"
+)
+
+// HostRuntimeEvent reports an event type only a runtime host may send.
+func HostRuntimeEvent(eventType string) bool {
+	return eventType == EventRuntimeConnection || eventType == EventRuntimeEnded
+}
+
+// applyHostEvent records what a runtime host says of its runtime.
+func applyHostEvent(owner *model.AgentRuntime, event RuntimeSemanticEvent) error {
+	if owner.StoppedAt != nil {
+		return &RuntimeEventRejection{Reason: fmt.Sprintf("runtime %s has ended", owner.ID)}
+	}
+	at := event.Timestamp.UTC()
+	switch event.Type {
+	case EventRuntimeConnection:
+		switch event.Connection {
+		case "":
+			owner.Connection, owner.ConnectionLostAt = "", nil
+		case model.ConnectionReconnecting, model.ConnectionUnreachable:
+			owner.Connection, owner.ConnectionLostAt = event.Connection, event.ConnectionLostAt
+		default:
+			return &RuntimeEventRejection{Reason: "invalid runtime connection state"}
+		}
+	case EventRuntimeEnded:
+		if event.State != model.AgentRuntimeStopped && event.State != model.AgentRuntimeProblem {
+			return &RuntimeEventRejection{Reason: "invalid final runtime state"}
+		}
+		if len(event.Problem) > model.MaxRuntimeProblem {
+			return &RuntimeEventRejection{Reason: "runtime problem is too long"}
+		}
+		owner.State, owner.Problem, owner.StoppedAt = event.State, event.Problem, &at
+		owner.HostPID, owner.HostProcessGroup, owner.HostStartTime = 0, 0, 0
+		owner.Connection, owner.ConnectionLostAt = "", nil
+	}
+	owner.UpdatedAt = at
+	return nil
 }
 
 // RuntimeEventRejection is a definitive validation or workspace-fence error,
@@ -78,7 +131,8 @@ func IngestRuntimeEvent(ctx context.Context, database *Database, event RuntimeSe
 	if event.Timestamp.IsZero() {
 		return RuntimeIngestResult{}, &RuntimeEventRejection{Reason: "runtime event timestamp is required"}
 	}
-	if !allowedLiveRuntimeEvent(event.Type) {
+	hostEvent := HostRuntimeEvent(event.Type)
+	if !hostEvent && !allowedLiveRuntimeEvent(event.Type) {
 		return RuntimeIngestResult{}, &RuntimeEventRejection{Reason: fmt.Sprintf("runtime event type %q is not retained", event.Type)}
 	}
 	if !driverprotocol.ValidReadiness(event.Readiness) || !driverprotocol.ValidReasonCode(event.ReasonCode) || !driverprotocol.ValidDeliveryState(event.DeliveryState) {
@@ -155,7 +209,22 @@ func IngestRuntimeEvent(ctx context.Context, database *Database, event RuntimeSe
 		value, _ := json.Marshal(owner)
 		updates = append(updates, ProjectionUpdate{Projection: RuntimeOwnershipProjection, Key: event.WorkItemID, Value: value})
 	}
-	applied := event.Type != agent.EventSettingsChanged && event.Type != agent.EventPromptSaved && !driverprotocol.QuietOutcome(event.ReasonCode) && applyRuntimeActivity(&activity, header, event.WorkItemID, event.RuntimeID)
+	if hostEvent {
+		// Nor is what the host says of the runtime itself. The observation's
+		// copy of the owner follows, as readers take it from there.
+		if err := applyHostEvent(&owner, event); err != nil {
+			return RuntimeIngestResult{}, err
+		}
+		value, _ := json.Marshal(owner)
+		updates = append(updates, ProjectionUpdate{Projection: RuntimeOwnershipProjection, Key: event.WorkItemID, Value: value})
+		var observation AgentObservation
+		if found, err := database.ReadProjection(AgentObservationProjection, event.WorkItemID, &observation); err == nil && found && observation.Runtime != nil && observation.Runtime.ID == owner.ID {
+			observation.Runtime = &owner
+			value, _ := json.Marshal(observation)
+			updates = append(updates, ProjectionUpdate{Projection: AgentObservationProjection, Key: event.WorkItemID, Value: value})
+		}
+	}
+	applied := !hostEvent && event.Type != agent.EventSettingsChanged && event.Type != agent.EventPromptSaved && !driverprotocol.QuietOutcome(event.ReasonCode) && applyRuntimeActivity(&activity, header, event.WorkItemID, event.RuntimeID)
 	readiness := event.Readiness
 	if event.Type == agent.EventRuntimeReady && readiness == "" {
 		readiness = "ready"
@@ -196,6 +265,9 @@ func IngestRuntimeEvent(ctx context.Context, database *Database, event RuntimeSe
 	}
 	if len(event.NativeIDs) > 0 {
 		fields["native_ids"] = event.NativeIDs
+	}
+	if hostEvent {
+		fields["connection"], fields["state"], fields["problem"] = event.Connection, event.State, event.Problem
 	}
 	payload, _ := json.Marshal(fields)
 	commandID := "runtime-event:" + event.ID

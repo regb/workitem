@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -168,7 +169,9 @@ func Start(t testing.TB) *Machine {
 	})
 	command(t, "docker", "run", "--detach", "--init=false", "--name", m.Container, "--label", "wi.sshtest=1", "--env", "AUTHORIZED_KEY="+strings.TrimSpace(string(key)), "--publish", "127.0.0.1::22", image)
 	address, _, _ := strings.Cut(command(t, "docker", "port", m.Container, "22/tcp"), "\n")
-	waitForServer(t, m.Container, address)
+	if err := waitForServer(m.Container, address); err != nil {
+		t.Fatal(err)
+	}
 	hostKey := strings.Fields(command(t, "docker", "exec", m.Container, "cat", "/etc/ssh/ssh_host_ed25519_key.pub"))
 	if m.Bridge, err = NewBridge(address); err != nil {
 		t.Fatal(err)
@@ -205,8 +208,7 @@ func (m *Machine) Run(t testing.TB, script string) string {
 	return command(t, "docker", "exec", "--user", "box", "--env", "HOME=/home/box", m.Container, "/bin/sh", "-c", script)
 }
 
-func waitForServer(t testing.TB, container, address string) {
-	t.Helper()
+func waitForServer(container, address string) error {
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		if conn, err := net.DialTimeout("tcp", address, time.Second); err == nil {
 			_ = conn.SetDeadline(time.Now().Add(time.Second))
@@ -214,12 +216,12 @@ func waitForServer(t testing.TB, container, address string) {
 			n, _ := conn.Read(banner)
 			_ = conn.Close()
 			if string(banner[:n]) == "SSH-" {
-				return
+				return nil
 			}
 		}
 		if time.Now().After(deadline) {
 			out, _ := docker(context.Background(), "logs", container).CombinedOutput()
-			t.Fatalf("sshd does not answer on %s: %s", address, out)
+			return fmt.Errorf("sshd does not answer on %s: %s", address, out)
 		}
 	}
 }
@@ -238,6 +240,16 @@ func build(t testing.TB) string {
 		}
 	}
 	const image = "wi-sshtest"
+	// Test processes run side by side, and Docker fails one of two builds of
+	// the same image at once.
+	lock, err := os.OpenFile(filepath.Join(os.TempDir(), "wi-sshtest-build.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
 	command(t, "docker", "build", "--quiet", "--tag", image, dir)
 	return image
 }

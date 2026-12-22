@@ -1,6 +1,9 @@
 # The machine of Dockerfile with coding agents on it, from wi's slot image:
 # scripts/build-slot-image --engine docker, then, in this directory,
 # docker build -t wi-sshtest-agents -f Dockerfile.agents .
+# Its user, box, is not root. Claude's onboarding and trust are not in the
+# image: every slot is another directory, which wi's Claude driver marks
+# trusted as it starts there.
 FROM wi-slot:latest
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends openssh-server \

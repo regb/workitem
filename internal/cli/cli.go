@@ -140,6 +140,8 @@ func Main(ctx context.Context, args []string) int {
 			return ExitError
 		}
 		info, probeErr = clients.System.GetInfo(ctx, connect.NewRequest(&v1.GetInfoRequest{}))
+	} else if probeErr != nil {
+		info, probeErr = awaitDaemon(ctx, clients.System, daemonWait, os.Stderr)
 	}
 	if probeErr != nil {
 		fmt.Fprintln(os.Stderr, "daemon API is unavailable:", probeErr)
@@ -184,6 +186,43 @@ func Main(ctx context.Context, args []string) int {
 		return ids, nil
 	}
 	return Run(ctx, args, Config{Paths: paths, API: clients, SocketPath: socket, CWD: cwd, Env: env, StateRoot: paths.DataStateRoot, GlobalConfig: &cfgFile, Plugins: host, Principal: info.Msg.Caller.GetPrincipal(), Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr})
+}
+
+// daemonWait is how long a client that cannot start the daemon, an agent's
+// in a slot, waits for it: it may be restarting, or the network between
+// them may be slow or away.
+const daemonWait = 30 * time.Second
+
+// awaitDaemon asks the daemon who it is until it answers. Only this harmless
+// question is repeated, never the command that waits for it.
+func awaitDaemon(ctx context.Context, system infoClient, limit time.Duration, stderr io.Writer) (*connect.Response[v1.GetInfoResponse], error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	began, told := time.Now(), false
+	for wait := 50 * time.Millisecond; ; wait = min(wait*2, time.Second) {
+		attempt, done := context.WithTimeout(ctx, 10*time.Second)
+		info, err := system.GetInfo(attempt, connect.NewRequest(&v1.GetInfoRequest{}))
+		done()
+		if err == nil {
+			return info, nil
+		}
+		if code := connect.CodeOf(err); code != connect.CodeUnavailable && code != connect.CodeDeadlineExceeded {
+			return nil, err
+		}
+		if !told && time.Since(began) > 2*time.Second {
+			told = true
+			fmt.Fprintf(stderr, "wi: the daemon does not answer; waiting up to %s\n", limit)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(wait):
+		}
+	}
+}
+
+type infoClient interface {
+	GetInfo(context.Context, *connect.Request[v1.GetInfoRequest]) (*connect.Response[v1.GetInfoResponse], error)
 }
 
 // apiSocketVariable names the daemon's socket where it is mounted at another

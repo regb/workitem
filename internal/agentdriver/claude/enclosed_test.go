@@ -72,6 +72,29 @@ func TestEnclosedSetupSeedsOnlyTheSlotsConfiguration(t *testing.T) {
 	}
 }
 
+// A remote machine isolates nothing, but its checkouts are wi's and nobody
+// could trust them beforehand: its configuration is seeded too, keeping what
+// the account had. Claude's temporary files stay the machine's.
+func TestRemoteConfigurationIsSeeded(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "settings.json"), []byte(`{"model":"kept"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"CLAUDE_CONFIG_DIR=" + root, "TMPDIR=/slot/tmp", SlotIsolationVariable + "=none", SlotTransportVariable + "=relayed"}
+	got, err := enclosedSetup(env, "/slot/checkout", true)
+	if err != nil || !slices.Equal(got, env) {
+		t.Fatalf("%v %v", got, err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, ".claude.json"))
+	if err != nil || !strings.Contains(string(data), `"hasCompletedOnboarding": true`) || !containsTrust(data) {
+		t.Fatalf("configuration: %s %v", data, err)
+	}
+	settings, err := os.ReadFile(filepath.Join(root, "settings.json"))
+	if err != nil || !strings.Contains(string(settings), `"skipDangerousModePermissionPrompt": true`) || !strings.Contains(string(settings), `"model": "kept"`) {
+		t.Fatalf("settings: %s %v", settings, err)
+	}
+}
+
 func containsTrust(data []byte) bool {
 	var config map[string]any
 	_ = json.Unmarshal(data, &config)

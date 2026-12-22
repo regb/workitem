@@ -272,7 +272,24 @@ func (s *coordinatorStore) RemoveTerminalRuntime(ctx context.Context, id string)
 	return s.execute(ctx, coordinator.StoreTerminalRuntimeRemove, id, nil)
 }
 func (s *coordinatorStore) SaveAgentRuntime(ctx context.Context, id string, runtime model.AgentRuntime) error {
-	return s.execute(ctx, coordinator.StoreAgentRuntimeSave, id, runtime)
+	err := s.execute(ctx, coordinator.StoreAgentRuntimeSave, id, runtime)
+	if err == nil || runtime.StoppedAt == nil || !otherBuild(err) {
+		return err
+	}
+	// wi was updated while this host's agent ran: the daemon takes only
+	// events from it. How the agent ended is one.
+	reportCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, err = s.client.IngestRuntimeEvent(reportCtx, coordinator.RuntimeSemanticEvent{ID: "ended-" + runtime.ID, RuntimeID: runtime.ID, WorkItemID: id, Type: coordinator.EventRuntimeEnded, Timestamp: runtime.StoppedAt.UTC(), State: runtime.State, Problem: runtime.Problem})
+	return err
+}
+
+// otherBuild reports a daemon that refused this process as one of another
+// build.
+func otherBuild(err error) bool {
+	var compatibility *coordinator.CompatibilityError
+	var protocol *coordinator.ProtocolError
+	return errors.As(err, &compatibility) || errors.As(err, &protocol) && (protocol.Code == "build_mismatch" || protocol.Code == "schema_mismatch")
 }
 func (s *coordinatorStore) RemoveItem(id string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

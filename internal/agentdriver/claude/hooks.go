@@ -142,7 +142,18 @@ func prepareStorage(path, session string, extra map[string]string) ([]string, st
 	}
 	if target, err := os.Readlink(project); err == nil {
 		if target != directory {
-			return nil, "", fmt.Errorf("Claude transcript namespace belongs to another directory")
+			// The slots of a remote machine share its account's home, and an
+			// item may come back in another slot than its last: the link is of
+			// this conversation, which only one runtime has at a time.
+			if !relayedSlot(env[SlotTransportVariable]) {
+				return nil, "", fmt.Errorf("Claude transcript namespace belongs to another directory")
+			}
+			if err := os.Remove(project); err != nil {
+				return nil, "", err
+			}
+			if err := os.Symlink(directory, project); err != nil {
+				return nil, "", err
+			}
 		}
 	} else if os.IsNotExist(err) {
 		if err := os.Symlink(directory, project); err != nil {

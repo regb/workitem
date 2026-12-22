@@ -177,6 +177,8 @@ wi new --place cloned --title 'Work in a clone' --start --agent-mode headless
 ```
 
 Export makes a snapshot commit of the slot's work tree with a private index,
+kept in the slot as `.git/wi-export-index` so that the next export reads only
+the files that changed,
 bundles it against what the store already has, and indexes it with
 `index-pack --strict` into a temporary object directory inside the store,
 with hooks off. Only a bundle naming exactly the snapshot ref, whose snapshot
@@ -693,6 +695,15 @@ under it, the host runs another; the agent works on meanwhile.
   agent's status stays the last one known, and it is `online`: nothing
   crashed. Messages and other commands to it are refused until then.
   Its checkout is not inspected either; the last observation stands.
+- Stopping the daemon breaks nothing of this: the link is held by the
+  runtime's host, a process of its own. A new daemon is told what happened
+  meanwhile, once, and takes the checkout back where a turn ended without
+  one, or where the slot was out of reach. The agent's `wi` waits up to 30
+  seconds for a daemon to answer before its command fails.
+- After an install the hosts of running agents are of another build than the
+  daemon, which takes nothing from them but events. So a host reports its
+  connection and its end as events, and reconnects without asking the daemon
+  about the claim.
 - `wi agent runtime stop --force` does not wait for a slot out of reach. The
   agent there stops at its orphan timeout, when the item's agent is started
   again, or when the slot is released.

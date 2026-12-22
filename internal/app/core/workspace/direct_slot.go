@@ -160,8 +160,10 @@ func (s *directSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 // execAt runs the process in dir, a directory of the slot: the checkout or,
 // for a clone's seed, the slot's root.
 func (s *directSlot) execAt(ctx context.Context, dir string, req ExecRequest) (int, error) {
-	if _, err := s.host.current(ctx); err != nil {
-		return 0, err
+	if !req.Joins {
+		if _, err := s.host.current(ctx); err != nil {
+			return 0, err
+		}
 	}
 	if len(req.Argv) == 0 {
 		return 0, fmt.Errorf("exec requires argv")
