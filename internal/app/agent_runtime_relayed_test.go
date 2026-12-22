@@ -1,9 +1,6 @@
 package app
 
 import (
-	"encoding/json"
-	"io"
-	"strings"
 	"testing"
 
 	driverprotocol "github.com/regb/workitem/agentdriver/protocol"
@@ -26,21 +23,8 @@ func TestEventsThatFollowTheConversation(t *testing.T) {
 		{driverprotocol.RuntimeEvent{Type: driverprotocol.EventToolStarted}, false},
 		{driverprotocol.RuntimeEvent{Type: driverprotocol.EventToolCompleted}, false},
 	} {
-		line, err := json.Marshal(test.event)
-		if err != nil {
-			t.Fatal(err)
+		if got := followsConversation(test.event); got != test.want {
+			t.Errorf("%s %q %q waits: %v, want %v", test.event.Type, test.event.AgentState, test.event.Readiness, got, test.want)
 		}
-		sent := string(line) + "\nrest"
-		start, event := readEvent(io.NopCloser(strings.NewReader(sent)))
-		if string(start) != sent {
-			t.Errorf("passed on %q, want %q", start, sent)
-		}
-		if got := followsConversation(event); got != test.want {
-			t.Errorf("%s %q %q waits: %v, want %v", event.Type, event.AgentState, event.Readiness, got, test.want)
-		}
-	}
-	// What is not an event is passed on as it came, for the host to refuse.
-	if start, event := readEvent(io.NopCloser(strings.NewReader("not an event"))); string(start) != "not an event" || followsConversation(event) {
-		t.Errorf("passed on %q", start)
 	}
 }

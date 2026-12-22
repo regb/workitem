@@ -95,14 +95,65 @@ type Machine struct {
 	IdentityFile, KnownHosts string
 }
 
+// Image is the harness's image, for the Docker-backed tests of the slot
+// driver name; it skips the test unless they were asked for. The image has
+// what a slot needs: a shell, Git, tmux and a user, box.
+func Image(t testing.TB, name string) string {
+	t.Helper()
+	RequireDocker(t, name)
+	if image := os.Getenv(ImageVariable); image != "" {
+		return image
+	}
+	return build(t)
+}
+
+// Docker runs a docker command and returns its trimmed output.
+func Docker(t testing.TB, args ...string) string {
+	t.Helper()
+	return command(t, "docker", args...)
+}
+
+// DockerCLI is an executable that stands in for docker: it reaches the
+// caller's endpoint, whatever its own environment, and names the containers
+// it runs with prefix and a name of the test's, which are removed when the
+// test ends.
+func DockerCLI(t testing.TB, prefix string) string {
+	t.Helper()
+	real, err := exec.LookPath("docker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix += strings.ToLower(rand.Text()[:10]) + "-"
+	script := fmt.Sprintf(`#!/bin/sh
+DOCKER_HOST='%s'; [ -z "$DOCKER_HOST" ] || export DOCKER_HOST
+if [ "$1" = run ]; then
+	name=; left=$#
+	while [ "$left" -gt 0 ]; do
+		arg=$1; shift; left=$((left-1))
+		[ -z "$name" ] || arg='%s'$arg
+		name=; [ "$arg" != --name ] || name=1
+		set -- "$@" "$arg"
+	done
+fi
+exec '%s' "$@"
+`, os.Getenv(dockerHostVariable), prefix, real)
+	cli := filepath.Join(t.TempDir(), "docker")
+	if err := os.WriteFile(cli, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		out, err := docker(context.Background(), "ps", "--all", "--quiet", "--filter", "name="+prefix).Output()
+		if ids := strings.Fields(string(out)); err == nil && len(ids) > 0 {
+			_ = docker(context.Background(), append([]string{"rm", "--force"}, ids...)...).Run()
+		}
+	})
+	return cli
+}
+
 // Start runs a machine for the test, and removes it when the test ends.
 func Start(t testing.TB) *Machine {
 	t.Helper()
-	RequireDocker(t, "ssh")
-	image := os.Getenv(ImageVariable)
-	if image == "" {
-		image = build(t)
-	}
+	image := Image(t, "ssh")
 	dir := t.TempDir()
 	m := &Machine{Container: ContainerPrefix + strings.ToLower(rand.Text()[:10]), IdentityFile: filepath.Join(dir, "id"), KnownHosts: filepath.Join(dir, "known_hosts")}
 	command(t, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "wi-sshtest", "-f", m.IdentityFile)

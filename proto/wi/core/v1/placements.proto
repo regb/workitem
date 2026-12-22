@@ -57,6 +57,11 @@ message PlacementProfile {
   // never refuses a claim. Worktrees count per repository, whichever
   // profile released them, under the releasing profile's limit.
   optional uint32 warm_limit = 12;
+  // orphan_timeout_seconds is how long an agent in a relayed slot (a
+  // container, a VM, a remote machine) works on while the daemon's host
+  // cannot reach it, before the slot stops it. Unset keeps the default, 24
+  // hours. Pinned on each claim when it is made.
+  optional uint32 orphan_timeout_seconds = 13;
 }
 message Placement {
   string profile = 1;

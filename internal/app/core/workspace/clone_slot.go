@@ -91,6 +91,9 @@ func (s *cloneSlot) Exec(ctx context.Context, req ExecRequest) (int, error) {
 	return s.direct.Exec(ctx, req)
 }
 
+// SlotState asks the driver for the slot's state.
+func (s *cloneSlot) SlotState(ctx context.Context) (string, error) { return s.direct.SlotState(ctx) }
+
 // Ensure checks the driver's slot. The checkout inside is the slot's.
 func (s *cloneSlot) Ensure(ctx context.Context) error {
 	if s.Path() == "" {

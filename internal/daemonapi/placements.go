@@ -21,6 +21,10 @@ func placementProfileAPI(p model.PlacementProfile) *v1.PlacementProfile {
 		limit := uint32(*p.WarmLimit)
 		out.WarmLimit = &limit
 	}
+	if p.OrphanTimeoutSeconds > 0 {
+		seconds := uint32(p.OrphanTimeoutSeconds)
+		out.OrphanTimeoutSeconds = &seconds
+	}
 	return out
 }
 func (s *Server) visiblePlacementProfiles(ctx context.Context, record model.PlacementProfiles) []*v1.PlacementProfile {
@@ -52,6 +56,12 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 	if p.WarmLimit != nil {
 		limit := int(*p.WarmLimit)
 		value.WarmLimit = &limit
+	}
+	if p.OrphanTimeoutSeconds != nil {
+		if *p.OrphanTimeoutSeconds == 0 {
+			return nil, invalid("orphan timeout must be at least 1 second; leave it unset for the default")
+		}
+		value.OrphanTimeoutSeconds = int(*p.OrphanTimeoutSeconds)
 	}
 	if value.CheckoutMode == "" {
 		value.CheckoutMode = "worktree"

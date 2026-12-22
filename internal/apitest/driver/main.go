@@ -400,6 +400,21 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 						mu.Unlock()
 					}
 				}
+				if _, rest, ok := strings.Cut(c.Message, "work for "); ok {
+					// A turn that takes its time, saving a numbered step every
+					// tenth of a second, as the agent keeps working whatever
+					// happens to the host.
+					if fields := strings.Fields(rest); len(fields) > 0 {
+						if length, err := time.ParseDuration(fields[0]); err == nil {
+							for i := range int(length / (100 * time.Millisecond)) {
+								mu.Lock()
+								appendMessage("assistant", fmt.Sprintf("working %d", i+1))
+								mu.Unlock()
+								time.Sleep(100 * time.Millisecond)
+							}
+						}
+					}
+				}
 				answer := "Echo: " + c.Message
 				if _, rest, ok := strings.Cut(c.Message, "run command "); ok {
 					// A command the agent runs, found on its PATH, in its

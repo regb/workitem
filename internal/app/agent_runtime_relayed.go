@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -16,7 +15,6 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -30,14 +28,17 @@ import (
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/slotagent"
 	"github.com/regb/workitem/internal/slotchannel"
+	"github.com/regb/workitem/internal/slotlink"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
 // A relayed slot is one the host cannot reach directly: a container or a VM
 // whose sockets and files the host does not share. The runtime host stays
 // here, owning the runtime as for any slot; the agent's driver runs in the
-// slot, started by a slot agent (`wi internal-slot-agent`) over one
-// long-lived exec of the slot's driver. Through that slot agent:
+// slot, started by a slot agent (`wi internal-slot-agent`) that the host
+// reaches over an exec of the slot's driver, and that outlives it: when the
+// exec dies the host runs another, and the agent works on meanwhile. Through
+// that slot agent:
 //
 //   - the host's control and live-content sockets reach the driver's in the
 //     slot;
@@ -48,30 +49,6 @@ import (
 //
 // The slot holds the runtime's item credential, as any slot does, and
 // nothing else of the host's.
-
-// eventFlushTimeout bounds how long an event waits for the conversation it
-// follows. It is well within the time drivers give an event to be taken
-// (500ms for Claude): a slow copy must not lose the event.
-const eventFlushTimeout = 250 * time.Millisecond
-
-// eventReadTimeout bounds how long a connection from the slot may take to
-// send its event.
-const eventReadTimeout = 5 * time.Second
-
-// readEvent reads the event a driver's connection starts with, and returns
-// all it read, to pass on. What is not an event is left for the host's event
-// socket to refuse.
-func readEvent(stream io.ReadCloser) ([]byte, driverprotocol.RuntimeEvent) {
-	timer := time.AfterFunc(eventReadTimeout, func() { _ = stream.Close() })
-	defer timer.Stop()
-	// One byte more than the event socket accepts, so it refuses a longer one.
-	reader := bufio.NewReader(io.LimitReader(stream, 1<<20+1))
-	start, _ := reader.ReadBytes('\n')
-	var event driverprotocol.RuntimeEvent
-	_ = json.Unmarshal(start, &event)
-	rest, _ := reader.Peek(reader.Buffered())
-	return append(start, rest...), event
-}
 
 // followsConversation reports the events that say the conversation has
 // something to read: a message or a turn ended. Pi may report the end of a
@@ -109,7 +86,7 @@ func relayedPaths(p *model.Placement, spec agentcore.ExecutionSpec) relayedRunti
 		events:       path.Join(base, "events.sock"),
 		api:          path.Join(base, "api.sock"),
 		bootstrap:    path.Join(base, "driver.sock"),
-		credential:   path.Join(base, "credential"),
+		credential:   path.Join(base, slotagent.CredentialName),
 		logDir:       path.Join(base, "log"),
 		conversation: path.Join(p.Root, "conversation"),
 	}
@@ -322,29 +299,10 @@ func executableDigest(local string) (string, error) {
 	return digest, nil
 }
 
-// startSlotAgent runs the slot agent over the slot's exec and connects to
-// it. The agent's diagnostics go to logOut. Ending ctx stops it.
-func (a *App) startSlotAgent(ctx context.Context, slot workspacecore.Slot, binary string, logOut io.Writer) (*slotagent.Client, <-chan error, error) {
-	toAgent, agentStdin := io.Pipe()
-	agentStdout, fromAgent := io.Pipe()
-	exited := make(chan error, 1)
-	go func() {
-		code, err := slot.Exec(ctx, workspacecore.ExecRequest{Argv: []string{binary, slotagent.Command}, Stdin: toAgent, Stdout: fromAgent, Stderr: logOut})
-		if err == nil && code != 0 {
-			err = fmt.Errorf("slot agent exited with code %d", code)
-		}
-		_ = fromAgent.CloseWithError(io.EOF)
-		_ = toAgent.Close()
-		exited <- err
-	}()
-	client := slotagent.NewClient(agentStdout, agentStdin, agentStdin)
-	return client, exited, nil
-}
-
 // execRelayed runs the agent's driver in a relayed slot. driverPath and
 // args are the driver's command on the host; a bundled driver runs as the
 // slot's copy of wi.
-func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot workspacecore.Slot, spec agentcore.ExecutionSpec, explicit []string, run func(ctx context.Context, ready func(driverprotocol.Ready)) error) error {
+func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot workspacecore.Slot, spec agentcore.ExecutionSpec, explicit []string, run func(ctx context.Context, ready func(driverprotocol.Ready)) error) (runErr error) {
 	p := manifest.Checkout.Claim.Placement
 	r := relayedPaths(p, spec)
 	r.slot = slot
@@ -355,25 +313,28 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 		return err
 	}
 	r.binary = binary
-	agentCtx, stopAgent := context.WithCancel(context.WithoutCancel(ctx))
-	defer stopAgent()
-	client, exited, err := a.startSlotAgent(agentCtx, slot, binary, logOut)
+	ctx, stopSignals := untilSignalled(ctx)
+	defer stopSignals()
+	connection := a.recordConnection(spec.WorkItemID, spec.RuntimeID, logOut)
+	defer connection.close()
+	// The slot agent's directory holds the runtime's files in the slot (its
+	// credential, sockets, log and tmux socket), and goes with it.
+	options := slotAgentOptions(slot, binary, r.base)
+	options.OrphanTimeout, options.Replace = p.OrphanTimeout(), true
+	options.OnConnection = connection.changed
+	client, err := slotagent.Start(ctx, options)
 	if err != nil {
-		return err
+		return fmt.Errorf("start the slot agent: %w", err)
 	}
-	defer stopSlotAgent(client, exited, stopAgent)
-	// The runtime's files in the slot (its credential, sockets, log and
-	// tmux socket) go with it, once its mirrors stopped: what a runtime
-	// leaves is never another's.
-	defer func() {
-		cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		_, _ = client.Exec(cleanCtx, slotagent.ExecRequest{Argv: []string{"/bin/rm", "-rf", r.base}}, nil, io.Discard, io.Discard)
-	}()
+	defer endSlotAgent(client)
 
 	// The slot's copy of the conversation starts from the host's, which is
 	// canonical; what the agent appends comes back.
 	if spec.ConversationDir != "" {
+		// A runtime whose host died may have left more than the host has.
+		if err := client.Collect(ctx, r.conversation, spec.ConversationDir); err != nil {
+			return fmt.Errorf("collect the conversation from the slot: %w", err)
+		}
 		if err := client.CopyIn(ctx, spec.ConversationDir, r.conversation); err != nil {
 			return fmt.Errorf("copy the conversation into the slot: %w", err)
 		}
@@ -383,6 +344,11 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 	// included.
 	budget := slotagent.NewBudget(slotagent.MaxMirrorTotal)
 	flush := func() {
+		// Told to stop with the slot out of reach, there is nothing to wait
+		// for: what the slot has comes back with the next runtime.
+		if !client.Attached() {
+			return
+		}
 		for _, m := range mirrors {
 			flushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 			if err := m.Flush(flushCtx); err != nil {
@@ -396,20 +362,14 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 			_ = m.Close()
 		}
 	}()
-	// settleConversation brings the host's conversation up to what the slot
-	// has now.
-	settleConversation := func() {}
+	settleConversation := func(context.Context) {}
 	if spec.ConversationDir != "" {
 		m, err := client.Mirror(r.conversation, spec.ConversationDir, budget)
 		if err != nil {
 			return err
 		}
 		mirrors = append(mirrors, m)
-		settleConversation = func() {
-			flushCtx, cancel := context.WithTimeout(ctx, eventFlushTimeout)
-			defer cancel()
-			_ = m.Flush(flushCtx)
-		}
+		settleConversation = func(ctx context.Context) { settle(ctx, client, m) }
 	}
 	if spec.LogPath != "" {
 		m, err := client.Mirror(r.logDir, filepath.Join(filepath.Dir(spec.LogPath), "slot-"+path.Base(r.base)), budget)
@@ -435,47 +395,34 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 			stop()
 		}
 	}()
-	listen := func(slotPath, hostPath string, accept func(*slotchannel.Stream) []byte) error {
-		stop, err := client.Listen(slotPath, func(stream *slotchannel.Stream) {
-			// accept reads the start of the connection, to pass on first.
-			var start []byte
-			if accept != nil {
-				start = accept(stream)
-			}
-			conn, err := (&net.Dialer{Timeout: 5 * time.Second}).Dial("unix", hostPath)
-			if err != nil {
-				_ = stream.Close()
-				return
-			}
-			if _, err := conn.Write(start); err != nil {
-				_ = conn.Close()
-				_ = stream.Close()
-				return
-			}
-			slotchannel.Join(stream, conn)
-		})
+	listen := func(slotPath, hostPath string) error {
+		stop, err := client.Listen(slotPath, func(stream *slotchannel.Stream) { joinHost(stream, hostPath) })
 		if err == nil {
 			stops = append(stops, stop)
 		}
 		return err
 	}
-	// The driver connects once per event, after writing what the event is
-	// about. One that ends a message or a turn never overtakes the
+	// The slot agent takes the driver's events at once, and keeps them for
+	// the host. One that ends a message or a turn never overtakes the
 	// conversation: whoever sees a turn settled finds its answer in the
-	// host's history, unless the copy takes longer than eventFlushTimeout.
-	// Other events, such as those of each tool call, do not wait for it.
-	acceptEvent := func(stream *slotchannel.Stream) []byte {
-		start, event := readEvent(stream)
+	// host's history. Other events, such as those of each tool call, do not
+	// wait for it.
+	eventsCtx, stopEvents := context.WithCancel(ctx)
+	defer stopEvents()
+	stopListening, err := client.Events(r.events, func(event driverprotocol.RuntimeEvent) error {
 		if followsConversation(event) {
-			settleConversation()
+			settleConversation(eventsCtx)
 		}
-		return start
-	}
-	if err := listen(r.events, spec.EventSocketPath, acceptEvent); err != nil {
+		return connection.submitEvent(eventsCtx, spec.EventSocketPath, event)
+	})
+	if err != nil {
 		return err
 	}
+	var eventsOnce sync.Once
+	drainEvents := func() { eventsOnce.Do(stopListening) }
+	defer drainEvents()
 	if a.APISocketPath != "" {
-		if err := listen(r.api, a.APISocketPath, nil); err != nil {
+		if err := listen(r.api, a.APISocketPath); err != nil {
 			return err
 		}
 	}
@@ -503,6 +450,9 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 		if ready.Capabilities.LiveContent {
 			relayOnce.Do(func() {
 				go relayContent(relayCtx, func(ctx context.Context) (net.Conn, error) {
+					if err := client.WaitAttached(ctx); err != nil {
+						return nil, err
+					}
 					stream, err := client.Dial(driverprotocol.ContentSocketPath(r.control))
 					if err != nil {
 						return nil, err
@@ -527,7 +477,7 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 			}
 		}
 		var listenErr error
-		bootstrapOnce.Do(func() { listenErr = listen(r.bootstrap, hostBootstrap, nil) })
+		bootstrapOnce.Do(func() { listenErr = listen(r.bootstrap, hostBootstrap) })
 		if listenErr != nil {
 			return listenErr
 		}
@@ -542,9 +492,9 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 		}
 		processEnv[driverprotocol.BootstrapSocketEnv] = r.bootstrap
 		if spec.Mode == agent.ModeTUI {
-			return a.execRelayedTUI(ctx, slot, client, r, argv, processEnv)
+			return a.execRelayedTUI(ctx, slot, client, connection, r, argv, processEnv)
 		}
-		code, err := client.Exec(ctx, slotagent.ExecRequest{Argv: argv, Env: processEnv, Dir: slot.Path(), PathPrepend: []string{path.Dir(binary)}}, nil, os.Stdout, os.Stderr)
+		code, err := client.Exec(ctx, slotagent.ExecRequest{Argv: argv, Env: processEnv, Dir: slot.Path(), PathPrepend: []string{path.Dir(binary)}, DropOutput: true}, nil, os.Stdout, os.Stderr)
 		if err != nil {
 			return relayedError(client, err)
 		}
@@ -553,10 +503,30 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 		}
 		return ctx.Err()
 	})
-	runErr := run(driverCtx, ready)
-	// What the driver wrote last reaches the host before the slot agent
-	// goes.
+	runErr = run(driverCtx, ready)
+	if ctx.Err() != nil {
+		stopEvents()
+		if !client.Attached() {
+			return &slotagent.StoppedError{Reason: fmt.Sprintf("stopped with its slot out of reach: the agent stops there by itself within %s of losing the host, or when the item's agent starts again or the slot is released", p.OrphanTimeout())}
+		}
+		// Told to end, and the agent ended with it.
+		return nil
+	}
+	var gone *slotlink.GoneError
+	if errors.As(client.Err(), &gone) {
+		// The slot agent is gone, and the agent with it. What it wrote may
+		// still be there.
+		if spec.ConversationDir != "" && ctx.Err() == nil {
+			if err := collectConversation(ctx, slot, binary, p.Root, r.conversation, spec.ConversationDir); err != nil {
+				fmt.Fprintf(logOut, "relayed agent: collect the conversation from the slot: %v\n", err)
+			}
+		}
+		return fmt.Errorf("the agent's slot agent is gone: %w", gone)
+	}
+	// What the driver wrote and said last reaches the host before the slot
+	// agent goes.
 	flush()
+	drainEvents()
 	return runErr
 }
 
@@ -569,23 +539,16 @@ func (a *App) runRelayedCommand(ctx context.Context, slot workspacecore.Slot, p 
 	if err != nil {
 		return 0, err
 	}
-	agentCtx, stopAgent := context.WithCancel(context.WithoutCancel(ctx))
-	defer stopAgent()
-	client, exited, err := a.startSlotAgent(agentCtx, slot, binary, out)
+	base := path.Join(p.Root, "c", shortID())
+	options := slotAgentOptions(slot, binary, base)
+	options.OrphanTimeout = min(p.OrphanTimeout(), commandOrphanTimeout)
+	client, err := slotagent.Start(ctx, options)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("start the slot agent: %w", err)
 	}
-	defer stopSlotAgent(client, exited, stopAgent)
-	var nonce [4]byte
-	_, _ = rand.Read(nonce[:])
-	base := path.Join(p.Root, "c", hex.EncodeToString(nonce[:]))
-	r := relayedRuntime{slot: slot, placement: p, spec: agentcore.ExecutionSpec{CredentialPath: credentialFile}, base: base, api: path.Join(base, "api.sock"), credential: path.Join(base, "credential")}
-	// The command's files go with it, its credential first.
-	defer func() {
-		cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		_, _ = client.Exec(cleanCtx, slotagent.ExecRequest{Argv: []string{"/bin/rm", "-rf", base}}, nil, io.Discard, io.Discard)
-	}()
+	// The command's files go with it.
+	defer endSlotAgent(client)
+	r := relayedRuntime{slot: slot, placement: p, spec: agentcore.ExecutionSpec{CredentialPath: credentialFile}, base: base, api: path.Join(base, "api.sock"), credential: path.Join(base, slotagent.CredentialName)}
 	if credentialFile != "" {
 		data, err := os.ReadFile(credentialFile)
 		if err != nil {
@@ -596,14 +559,7 @@ func (a *App) runRelayedCommand(ctx context.Context, slot workspacecore.Slot, p 
 		}
 	}
 	if a.APISocketPath != "" {
-		stop, err := client.Listen(r.api, func(stream *slotchannel.Stream) {
-			conn, err := (&net.Dialer{Timeout: 5 * time.Second}).Dial("unix", a.APISocketPath)
-			if err != nil {
-				_ = stream.Close()
-				return
-			}
-			slotchannel.Join(stream, conn)
-		})
+		stop, err := client.Listen(r.api, func(stream *slotchannel.Stream) { joinHost(stream, a.APISocketPath) })
 		if err != nil {
 			return 0, relayedError(client, err)
 		}
@@ -625,61 +581,21 @@ func (a *App) runRelayedCommand(ctx context.Context, slot workspacecore.Slot, p 
 	return code, nil
 }
 
-// stopSlotAgent ends the slot agent's session, which it leaves on its own,
-// and stops its exec only if it does not.
-func stopSlotAgent(client *slotagent.Client, exited <-chan error, stop func()) {
-	_ = client.Close()
-	select {
-	case <-exited:
-		stop()
+// joinHost connects a connection from the slot to a host socket.
+func joinHost(stream *slotchannel.Stream, hostPath string) {
+	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).Dial("unix", hostPath)
+	if err != nil {
+		_ = stream.Close()
 		return
-	case <-time.After(5 * time.Second):
 	}
-	stop()
-	select {
-	case <-exited:
-	case <-time.After(10 * time.Second):
-	}
+	slotchannel.Join(stream, conn)
 }
 
-// execRelayedTUI runs a TUI agent's driver in a private tmux in the slot,
-// whose client a terminal exec of the slot's driver attaches to the user's
-// terminal: the runtime host's, a pane of the user's tmux. The driver's
-// sockets still cross through the slot agent.
-func (a *App) execRelayedTUI(ctx context.Context, slot workspacecore.Slot, client *slotagent.Client, r relayedRuntime, argv []string, env map[string]string) error {
-	tmux, command := privateTmux(path.Join(r.base, "tmux.sock"), argv)
-	defer func() {
-		// The client ending (a cancelled runtime) leaves the server and the
-		// driver running; stop them.
-		stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		_, _ = client.Exec(stop, slotagent.ExecRequest{Argv: append(append([]string(nil), tmux...), "kill-server")}, nil, io.Discard, io.Discard)
-	}()
-	// The slot's copy of wi on PATH, for the agent's own wi commands, as
-	// the slot agent gives every process it starts.
-	command = append([]string{"sh", "-c", `PATH="$1:$PATH"; export PATH; shift; exec "$@"`, "sh", path.Dir(r.binary)}, command...)
-	explicit := make([]string, 0, len(env))
-	list := make([]string, 0, len(env))
-	for key, value := range env {
-		explicit = append(explicit, key)
-		list = append(list, key+"="+value)
-	}
-	sort.Strings(list)
-	code, err := slot.Exec(ctx, workspacecore.ExecRequest{
-		Argv: command, Environment: list, Explicit: explicit,
-		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
-		// The process keeps the runtime host's terminal: the driver
-		// allocates one in the slot and relays it.
-		InheritProcessGroup: true,
-		Terminals:           true,
-	})
-	if err != nil {
-		return relayedError(client, err)
-	}
-	if code != 0 {
-		return fmt.Errorf("agent tmux exited with code %d", code)
-	}
-	return ctx.Err()
+// shortID names a directory of the slot no other has.
+func shortID() string {
+	var nonce [4]byte
+	_, _ = rand.Read(nonce[:])
+	return hex.EncodeToString(nonce[:])
 }
 
 // relayedDriverCommand is the driver's command in the slot. A driver bundled

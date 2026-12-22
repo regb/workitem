@@ -214,6 +214,62 @@ func (AgentStatus) EnumDescriptor() ([]byte, []int) {
 	return file_wi_core_v1_common_proto_rawDescGZIP(), []int{2}
 }
 
+// AgentConnection is whether the daemon's host reaches a running agent that
+// is on a machine or in a container of its own. While it does not, the
+// agent works on, its status is the last one known, and what it said since
+// arrives when the connection is back.
+type AgentConnection int32
+
+const (
+	// UNSPECIFIED: the agent is reached, or does not run.
+	AgentConnection_AGENT_CONNECTION_UNSPECIFIED AgentConnection = 0
+	// RECONNECTING: the connection was lost a moment ago.
+	AgentConnection_AGENT_CONNECTION_RECONNECTING AgentConnection = 1
+	// UNREACHABLE: it has been down for a while; reconnecting goes on.
+	AgentConnection_AGENT_CONNECTION_UNREACHABLE AgentConnection = 2
+)
+
+// Enum value maps for AgentConnection.
+var (
+	AgentConnection_name = map[int32]string{
+		0: "AGENT_CONNECTION_UNSPECIFIED",
+		1: "AGENT_CONNECTION_RECONNECTING",
+		2: "AGENT_CONNECTION_UNREACHABLE",
+	}
+	AgentConnection_value = map[string]int32{
+		"AGENT_CONNECTION_UNSPECIFIED":  0,
+		"AGENT_CONNECTION_RECONNECTING": 1,
+		"AGENT_CONNECTION_UNREACHABLE":  2,
+	}
+)
+
+func (x AgentConnection) Enum() *AgentConnection {
+	p := new(AgentConnection)
+	*p = x
+	return p
+}
+
+func (x AgentConnection) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AgentConnection) Descriptor() protoreflect.EnumDescriptor {
+	return file_wi_core_v1_common_proto_enumTypes[3].Descriptor()
+}
+
+func (AgentConnection) Type() protoreflect.EnumType {
+	return &file_wi_core_v1_common_proto_enumTypes[3]
+}
+
+func (x AgentConnection) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AgentConnection.Descriptor instead.
+func (AgentConnection) EnumDescriptor() ([]byte, []int) {
+	return file_wi_core_v1_common_proto_rawDescGZIP(), []int{3}
+}
+
 // WorktreeStatus is the observed state of an item's checkout.
 type WorktreeStatus int32
 
@@ -254,11 +310,11 @@ func (x WorktreeStatus) String() string {
 }
 
 func (WorktreeStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_wi_core_v1_common_proto_enumTypes[3].Descriptor()
+	return file_wi_core_v1_common_proto_enumTypes[4].Descriptor()
 }
 
 func (WorktreeStatus) Type() protoreflect.EnumType {
-	return &file_wi_core_v1_common_proto_enumTypes[3]
+	return &file_wi_core_v1_common_proto_enumTypes[4]
 }
 
 func (x WorktreeStatus) Number() protoreflect.EnumNumber {
@@ -267,7 +323,7 @@ func (x WorktreeStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorktreeStatus.Descriptor instead.
 func (WorktreeStatus) EnumDescriptor() ([]byte, []int) {
-	return file_wi_core_v1_common_proto_rawDescGZIP(), []int{3}
+	return file_wi_core_v1_common_proto_rawDescGZIP(), []int{4}
 }
 
 // AgentMode is how an agent runs: its native TUI in a terminal, or headless
@@ -305,11 +361,11 @@ func (x AgentMode) String() string {
 }
 
 func (AgentMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_wi_core_v1_common_proto_enumTypes[4].Descriptor()
+	return file_wi_core_v1_common_proto_enumTypes[5].Descriptor()
 }
 
 func (AgentMode) Type() protoreflect.EnumType {
-	return &file_wi_core_v1_common_proto_enumTypes[4]
+	return &file_wi_core_v1_common_proto_enumTypes[5]
 }
 
 func (x AgentMode) Number() protoreflect.EnumNumber {
@@ -318,7 +374,7 @@ func (x AgentMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentMode.Descriptor instead.
 func (AgentMode) EnumDescriptor() ([]byte, []int) {
-	return file_wi_core_v1_common_proto_rawDescGZIP(), []int{4}
+	return file_wi_core_v1_common_proto_rawDescGZIP(), []int{5}
 }
 
 // RepositoryRef names a registered repository.
@@ -532,7 +588,11 @@ const file_wi_core_v1_common_proto_rawDesc = "" +
 	"\x18AGENT_STATUS_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11AGENT_STATUS_IDLE\x10\x01\x12\x15\n" +
 	"\x11AGENT_STATUS_BUSY\x10\x02\x12\x18\n" +
-	"\x14AGENT_STATUS_PROBLEM\x10\x03*\xa2\x01\n" +
+	"\x14AGENT_STATUS_PROBLEM\x10\x03*x\n" +
+	"\x0fAgentConnection\x12 \n" +
+	"\x1cAGENT_CONNECTION_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dAGENT_CONNECTION_RECONNECTING\x10\x01\x12 \n" +
+	"\x1cAGENT_CONNECTION_UNREACHABLE\x10\x02*\xa2\x01\n" +
 	"\x0eWorktreeStatus\x12\x1f\n" +
 	"\x1bWORKTREE_STATUS_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16WORKTREE_STATUS_ABSENT\x10\x01\x12\x19\n" +
@@ -556,17 +616,18 @@ func file_wi_core_v1_common_proto_rawDescGZIP() []byte {
 	return file_wi_core_v1_common_proto_rawDescData
 }
 
-var file_wi_core_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_wi_core_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
 var file_wi_core_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_wi_core_v1_common_proto_goTypes = []any{
 	(ItemState)(0),         // 0: wi.core.v1.ItemState
 	(Resolution)(0),        // 1: wi.core.v1.Resolution
 	(AgentStatus)(0),       // 2: wi.core.v1.AgentStatus
-	(WorktreeStatus)(0),    // 3: wi.core.v1.WorktreeStatus
-	(AgentMode)(0),         // 4: wi.core.v1.AgentMode
-	(*RepositoryRef)(nil),  // 5: wi.core.v1.RepositoryRef
-	(*PartialOutcome)(nil), // 6: wi.core.v1.PartialOutcome
-	(*Image)(nil),          // 7: wi.core.v1.Image
+	(AgentConnection)(0),   // 3: wi.core.v1.AgentConnection
+	(WorktreeStatus)(0),    // 4: wi.core.v1.WorktreeStatus
+	(AgentMode)(0),         // 5: wi.core.v1.AgentMode
+	(*RepositoryRef)(nil),  // 6: wi.core.v1.RepositoryRef
+	(*PartialOutcome)(nil), // 7: wi.core.v1.PartialOutcome
+	(*Image)(nil),          // 8: wi.core.v1.Image
 }
 var file_wi_core_v1_common_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -586,7 +647,7 @@ func file_wi_core_v1_common_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_common_proto_rawDesc), len(file_wi_core_v1_common_proto_rawDesc)),
-			NumEnums:      5,
+			NumEnums:      6,
 			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,

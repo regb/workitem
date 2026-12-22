@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/model"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -57,9 +59,11 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 	var driver, label, checkout, isolation string
 	var settings, passEnvironment repeatFlag
 	var poolLimit, warmLimit uint
+	var orphanTimeout time.Duration
 	if action != "remove" {
 		fs.UintVar(&poolLimit, "pool-limit", 0, "most slots the profile keeps at once; 0 for no limit")
 		fs.UintVar(&warmLimit, "warm-limit", 0, "most released slots the profile keeps warm per repository; 0 for none (default 4)")
+		fs.DurationVar(&orphanTimeout, "orphan-timeout", 0, "how long an agent in a slot out of reach works on before the slot stops it, such as 12h (default 24h)")
 		fs.StringVar(&driver, "driver", "host", "slot driver")
 		fs.StringVar(&label, "label", "", "label")
 		fs.StringVar(&checkout, "checkout-mode", "", "checkout mode")
@@ -118,6 +122,13 @@ func rpcPlacement(ctx context.Context, args []string, cfg Config, jsonOut bool) 
 	if visitedFlags(fs)["warm-limit"] {
 		limit := uint32(min(warmLimit, 1<<31))
 		profile.WarmLimit = &limit
+	}
+	if visitedFlags(fs)["orphan-timeout"] {
+		if orphanTimeout < time.Second || orphanTimeout > model.MaxOrphanTimeout {
+			return usageErr{fmt.Errorf("--orphan-timeout must be between 1s and %s", model.MaxOrphanTimeout)}
+		}
+		seconds := uint32(orphanTimeout / time.Second)
+		profile.OrphanTimeoutSeconds = &seconds
 	}
 	value, err := cfg.API.Placements.PutPlacementProfile(ctx, rpcRequest(cfg, &v1.PutPlacementProfileRequest{Profile: profile, ExpectedRevision: &current.Msg.Revision}))
 	if err != nil {

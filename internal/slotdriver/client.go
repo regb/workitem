@@ -270,8 +270,26 @@ func (c Client) Exec(ctx context.Context, handle json.RawMessage, request slotpr
 	if stdio.Stderr != nil {
 		w = io.MultiWriter(stdio.Stderr, w)
 	}
-	cmd.Cmd.Stdin, cmd.Cmd.Stdout, cmd.Cmd.Stderr = stdio.Stdin, stdio.Stdout, w
-	err = cmd.Run()
+	cmd.Cmd.Stdout, cmd.Cmd.Stderr = stdio.Stdout, w
+	feed := func() {}
+	if _, file := stdio.Stdin.(*os.File); file || stdio.Stdin == nil {
+		cmd.Cmd.Stdin = stdio.Stdin
+	} else {
+		// Fed apart from the command, so that its exit is seen though the
+		// reader has more to give, or never ends.
+		pipe, err := cmd.Cmd.StdinPipe()
+		if err != nil {
+			return 0, err
+		}
+		feed = func() {
+			_, _ = io.Copy(pipe, stdio.Stdin)
+			_ = pipe.Close()
+		}
+	}
+	if err = cmd.Start(); err == nil {
+		go feed()
+		err = cmd.Wait()
+	}
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
 	}

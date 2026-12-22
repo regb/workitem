@@ -42,6 +42,14 @@ func Status(value v1.AgentStatus) string {
 	}
 	return strings.ToLower(strings.TrimPrefix(value.String(), "AGENT_STATUS_"))
 }
+
+// Connection names an agent's lost connection; empty while it is reached.
+func Connection(value v1.AgentConnection) string {
+	if value == 0 {
+		return ""
+	}
+	return strings.ToLower(strings.TrimPrefix(value.String(), "AGENT_CONNECTION_"))
+}
 func Worktree(value v1.WorktreeStatus) string {
 	if value == 0 {
 		return "unknown"

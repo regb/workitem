@@ -1,0 +1,16 @@
+# The machine of Dockerfile with coding agents on it, from wi's slot image:
+# scripts/build-slot-image --engine docker, then, in this directory,
+# docker build -t wi-sshtest-agents -f Dockerfile.agents .
+FROM wi-slot:latest
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-server \
+ && rm -rf /var/lib/apt/lists/* \
+ && /usr/sbin/groupadd --non-unique --gid "$(id -g wi)" box \
+ && /usr/sbin/useradd --non-unique --uid "$(id -u wi)" --gid box --home-dir /home/wi --shell /bin/sh box \
+ && /usr/sbin/usermod -p '*' box \
+ && mkdir -p /home/box && ln -s /home/wi/.ssh /home/box/.ssh \
+ && install -d -o wi -g wi -m 700 /home/wi/.ssh \
+ && for agent in claude codex pi; do [ ! -e /home/wi/.local/bin/$agent ] || ln -sf /home/wi/.local/bin/$agent /usr/local/bin/$agent; done
+COPY start.sh /start.sh
+EXPOSE 22
+ENTRYPOINT ["/bin/sh", "/start.sh"]

@@ -58,6 +58,9 @@ type mirrorFile struct {
 
 type mirrorHello struct {
 	Known map[string]mirrorFile `json:"known"`
+	// Continue asks only for what continues a known file, or for files the
+	// host does not know: never to replace one.
+	Continue bool `json:"continue,omitempty"`
 }
 
 type mirrorRequest struct {
@@ -122,7 +125,7 @@ func serveMirror(ctx context.Context, stream *slotchannel.Stream) {
 			}
 			flush = n
 		}
-		if err := sendChanges(dir, sent, stream); err != nil {
+		if err := sendChanges(dir, sent, hello.Continue, stream); err != nil {
 			return
 		}
 		if flush != 0 {
@@ -135,7 +138,7 @@ func serveMirror(ctx context.Context, stream *slotchannel.Stream) {
 
 // sendChanges sends what grew or changed under dir since sent, and records
 // it there.
-func sendChanges(dir string, sent map[string]mirrorFile, w io.Writer) error {
+func sendChanges(dir string, sent map[string]mirrorFile, continueOnly bool, w io.Writer) error {
 	names := []string{}
 	_ = filepath.WalkDir(dir, func(p string, entry fs.DirEntry, err error) error {
 		if err != nil || !entry.Type().IsRegular() {
@@ -148,14 +151,14 @@ func sendChanges(dir string, sent map[string]mirrorFile, w io.Writer) error {
 	})
 	sort.Strings(names)
 	for _, name := range names {
-		if err := sendFile(dir, name, sent, w); err != nil {
+		if err := sendFile(dir, name, sent, continueOnly, w); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func sendFile(dir, name string, sent map[string]mirrorFile, w io.Writer) error {
+func sendFile(dir, name string, sent map[string]mirrorFile, continueOnly bool, w io.Writer) error {
 	f, err := os.Open(filepath.Join(dir, filepath.FromSlash(name)))
 	if err != nil {
 		return nil
@@ -179,6 +182,9 @@ func sendFile(dir, name string, sent map[string]mirrorFile, w io.Writer) error {
 		}
 	}
 	if replace {
+		if seen && continueOnly {
+			return nil
+		}
 		offset = 0
 	}
 	first := true
@@ -237,6 +243,8 @@ type Mirror struct {
 	stream *slotchannel.Stream
 	root   *os.Root
 	budget *Budget
+	// continueOnly refuses to replace a file the host has.
+	continueOnly bool
 
 	mu      sync.Mutex
 	flushes map[uint64]chan error
@@ -248,6 +256,22 @@ type Mirror struct {
 // Mirror copies the slot's directory slotDir to hostDir on the host as it
 // grows, starting from what hostDir already holds, within budget.
 func (c *Client) Mirror(slotDir, hostDir string, budget *Budget) (*Mirror, error) {
+	return c.mirror(slotDir, hostDir, budget, false)
+}
+
+// Collect brings hostDir what the slot's slotDir has beyond it: what
+// continues the host's files, and files the host has not. It changes nothing
+// the host holds. An agent whose host died left it there.
+func (c *Client) Collect(ctx context.Context, slotDir, hostDir string) error {
+	m, err := c.mirror(slotDir, hostDir, NewBudget(MaxMirrorTotal), true)
+	if err != nil {
+		return err
+	}
+	defer m.Close()
+	return m.Flush(ctx)
+}
+
+func (c *Client) mirror(slotDir, hostDir string, budget *Budget, continueOnly bool) (*Mirror, error) {
 	if err := os.MkdirAll(hostDir, 0o700); err != nil {
 		return nil, err
 	}
@@ -270,8 +294,8 @@ func (c *Client) Mirror(slotDir, hostDir string, budget *Budget) (*Mirror, error
 		_ = root.Close()
 		return nil, err
 	}
-	m := &Mirror{stream: stream, root: root, budget: budget, flushes: map[uint64]chan error{}, done: make(chan struct{})}
-	if err := writeLine(stream, mirrorHello{Known: known}); err != nil {
+	m := &Mirror{stream: stream, root: root, budget: budget, continueOnly: continueOnly, flushes: map[uint64]chan error{}, done: make(chan struct{})}
+	if err := writeLine(stream, mirrorHello{Known: known, Continue: continueOnly}); err != nil {
 		m.Close()
 		return nil, err
 	}
@@ -426,6 +450,9 @@ func (m *Mirror) apply(record mirrorRecord, data []byte, written map[string]bool
 			return fmt.Errorf("mirror path %s is not a regular file on the host", record.Path)
 		}
 		held = info.Size()
+		if record.Replace && m.continueOnly {
+			return fmt.Errorf("mirror would replace %s, which the host has", record.Path)
+		}
 	}
 	flags := os.O_WRONLY | os.O_CREATE
 	if record.Replace {

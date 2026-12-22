@@ -158,6 +158,10 @@ message Agent {
   // oldest first, in the order they will be delivered. Each can still be
   // withdrawn.
   repeated QueuedMessage queued = 13;
+  // connection says when the running agent cannot be reached, and
+  // connection_lost_at since when.
+  AgentConnection connection = 14;
+  google.protobuf.Timestamp connection_lost_at = 15;
 }
 
 // QueuedMessage is a follow-up the daemon holds until the agent settles.

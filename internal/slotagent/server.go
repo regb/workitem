@@ -17,13 +17,29 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/regb/workitem/internal/slotchannel"
 )
 
-// Serve answers the host over session until it ends: it runs in the slot,
-// as `wi internal-slot-agent`, with the session on its stdio. Processes it
-// started are stopped when the session ends.
+// presence is what the slot agent knows of the host: whether it is there,
+// and whether it stayed away too long. The zero value is a host that is
+// always there.
+type presence struct {
+	// wait waits until the host is there.
+	wait func(context.Context) error
+	// orphaned is closed once the host stayed away too long, for reason.
+	orphaned <-chan struct{}
+	reason   string
+}
+
+// Serve answers the host over session until it ends. Processes it started
+// are stopped when the session ends.
 func Serve(ctx context.Context, session *slotchannel.Session) error {
+	return serve(ctx, session, &presence{})
+}
+
+func serve(ctx context.Context, session *slotchannel.Session, host *presence) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup
@@ -40,15 +56,15 @@ func Serve(ctx context.Context, session *slotchannel.Session) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			serveStream(ctx, session, stream)
+			serveStream(ctx, session, stream, host)
 		}()
 	}
 }
 
-func serveStream(ctx context.Context, session *slotchannel.Session, stream *slotchannel.Stream) {
+func serveStream(ctx context.Context, session *slotchannel.Session, stream *slotchannel.Stream, host *presence) {
 	switch stream.Kind {
 	case KindExec:
-		serveExec(ctx, stream)
+		serveExec(ctx, stream, host)
 	case KindDial:
 		conn, err := dial(ctx, stream.Target)
 		if err != nil {
@@ -57,7 +73,7 @@ func serveStream(ctx context.Context, session *slotchannel.Session, stream *slot
 		}
 		slotchannel.Join(stream, conn)
 	case KindListen:
-		serveListen(ctx, session, stream)
+		serveListen(ctx, session, stream, host)
 	case KindWrite:
 		_, _ = io.WriteString(stream, answerLine(writeFile(stream.Target, stream))+"\n")
 		_ = stream.CloseWrite()
@@ -67,6 +83,8 @@ func serveStream(ctx context.Context, session *slotchannel.Session, stream *slot
 		serveMirror(ctx, stream)
 	case KindKnown:
 		serveKnown(stream)
+	case KindEvents:
+		serveEvents(ctx, stream)
 	default:
 		_ = stream.Close()
 	}
@@ -97,7 +115,7 @@ func (w recordWriter) Write(p []byte) (int, error) {
 	return written, nil
 }
 
-func serveExec(ctx context.Context, stream *slotchannel.Stream) {
+func serveExec(ctx context.Context, stream *slotchannel.Stream, host *presence) {
 	reader := bufio.NewReaderSize(stream, 64<<10)
 	var request ExecRequest
 	fail := func(err error) {
@@ -129,6 +147,13 @@ func serveExec(ctx context.Context, stream *slotchannel.Stream) {
 	var mu sync.Mutex
 	cmd.Stdout = recordWriter{&mu, stream, recordStdout}
 	cmd.Stderr = recordWriter{&mu, stream, recordStderr}
+	flush := func() {}
+	if request.DropOutput {
+		output := newDroppingOutput()
+		stdout, stderr := cmd.Stdout, cmd.Stderr
+		cmd.Stdout, cmd.Stderr = output.writer(stdout), output.writer(stderr)
+		flush = output.close
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		fail(err)
@@ -142,13 +167,14 @@ func serveExec(ctx context.Context, stream *slotchannel.Stream) {
 	// its ID may name another process's group.
 	var stopMu sync.Mutex
 	reaped := false
-	stop := func() {
+	signal := func(signal syscall.Signal) {
 		stopMu.Lock()
 		defer stopMu.Unlock()
 		if !reaped {
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			_ = syscall.Kill(-cmd.Process.Pid, signal)
 		}
 	}
+	stop := func() { signal(syscall.SIGKILL) }
 	// stdin: the host closing its side closes the process's stdin; the host
 	// resetting the stream, or the session ending, stops the process.
 	go func() {
@@ -156,17 +182,32 @@ func serveExec(ctx context.Context, stream *slotchannel.Stream) {
 		_ = stdin.Close()
 	}()
 	exited := make(chan struct{})
-	defer close(exited)
+	orphaned := false
+	watched := make(chan struct{})
 	go func() {
+		defer close(watched)
 		select {
 		case <-ctx.Done():
-			stop()
 		case <-stream.Abandoned():
-			stop()
 		case <-exited:
+			return
+		case <-host.orphaned:
+			// Nobody waits: let it end by itself first.
+			orphaned = true
+			signal(syscall.SIGTERM)
+			select {
+			case <-ctx.Done():
+			case <-stream.Abandoned():
+			case <-exited:
+				return
+			case <-time.After(orphanGrace):
+			}
 		}
+		stop()
 	}()
 	waitErr := cmd.Wait()
+	close(exited)
+	<-watched
 	// Children may outlive the process in its group: stop them, then forget
 	// the group.
 	stop()
@@ -181,8 +222,32 @@ func serveExec(ctx context.Context, stream *slotchannel.Stream) {
 			code = exitErr.ExitCode()
 		}
 	}
+	if len(request.Finally) > 0 {
+		runFinally(request.Finally, env, request.Dir)
+	}
+	flush()
+	if orphaned {
+		_, _ = recordWriter{&mu, stream, recordStopped}.Write([]byte(host.reason))
+	}
 	exitRecord(stream, &mu, code)
 	_ = stream.CloseWrite()
+}
+
+// orphanGrace is how long a process nobody came back to has to end by
+// itself.
+const orphanGrace = 5 * time.Second
+
+// runFinally runs what an exec asked to run after its process.
+func runFinally(argv, env []string, dir string) {
+	path, err := lookPath(argv[0], env)
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, argv[1:]...)
+	cmd.Env, cmd.Dir = env, dir
+	_ = cmd.Run()
 }
 
 func exitRecord(w io.Writer, mu *sync.Mutex, code int) {
@@ -243,7 +308,11 @@ func lookPath(name string, env []string) (string, error) {
 	return "", exec.ErrNotFound
 }
 
-func serveListen(ctx context.Context, session *slotchannel.Session, stream *slotchannel.Stream) {
+// maxForwards bounds the connections of one listen carried at once, well
+// within the streams a session may hold: more wait to be accepted.
+const maxForwards = 96
+
+func serveListen(ctx context.Context, session *slotchannel.Session, stream *slotchannel.Stream, host *presence) {
 	path := stream.Target
 	listener, err := listenSocket(path)
 	answer := "ok"
@@ -269,12 +338,29 @@ func serveListen(ctx context.Context, session *slotchannel.Session, stream *slot
 	}()
 	defer os.Remove(path)
 	defer stream.Close()
+	places := make(chan struct{}, maxForwards)
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
 			return
 		}
+		select {
+		case places <- struct{}{}:
+		case <-ctx.Done():
+			_ = conn.Close()
+			return
+		}
 		go func() {
+			defer func() { <-places }()
+			// A connection made while the host is away waits for it. One
+			// given up meanwhile never reaches the host: what it asked for
+			// may have been asked again.
+			if host.wait != nil {
+				if host.wait(ctx) != nil || hungUp(conn) {
+					_ = conn.Close()
+					return
+				}
+			}
 			forward, err := session.Open(KindForward, path)
 			if err != nil {
 				_ = conn.Close()
@@ -283,6 +369,28 @@ func serveListen(ctx context.Context, session *slotchannel.Session, stream *slot
 			slotchannel.Join(forward, conn)
 		}()
 	}
+}
+
+// hungUp reports a connection whose other side closed it.
+func hungUp(conn net.Conn) bool {
+	socket, ok := conn.(syscall.Conn)
+	if !ok {
+		return false
+	}
+	raw, err := socket.SyscallConn()
+	if err != nil {
+		return true
+	}
+	closed := false
+	err = raw.Control(func(fd uintptr) {
+		// With POLLOUT, macOS too reports a peer gone in both directions, and
+		// not one that only wrote its last.
+		poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
+		if n, err := unix.Poll(poll, 0); err == nil && n > 0 {
+			closed = poll[0].Revents&(unix.POLLHUP|unix.POLLERR|unix.POLLNVAL) != 0
+		}
+	})
+	return closed || err != nil
 }
 
 func listenSocket(path string) (net.Listener, error) {

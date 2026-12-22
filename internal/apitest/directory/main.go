@@ -24,6 +24,9 @@ const ExecLog = "exec.log"
 // apitest.DirectoryHostileGit.
 const HostileGit = "hostile-git"
 
+// Unreachable matches apitest.DirectoryUnreachable.
+const Unreachable = "unreachable"
+
 type logged struct{ directory.Driver }
 
 func (d logged) Exec(ctx context.Context, raw, handle json.RawMessage, request slotprotocol.ExecRequest, stdio slotprotocol.Stdio) (int, error) {
@@ -33,6 +36,9 @@ func (d logged) Exec(ctx context.Context, raw, handle json.RawMessage, request s
 			fmt.Fprintln(file, strings.Join(request.Argv, " "))
 			file.Close()
 		}
+	}
+	if _, err := os.Stat(filepath.Join(config.Dir, Unreachable)); config.Dir != "" && err == nil {
+		return 0, fmt.Errorf("the slot is out of reach")
 	}
 	if len(request.Argv) > 0 && filepath.Base(request.Argv[0]) == "git" && request.Dir != "" {
 		for _, dir := range []string{request.Dir, filepath.Dir(request.Dir)} {

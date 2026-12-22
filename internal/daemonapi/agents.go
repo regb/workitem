@@ -50,6 +50,14 @@ func (s *Server) agent(ctx context.Context, itemID string) (*v1.Agent, *v1.Contr
 		out.Mode = modeValue(r.Mode)
 		out.StartedAt = stamp(r.StartedAt)
 		out.RunningSettings = r.Settings
+		if runtime.Online && r.Connection != "" {
+			// The record is newer than the observation may be.
+			out.Connection, out.ConnectionLostAt = agentConnection(r.Connection), optionalStamp(r.ConnectionLostAt)
+			out.Reason = r.Disconnected()
+		} else if !runtime.Online && r.State == model.AgentRuntimeStopped && r.Problem != "" {
+			// Its slot stopped it, or it was stopped out of reach.
+			out.Reason = r.Problem
+		}
 		c := r.Capabilities
 		channel := v1.ControlChannel_CONTROL_CHANNEL_NONE
 		switch c.ControlChannel() {

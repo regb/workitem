@@ -165,6 +165,10 @@ type inspectedWorktree struct {
 // maxWorktreeInspections bounds concurrent Git processes.
 const maxWorktreeInspections = 8
 
+// remoteInspectionTimeout bounds the inspection of a checkout on another
+// machine, which may be out of reach.
+const remoteInspectionTimeout = 20 * time.Second
+
 // Inspect probes tmux and processes, and with worktrees runs Git status for
 // every active checkout in parallel.
 func (o *ExternalObserver) Inspect(ctx context.Context, worktrees bool) (*Inspection, error) {
@@ -197,11 +201,23 @@ func (o *ExternalObserver) Inspect(ctx context.Context, worktrees bool) (*Inspec
 		if manifest.Checkout.Claim != nil && !configured {
 			continue
 		}
+		// A slot the running agent's host cannot reach is not asked: its last
+		// state stands, and the others do not wait for it.
+		var owner model.AgentRuntime
+		if found, err := o.database.ReadProjection(RuntimeOwnershipProjection, manifest.ID, &owner); err == nil && found && owner.Connection != "" && owner.StoppedAt == nil {
+			continue
+		}
 		wg.Add(1)
 		slots <- struct{}{}
 		go func(manifest model.Manifest) {
 			defer wg.Done()
 			defer func() { <-slots }()
+			ctx := ctx
+			if claim := manifest.Checkout.Claim; claim != nil && claim.Placement != nil && claim.Placement.Kind == "remote" {
+				bounded, cancel := context.WithTimeout(ctx, remoteInspectionTimeout)
+				defer cancel()
+				ctx = bounded
+			}
 			path, branch := o.checkoutKey(ctx, manifest)
 			worktree := o.observeWorktree(ctx, manifest)
 			mu.Lock()
@@ -280,12 +296,16 @@ type observedState struct {
 	status, reason, turn string
 	online               bool
 	worktree             ProjectedWorktree
+	connection           string
 }
 
 func observationShown(o AgentObservation) observedState {
 	shown := observedState{status: o.Status, reason: o.Reason, turn: o.TurnState, online: o.ProcessOnline}
 	if o.Worktree != nil {
 		shown.worktree = *o.Worktree
+	}
+	if o.Runtime != nil {
+		shown.connection = o.Runtime.Connection
 	}
 	return shown
 }

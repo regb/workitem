@@ -77,6 +77,7 @@ A **placement profile** says where an item's checkout and agent run. The built-i
 | --- | --- | --- |
 | `host` | A Wi-owned worktree sharing the repository store | none |
 | `seatbelt` (macOS), `bwrap` (Linux) | The item's own clone, inside a process sandbox on this machine | process |
+| `ssh` | The item's own clone, on another machine reached over SSH | none |
 | `docker`, `apple` (macOS) | The item's own clone, inside a container or a lightweight VM | container, vm |
 | A configured executable | Wherever the operator's driver puts it | none |
 

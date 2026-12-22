@@ -75,10 +75,36 @@ type AgentRuntime struct {
 	// Settings are the model and reasoning level the agent reports running
 	// with. They are an observation; the item's settings remain the intent.
 	Settings map[string]string `json:"settings,omitempty"`
-	// Problem is why a runtime in the problem state ended: the runtime
-	// host's error, one line and bounded. Its terminal, where the host
+	// Problem is why a runtime in the problem state ended, or why its slot
+	// stopped it: the runtime host's error, one line and bounded. Its terminal, where the host
 	// printed it, may be gone.
 	Problem string `json:"problem,omitempty"`
+	// Connection is ConnectionReconnecting or ConnectionUnreachable while
+	// the runtime host cannot reach the agent in its slot, since
+	// ConnectionLostAt; empty while it does. The agent works on meanwhile.
+	Connection       string     `json:"connection,omitempty"`
+	ConnectionLostAt *time.Time `json:"connection_lost_at,omitempty"`
+}
+
+// States of a runtime's lost connection to its slot.
+const (
+	ConnectionReconnecting = "reconnecting"
+	ConnectionUnreachable  = "unreachable"
+)
+
+// Disconnected explains that the agent cannot be reached, or is empty.
+func (r *AgentRuntime) Disconnected() string {
+	if r == nil || r.Connection == "" {
+		return ""
+	}
+	since := ""
+	if r.ConnectionLostAt != nil {
+		since = " since " + r.ConnectionLostAt.UTC().Format("2006-01-02 15:04:05 MST")
+	}
+	if r.Connection == ConnectionUnreachable {
+		return "its slot is unreachable" + since + "; still trying to reconnect"
+	}
+	return "reconnecting to its slot" + since
 }
 
 // MaxRuntimeProblem bounds AgentRuntime.Problem in bytes.

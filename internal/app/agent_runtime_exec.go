@@ -335,8 +335,9 @@ func (a *App) execInPrivateTmux(ctx context.Context, slot workspacecore.Slot, sp
 
 // privateTmux is the command of a TUI agent's private tmux on socket,
 // whose one session runs argv in a pane the user's terminal shows: the
-// tmux prefix that reaches its server, and the command that starts it.
-func privateTmux(socket string, argv []string) ([]string, []string) {
+// tmux prefix that reaches its server, and the command that starts it, with
+// the options session of its new-session.
+func privateTmux(socket string, argv []string, session ...string) ([]string, []string) {
 	tmux := []string{"tmux", "-S", socket, "-f", "/dev/null"}
 	command := append(append([]string(nil), tmux...),
 		"start-server", ";",
@@ -350,6 +351,7 @@ func privateTmux(socket string, argv []string) ([]string, []string) {
 		"set-option", "-g", "set-clipboard", "external", ";",
 		"set-option", "-g", "allow-passthrough", "off", ";",
 		"set-option", "-g", "set-titles", "off", ";",
-		"new-session", "-s", "agent", "--")
+		"new-session", "-s", "agent")
+	command = append(append(command, session...), "--")
 	return tmux, append(command, argv...)
 }

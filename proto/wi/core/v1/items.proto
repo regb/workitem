@@ -331,6 +331,9 @@ message ItemObservation {
   // review is where review of the item stands; absent while no revision
   // has a standing verdict.
   ReviewStanding review = 19;
+  // agent_connection says when the running agent cannot be reached; see
+  // Agent.connection.
+  AgentConnection agent_connection = 20;
 }
 
 // ReviewStanding is the latest reviewed revision of an item and each

@@ -47,6 +47,10 @@ const (
 	// KindKnown answers one line describing the files under the directory
 	// Target, as a mirror's hello does; see copyin.go.
 	KindKnown = "known"
+	// KindEvents listens on the Unix socket Target in the slot for an agent
+	// driver's events, takes each at once, and sends it to the host in
+	// order; see events.go.
+	KindEvents = "events"
 )
 
 // ExecRequest is a process to run in the slot.
@@ -57,7 +61,23 @@ type ExecRequest struct {
 	// PathPrepend are directories put first on the resulting PATH.
 	PathPrepend []string `json:"path_prepend,omitempty"`
 	Dir         string   `json:"dir,omitempty"`
+	// DropOutput never makes the process wait for the host to take its
+	// output: what does not fit in a buffer is dropped, and said to be. An
+	// agent keeps working while the host is away.
+	DropOutput bool `json:"drop_output,omitempty"`
+	// Finally runs after the process ended, whatever ended it: it stops
+	// what the process left outside its group.
+	Finally []string `json:"finally,omitempty"`
 }
+
+// StoppedError reports a process the slot itself stopped, and why: the host
+// did not come back to it.
+type StoppedError struct{ Reason string }
+
+func (e *StoppedError) Error() string { return e.Reason }
+
+// AgentStopped tells an agent the slot stopped from one that failed.
+func (e *StoppedError) AgentStopped() bool { return true }
 
 // Output records on an exec stream, from the slot: a type byte, a 4-byte
 // big-endian length, and the payload.
@@ -67,6 +87,9 @@ const (
 	// recordExit carries the exit status as a 4-byte big-endian int32; -1
 	// when the process ended without one (a signal).
 	recordExit byte = 3
+	// recordStopped precedes the exit of a process the slot stopped by
+	// itself, and carries why.
+	recordStopped byte = 4
 )
 
 const (
@@ -102,7 +125,7 @@ func readRecord(r io.Reader) (byte, []byte, error) {
 	}
 	kind, size := header[0], binary.BigEndian.Uint32(header[1:])
 	switch kind {
-	case recordStdout, recordStderr:
+	case recordStdout, recordStderr, recordStopped:
 		if size > maxRecord {
 			return 0, nil, fmt.Errorf("slot agent output record of %d bytes is too large", size)
 		}

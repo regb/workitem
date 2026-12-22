@@ -143,6 +143,11 @@ var foreign struct {
 // where ./internal/apitest/directory records the argv of every exec.
 const DirectoryExecLog = "exec.log"
 
+// DirectoryUnreachable, a file in a directory profile's configured
+// directory, makes every exec of its slots fail while it exists, as those of
+// a machine the network lost.
+const DirectoryUnreachable = "unreachable"
+
 // DirectoryRelayed, the directory test driver's first argument, makes it
 // describe slots that cannot share the host's sockets or paths, as a
 // container's cannot: wi reaches their agents through a slot agent.

@@ -124,6 +124,12 @@ func (s *Service) Execute(ctx context.Context, itemID, sessionID, runtimeID stri
 		if runErr != nil {
 			runtime.State = model.AgentRuntimeProblem
 			runtime.Problem = model.RuntimeProblem(runErr)
+			// A slot that stopped its agent, its host out of reach for too
+			// long, did as it was told: the agent is stopped, and says why.
+			var stopped interface{ AgentStopped() bool }
+			if errors.As(runErr, &stopped) && stopped.AgentStopped() {
+				runtime.State = model.AgentRuntimeStopped
+			}
 		}
 		_ = s.store.SaveAgentRuntime(context.Background(), m.ID, *runtime)
 	}()

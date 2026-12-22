@@ -137,9 +137,15 @@ func supportsControl(capabilities model.RuntimeCapabilities, commandType string)
 	}
 }
 
+// ErrUnreachable reports a command for an agent whose slot is out of reach.
+var ErrUnreachable = errors.New("the agent cannot be reached now")
+
 func (s *Service) SubmitControl(ctx context.Context, itemID string, runtime model.AgentRuntime, command agent.ControlCommand) error {
 	if err := command.ValidateContent(); err != nil {
 		return err
+	}
+	if reason := runtime.Disconnected(); reason != "" {
+		return fmt.Errorf("%w: %s", ErrUnreachable, reason)
 	}
 	command.ProtocolVersion = agent.RuntimeProtocolVersion
 	command.RuntimeID = runtime.ID

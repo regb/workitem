@@ -36,6 +36,23 @@ It skips when Claude (2.1.299 or later), Git or a supported login is missing; on
 - The mode-switching case goes TUI, headless, TUI on one conversation and checks recall across each change.
 - Each test uses a synthetic repository in private roots under `/tmp/wcn-*`, with onboarding and trust preconfigured; it never answers a live dialog. For a subscription login it copies only the credential file, mode 0600, and removes it afterwards. Transcripts and logs stay in the printed evidence directory: do not publish them.
 
+**Slot drivers.** Tests of the drivers that need an engine run only when `SLOTDRIVER_LIVE` names them, comma-separated (`docker`, `apple`, `ssh`), and skip without Docker:
+
+```sh
+SLOTDRIVER_LIVE=ssh go test ./internal/slotdrivers/ssh/... -count=1
+SLOTDRIVER_LIVE=docker SLOTDRIVER_LIVE_IMAGE=wi-slot go test ./internal/slotdrivers/container -count=1
+SLOTDRIVER_LIVE=ssh,docker go test ./cmd/wi -run 'TestCLISSH|TestCLIDocker' -count=1 -v
+```
+
+`internal/slotdrivers/ssh/sshtest` stands in for a remote machine: a container running `sshd`, named `wi-sshtest-*` and removed when its test ends, behind a TCP bridge the test can cut (`Kill`), silence (`Outage`) and restore. The end-to-end tests of `cmd/wi/e2e_ssh_test.go` do so during an agent's turn and check that it arrives whole, once. The default suite covers the same losses without Docker, over the `directory` driver: `internal/daemonapi/api_relayed_link_test.go`.
+
+`TestCLISSHRealClaude` runs a real Claude agent there, and spends tokens. It needs an image with Claude, made from `scripts/slot-image` by `Dockerfile.agents` in `sshtest`, and a token:
+
+```sh
+SLOTDRIVER_LIVE=ssh SLOTDRIVER_LIVE_SSH_IMAGE=wi-sshtest-agents CLAUDE_CODE_OAUTH_TOKEN=... \
+  go test ./cmd/wi -run TestCLISSHRealClaude -count=1 -v
+```
+
 **List latency.** Measurement tests sample `ListItems` with 780 records under sustained writes; they are skipped without their flag:
 
 ```sh

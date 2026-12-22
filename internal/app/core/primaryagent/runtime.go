@@ -90,6 +90,11 @@ func (s *Service) Stop(ctx context.Context, opts contract.ResolveOptions, force 
 	// driver cannot deliver or confirm, or one already awaiting confirmation,
 	// is reported and the shutdown goes on; a shutdown the driver refuses
 	// ends the verified process group.
+	if force && runtime.Connection != "" {
+		// Nothing reaches the agent: end what runs of it here. In the slot it
+		// stops at its orphan timeout, or when the slot is used again.
+		return s.forceTerminate(ctx, m.ID, runtime, result, ownership, "the agent's slot is out of reach: it stops there once its orphan timeout passes, or when the item's agent starts again or its slot is released", ErrUnreachable)
+	}
 	if force && runtime.Capabilities.Cancel {
 		abort := agent.ControlCommand{ID: fmt.Sprintf("abort-%d", now.UnixNano()), Type: agent.CommandAbort, Actor: "operator", CreatedAt: now}
 		if err := s.SubmitControl(ctx, m.ID, *runtime, abort); err != nil {
@@ -154,7 +159,9 @@ func (s *Service) forceTerminate(ctx context.Context, itemID string, runtime *mo
 		return result, cause
 	}
 	warning := reason + "; terminated verified agent runtime process group"
-	if reason != "control socket unavailable" {
+	if errors.Is(cause, ErrUnreachable) {
+		warning = reason
+	} else if reason != "control socket unavailable" {
 		warning = reason + " (" + cause.Error() + "); terminated verified agent runtime process group"
 	}
 	return s.terminateRuntimeGroup(ctx, itemID, runtime, result, warning)

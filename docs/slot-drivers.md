@@ -12,6 +12,7 @@ the store on the daemon's host. A slot's driver is one of:
 | `host` | `host` | `none` | `worktree` | Built in; takes no settings. |
 | `seatbelt` (macOS), `bwrap` (Linux) | `sandbox` | `process` | `clone` | Built in; see [Process sandboxes](#process-sandboxes). |
 | `docker`, `apple` (macOS) | `container`, `vm` | `container`, `vm` | `clone` | Built in; see [Containers and VMs](#containers-and-vms). |
+| `ssh` | `remote` | `none` | `clone` | Built in; see [Remote machines](#remote-machines). |
 | configured executable | `host` | `none` | `worktree` or `clone` | Trusted operator code speaking the [protocol](#protocol). |
 
 Configured drivers are registered in the installation configuration:
@@ -637,7 +638,7 @@ relayed (`transport` on the claim's placement; drivers without the `sockets`
 capability, which requires checkout mode `clone`). wi uploads its own Linux
 build into the slot (`/wi/bin/DIGEST/wi`, the `wi-linux-ARCH` built next to
 the daemon by `scripts/install-local`), once per content and claim, and runs
-`wi internal-slot-agent` over one long-lived exec. That exec carries a
+`wi internal-slot-agent` there. The slot agent carries a
 multiplexed channel (`internal/slotchannel`): processes, writes into the
 slot, connections to sockets in the slot, and connections from the slot to
 the host sockets wi chooses. The slot's platform names that build: only
@@ -666,6 +667,48 @@ is what people read afterwards; as on the host, it is the agent's own record.
 A runtime's files in the slot (credential, sockets, log, tmux socket) are
 removed when it ends.
 
+### Lost connections
+
+The slot agent is a process of its own session in the slot, not a child of
+the exec that started it. The host reaches it through a second small
+process, `wi internal-slot-agent attach`, which an exec of the slot's driver
+runs and which only carries bytes. When that exec dies, or the network
+under it, the host runs another; the agent works on meanwhile.
+
+- Everything between the two sides crosses a resumable link
+  (`internal/slotlink`): each side keeps what the other has not
+  acknowledged, and sends it again on the next connection. So driver events,
+  API calls of the agent's `wi`, and conversation appends arrive once and in
+  order, however often the connection is lost.
+- While the host is away, the slot agent answers the driver's events itself
+  and keeps them (at most 10,000; those a later one makes obsolete go
+  first). A `wi` command of the agent waits. Output nobody takes is dropped
+  beyond a buffer rather than blocking the agent.
+- Each side sends a ping every 5 seconds; 20 seconds without a byte is a
+  lost connection, so a network that swallows packets is noticed like one
+  that resets them. The host tries again after 250 ms, then less often, up
+  to every 15 seconds, for as long as the runtime lives.
+- `wi agent status`, and `connection` and `connection_lost_at` of the API's
+  `Agent`, say `reconnecting`, and `unreachable` after 30 seconds. The
+  agent's status stays the last one known, and it is `online`: nothing
+  crashed. Messages and other commands to it are refused until then.
+  Its checkout is not inspected either; the last observation stands.
+- `wi agent runtime stop --force` does not wait for a slot out of reach. The
+  agent there stops at its orphan timeout, when the item's agent is started
+  again, or when the slot is released.
+- The slot agent stops its agent when no host has come back for the
+  profile's **orphan timeout** (`--orphan-timeout`, 24 hours unless set;
+  between a second and 30 days), and removes the credential it held. The
+  host learns so when it reaches the slot again, and reports the agent
+  stopped, with the reason. A claim keeps the timeout its profile had when
+  it was made. A command (`wi run`) is given at most 10 minutes.
+- A slot agent that is gone when the host comes back (the machine restarted,
+  the container was stopped) ends the runtime with a problem; the
+  conversation written until then is collected from the slot, at once or by
+  the item's next runtime.
+- A TUI agent's private tmux is started by the slot agent, and lives on
+  too; the terminal attaches to it again.
+
 ### Limits
 
 - The default network of either engine reaches the internet, the host's own
@@ -679,6 +722,59 @@ removed when it ends.
 - Anything the agent runs can read what the agent can, its login included.
 - Repository files, often secrets such as `.env`, are copied into every slot
   of the repository.
+
+## Remote machines
+
+`ssh` places a slot on a machine reached with the host's OpenSSH client. It
+describes kind `remote` and isolation `none`: the machine is another one than
+the daemon's, but nothing separates the slots of one account on it. It takes
+checkout mode `clone`, and its slots are relayed like a container's, so they
+survive a [lost connection](#lost-connections). See the
+[guide](src/content/docs/guides/ssh.md) for setting one up.
+
+```
+wi placement profile add build-box --driver ssh --checkout-mode clone \
+  --set host=build.example.com user=me identity_file=/Users/me/.ssh/wi_box
+wi placement doctor build-box
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `host` | Host name, address, or alias of the OpenSSH configuration. Required. |
+| `port`, `user` | As for `ssh`; the OpenSSH configuration's otherwise. |
+| `identity_file` | The private key, an absolute path on the daemon's host. |
+| `known_hosts` | The file that pins the machine's host key. |
+| `ssh_config` | Another OpenSSH configuration than the daemon user's; `/dev/null` for none. |
+| `root` | Directory on the machine for slots, `~/.wi-slots` unless set. Short: a slot's sockets are under it, and socket addresses are limited to about 100 bytes. |
+| `options` | More OpenSSH options, from a list the driver allows. |
+| `ssh` | The OpenSSH client, on the daemon's PATH unless set. |
+
+The client never prompts: the key must need no passphrase or be in the
+daemon's agent, and the host key must be known. The machine needs a POSIX
+shell, Git, `/proc` (Linux; tested against Alpine and Debian), tmux for TUI
+agents, and the agents themselves. It needs no wi: wi uploads its own build
+for the machine's platform. A login shell that prints something for
+non-interactive sessions is refused with what it printed.
+
+A slot is a directory `ROOT/SLOT` holding what the driver records and `w/`,
+the slot's root. Stopping a slot stops every process that carries its
+marker in the environment; destroying it removes the directory. Slots are
+reused by the rules of [Slot reuse](#slot-reuse). Commands and their
+environment cross on the client's standard input, never on a command line,
+where other users of the machine would see them. Execs share master
+connections, eight sessions each, so that a server's `MaxSessions` and
+`MaxStartups` are not reached.
+
+Limits:
+
+- There is no isolation: an agent can read what its account on the machine
+  can, other slots included. Use an account for wi alone.
+- Where systemd-logind has `KillUserProcesses=yes`, it kills the slot agent
+  when the last connection closes: `loginctl enable-linger USER`.
+- wi sets the slot's Git identity to the daemon user's only when the
+  account has none.
+- An agent on PATH for your login shell may not be for wi's commands: set
+  PATH with `wi env set --place PROFILE PATH=...`.
 
 ## Slot terminals
 

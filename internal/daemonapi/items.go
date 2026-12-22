@@ -236,6 +236,17 @@ func (s *Server) observation(ctx context.Context, m model.Manifest) *v1.ItemObse
 // delegations of delegations.
 const maxDelegationDepth = 8
 
+// agentConnection is a runtime's lost connection as the API names it.
+func agentConnection(connection string) v1.AgentConnection {
+	switch connection {
+	case model.ConnectionReconnecting:
+		return v1.AgentConnection_AGENT_CONNECTION_RECONNECTING
+	case model.ConnectionUnreachable:
+		return v1.AgentConnection_AGENT_CONNECTION_UNREACHABLE
+	}
+	return v1.AgentConnection_AGENT_CONNECTION_UNSPECIFIED
+}
+
 func (s *Server) observationAt(ctx context.Context, m model.Manifest, depth int) *v1.ItemObservation {
 	out := &v1.ItemObservation{WorktreeStatus: v1.WorktreeStatus_WORKTREE_STATUS_ABSENT, Capturing: s.App.ReviewCaptures.Capturing(m.ID)}
 	online := false
@@ -253,6 +264,12 @@ func (s *Server) observationAt(ctx context.Context, m model.Manifest, depth int)
 		if v.Runtime != nil {
 			out.Asking = v.Runtime.Readiness == "waiting_input"
 			askedAt = v.Runtime.ReadinessObservedAt
+			if reason := v.Runtime.Disconnected(); reason != "" && online {
+				out.AgentConnection = agentConnection(v.Runtime.Connection)
+				out.AgentReason = reason
+			} else if !online && v.Runtime.State == model.AgentRuntimeStopped && v.Runtime.Problem != "" {
+				out.AgentReason = v.Runtime.Problem
+			}
 		}
 		if w := v.Worktree; w != nil {
 			out.WorktreeStatus = worktreeStatus(w.Status)

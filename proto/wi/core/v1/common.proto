@@ -62,6 +62,19 @@ enum AgentStatus {
   AGENT_STATUS_PROBLEM = 3;
 }
 
+// AgentConnection is whether the daemon's host reaches a running agent that
+// is on a machine or in a container of its own. While it does not, the
+// agent works on, its status is the last one known, and what it said since
+// arrives when the connection is back.
+enum AgentConnection {
+  // UNSPECIFIED: the agent is reached, or does not run.
+  AGENT_CONNECTION_UNSPECIFIED = 0;
+  // RECONNECTING: the connection was lost a moment ago.
+  AGENT_CONNECTION_RECONNECTING = 1;
+  // UNREACHABLE: it has been down for a while; reconnecting goes on.
+  AGENT_CONNECTION_UNREACHABLE = 2;
+}
+
 // WorktreeStatus is the observed state of an item's checkout.
 enum WorktreeStatus {
   WORKTREE_STATUS_UNSPECIFIED = 0;

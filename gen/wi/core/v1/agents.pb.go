@@ -527,9 +527,13 @@ type Agent struct {
 	// queued are the follow-ups waiting for the end of the agent's turn,
 	// oldest first, in the order they will be delivered. Each can still be
 	// withdrawn.
-	Queued        []*QueuedMessage `protobuf:"bytes,13,rep,name=queued,proto3" json:"queued,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Queued []*QueuedMessage `protobuf:"bytes,13,rep,name=queued,proto3" json:"queued,omitempty"`
+	// connection says when the running agent cannot be reached, and
+	// connection_lost_at since when.
+	Connection       AgentConnection        `protobuf:"varint,14,opt,name=connection,proto3,enum=wi.core.v1.AgentConnection" json:"connection,omitempty"`
+	ConnectionLostAt *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=connection_lost_at,json=connectionLostAt,proto3" json:"connection_lost_at,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Agent) Reset() {
@@ -649,6 +653,20 @@ func (x *Agent) GetStartedAt() *timestamppb.Timestamp {
 func (x *Agent) GetQueued() []*QueuedMessage {
 	if x != nil {
 		return x.Queued
+	}
+	return nil
+}
+
+func (x *Agent) GetConnection() AgentConnection {
+	if x != nil {
+		return x.Connection
+	}
+	return AgentConnection_AGENT_CONNECTION_UNSPECIFIED
+}
+
+func (x *Agent) GetConnectionLostAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ConnectionLostAt
 	}
 	return nil
 }
@@ -4877,7 +4895,7 @@ const file_wi_core_v1_agents_proto_rawDesc = "" +
 	"tmuxSocket\x12\x18\n" +
 	"\asession\x18\x02 \x01(\tR\asession\x12\x16\n" +
 	"\x06window\x18\x03 \x01(\tR\x06window\x12)\n" +
-	"\x10attached_clients\x18\x04 \x01(\rR\x0fattachedClients\"\x82\x05\n" +
+	"\x10attached_clients\x18\x04 \x01(\rR\x0fattachedClients\"\x89\x06\n" +
 	"\x05Agent\x12#\n" +
 	"\ragent_profile\x18\x01 \x01(\tR\fagentProfile\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x16\n" +
@@ -4895,7 +4913,11 @@ const file_wi_core_v1_agents_proto_rawDesc = "" +
 	"generation\x129\n" +
 	"\n" +
 	"started_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x121\n" +
-	"\x06queued\x18\r \x03(\v2\x19.wi.core.v1.QueuedMessageR\x06queued\x1aB\n" +
+	"\x06queued\x18\r \x03(\v2\x19.wi.core.v1.QueuedMessageR\x06queued\x12;\n" +
+	"\n" +
+	"connection\x18\x0e \x01(\x0e2\x1b.wi.core.v1.AgentConnectionR\n" +
+	"connection\x12H\n" +
+	"\x12connection_lost_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\x10connectionLostAt\x1aB\n" +
 	"\x14RunningSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb8\x01\n" +
@@ -5374,11 +5396,12 @@ var file_wi_core_v1_agents_proto_goTypes = []any{
 	(AgentMode)(0),                      // 79: wi.core.v1.AgentMode
 	(AgentStatus)(0),                    // 80: wi.core.v1.AgentStatus
 	(*timestamppb.Timestamp)(nil),       // 81: google.protobuf.Timestamp
-	(*Job)(nil),                         // 82: wi.core.v1.Job
-	(*Image)(nil),                       // 83: wi.core.v1.Image
-	(*PromptTemplateUse)(nil),           // 84: wi.core.v1.PromptTemplateUse
-	(*PromptRenderRecord)(nil),          // 85: wi.core.v1.PromptRenderRecord
-	(*Item)(nil),                        // 86: wi.core.v1.Item
+	(AgentConnection)(0),                // 82: wi.core.v1.AgentConnection
+	(*Job)(nil),                         // 83: wi.core.v1.Job
+	(*Image)(nil),                       // 84: wi.core.v1.Image
+	(*PromptTemplateUse)(nil),           // 85: wi.core.v1.PromptTemplateUse
+	(*PromptRenderRecord)(nil),          // 86: wi.core.v1.PromptRenderRecord
+	(*Item)(nil),                        // 87: wi.core.v1.Item
 }
 var file_wi_core_v1_agents_proto_depIdxs = []int32{
 	0,  // 0: wi.core.v1.AgentCapabilities.control:type_name -> wi.core.v1.ControlChannel
@@ -5389,116 +5412,118 @@ var file_wi_core_v1_agents_proto_depIdxs = []int32{
 	71, // 5: wi.core.v1.Agent.running_settings:type_name -> wi.core.v1.Agent.RunningSettingsEntry
 	81, // 6: wi.core.v1.Agent.started_at:type_name -> google.protobuf.Timestamp
 	8,  // 7: wi.core.v1.Agent.queued:type_name -> wi.core.v1.QueuedMessage
-	81, // 8: wi.core.v1.QueuedMessage.queued_at:type_name -> google.protobuf.Timestamp
-	7,  // 9: wi.core.v1.GetAgentResponse.agent:type_name -> wi.core.v1.Agent
-	62, // 10: wi.core.v1.GetAgentResponse.control:type_name -> wi.core.v1.ControlStatus
-	79, // 11: wi.core.v1.StartAgentRequest.mode:type_name -> wi.core.v1.AgentMode
-	7,  // 12: wi.core.v1.StartAgentResponse.agent:type_name -> wi.core.v1.Agent
-	82, // 13: wi.core.v1.StartAgentResponse.job:type_name -> wi.core.v1.Job
-	7,  // 14: wi.core.v1.RestartAgentResponse.agent:type_name -> wi.core.v1.Agent
-	82, // 15: wi.core.v1.RestartAgentResponse.job:type_name -> wi.core.v1.Job
-	83, // 16: wi.core.v1.SendMessageRequest.images:type_name -> wi.core.v1.Image
-	1,  // 17: wi.core.v1.SendMessageRequest.delivery:type_name -> wi.core.v1.Delivery
-	79, // 18: wi.core.v1.SendMessageRequest.start_mode:type_name -> wi.core.v1.AgentMode
-	84, // 19: wi.core.v1.SendMessageRequest.prompt_template:type_name -> wi.core.v1.PromptTemplateUse
-	82, // 20: wi.core.v1.SendMessageResponse.job:type_name -> wi.core.v1.Job
-	85, // 21: wi.core.v1.SendMessageResponse.render_record:type_name -> wi.core.v1.PromptRenderRecord
-	72, // 22: wi.core.v1.AnswerQuestionRequest.answers:type_name -> wi.core.v1.AnswerQuestionRequest.AnswersEntry
-	25, // 23: wi.core.v1.ModelCatalog.models:type_name -> wi.core.v1.ModelOption
-	73, // 24: wi.core.v1.GetAgentSettingsResponse.values:type_name -> wi.core.v1.GetAgentSettingsResponse.ValuesEntry
-	74, // 25: wi.core.v1.GetAgentSettingsResponse.overrides:type_name -> wi.core.v1.GetAgentSettingsResponse.OverridesEntry
-	75, // 26: wi.core.v1.GetAgentSettingsResponse.running:type_name -> wi.core.v1.GetAgentSettingsResponse.RunningEntry
-	26, // 27: wi.core.v1.GetAgentSettingsResponse.catalog:type_name -> wi.core.v1.ModelCatalog
-	76, // 28: wi.core.v1.UpdateAgentSettingsRequest.settings:type_name -> wi.core.v1.UpdateAgentSettingsRequest.SettingsEntry
-	77, // 29: wi.core.v1.UpdateAgentSettingsResponse.overrides:type_name -> wi.core.v1.UpdateAgentSettingsResponse.OverridesEntry
-	78, // 30: wi.core.v1.SetAgentProfileRequest.settings:type_name -> wi.core.v1.SetAgentProfileRequest.SettingsEntry
-	86, // 31: wi.core.v1.SetAgentProfileResponse.item:type_name -> wi.core.v1.Item
-	2,  // 32: wi.core.v1.ToolCall.status:type_name -> wi.core.v1.ToolCallStatus
-	83, // 33: wi.core.v1.ToolCall.images:type_name -> wi.core.v1.Image
-	35, // 34: wi.core.v1.ToolCall.subagent:type_name -> wi.core.v1.SubagentRef
-	37, // 35: wi.core.v1.Part.thought:type_name -> wi.core.v1.Thought
-	36, // 36: wi.core.v1.Part.tool:type_name -> wi.core.v1.ToolCall
-	83, // 37: wi.core.v1.Part.image:type_name -> wi.core.v1.Image
-	3,  // 38: wi.core.v1.ConversationMessage.role:type_name -> wi.core.v1.MessageRole
-	81, // 39: wi.core.v1.ConversationMessage.time:type_name -> google.protobuf.Timestamp
-	38, // 40: wi.core.v1.ConversationMessage.parts:type_name -> wi.core.v1.Part
-	39, // 41: wi.core.v1.ConversationMessage.summary:type_name -> wi.core.v1.Summary
-	35, // 42: wi.core.v1.ConversationMessage.subagent:type_name -> wi.core.v1.SubagentRef
-	40, // 43: wi.core.v1.GetHistoryResponse.messages:type_name -> wi.core.v1.ConversationMessage
-	40, // 44: wi.core.v1.GetSubagentHistoryResponse.messages:type_name -> wi.core.v1.ConversationMessage
-	38, // 45: wi.core.v1.LiveContent.parts:type_name -> wi.core.v1.Part
-	46, // 46: wi.core.v1.LiveContent.prompts:type_name -> wi.core.v1.PromptLink
-	36, // 47: wi.core.v1.LiveContent.question:type_name -> wi.core.v1.ToolCall
-	4,  // 48: wi.core.v1.ToolCallUpdate.phase:type_name -> wi.core.v1.ToolCallPhase
-	36, // 49: wi.core.v1.ToolCallUpdate.tool:type_name -> wi.core.v1.ToolCall
-	46, // 50: wi.core.v1.PromptSaved.link:type_name -> wi.core.v1.PromptLink
-	36, // 51: wi.core.v1.QuestionChanged.question:type_name -> wi.core.v1.ToolCall
-	45, // 52: wi.core.v1.WatchLiveContentResponse.snapshot:type_name -> wi.core.v1.LiveContent
-	48, // 53: wi.core.v1.WatchLiveContentResponse.message_started:type_name -> wi.core.v1.MessageStarted
-	49, // 54: wi.core.v1.WatchLiveContentResponse.message_delta:type_name -> wi.core.v1.MessageDelta
-	50, // 55: wi.core.v1.WatchLiveContentResponse.message_replaced:type_name -> wi.core.v1.MessageReplaced
-	51, // 56: wi.core.v1.WatchLiveContentResponse.message_completed:type_name -> wi.core.v1.MessageCompleted
-	52, // 57: wi.core.v1.WatchLiveContentResponse.message_saved:type_name -> wi.core.v1.MessageSaved
-	53, // 58: wi.core.v1.WatchLiveContentResponse.thought_delta:type_name -> wi.core.v1.ThoughtDelta
-	54, // 59: wi.core.v1.WatchLiveContentResponse.tool:type_name -> wi.core.v1.ToolCallUpdate
-	55, // 60: wi.core.v1.WatchLiveContentResponse.prompt_saved:type_name -> wi.core.v1.PromptSaved
-	56, // 61: wi.core.v1.WatchLiveContentResponse.activity:type_name -> wi.core.v1.ActivityChanged
-	57, // 62: wi.core.v1.WatchLiveContentResponse.turn_settled:type_name -> wi.core.v1.TurnSettled
-	58, // 63: wi.core.v1.WatchLiveContentResponse.question:type_name -> wi.core.v1.QuestionChanged
-	81, // 64: wi.core.v1.ControlLease.acquired_at:type_name -> google.protobuf.Timestamp
-	81, // 65: wi.core.v1.ControlLease.expires_at:type_name -> google.protobuf.Timestamp
-	60, // 66: wi.core.v1.ControlPlan.displaces:type_name -> wi.core.v1.ControlLease
-	79, // 67: wi.core.v1.ControlPlan.restarts_in:type_name -> wi.core.v1.AgentMode
-	79, // 68: wi.core.v1.ControlPlan.starts_in:type_name -> wi.core.v1.AgentMode
-	60, // 69: wi.core.v1.ControlStatus.lease:type_name -> wi.core.v1.ControlLease
-	61, // 70: wi.core.v1.ControlStatus.plan:type_name -> wi.core.v1.ControlPlan
-	62, // 71: wi.core.v1.GetControlResponse.control:type_name -> wi.core.v1.ControlStatus
-	62, // 72: wi.core.v1.AcquireControlResponse.control:type_name -> wi.core.v1.ControlStatus
-	82, // 73: wi.core.v1.AcquireControlResponse.job:type_name -> wi.core.v1.Job
-	60, // 74: wi.core.v1.RenewControlResponse.lease:type_name -> wi.core.v1.ControlLease
-	9,  // 75: wi.core.v1.AgentService.GetAgent:input_type -> wi.core.v1.GetAgentRequest
-	11, // 76: wi.core.v1.AgentService.StartAgent:input_type -> wi.core.v1.StartAgentRequest
-	13, // 77: wi.core.v1.AgentService.StopAgent:input_type -> wi.core.v1.StopAgentRequest
-	15, // 78: wi.core.v1.AgentService.RestartAgent:input_type -> wi.core.v1.RestartAgentRequest
-	17, // 79: wi.core.v1.AgentService.SendMessage:input_type -> wi.core.v1.SendMessageRequest
-	19, // 80: wi.core.v1.AgentService.WithdrawMessage:input_type -> wi.core.v1.WithdrawMessageRequest
-	21, // 81: wi.core.v1.AgentService.AbortTurn:input_type -> wi.core.v1.AbortTurnRequest
-	23, // 82: wi.core.v1.AgentService.AnswerQuestion:input_type -> wi.core.v1.AnswerQuestionRequest
-	27, // 83: wi.core.v1.AgentService.GetAgentSettings:input_type -> wi.core.v1.GetAgentSettingsRequest
-	29, // 84: wi.core.v1.AgentService.UpdateAgentSettings:input_type -> wi.core.v1.UpdateAgentSettingsRequest
-	31, // 85: wi.core.v1.AgentService.SetAgentProfile:input_type -> wi.core.v1.SetAgentProfileRequest
-	33, // 86: wi.core.v1.AgentService.SuggestTitle:input_type -> wi.core.v1.SuggestTitleRequest
-	41, // 87: wi.core.v1.AgentService.GetHistory:input_type -> wi.core.v1.GetHistoryRequest
-	43, // 88: wi.core.v1.AgentService.GetSubagentHistory:input_type -> wi.core.v1.GetSubagentHistoryRequest
-	47, // 89: wi.core.v1.AgentService.WatchLiveContent:input_type -> wi.core.v1.WatchLiveContentRequest
-	63, // 90: wi.core.v1.ControlService.GetControl:input_type -> wi.core.v1.GetControlRequest
-	65, // 91: wi.core.v1.ControlService.AcquireControl:input_type -> wi.core.v1.AcquireControlRequest
-	67, // 92: wi.core.v1.ControlService.RenewControl:input_type -> wi.core.v1.RenewControlRequest
-	69, // 93: wi.core.v1.ControlService.ReleaseControl:input_type -> wi.core.v1.ReleaseControlRequest
-	10, // 94: wi.core.v1.AgentService.GetAgent:output_type -> wi.core.v1.GetAgentResponse
-	12, // 95: wi.core.v1.AgentService.StartAgent:output_type -> wi.core.v1.StartAgentResponse
-	14, // 96: wi.core.v1.AgentService.StopAgent:output_type -> wi.core.v1.StopAgentResponse
-	16, // 97: wi.core.v1.AgentService.RestartAgent:output_type -> wi.core.v1.RestartAgentResponse
-	18, // 98: wi.core.v1.AgentService.SendMessage:output_type -> wi.core.v1.SendMessageResponse
-	20, // 99: wi.core.v1.AgentService.WithdrawMessage:output_type -> wi.core.v1.WithdrawMessageResponse
-	22, // 100: wi.core.v1.AgentService.AbortTurn:output_type -> wi.core.v1.AbortTurnResponse
-	24, // 101: wi.core.v1.AgentService.AnswerQuestion:output_type -> wi.core.v1.AnswerQuestionResponse
-	28, // 102: wi.core.v1.AgentService.GetAgentSettings:output_type -> wi.core.v1.GetAgentSettingsResponse
-	30, // 103: wi.core.v1.AgentService.UpdateAgentSettings:output_type -> wi.core.v1.UpdateAgentSettingsResponse
-	32, // 104: wi.core.v1.AgentService.SetAgentProfile:output_type -> wi.core.v1.SetAgentProfileResponse
-	34, // 105: wi.core.v1.AgentService.SuggestTitle:output_type -> wi.core.v1.SuggestTitleResponse
-	42, // 106: wi.core.v1.AgentService.GetHistory:output_type -> wi.core.v1.GetHistoryResponse
-	44, // 107: wi.core.v1.AgentService.GetSubagentHistory:output_type -> wi.core.v1.GetSubagentHistoryResponse
-	59, // 108: wi.core.v1.AgentService.WatchLiveContent:output_type -> wi.core.v1.WatchLiveContentResponse
-	64, // 109: wi.core.v1.ControlService.GetControl:output_type -> wi.core.v1.GetControlResponse
-	66, // 110: wi.core.v1.ControlService.AcquireControl:output_type -> wi.core.v1.AcquireControlResponse
-	68, // 111: wi.core.v1.ControlService.RenewControl:output_type -> wi.core.v1.RenewControlResponse
-	70, // 112: wi.core.v1.ControlService.ReleaseControl:output_type -> wi.core.v1.ReleaseControlResponse
-	94, // [94:113] is the sub-list for method output_type
-	75, // [75:94] is the sub-list for method input_type
-	75, // [75:75] is the sub-list for extension type_name
-	75, // [75:75] is the sub-list for extension extendee
-	0,  // [0:75] is the sub-list for field type_name
+	82, // 8: wi.core.v1.Agent.connection:type_name -> wi.core.v1.AgentConnection
+	81, // 9: wi.core.v1.Agent.connection_lost_at:type_name -> google.protobuf.Timestamp
+	81, // 10: wi.core.v1.QueuedMessage.queued_at:type_name -> google.protobuf.Timestamp
+	7,  // 11: wi.core.v1.GetAgentResponse.agent:type_name -> wi.core.v1.Agent
+	62, // 12: wi.core.v1.GetAgentResponse.control:type_name -> wi.core.v1.ControlStatus
+	79, // 13: wi.core.v1.StartAgentRequest.mode:type_name -> wi.core.v1.AgentMode
+	7,  // 14: wi.core.v1.StartAgentResponse.agent:type_name -> wi.core.v1.Agent
+	83, // 15: wi.core.v1.StartAgentResponse.job:type_name -> wi.core.v1.Job
+	7,  // 16: wi.core.v1.RestartAgentResponse.agent:type_name -> wi.core.v1.Agent
+	83, // 17: wi.core.v1.RestartAgentResponse.job:type_name -> wi.core.v1.Job
+	84, // 18: wi.core.v1.SendMessageRequest.images:type_name -> wi.core.v1.Image
+	1,  // 19: wi.core.v1.SendMessageRequest.delivery:type_name -> wi.core.v1.Delivery
+	79, // 20: wi.core.v1.SendMessageRequest.start_mode:type_name -> wi.core.v1.AgentMode
+	85, // 21: wi.core.v1.SendMessageRequest.prompt_template:type_name -> wi.core.v1.PromptTemplateUse
+	83, // 22: wi.core.v1.SendMessageResponse.job:type_name -> wi.core.v1.Job
+	86, // 23: wi.core.v1.SendMessageResponse.render_record:type_name -> wi.core.v1.PromptRenderRecord
+	72, // 24: wi.core.v1.AnswerQuestionRequest.answers:type_name -> wi.core.v1.AnswerQuestionRequest.AnswersEntry
+	25, // 25: wi.core.v1.ModelCatalog.models:type_name -> wi.core.v1.ModelOption
+	73, // 26: wi.core.v1.GetAgentSettingsResponse.values:type_name -> wi.core.v1.GetAgentSettingsResponse.ValuesEntry
+	74, // 27: wi.core.v1.GetAgentSettingsResponse.overrides:type_name -> wi.core.v1.GetAgentSettingsResponse.OverridesEntry
+	75, // 28: wi.core.v1.GetAgentSettingsResponse.running:type_name -> wi.core.v1.GetAgentSettingsResponse.RunningEntry
+	26, // 29: wi.core.v1.GetAgentSettingsResponse.catalog:type_name -> wi.core.v1.ModelCatalog
+	76, // 30: wi.core.v1.UpdateAgentSettingsRequest.settings:type_name -> wi.core.v1.UpdateAgentSettingsRequest.SettingsEntry
+	77, // 31: wi.core.v1.UpdateAgentSettingsResponse.overrides:type_name -> wi.core.v1.UpdateAgentSettingsResponse.OverridesEntry
+	78, // 32: wi.core.v1.SetAgentProfileRequest.settings:type_name -> wi.core.v1.SetAgentProfileRequest.SettingsEntry
+	87, // 33: wi.core.v1.SetAgentProfileResponse.item:type_name -> wi.core.v1.Item
+	2,  // 34: wi.core.v1.ToolCall.status:type_name -> wi.core.v1.ToolCallStatus
+	84, // 35: wi.core.v1.ToolCall.images:type_name -> wi.core.v1.Image
+	35, // 36: wi.core.v1.ToolCall.subagent:type_name -> wi.core.v1.SubagentRef
+	37, // 37: wi.core.v1.Part.thought:type_name -> wi.core.v1.Thought
+	36, // 38: wi.core.v1.Part.tool:type_name -> wi.core.v1.ToolCall
+	84, // 39: wi.core.v1.Part.image:type_name -> wi.core.v1.Image
+	3,  // 40: wi.core.v1.ConversationMessage.role:type_name -> wi.core.v1.MessageRole
+	81, // 41: wi.core.v1.ConversationMessage.time:type_name -> google.protobuf.Timestamp
+	38, // 42: wi.core.v1.ConversationMessage.parts:type_name -> wi.core.v1.Part
+	39, // 43: wi.core.v1.ConversationMessage.summary:type_name -> wi.core.v1.Summary
+	35, // 44: wi.core.v1.ConversationMessage.subagent:type_name -> wi.core.v1.SubagentRef
+	40, // 45: wi.core.v1.GetHistoryResponse.messages:type_name -> wi.core.v1.ConversationMessage
+	40, // 46: wi.core.v1.GetSubagentHistoryResponse.messages:type_name -> wi.core.v1.ConversationMessage
+	38, // 47: wi.core.v1.LiveContent.parts:type_name -> wi.core.v1.Part
+	46, // 48: wi.core.v1.LiveContent.prompts:type_name -> wi.core.v1.PromptLink
+	36, // 49: wi.core.v1.LiveContent.question:type_name -> wi.core.v1.ToolCall
+	4,  // 50: wi.core.v1.ToolCallUpdate.phase:type_name -> wi.core.v1.ToolCallPhase
+	36, // 51: wi.core.v1.ToolCallUpdate.tool:type_name -> wi.core.v1.ToolCall
+	46, // 52: wi.core.v1.PromptSaved.link:type_name -> wi.core.v1.PromptLink
+	36, // 53: wi.core.v1.QuestionChanged.question:type_name -> wi.core.v1.ToolCall
+	45, // 54: wi.core.v1.WatchLiveContentResponse.snapshot:type_name -> wi.core.v1.LiveContent
+	48, // 55: wi.core.v1.WatchLiveContentResponse.message_started:type_name -> wi.core.v1.MessageStarted
+	49, // 56: wi.core.v1.WatchLiveContentResponse.message_delta:type_name -> wi.core.v1.MessageDelta
+	50, // 57: wi.core.v1.WatchLiveContentResponse.message_replaced:type_name -> wi.core.v1.MessageReplaced
+	51, // 58: wi.core.v1.WatchLiveContentResponse.message_completed:type_name -> wi.core.v1.MessageCompleted
+	52, // 59: wi.core.v1.WatchLiveContentResponse.message_saved:type_name -> wi.core.v1.MessageSaved
+	53, // 60: wi.core.v1.WatchLiveContentResponse.thought_delta:type_name -> wi.core.v1.ThoughtDelta
+	54, // 61: wi.core.v1.WatchLiveContentResponse.tool:type_name -> wi.core.v1.ToolCallUpdate
+	55, // 62: wi.core.v1.WatchLiveContentResponse.prompt_saved:type_name -> wi.core.v1.PromptSaved
+	56, // 63: wi.core.v1.WatchLiveContentResponse.activity:type_name -> wi.core.v1.ActivityChanged
+	57, // 64: wi.core.v1.WatchLiveContentResponse.turn_settled:type_name -> wi.core.v1.TurnSettled
+	58, // 65: wi.core.v1.WatchLiveContentResponse.question:type_name -> wi.core.v1.QuestionChanged
+	81, // 66: wi.core.v1.ControlLease.acquired_at:type_name -> google.protobuf.Timestamp
+	81, // 67: wi.core.v1.ControlLease.expires_at:type_name -> google.protobuf.Timestamp
+	60, // 68: wi.core.v1.ControlPlan.displaces:type_name -> wi.core.v1.ControlLease
+	79, // 69: wi.core.v1.ControlPlan.restarts_in:type_name -> wi.core.v1.AgentMode
+	79, // 70: wi.core.v1.ControlPlan.starts_in:type_name -> wi.core.v1.AgentMode
+	60, // 71: wi.core.v1.ControlStatus.lease:type_name -> wi.core.v1.ControlLease
+	61, // 72: wi.core.v1.ControlStatus.plan:type_name -> wi.core.v1.ControlPlan
+	62, // 73: wi.core.v1.GetControlResponse.control:type_name -> wi.core.v1.ControlStatus
+	62, // 74: wi.core.v1.AcquireControlResponse.control:type_name -> wi.core.v1.ControlStatus
+	83, // 75: wi.core.v1.AcquireControlResponse.job:type_name -> wi.core.v1.Job
+	60, // 76: wi.core.v1.RenewControlResponse.lease:type_name -> wi.core.v1.ControlLease
+	9,  // 77: wi.core.v1.AgentService.GetAgent:input_type -> wi.core.v1.GetAgentRequest
+	11, // 78: wi.core.v1.AgentService.StartAgent:input_type -> wi.core.v1.StartAgentRequest
+	13, // 79: wi.core.v1.AgentService.StopAgent:input_type -> wi.core.v1.StopAgentRequest
+	15, // 80: wi.core.v1.AgentService.RestartAgent:input_type -> wi.core.v1.RestartAgentRequest
+	17, // 81: wi.core.v1.AgentService.SendMessage:input_type -> wi.core.v1.SendMessageRequest
+	19, // 82: wi.core.v1.AgentService.WithdrawMessage:input_type -> wi.core.v1.WithdrawMessageRequest
+	21, // 83: wi.core.v1.AgentService.AbortTurn:input_type -> wi.core.v1.AbortTurnRequest
+	23, // 84: wi.core.v1.AgentService.AnswerQuestion:input_type -> wi.core.v1.AnswerQuestionRequest
+	27, // 85: wi.core.v1.AgentService.GetAgentSettings:input_type -> wi.core.v1.GetAgentSettingsRequest
+	29, // 86: wi.core.v1.AgentService.UpdateAgentSettings:input_type -> wi.core.v1.UpdateAgentSettingsRequest
+	31, // 87: wi.core.v1.AgentService.SetAgentProfile:input_type -> wi.core.v1.SetAgentProfileRequest
+	33, // 88: wi.core.v1.AgentService.SuggestTitle:input_type -> wi.core.v1.SuggestTitleRequest
+	41, // 89: wi.core.v1.AgentService.GetHistory:input_type -> wi.core.v1.GetHistoryRequest
+	43, // 90: wi.core.v1.AgentService.GetSubagentHistory:input_type -> wi.core.v1.GetSubagentHistoryRequest
+	47, // 91: wi.core.v1.AgentService.WatchLiveContent:input_type -> wi.core.v1.WatchLiveContentRequest
+	63, // 92: wi.core.v1.ControlService.GetControl:input_type -> wi.core.v1.GetControlRequest
+	65, // 93: wi.core.v1.ControlService.AcquireControl:input_type -> wi.core.v1.AcquireControlRequest
+	67, // 94: wi.core.v1.ControlService.RenewControl:input_type -> wi.core.v1.RenewControlRequest
+	69, // 95: wi.core.v1.ControlService.ReleaseControl:input_type -> wi.core.v1.ReleaseControlRequest
+	10, // 96: wi.core.v1.AgentService.GetAgent:output_type -> wi.core.v1.GetAgentResponse
+	12, // 97: wi.core.v1.AgentService.StartAgent:output_type -> wi.core.v1.StartAgentResponse
+	14, // 98: wi.core.v1.AgentService.StopAgent:output_type -> wi.core.v1.StopAgentResponse
+	16, // 99: wi.core.v1.AgentService.RestartAgent:output_type -> wi.core.v1.RestartAgentResponse
+	18, // 100: wi.core.v1.AgentService.SendMessage:output_type -> wi.core.v1.SendMessageResponse
+	20, // 101: wi.core.v1.AgentService.WithdrawMessage:output_type -> wi.core.v1.WithdrawMessageResponse
+	22, // 102: wi.core.v1.AgentService.AbortTurn:output_type -> wi.core.v1.AbortTurnResponse
+	24, // 103: wi.core.v1.AgentService.AnswerQuestion:output_type -> wi.core.v1.AnswerQuestionResponse
+	28, // 104: wi.core.v1.AgentService.GetAgentSettings:output_type -> wi.core.v1.GetAgentSettingsResponse
+	30, // 105: wi.core.v1.AgentService.UpdateAgentSettings:output_type -> wi.core.v1.UpdateAgentSettingsResponse
+	32, // 106: wi.core.v1.AgentService.SetAgentProfile:output_type -> wi.core.v1.SetAgentProfileResponse
+	34, // 107: wi.core.v1.AgentService.SuggestTitle:output_type -> wi.core.v1.SuggestTitleResponse
+	42, // 108: wi.core.v1.AgentService.GetHistory:output_type -> wi.core.v1.GetHistoryResponse
+	44, // 109: wi.core.v1.AgentService.GetSubagentHistory:output_type -> wi.core.v1.GetSubagentHistoryResponse
+	59, // 110: wi.core.v1.AgentService.WatchLiveContent:output_type -> wi.core.v1.WatchLiveContentResponse
+	64, // 111: wi.core.v1.ControlService.GetControl:output_type -> wi.core.v1.GetControlResponse
+	66, // 112: wi.core.v1.ControlService.AcquireControl:output_type -> wi.core.v1.AcquireControlResponse
+	68, // 113: wi.core.v1.ControlService.RenewControl:output_type -> wi.core.v1.RenewControlResponse
+	70, // 114: wi.core.v1.ControlService.ReleaseControl:output_type -> wi.core.v1.ReleaseControlResponse
+	96, // [96:115] is the sub-list for method output_type
+	77, // [77:96] is the sub-list for method input_type
+	77, // [77:77] is the sub-list for extension type_name
+	77, // [77:77] is the sub-list for extension extendee
+	0,  // [0:77] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_agents_proto_init() }

@@ -106,6 +106,9 @@ func renderRPC(w io.Writer, message proto.Message) error {
 			return nil
 		}
 		fmt.Fprintf(w, "Agent: %s (%s)\nOnline: %t\nMode: %s\nStatus: %s\nGeneration: %d\n", value.Agent.AgentProfile, value.Agent.Driver, value.Agent.Online, apiview.Mode(value.Agent.Mode), apiview.Status(value.Agent.Status), value.Agent.Generation)
+		if name := apiview.Connection(value.Agent.Connection); name != "" {
+			fmt.Fprintln(w, "Connection:", name)
+		}
 		if value.Agent.Reason != "" {
 			fmt.Fprintln(w, "Reason:", value.Agent.Reason)
 		}

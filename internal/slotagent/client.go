@@ -12,11 +12,15 @@ import (
 	"sync"
 
 	"github.com/regb/workitem/internal/slotchannel"
+	"github.com/regb/workitem/internal/slotlink"
 )
 
 // Client is the host's side of a slot agent's session.
 type Client struct {
 	session *slotchannel.Session
+	// link carries the session across connections; nil when one connection
+	// carries it, as in tests.
+	link *hostLink
 
 	mu       sync.Mutex
 	forwards map[string]func(*slotchannel.Stream)
@@ -25,15 +29,30 @@ type Client struct {
 // NewClient starts the host's side of a session read from r and written to
 // w, the slot agent's stdout and stdin. closer is closed with the session.
 func NewClient(r io.Reader, w io.Writer, closer io.Closer) *Client {
-	c := &Client{session: slotchannel.New(r, w, closer, true), forwards: map[string]func(*slotchannel.Stream){}}
+	return newClient(r, w, closer, nil)
+}
+
+func newClient(r io.Reader, w io.Writer, closer io.Closer, link *hostLink) *Client {
+	c := &Client{link: link, session: slotchannel.New(r, w, closer, true), forwards: map[string]func(*slotchannel.Stream){}}
 	go c.accept()
 	return c
 }
 
 // Done is closed when the session ends; Err then says why.
 func (c *Client) Done() <-chan struct{} { return c.session.Done() }
-func (c *Client) Err() error            { return c.session.Err() }
 func (c *Client) Close() error          { return c.session.Close() }
+
+// Err is why the session ended, once it has.
+func (c *Client) Err() error {
+	err := c.session.Err()
+	if err != nil && c.link != nil {
+		var gone *slotlink.GoneError
+		if errors.As(c.link.link.Err(), &gone) {
+			return gone
+		}
+	}
+	return err
+}
 
 // accept takes the streams the slot agent opens: only forwards of the
 // sockets this side listens on. Anything else is refused.
@@ -66,15 +85,7 @@ func (c *Client) Exec(ctx context.Context, request ExecRequest, stdin io.Reader,
 	if err := writeLine(stream, request); err != nil {
 		return 0, err
 	}
-	stopped := make(chan struct{})
-	defer close(stopped)
-	go func() {
-		select {
-		case <-ctx.Done():
-			_ = stream.Close()
-		case <-stopped:
-		}
-	}()
+	defer context.AfterFunc(ctx, func() { _ = stream.Close() })()
 	if stdin != nil {
 		go func() {
 			if _, err := io.Copy(stream, stdin); err == nil {
@@ -91,6 +102,7 @@ func (c *Client) Exec(ctx context.Context, request ExecRequest, stdin io.Reader,
 		stderr = io.Discard
 	}
 	reader := bufio.NewReaderSize(stream, 64<<10)
+	var stopped error
 	for {
 		kind, payload, err := readRecord(reader)
 		if err != nil {
@@ -111,14 +123,20 @@ func (c *Client) Exec(ctx context.Context, request ExecRequest, stdin io.Reader,
 			if _, err := stderr.Write(payload); err != nil {
 				return 0, err
 			}
+		case recordStopped:
+			stopped = &StoppedError{Reason: strings.ToValidUTF8(string(payload), "?")}
 		case recordExit:
-			return int(int32(binary.BigEndian.Uint32(payload))), nil
+			return int(int32(binary.BigEndian.Uint32(payload))), stopped
 		}
 	}
 }
 
-// Dial connects to the Unix socket path in the slot.
+// Dial connects to the Unix socket path in the slot. It fails at once while
+// the slot is out of reach.
 func (c *Client) Dial(path string) (*slotchannel.Stream, error) {
+	if !c.Attached() {
+		return nil, ErrDetached
+	}
 	return c.session.Open(KindDial, path)
 }
 

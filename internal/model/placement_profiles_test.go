@@ -1,6 +1,9 @@
 package model
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestPlacementProfileValidation(t *testing.T) {
 	good := LocalPlacementProfile()
@@ -49,5 +52,21 @@ func TestPlacementProfileWarmLimit(t *testing.T) {
 		if err := p.Validate(); err == nil {
 			t.Fatalf("%d accepted", limit)
 		}
+	}
+}
+
+func TestPlacementProfileOrphanTimeout(t *testing.T) {
+	for seconds, want := range map[int]bool{0: true, 1: true, int(MaxOrphanTimeout / time.Second): true, -1: false, int(MaxOrphanTimeout/time.Second) + 1: false} {
+		p := PlacementProfile{Name: "box", Driver: "ssh", CheckoutMode: "clone", Isolation: "none", OrphanTimeoutSeconds: seconds}
+		if err := p.Validate(); (err == nil) != want {
+			t.Errorf("%d seconds: %v", seconds, err)
+		}
+	}
+	var none *Placement
+	if none.OrphanTimeout() != DefaultOrphanTimeout || (&Placement{}).OrphanTimeout() != DefaultOrphanTimeout {
+		t.Error("the default is not used")
+	}
+	if got := (&Placement{OrphanTimeoutSeconds: 90}).OrphanTimeout(); got != 90*time.Second {
+		t.Errorf("timeout %s", got)
 	}
 }

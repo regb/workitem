@@ -52,9 +52,14 @@ type PlacementProfile struct {
 	// it destroys its slot rather than keep it warm. Unlike pool_limit it
 	// never refuses a claim. Worktrees count per repository, whichever
 	// profile released them, under the releasing profile's limit.
-	WarmLimit     *uint32 `protobuf:"varint,12,opt,name=warm_limit,json=warmLimit,proto3,oneof" json:"warm_limit,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	WarmLimit *uint32 `protobuf:"varint,12,opt,name=warm_limit,json=warmLimit,proto3,oneof" json:"warm_limit,omitempty"`
+	// orphan_timeout_seconds is how long an agent in a relayed slot (a
+	// container, a VM, a remote machine) works on while the daemon's host
+	// cannot reach it, before the slot stops it. Unset keeps the default, 24
+	// hours. Pinned on each claim when it is made.
+	OrphanTimeoutSeconds *uint32 `protobuf:"varint,13,opt,name=orphan_timeout_seconds,json=orphanTimeoutSeconds,proto3,oneof" json:"orphan_timeout_seconds,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *PlacementProfile) Reset() {
@@ -160,6 +165,13 @@ func (x *PlacementProfile) GetEnvironmentSecrets() map[string]string {
 func (x *PlacementProfile) GetWarmLimit() uint32 {
 	if x != nil && x.WarmLimit != nil {
 		return *x.WarmLimit
+	}
+	return 0
+}
+
+func (x *PlacementProfile) GetOrphanTimeoutSeconds() uint32 {
+	if x != nil && x.OrphanTimeoutSeconds != nil {
+		return *x.OrphanTimeoutSeconds
 	}
 	return 0
 }
@@ -1176,7 +1188,7 @@ var File_wi_core_v1_placements_proto protoreflect.FileDescriptor
 const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\n" +
 	"\x1bwi/core/v1/placements.proto\x12\n" +
-	"wi.core.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x15wi/core/v1/jobs.proto\"\x91\x05\n" +
+	"wi.core.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x15wi/core/v1/jobs.proto\"\xe7\x05\n" +
 	"\x10PlacementProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x14\n" +
@@ -1191,14 +1203,16 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	" \x01(\rR\tpoolLimit\x12e\n" +
 	"\x13environment_secrets\x18\v \x03(\v24.wi.core.v1.PlacementProfile.EnvironmentSecretsEntryR\x12environmentSecrets\x12\"\n" +
 	"\n" +
-	"warm_limit\x18\f \x01(\rH\x00R\twarmLimit\x88\x01\x01\x1a>\n" +
+	"warm_limit\x18\f \x01(\rH\x00R\twarmLimit\x88\x01\x01\x129\n" +
+	"\x16orphan_timeout_seconds\x18\r \x01(\rH\x01R\x14orphanTimeoutSeconds\x88\x01\x01\x1a>\n" +
 	"\x10EnvironmentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aE\n" +
 	"\x17EnvironmentSecretsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\r\n" +
-	"\v_warm_limitJ\x04\b\b\x10\tR\x05reuse\"\x85\x02\n" +
+	"\v_warm_limitB\x19\n" +
+	"\x17_orphan_timeout_secondsJ\x04\b\b\x10\tR\x05reuse\"\x85\x02\n" +
 	"\tPlacement\x12\x18\n" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x16\n" +
 	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x12\n" +

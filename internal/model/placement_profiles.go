@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // PlacementProfile names a slot driver and the policy used for new claims.
@@ -39,7 +40,18 @@ type PlacementProfile struct {
 	// PoolLimit it never refuses a claim: it bounds what idle slots hold
 	// after a peak.
 	WarmLimit *int `json:"warm_limit,omitempty"`
+	// OrphanTimeoutSeconds is how long an agent in a relayed slot works on
+	// while its host cannot reach it, before the slot stops it; zero keeps
+	// DefaultOrphanTimeout.
+	OrphanTimeoutSeconds int `json:"orphan_timeout_seconds,omitempty"`
 }
+
+// DefaultOrphanTimeout is the orphan timeout of a profile that sets none: a
+// host asleep for a night comes back to its agents.
+const DefaultOrphanTimeout = 24 * time.Hour
+
+// MaxOrphanTimeout bounds a profile's orphan timeout.
+const MaxOrphanTimeout = 30 * 24 * time.Hour
 
 // DefaultWarmLimit is the warm limit of a profile that sets none, the
 // built-in local profile's included. A burst of parallel work leaves as
@@ -129,6 +141,9 @@ func (p PlacementProfile) Validate() error {
 	if p.WarmLimit != nil && (*p.WarmLimit < 0 || *p.WarmLimit > MaxPoolLimit) {
 		return fmt.Errorf("warm limit must be between 0 (keep none warm) and %d", MaxPoolLimit)
 	}
+	if p.OrphanTimeoutSeconds < 0 || p.OrphanTimeoutSeconds > int(MaxOrphanTimeout/time.Second) {
+		return fmt.Errorf("orphan timeout must be between 1 second and %d days", MaxOrphanTimeout/(24*time.Hour))
+	}
 	if p.PoolLimit > 0 && p.Driver == "host" {
 		return fmt.Errorf("the host driver's worktrees have no pool limit")
 	}
@@ -210,7 +225,10 @@ type Placement struct {
 	// names, as it was when the claim was made: names only, resolved when
 	// an agent runtime starts.
 	EnvironmentSecrets map[string]string `json:"environment_secrets,omitempty"`
-	DriverPath         string            `json:"driver_path,omitempty"`
+	// OrphanTimeoutSeconds is the profile's, as it was when the claim was
+	// made; zero is the default.
+	OrphanTimeoutSeconds int    `json:"orphan_timeout_seconds,omitempty"`
+	DriverPath           string `json:"driver_path,omitempty"`
 	// Transport is how an agent in the slot reaches its runtime host and
 	// the daemon: TransportDirect through shared sockets, TransportRelayed
 	// through a slot agent over the driver's exec.
@@ -235,6 +253,14 @@ const (
 	TransportDirect  = "direct"
 	TransportRelayed = "relayed"
 )
+
+// OrphanTimeout is how long an agent in the slot works on without its host.
+func (p *Placement) OrphanTimeout() time.Duration {
+	if p == nil || p.OrphanTimeoutSeconds <= 0 {
+		return DefaultOrphanTimeout
+	}
+	return time.Duration(p.OrphanTimeoutSeconds) * time.Second
+}
 
 // Relayed reports a placement whose agent is reached through a slot agent.
 func (p *Placement) Relayed() bool { return p != nil && p.Transport == TransportRelayed }

@@ -137,6 +137,16 @@ func (s *directSlot) ensureDriver(ctx context.Context) error {
 	}
 }
 
+// SlotState asks the driver for the slot's state.
+func (s *directSlot) SlotState(ctx context.Context) (string, error) {
+	b, err := s.backend()
+	if err != nil {
+		return "", err
+	}
+	status, err := b.Status(ctx, s.host.claim.Placement.Handle)
+	return string(status.State), err
+}
+
 // Exec runs the process through the pinned driver. Only the variables the
 // request names cross into the slot: an absent environment is empty, never
 // the daemon's.

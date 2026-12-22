@@ -17,6 +17,10 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// The test binary is also the wi of the slot.
+	if len(os.Args) > 1 && os.Args[1] == Command {
+		os.Exit(Main(context.Background(), os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
+	}
 	os.Exit(testutil.RunIsolatedTests(m.Run))
 }
 
