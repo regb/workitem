@@ -133,6 +133,8 @@ func (c Client) TrialMergeMode(ctx context.Context, dir, base, input, target str
 
 // StoreMerge builds integration objects only. The private input snapshot is
 // never used as an ordinary parent. Keep mode refuses all non-linear history.
+// It replays the commits of head, then what input holds beyond them: input may
+// have been taken on an earlier HEAD.
 func (c Client) StoreMerge(ctx context.Context, dir, base, input, head, target string, keep bool, message string) (StoreMergeResult, error) {
 	conflict := func(files []string) error {
 		return c.mergeConflict(ctx, dir, base, target, files)
@@ -156,11 +158,11 @@ func (c Client) StoreMerge(ctx context.Context, dir, base, input, head, target s
 		}
 		return StoreMergeResult{Commit: current, Tree: tree}, err
 	}
-	list, err := c.output(ctx, dir, "rev-list", "--reverse", "--topo-order", base+".."+head)
+	list, err := c.output(ctx, dir, "rev-list", "--reverse", "--topo-order", base+".."+head, "^"+target)
 	if err != nil {
 		return StoreMergeResult{}, err
 	}
-	merges, err := c.output(ctx, dir, "rev-list", "--min-parents=2", base+".."+head)
+	merges, err := c.output(ctx, dir, "rev-list", "--min-parents=2", base+".."+head, "^"+target)
 	if err != nil {
 		return StoreMergeResult{}, err
 	}
@@ -168,7 +170,7 @@ func (c Client) StoreMerge(ctx context.Context, dir, base, input, head, target s
 		return StoreMergeResult{}, fmt.Errorf("keep commits requires linear history; merge commit %s is unsupported", ids[0])
 	}
 	commits := strings.Fields(list)
-	// The snapshot's only parent is the captured HEAD. Replay it only if dirty.
+	// Replay the snapshot only if head lacks some of it.
 	headTree, err := c.ReviewTree(ctx, dir, head)
 	if err != nil {
 		return StoreMergeResult{}, err
@@ -177,7 +179,8 @@ func (c Client) StoreMerge(ctx context.Context, dir, base, input, head, target s
 	if err != nil {
 		return StoreMergeResult{}, err
 	}
-	if inputTree != headTree {
+	snapshot := inputTree != headTree
+	if snapshot {
 		commits = append(commits, input)
 	}
 	for _, commit := range commits {
@@ -191,7 +194,11 @@ func (c Client) StoreMerge(ctx context.Context, dir, base, input, head, target s
 		}
 	}
 	for _, commit := range commits {
-		parent, err := c.output(ctx, dir, "rev-parse", commit+"^")
+		before := commit + "^"
+		if snapshot && commit == input {
+			before = head
+		}
+		parent, err := c.output(ctx, dir, "rev-parse", before)
 		if err != nil {
 			return StoreMergeResult{}, err
 		}
@@ -222,7 +229,7 @@ func (c Client) StoreMerge(ctx context.Context, dir, base, input, head, target s
 			tree = merged
 			continue
 		}
-		current, err = c.replayCommit(ctx, dir, merged, current, commit, commit == input)
+		current, err = c.replayCommit(ctx, dir, merged, current, commit, snapshot && commit == input)
 		if err != nil {
 			return StoreMergeResult{}, err
 		}

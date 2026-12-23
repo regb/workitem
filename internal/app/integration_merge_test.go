@@ -118,6 +118,68 @@ func TestMergeRebasePreservesSeries(t *testing.T) {
 		t.Fatal("series flattened or replaced", result)
 	}
 }
+
+// A turn's end captures work before it is committed, and a merge of the same
+// files reuses that revision. It still keeps the commits made since, and only
+// what they leave out becomes a commit of its own.
+func TestMergeRebaseKeepsCommitsMadeAfterCapture(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		commit          []string
+		advance         bool
+		want            string
+		sourceCommitted bool
+	}{
+		{name: "all", commit: []string{"one", "two"}, want: "two\none"},
+		{name: "all onto a newer target", commit: []string{"one", "two"}, advance: true, want: "two\none\nupstream"},
+		{name: "some", commit: []string{"one"}, want: "wi: uncommitted changes at merge\none", sourceCommitted: true},
+		{name: "some onto a newer target", commit: []string{"one"}, advance: true, want: "wi: uncommitted changes at merge\none\nupstream", sourceCommitted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, repo, source, item := setupMergeWorkItem(t)
+			base := mergeGitOutput(t, repo, "rev-parse", "main")
+			writeMergeFile(t, source, "one", "one\n")
+			writeMergeFile(t, source, "two", "two\n")
+			m, err := a.ResolveItem(t.Context(), app.ResolveOptions{Selector: item})
+			if err != nil {
+				t.Fatal(err)
+			}
+			captured, err := a.CaptureCheckpoint(t.Context(), app.CheckpointOptions{ResolveOptions: app.ResolveOptions{Selector: item}, CaptureID: "turn-end", ClaimID: m.Checkout.Claim.ID, ClaimGeneration: m.Checkout.Claim.Generation, Trigger: "settled"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range tc.commit {
+				runMergeGit(t, source, "add", name)
+				runMergeGit(t, source, "commit", "-m", name)
+			}
+			if tc.advance {
+				writeMergeFile(t, repo, "main.txt", "upstream\n")
+				runMergeGit(t, repo, "add", ".")
+				runMergeGit(t, repo, "commit", "-m", "upstream")
+			}
+			result, err := a.MergeWorkItem(t.Context(), app.MergeOptions{Selector: item, Rebase: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := mergeGitOutput(t, repo, "log", "--format=%s", base+"..main"); got != tc.want {
+				t.Fatalf("merged:\n%s\nwant:\n%s", got, tc.want)
+			}
+			if result.SourceCommitted != tc.sourceCommitted || result.NotWhatWasReviewed {
+				t.Fatalf("result: %+v", result)
+			}
+			for _, name := range []string{"one", "two"} {
+				if mergeGitOutput(t, repo, "show", "main:"+name) != name {
+					t.Fatalf("%s is not merged", name)
+				}
+			}
+			records, _ := a.ReviewRecords.LoadReview(t.Context(), item)
+			if records.Merges[0].Revision != captured.Revision.ID {
+				t.Fatalf("merged %s, not the captured %s", records.Merges[0].Revision, captured.Revision.ID)
+			}
+		})
+	}
+}
+
 func TestMergeAlreadyContainedDoesNotCreateEmptyCommit(t *testing.T) {
 	a, repo, source, item := setupMergeWorkItem(t)
 	writeMergeFile(t, repo, "new.txt", "target work")

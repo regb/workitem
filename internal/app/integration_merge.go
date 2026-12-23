@@ -386,7 +386,9 @@ func (a *App) MergeWorkItem(ctx context.Context, opts MergeOptions) (result Merg
 	if strings.TrimSpace(message) == "" {
 		message = m.Title
 	}
-	merged, err := mg.StoreMerge(ctx, repoRoot, input.Base, input.Commit, input.Head, res.TargetOldSHA, opts.Rebase, message)
+	// The branch's commits as they are now: the revision may have been taken
+	// of the same files before they were committed.
+	merged, err := mg.StoreMerge(ctx, repoRoot, input.Base, input.Commit, input.CapturedHead, res.TargetOldSHA, opts.Rebase, message)
 	if err != nil {
 		var conflict *gitpkg.MergeConflictError
 		if errors.As(err, &conflict) && workspacecore.IsClone(m) {
