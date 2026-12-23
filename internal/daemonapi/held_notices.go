@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/app"
 	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/model"
 )
@@ -58,7 +59,7 @@ func heldKey(receiver, sender string) string { return receiver + "/" + sender }
 // key is where a notice is held: one per receiver and sender, and a refused
 // request apart from turn notices.
 func (n heldNotice) key() string {
-	if n.Kind == "access" || n.Kind == "merge_request" || n.Kind == "merge_conflict" || n.Kind == "slot_behind" || factNotice(n.Kind) {
+	if n.Kind == "access" || n.Kind == "merge_request" || n.Kind == "merge_conflict" || n.Kind == "slot_behind" || n.Kind == app.SlotNoticeLost || factNotice(n.Kind) {
 		return heldKey(n.Receiver, n.Sender) + "/" + n.Kind
 	}
 	return heldKey(n.Receiver, n.Sender)
@@ -134,6 +135,13 @@ func (s *Server) deliverHeldAfter(ctx context.Context, receiver string, sent boo
 		// receiver's. Delivering it earlier invites a merge that must fail.
 		if notice.Kind == "merge_request" && s.App.AgentBusy(ctx, notice.Sender) {
 			continue
+		}
+		// What became of a slot is told to an agent that goes on in another,
+		// and is no reason to start one.
+		if notice.Kind == app.SlotNoticeLost {
+			if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(receiver)); !running.Online {
+				continue
+			}
 		}
 		// Taken, not only deleted: two deliveries at once (a settle and the
 		// recheck of a notice held just then) send each notice once.

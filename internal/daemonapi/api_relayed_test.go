@@ -23,6 +23,11 @@ type relayedFixture struct {
 
 func newRelayedFixture(t *testing.T, name string, opts ...apitest.Option) relayedFixture {
 	t.Helper()
+	return newRelayedBy(t, apitest.DirectoryRelayed, name, opts...)
+}
+
+func newRelayedBy(t *testing.T, kind, name string, opts ...apitest.Option) relayedFixture {
+	t.Helper()
 	directory := apitest.Command(t, "./internal/apitest/directory")
 	// Short: the slot's sockets are under it, and socket addresses are
 	// limited to about 100 bytes.
@@ -35,7 +40,7 @@ func newRelayedFixture(t *testing.T, name string, opts ...apitest.Option) relaye
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := apitest.New(t, append([]apitest.Option{apitest.WithAgents(), apitest.WithConfig(fmt.Sprintf("[slot_drivers.directory]\ncommand=[%q, %q]\n", directory, apitest.DirectoryRelayed))}, opts...)...)
+	f := apitest.New(t, append([]apitest.Option{apitest.WithAgents(), apitest.WithConfig(fmt.Sprintf("[slot_drivers.directory]\ncommand=[%q, %q]\n", directory, kind))}, opts...)...)
 	repo := f.Repository(t, name)
 	slots := filepath.Join(temp, "s")
 	settings, _ := structpb.NewStruct(map[string]any{"dir": slots})

@@ -44,7 +44,14 @@ func (a *App) storeGit() gitpkg.Client {
 const (
 	SlotNoticeBehind   = "slot_behind"
 	SlotNoticeUpstream = "slot_upstream"
+	SlotNoticeLost     = "slot_lost"
 )
+
+// slotWasLost tells an item's agent that its next checkout is not the one it
+// worked in.
+func (a *App) slotWasLost(ctx context.Context, m model.Manifest, lost workspacecore.SlotLost) {
+	a.slotNotice(ctx, m.ID, SlotNoticeLost, fmt.Sprintf("wi notice: %s. Files you had changed or made since your last commit, and what you had running, are gone: look at your checkout before you go on.", lost))
+}
 
 func (a *App) slotNotice(ctx context.Context, item, kind, text string) {
 	if a.SlotNotice != nil {

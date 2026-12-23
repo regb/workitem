@@ -131,20 +131,27 @@ func (s *directSlot) ensureDriver(ctx context.Context) error {
 	case slotprotocol.StateStopped:
 		return b.Start(ctx, p.Handle)
 	case slotprotocol.StateMissing:
-		return fmt.Errorf("claimed slot %s is missing; retry or release the claim", p.SlotID)
+		return s.missing(ctx, b, status)
 	default:
 		return fmt.Errorf("invalid slot state %q", status.State)
 	}
 }
 
+func (s *directSlot) missing(ctx context.Context, b *placement.Backend, status slotprotocol.Status) *SlotMissingError {
+	missing := &SlotMissingError{SlotID: s.host.claim.Placement.SlotID, Reason: status.Message}
+	if description, err := b.Describe(ctx); err == nil {
+		missing.Ephemeral = !description.Capabilities.Persistent
+	}
+	return missing
+}
+
 // SlotState asks the driver for the slot's state.
-func (s *directSlot) SlotState(ctx context.Context) (string, error) {
+func (s *directSlot) SlotState(ctx context.Context) (slotprotocol.Status, error) {
 	b, err := s.backend()
 	if err != nil {
-		return "", err
+		return slotprotocol.Status{}, err
 	}
-	status, err := b.Status(ctx, s.host.claim.Placement.Handle)
-	return string(status.State), err
+	return b.Status(ctx, s.host.claim.Placement.Handle)
 }
 
 // Exec runs the process through the pinned driver. Only the variables the

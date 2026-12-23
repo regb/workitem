@@ -521,6 +521,10 @@ func (a *App) execRelayed(ctx context.Context, manifest model.Manifest, slot wor
 				fmt.Fprintf(logOut, "relayed agent: collect the conversation from the slot: %v\n", err)
 			}
 		}
+		// The agent did not fail when its slot went: its item says what did.
+		if reason, lost := options.Gone(ctx); lost {
+			return &slotagent.StoppedError{Reason: "the agent ended with its slot: " + reason}
+		}
 		return fmt.Errorf("the agent's slot agent is gone: %w", gone)
 	}
 	// What the driver wrote and said last reaches the host before the slot

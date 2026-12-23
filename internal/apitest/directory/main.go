@@ -79,8 +79,31 @@ func (d relayed) Exec(ctx context.Context, raw, handle json.RawMessage, request 
 	return d.logged.Exec(ctx, raw, handle, request, stdio)
 }
 
+// ephemeral is the relayed driver as one whose slots last for one claim and
+// may be lost at any time, as a cluster's pods. It matches
+// apitest.DirectoryEphemeral.
+type ephemeral struct{ relayed }
+
+func (ephemeral) Describe() slotprotocol.Description {
+	d := relayed{}.Describe()
+	d.Capabilities.Persistent, d.Capabilities.Stop = false, false
+	return d
+}
+
+func (d ephemeral) Status(ctx context.Context, raw, handle json.RawMessage) (slotprotocol.Status, error) {
+	status, err := d.relayed.Status(ctx, raw, handle)
+	if err == nil && status.State == slotprotocol.StateMissing {
+		status.Message = "evicted by the test"
+	}
+	return status, err
+}
+
 func main() {
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "--ephemeral" {
+		slotprotocol.Main(context.Background(), ephemeral{}, args[1:])
+		return
+	}
 	if len(args) > 0 && args[0] == "--relayed" {
 		slotprotocol.Main(context.Background(), relayed{}, args[1:])
 		return

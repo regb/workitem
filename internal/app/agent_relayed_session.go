@@ -57,7 +57,7 @@ func slotAgentOptions(slot slotExec, binary, dir string) slotagent.StartOptions 
 		},
 		Gone: func(ctx context.Context) (string, bool) {
 			stater, ok := slot.(interface {
-				SlotState(context.Context) (string, error)
+				SlotState(context.Context) (slotprotocol.Status, error)
 			})
 			if !ok {
 				return "", false
@@ -66,8 +66,11 @@ func slotAgentOptions(slot slotExec, binary, dir string) slotagent.StartOptions 
 			if err != nil {
 				return "", false
 			}
-			switch state {
+			switch state.State {
 			case slotprotocol.StateMissing:
+				if state.Message != "" {
+					return "the slot is gone: " + state.Message, true
+				}
 				return "the slot is gone", true
 			case slotprotocol.StateStopped:
 				return "the slot was stopped", true

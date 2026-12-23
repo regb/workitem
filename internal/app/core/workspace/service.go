@@ -64,6 +64,7 @@ type Service struct {
 	slotEnvironment       SlotEnvironment
 	diskNote              DiskNote
 	endLeftovers          EndLeftovers
+	slotLost              func(context.Context, model.Manifest, SlotLost)
 }
 
 // KeepPaths returns the checkout paths a repository keeps when a warm slot

@@ -58,7 +58,15 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 		if err != nil {
 			return CheckoutCreateResult{}, err
 		}
-		if err := s.slot(m).Ensure(ctx); err == nil {
+		err := s.slot(m).Ensure(ctx)
+		cleared, dropped, lost, dropErr := s.dropLostSlot(ctx, m, err)
+		warnings = append(warnings, dropped...)
+		if dropErr != nil {
+			return CheckoutCreateResult{}, dropErr
+		}
+		if lost {
+			m = cleared
+		} else if err == nil {
 			if m, err = s.seedClone(ctx, m); err != nil {
 				return CheckoutCreateResult{}, fmt.Errorf("seed clone: %w", err)
 			}
@@ -174,6 +182,7 @@ func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptio
 	}
 
 	warnings := []string{}
+	var available error
 	if m.Checkout.Claim != nil {
 		var err error
 		var placed []string
@@ -182,8 +191,19 @@ func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptio
 		if err != nil {
 			return m, warnings, err
 		}
-		if m, err = s.seedClone(ctx, m); err != nil {
-			return m, warnings, fmt.Errorf("seed clone: %w", err)
+		available = s.slot(m).Ensure(ctx)
+		if create {
+			var dropped []string
+			m, dropped, _, err = s.dropLostSlot(ctx, m, available)
+			warnings = append(warnings, dropped...)
+			if err != nil {
+				return m, warnings, err
+			}
+		}
+		if m.Checkout.Claim != nil && available == nil {
+			if m, err = s.seedClone(ctx, m); err != nil {
+				return m, warnings, fmt.Errorf("seed clone: %w", err)
+			}
 		}
 	}
 	if !m.Checkout.Present() || m.Checkout.Claim == nil {
@@ -195,7 +215,7 @@ func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptio
 			return model.Manifest{}, warnings, err
 		}
 		m, warnings = created.Manifest, append(warnings, created.Warnings...)
-	} else if err := s.slot(m).Ensure(ctx); err != nil {
+	} else if err := available; err != nil {
 		if !os.IsNotExist(err) {
 			return model.Manifest{}, warnings, fmt.Errorf("checkout path is unavailable: %w", err)
 		}

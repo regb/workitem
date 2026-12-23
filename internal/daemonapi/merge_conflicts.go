@@ -46,17 +46,37 @@ func (s *Server) refreshMergeRequestConflicts(ctx context.Context, repositoryID,
 
 // holdTextNotice holds a notice written now and delivers what can be.
 func (s *Server) holdTextNotice(ctx context.Context, notice heldNotice) {
-	value, err := json.Marshal(notice)
-	if err != nil {
-		return
+	if s.keepTextNotice(notice) {
+		s.deliverHeld(ctx, notice.Receiver)
 	}
-	if err := s.Core.Database().UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Value: value}}); err != nil {
-		return
-	}
-	s.deliverHeld(ctx, notice.Receiver)
 }
 
-// slotNotice tells an item's agent about its clone slot.
-func (s *Server) slotNotice(ctx context.Context, item, kind, text string) {
-	s.holdTextNotice(ctx, heldNotice{Receiver: item, Sender: item, Kind: kind, EventID: kind + "-" + id(), Text: text, HeldAt: time.Now().UTC()})
+func (s *Server) keepTextNotice(notice heldNotice) bool {
+	value, err := json.Marshal(notice)
+	if err != nil {
+		return false
+	}
+	return s.Core.Database().UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Value: value}}) == nil
+}
+
+// slotNotice tells an item's agent about its clone slot. The operation that
+// found out may hold the item's lock, which delivery takes: it comes after.
+func (s *Server) slotNotice(_ context.Context, item, kind, text string) {
+	if !s.keepTextNotice(heldNotice{Receiver: item, Sender: item, Kind: kind, EventID: kind + "-" + id(), Text: text, HeldAt: time.Now().UTC()}) {
+		return
+	}
+	s.callbackMu.Lock()
+	defer s.callbackMu.Unlock()
+	if s.callbacksClosed {
+		return
+	}
+	s.callbacks.Add(1)
+	go func() {
+		defer s.callbacks.Done()
+		// An agent being started is running once the lock is free.
+		s.lock(item)()
+		ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
+		defer cancel()
+		s.deliverHeld(ctx, item)
+	}()
 }

@@ -25,6 +25,9 @@ func (a *App) attachedCopies(ctx context.Context, m model.Manifest) ([]attachedC
 	}
 	untracked, err := workspacecore.GitOperations(slot).UntrackedFiles(ctx)
 	if err != nil {
+		if missing := workspacecore.MissingSlot(ctx, slot); missing != nil {
+			return nil, nil, missing
+		}
 		return nil, nil, fmt.Errorf("list untracked files: %w", err)
 	}
 	notes, err := itemnotes.Read(a.Store.ItemDir(m.ID))

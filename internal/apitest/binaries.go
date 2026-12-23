@@ -153,6 +153,10 @@ const DirectoryUnreachable = "unreachable"
 // container's cannot: wi reaches their agents through a slot agent.
 const DirectoryRelayed = "--relayed"
 
+// DirectoryEphemeral makes it, besides, one whose slots last for one claim
+// and may be lost at any time.
+const DirectoryEphemeral = "--ephemeral"
+
 // DirectoryHostileGit, an executable at a directory slot's root, stands in
 // for git in every git command the daemon runs in that slot (see the
 // directory test driver).

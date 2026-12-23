@@ -127,6 +127,11 @@ func (s *Service) ensureCloneReleasable(ctx context.Context, m model.Manifest) e
 	if err != nil {
 		return err
 	}
+	if status.Git.BranchError != nil || status.Git.StatusError != nil {
+		if missing := MissingSlot(ctx, slot); missing != nil {
+			return missing
+		}
+	}
 	if status.Git.BranchError != nil {
 		return fmt.Errorf("could not inspect checkout branch: %w", status.Git.BranchError)
 	}
