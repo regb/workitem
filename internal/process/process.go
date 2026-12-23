@@ -2,6 +2,7 @@ package process
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -65,6 +66,46 @@ func (i Inspector) Executable(pid int) (string, error) {
 	}
 	path, err := os.Readlink(filepath.Join(root, strconv.Itoa(pid), "exe"))
 	return strings.TrimSuffix(path, " (deleted)"), err
+}
+
+// ErrEnvironmentHidden: the kernel does not show a process's environment.
+// macOS hides that of Apple's own programs, and any system another user's.
+var ErrEnvironmentHidden = errors.New("process environment is not visible")
+
+// EnvironmentVariable reads a variable of the environment a process was
+// started with, "" when it has none of that name.
+func (i Inspector) EnvironmentVariable(pid int, name string) (string, error) {
+	if pid <= 0 {
+		return "", fmt.Errorf("invalid process id %d", pid)
+	}
+	if i.darwin() {
+		return darwinEnvironmentVariable(pid, name)
+	}
+	root := i.ProcRoot
+	if root == "" {
+		root = "/proc"
+	}
+	data, err := os.ReadFile(filepath.Join(root, strconv.Itoa(pid), "environ"))
+	if err != nil {
+		return "", errors.Join(ErrEnvironmentHidden, err)
+	}
+	value, _ := environmentVariable(data, name)
+	return value, nil
+}
+
+// environmentVariable finds name in NUL-separated entries, and reports
+// whether there was any entry.
+func environmentVariable(data []byte, name string) (value string, entries bool) {
+	prefix := []byte(name + "=")
+	for len(data) > 0 {
+		entry, rest, _ := bytes.Cut(data, []byte{0})
+		if after, found := bytes.CutPrefix(entry, prefix); found {
+			return string(after), true
+		}
+		entries = entries || len(entry) > 0
+		data = rest
+	}
+	return "", entries
 }
 
 func (i Inspector) Alive(pid int) bool {

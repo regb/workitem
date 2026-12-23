@@ -8,6 +8,7 @@ import (
 	"github.com/regb/workitem/internal/agent"
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/credential"
+	"github.com/regb/workitem/internal/leftovers"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
@@ -40,6 +41,7 @@ func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command strin
 		return 0, err
 	}
 	env["WI_ID"], env["WI_DIR"], env["WI_WORKTREE"] = m.ID, a.Store.ItemDir(m.ID), slot.Path()
+	env[leftovers.Variable] = claim.ID
 	delete(env, credential.FileVariable)
 	if credentialFile != "" {
 		env[credential.FileVariable] = credentialFile

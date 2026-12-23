@@ -447,6 +447,7 @@ Use command help to see variables accepted by a specific command. Common variabl
 | `WI_REPOSITORY` | Owned bare Git store in Wi-created tmux shells; not guaranteed in every headless driver |
 | `WI_API_SOCKET` | The daemon's socket mounted at another path, as in a sandbox; never auto-started |
 | `WI_ITEM_CREDENTIAL_FILE` | Set by wi for an agent: its commands act as its item |
+| `WI_CLAIM_ID` | Set by wi for an item's agent, setup and commands: the workspace claim they run in, by which releasing a worktree [ends what they left running](../../concepts/workspaces/#what-the-item-left-running) |
 | `WI_MODEL_PRICES_URL` | Read by the daemon as it starts: another URL of the models.dev catalog to sync [model prices](../../concepts/token-usage/#where-the-prices-come-from) from, or `off` to not sync them |
 | `WI_DATABASE_SYNC` | Read by the daemon as it starts: `off` stops it flushing its database to disk on each commit, for throwaway daemons such as the test suite's; a crash can then lose or corrupt their data |
 | `WI_CLIENT_ID` | Client name the CLI gives the daemon for control leases (default `cli`) |

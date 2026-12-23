@@ -346,6 +346,12 @@ func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest, destroy
 	if err != nil {
 		return released, err
 	}
+	// The worktree passed its checks and will be released: what its agent
+	// and commands left running ends before another item takes it. A driver's
+	// slot ends its own.
+	if s.endLeftovers != nil && released.Slot {
+		released.Warnings = append(released.Warnings, s.endLeftovers(ctx, m.Checkout.Claim.ID)...)
+	}
 	capped := ""
 	if !destroy && released.Slot {
 		decision, warning := s.decideWarm(ctx, m)

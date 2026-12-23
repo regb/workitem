@@ -249,6 +249,9 @@ is cleaned by one rule at each claim of a warm slot:
    its ID and its members' start times, so a group ID the system has since
    reused is never signalled; a process that started a session of its own
    is not tracked. The `directory` test driver does the same.
+   Nothing stops a worktree as a whole: its release ends the processes that
+   carry its claim in `WI_CLAIM_ID` (see [What the item left
+   running](src/content/docs/concepts/workspaces.md#what-the-item-left-running)).
 2. wi's own files for the previous item are removed from the slot's root:
    the conversation's copy (`ROOT/conversation`), runtime and command
    directories (`ROOT/r`, `ROOT/c`), the uploaded wi (`ROOT/bin`, uploaded

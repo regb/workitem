@@ -63,11 +63,19 @@ type Service struct {
 	keepPaths             KeepPaths
 	slotEnvironment       SlotEnvironment
 	diskNote              DiskNote
+	endLeftovers          EndLeftovers
 }
 
 // KeepPaths returns the checkout paths a repository keeps when a warm slot
 // is cleaned for an item of it: its checked-in list, validated.
 type KeepPaths func(ctx context.Context, m model.Manifest) ([]string, error)
+
+// EndLeftovers ends the processes on this host that belong to a released
+// workspace claim, and returns warnings that name them.
+type EndLeftovers func(ctx context.Context, claimID string) []string
+
+// WithEndLeftovers supplies what ends a released worktree's processes.
+func (s *Service) WithEndLeftovers(end EndLeftovers) *Service { s.endLeftovers = end; return s }
 
 // WithKeepPaths supplies the keep lists of repositories.
 func (s *Service) WithKeepPaths(keep KeepPaths) *Service { s.keepPaths = keep; return s }

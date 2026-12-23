@@ -16,6 +16,7 @@ import (
 
 	"github.com/regb/workitem/internal/agent"
 	gitpkg "github.com/regb/workitem/internal/git"
+	"github.com/regb/workitem/internal/leftovers"
 	itemlock "github.com/regb/workitem/internal/lock"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/plugin"
@@ -217,6 +218,7 @@ func (a *App) runSetupHooks(ctx context.Context, m model.Manifest, claim model.W
 	}
 	root := m.Repository.OperationalRoot()
 	env["WI_ID"], env["WI_WORKTREE"], env["WI_REPOSITORY_ID"] = m.ID, slot.Path(), m.Repository.ID
+	env[leftovers.Variable] = claim.ID
 	env["WI_SLOT"], env["WI_SLOT_REUSED"] = filepath.Base(slot.Path()), map[bool]string{true: "1", false: "0"}[reused]
 	// The item's variables cross into an enclosing slot; the rest of the
 	// daemon's environment does not.

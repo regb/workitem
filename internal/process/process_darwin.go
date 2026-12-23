@@ -2,6 +2,7 @@ package process
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -134,31 +135,55 @@ func procargs2(pid int, read func([]byte) error) error {
 func darwinArgs(pid int) []string {
 	var args []string
 	_ = procargs2(pid, func(data []byte) error {
-		if len(data) < 4 {
-			return nil
-		}
-		argc := int(*(*int32)(unsafe.Pointer(&data[0])))
-		rest := data[4:]
-		end := bytes.IndexByte(rest, 0)
-		if end < 0 {
-			return nil
-		}
-		rest = rest[end:]
-		// The executable path is padded with NULs up to argv[0].
-		for len(rest) > 0 && rest[0] == 0 {
-			rest = rest[1:]
-		}
-		for len(args) < argc && len(rest) > 0 {
-			end := bytes.IndexByte(rest, 0)
-			if end < 0 {
-				end = len(rest)
-			}
-			args = append(args, string(rest[:end]))
-			rest = rest[min(end+1, len(rest)):]
-		}
+		args, _ = splitArguments(data)
 		return nil
 	})
 	return args
+}
+
+// darwinEnvironmentVariable reads a variable of a process's environment,
+// which follows its argv. The kernel leaves it out for programs protected by
+// the system.
+func darwinEnvironmentVariable(pid int, name string) (string, error) {
+	var value string
+	shown := false
+	err := procargs2(pid, func(data []byte) error {
+		_, environment := splitArguments(data)
+		value, shown = environmentVariable(environment, name)
+		return nil
+	})
+	if err != nil || !shown {
+		return "", errors.Join(ErrEnvironmentHidden, err)
+	}
+	return value, nil
+}
+
+// splitArguments returns the argv of a kern.procargs2 read, and what follows
+// it.
+func splitArguments(data []byte) (args []string, rest []byte) {
+	if len(data) < 4 {
+		return nil, nil
+	}
+	argc := int(*(*int32)(unsafe.Pointer(&data[0])))
+	rest = data[4:]
+	end := bytes.IndexByte(rest, 0)
+	if end < 0 {
+		return nil, nil
+	}
+	rest = rest[end:]
+	// The executable path is padded with NULs up to argv[0].
+	for len(rest) > 0 && rest[0] == 0 {
+		rest = rest[1:]
+	}
+	for len(args) < argc && len(rest) > 0 {
+		end := bytes.IndexByte(rest, 0)
+		if end < 0 {
+			end = len(rest)
+		}
+		args = append(args, string(rest[:end]))
+		rest = rest[min(end+1, len(rest)):]
+	}
+	return args, rest
 }
 
 // kern.procargs2 starts with argc, followed by the executable path and then

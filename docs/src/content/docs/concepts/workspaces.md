@@ -38,6 +38,17 @@ Release refuses while the item's agent runs in the checkout. It also requires a 
 
 `wi workspace release --destroy` (and `wi shelve --destroy`, `wi close --destroy`) destroys the slot instead: uncommitted changes are first committed to the item's branch, so a dirty worktree is no reason to refuse (unless the checkout is on another branch: Wi commits only to the item's branch), then the worktree is removed with everything in it, kept paths included. The item's next claim adds a new worktree from the store.
 
+### What the item left running
+
+Releasing a worktree (also through shelve and close) ends the processes the item's agent, setup and `wi` commands left running on the host, such as a development server started in the background. Wi asks them to stop, kills what remains after three seconds, and names what it ended in a warning: `ended processes the item left running: node (2)`. One it cannot end is a warning too; the release goes ahead.
+
+Wi recognizes these processes by `WI_CLAIM_ID`, a variable it sets for the agent and those commands and which everything they start inherits. It never goes by working directory. So:
+
+- Your own terminals and editors are untouched, wherever they are open: they do not get the variable, in the item's shell windows either.
+- Other items are untouched, including those this item's agent started through `wi`: each has its own claim. The daemon, `wi web`, and tmux servers with everything in their panes are spared too, even when the agent started them.
+- Anything else the agent started is ended, including a helper others came to share, such as a build daemon.
+- A process that cleared its environment is not found. macOS also hides the environment of Apple's own programs (`/bin/sh`, `/usr/bin/tail`): one is ended only if its parent, or another process of its process group, is recognized.
+
 ### Reusing a slot
 
 A released slot stays warm for the next item of the same repository. Each claim of a warm slot cleans its checkout first: it runs `git reset --hard`, then `git clean -ffdx`, which removes everything Git does not track, ignored files included, except the paths the repository keeps, and then moves to the item's branch. Cleaning comes first, so a file the previous item left where the new branch tracks one does not stop the switch. A slot with changes to tracked files is someone's work: it is skipped, never cleaned. Nothing untracked of the previous item survives unless the repository lists it.

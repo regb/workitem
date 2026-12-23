@@ -21,6 +21,7 @@ import (
 	agentcore "github.com/regb/workitem/internal/app/core/primaryagent"
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
 	"github.com/regb/workitem/internal/coordinator"
+	"github.com/regb/workitem/internal/leftovers"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/skills"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
@@ -99,6 +100,11 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 			}
 		}()
 		environment := map[string]string{"WI_ID": spec.WorkItemID, "WI_DIR": a.Store.ItemDir(spec.WorkItemID), "WI_WORKTREE": spec.CWD, "WI_AGENT_RUNTIME_ID": spec.RuntimeID, "WI_AGENT_MODE": string(spec.Mode), "WI_AGENT_CONTROL_SOCKET": spec.ControlSocketPath, "WI_AGENT_EVENT_SOCKET": spec.EventSocketPath, "WI_AGENT_CONVERSATION_DIR": spec.ConversationDir}
+		// What the agent leaves running is found by its claim when the item
+		// releases its worktree.
+		if manifest.Checkout.Claim != nil {
+			environment[leftovers.Variable] = manifest.Checkout.Claim.ID
+		}
 		// The agent and everything it runs act as the item: wi reads the
 		// credential from this file.
 		if spec.CredentialPath != "" {

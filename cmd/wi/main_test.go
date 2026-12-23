@@ -9,6 +9,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if file := os.Getenv(leftServerVariable); file != "" {
+		serveUntilKilled(file)
+	}
 	sshtest.Prepare()
 	os.Exit(testutil.RunIsolatedTests(m.Run))
 }

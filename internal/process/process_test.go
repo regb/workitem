@@ -1,8 +1,11 @@
 package process
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -74,4 +77,44 @@ func TestSingleProcessAndSnapshotAgreeOnIdentity(t *testing.T) {
 	if _, err := inspector.Info(1 << 22); err == nil {
 		t.Fatal("a missing process was found")
 	}
+}
+
+func TestEnvironmentVariable(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(executable, "-test.run=^TestEnvironmentVariableHelper$")
+	cmd.Env = append(os.Environ(), "WI_TEST_ENVIRONMENT_HELPER=a=b c")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stdin.Close(); _ = cmd.Wait() }()
+	if _, err := stdout.Read(make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"WI_TEST_ENVIRONMENT_HELPER": "a=b c", "WI_TEST_ENVIRONMENT": ""} {
+		if got, err := New().EnvironmentVariable(cmd.Process.Pid, name); err != nil || got != want {
+			t.Errorf("%s = %q, %v", name, got, err)
+		}
+	}
+	if _, err := New().EnvironmentVariable(1<<22, "HOME"); !errors.Is(err, ErrEnvironmentHidden) {
+		t.Errorf("a missing process: %v", err)
+	}
+}
+
+func TestEnvironmentVariableHelper(t *testing.T) {
+	if os.Getenv("WI_TEST_ENVIRONMENT_HELPER") == "" {
+		t.Skip("helper")
+	}
+	fmt.Print("x")
+	_, _ = io.Copy(io.Discard, os.Stdin)
 }
