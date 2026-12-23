@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -187,8 +189,10 @@ func (a *App) EnsureAgentRuntime(ctx context.Context, opts ResolveOptions, mode 
 	if a.Process == nil {
 		return EnsureAgentRuntimeResult{}, fmt.Errorf("process inspector is not configured")
 	}
+	// A host that ended already has no identity, which whoever waits for the
+	// agent reports as an exit.
 	identity, err := a.Process.Info(pid)
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return EnsureAgentRuntimeResult{}, fmt.Errorf("inspect launched agent runtime process identity: %w", err)
 	}
 	runtime.HostProcessGroup = identity.PGRP

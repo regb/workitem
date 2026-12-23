@@ -293,6 +293,11 @@ func (d *Database) applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand
 					return "", nil, err
 				}
 			}
+			// The daemon records the process it launched from a record it read
+			// before: its host may have started, and said more, since.
+			if current.ID == runtime.ID && runtime.State == model.AgentRuntimeStarting && current.State != "" && current.State != model.AgentRuntimeStarting {
+				runtime = current
+			}
 			if current.ID == runtime.ID && current.Generation != 0 {
 				runtime.Generation = current.Generation
 			} else if current.ID != runtime.ID {

@@ -95,6 +95,22 @@ func TestRuntimeReadinessReasonsPersistAndAreOwnerFenced(t *testing.T) {
 	if owner.Readiness != "waiting_input" || owner.ReadinessReasonCode != "session_start_pending" || !owner.Capabilities.Headless || !owner.Capabilities.Prompt {
 		t.Fatal("bootstrap rolled back readiness or lost capabilities", owner)
 	}
+	// The daemon records the process it launched from a record it read before
+	// the host said it runs: the host's own stays.
+	launched := owner
+	launched.State, launched.HostPID, launched.Capabilities = model.AgentRuntimeStarting, 1, model.RuntimeCapabilities{}
+	raw, _ = json.Marshal(launched)
+	current, _ = db.CanonicalManifest(importTestID)
+	late := save
+	late.ID, late.ExpectedRevision, late.PayloadDigest = "launched", &current.Revision, StorePayloadDigest(raw)
+	if _, err := db.ExecuteStoreCommand(late, raw); err != nil {
+		t.Fatal(err)
+	}
+	kept := model.AgentRuntime{}
+	_, _ = db.ReadProjection(RuntimeOwnershipProjection, importTestID, &kept)
+	if kept.State != model.AgentRuntimeRunning || kept.HostPID != owner.HostPID || !kept.Capabilities.Prompt {
+		t.Fatalf("the launch replaced what its host recorded: %+v", kept)
+	}
 	// Readiness belongs to the owner, not to the item across generations.
 	bootstrap.ID = "replacement-runtime"
 	bootstrap.Readiness = ""

@@ -76,8 +76,11 @@ func TestSlowStartDeliversItsMessage(t *testing.T) {
 func TestLateAgentGetsItsMessage(t *testing.T) {
 	t.Parallel()
 	f := apitest.New(t, apitest.WithAgents())
-	f.App().AgentRuntimeReadyTimeout = 1500 * time.Millisecond
-	item := slowItem(t, f, "test/slow-start:2s")
+	// The start gives up after 3 seconds, and wi looks for the agent for
+	// twice that: it comes up in between, with time to spare on a slow
+	// machine.
+	f.App().AgentRuntimeReadyTimeout = 3 * time.Second
+	item := slowItem(t, f, "test/slow-start:4500ms")
 	started := call(t, f.Clients.Lifecycle.StartItem, &v1.StartItemRequest{ItemId: item, Start: &v1.StartOptions{Prompt: "first", Mode: headless, ClientMessageId: "m1"}})
 	if job := failedStart(t, f, started.Job); !strings.Contains(job.Error, "did not become ready within") {
 		t.Fatalf("start: %v", job)
