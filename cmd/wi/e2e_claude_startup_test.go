@@ -50,7 +50,7 @@ func TestClaudeStartupDelivery(t *testing.T) {
 		reject, headless := scenario.reject, scenario.headless
 		name := fmt.Sprintf("copy-mode-%t-headless-%t", reject, headless)
 		t.Run(name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			root := filepath.Join(f.root, "claude-"+name)
 			if err := os.Mkdir(root, 0700); err != nil {
@@ -234,8 +234,8 @@ func TestClaudeStartupDelivery(t *testing.T) {
 					t.Fatalf("retry concealed rejection: %v", err)
 				}
 				tmux("send-keys", "-X", "-t", pane, "cancel")
-				// Restart only this fixture's blocked runtime, then explicitly resend
-				// the known-unsent task under a new identity.
+				// Restart only this fixture's blocked runtime: the known-unsent task
+				// was kept, and the new runtime gets it without being resent.
 				_, err = f.clients.Agents.StopAgent(ctx, connect.NewRequest(&v1.StopAgentRequest{ItemId: item, Force: true, ConfirmAttachedTerminal: true}))
 				if err != nil {
 					t.Fatal(err)
@@ -245,13 +245,18 @@ func TestClaudeStartupDelivery(t *testing.T) {
 					t.Fatal(err)
 				}
 				waitClaudeJob(t, ctx, f, restarted.Msg.Job)
-				f.idle(item)
-				retry.Msg.ClientMessageId = "explicit-recovery"
-				recovered, err := f.clients.Agents.SendMessage(ctx, retry)
-				if err != nil {
-					t.Fatalf("known not_sent recovery: %v", err)
+				for {
+					if data, _ := os.ReadFile(filepath.Join(root, "prompts")); len(data) > 0 {
+						break
+					}
+					select {
+					case <-ctx.Done():
+						agent, err := f.clients.Agents.GetAgent(context.Background(), connect.NewRequest(&v1.GetAgentRequest{ItemId: item}))
+						t.Fatalf("the restarted agent did not get the kept task: %v %v", agent, err)
+					case <-time.After(50 * time.Millisecond):
+					}
 				}
-				waitClaudeJob(t, ctx, f, recovered.Msg.Job)
+				f.idle(item)
 				pane = tmux("display-message", "-p", "-t", target.Session+":"+target.Window, "#{pane_id}")
 			} else if err != nil {
 				t.Fatal(err)
@@ -264,7 +269,8 @@ func TestClaudeStartupDelivery(t *testing.T) {
 			if err := json.Unmarshal([]byte(strings.TrimSpace(string(data))), &prompt); err != nil || prompt != claudeStartupTask {
 				t.Fatalf("duplicate or altered prompts: %s %v", data, err)
 			}
-			if !headless {
+			// A kept task is delivered by the queue, which gives control back.
+			if !headless && !reject {
 				if got := tmux("display-message", "-p", "-t", pane, "#{pane_input_off}"); got != "1" {
 					t.Fatalf("structured delivery enabled terminal keyboard input: %s", got)
 				}

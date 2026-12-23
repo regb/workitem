@@ -233,7 +233,7 @@ See [Reusing a slot](../../concepts/workspaces/#reusing-a-slot).
 
 `agent.startup_message` is the global message the daemon sends when an item starts with a message but none is given, as `wi new --start` does. It must be a non-empty quoted string. Escape newlines as `\n` within the string. `--prompt TEXT` overrides this message for that creation and implies `--start`. It conflicts with an explicit `--start=false`. Neither message changes the durable description supplied through `--desc-file`.
 
-`wi resume` never sends a startup message. `wi start` for an existing item starts its agent without submitting a message. Use `wi send` to explicitly start a turn in an existing conversation.
+`wi resume`, and `wi start` for an existing item, start the agent without a message of their own. They deliver what still waits for the agent, such as the message of [a start that failed](../troubleshooting/#a-start-failed-before-its-message-was-delivered). Use `wi send` to explicitly start a turn in an existing conversation.
 
 ## Usage limits
 

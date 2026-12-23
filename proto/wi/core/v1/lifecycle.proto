@@ -53,7 +53,11 @@ service LifecycleService {
 // StartOptions says how to start an item's agent.
 message StartOptions {
   // prompt is the first message; empty sends the configured startup
-  // message. Description and prompt stay separate.
+  // message, unless earlier messages still wait for the agent (Agent.queued),
+  // which then open the conversation. Description and prompt stay separate.
+  // A start that fails before the agent has its message leaves it in
+  // Agent.queued, and the agent gets it once it runs; cancelling the start's
+  // job takes it back.
   string prompt = 1;
   // send_nothing starts the agent without a message, as reopening does.
   // When refresh advances the base, its provenance notice is still delivered.

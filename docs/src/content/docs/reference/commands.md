@@ -11,7 +11,7 @@ Every command except `wi daemon start|stop`, `wi help` and plugin commands is a 
 
 Each item is one bounded task. `wi new` requires `--title TEXT` or `--untitled`. The latter uses an editable `Untitled task` title and an ID-derived slug. `--slug` overrides the default in either case. Outside a current item, select a registered `--repo NAME`. `--fresh-slot` gives the item a new slot at each claim, never a warm one another item released, and destroys its slot when released (see [Placements](../../concepts/workspaces/#a-placement-profile-is-a-trust-level)).
 
-`new --start` creates and delegates; existing-item `start` starts the agent without submitting a message. `resume` never sends a prompt. See the [Quick start](../../getting-started/quick-start/), [Delegation](../../guides/delegation/), and [Review workflow](../../guides/review-and-follow-up/) for examples.
+`new --start` creates and delegates; existing-item `start` and `resume` start the agent without a message of their own, and deliver one an earlier start could not. See the [Quick start](../../getting-started/quick-start/), [Delegation](../../guides/delegation/), and [Review workflow](../../guides/review-and-follow-up/) for examples.
 
 Finish and close items rather than continually expanding them. Merge, close, and push are separate decisions.
 

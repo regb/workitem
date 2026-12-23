@@ -3,13 +3,22 @@
 // internal packages so driver implementations may import it directly.
 package driverprotocol
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Version identifies the process bootstrap and conversation-operation protocol.
 // Version 2 transports native conversation lines as opaque base64 bytes.
 const Version = 3
 
 const BootstrapSocketEnv = "WI_AGENT_DRIVER_BOOTSTRAP_SOCKET"
+
+// StartTimeout is wi's one allowance for an agent's start, from its launch
+// until it takes its first message. A busy machine can make each step slow, so
+// a driver that bounds a step of its own start gives it no less: what fails a
+// start early is the agent exiting or reporting a problem, not a short wait.
+const StartTimeout = 2 * time.Minute
 
 type Mode string
 

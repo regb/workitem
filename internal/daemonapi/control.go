@@ -107,6 +107,9 @@ func (s *Server) AcquireControl(ctx context.Context, req *connect.Request[v1.Acq
 			}
 			result, err := s.App.AcquireControl(ctx, request)
 			s.rememberLease(result.Lease)
+			if err == nil {
+				s.deliverQueuedOnStart(m.ID)
+			}
 			if err != nil && result.Granted {
 				return partial(err, m.ID, "acquired control lease")
 			}

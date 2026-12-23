@@ -25,7 +25,11 @@ const (
 type StartOptions struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// prompt is the first message; empty sends the configured startup
-	// message. Description and prompt stay separate.
+	// message, unless earlier messages still wait for the agent (Agent.queued),
+	// which then open the conversation. Description and prompt stay separate.
+	// A start that fails before the agent has its message leaves it in
+	// Agent.queued, and the agent gets it once it runs; cancelling the start's
+	// job takes it back.
 	Prompt string `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
 	// send_nothing starts the agent without a message, as reopening does.
 	// When refresh advances the base, its provenance notice is still delivered.

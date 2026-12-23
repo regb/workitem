@@ -81,14 +81,34 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 			key = id()
 		}
 	}
+	// The start's message is held until the agent has it, so that a start
+	// that fails does not lose it.
+	message := &v1.SendMessageRequest{ItemId: itemID, Text: s.App.AgentStartupMessage(options.Prompt), Images: options.Images, ClientMessageId: options.ClientMessageId}
+	if message.ClientMessageId == "" {
+		message.ClientMessageId = "message-" + id()
+	}
+	if !options.SendNothing {
+		held, err := s.queuedFor(itemID)
+		if err != nil {
+			return nil, partial(err, itemID, activated...)
+		}
+		// The configured startup message only opens a conversation that has
+		// nothing else to open it: not one whose messages still wait.
+		if options.Prompt != "" || len(options.Images) > 0 || len(held) == 0 {
+			if err := s.holdStart(ctx, message); err != nil {
+				return nil, partial(err, itemID, activated...)
+			}
+		}
+	}
 	job := s.startJobKey(ctx, "start_item", "start_item:"+key, itemID, "", func(ctx context.Context, j *jobRun) error {
 		ctx = context.WithValue(ctx, identityKey{}, who)
 		unlock := s.lock(itemID)
 		defer unlock()
 		j.phase("claiming workspace")
 		completed := append([]string(nil), activated...)
+		fail := func(err error) error { return s.startFailed(ctx, err, itemID, message.ClientMessageId, completed...) }
 		if _, err := s.requireActive(ctx, itemID); err != nil {
-			return partial(err, itemID, completed...)
+			return fail(err)
 		}
 		var refreshed app.StartRefreshResult
 		if options.Refresh {
@@ -97,15 +117,20 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 			refreshed, err = s.App.RefreshItemStart(ctx, resolve(itemID))
 			j.change(func(v *v1.Job) { v.Warnings = append(v.Warnings, refreshed.Warnings...) })
 			if err != nil {
-				return partial(err, itemID, completed...)
+				return fail(err)
 			}
 			completed = append(completed, "refreshed branch to "+refreshed.To)
+			if notice := refreshed.Message(); notice != "" {
+				if err := s.prefaceStart(ctx, message, notice); err != nil {
+					return fail(err)
+				}
+			}
 		}
 		if err := s.requireWorkspacePlacement(ctx, itemID); err != nil {
-			return partial(err, itemID, completed...)
+			return fail(err)
 		}
 		if _, err := s.App.EnsureWorkItemWorkspace(ctx, resolve(itemID)); err != nil {
-			return partial(err, itemID, completed...)
+			return fail(err)
 		}
 		completed = append(completed, "claimed workspace")
 		j.phase("setting up checkout")
@@ -113,48 +138,22 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 			ctx = app.WithSkipSetup(ctx)
 		}
 		if _, err := s.App.SetupWorkspace(ctx, resolve(itemID), false); err != nil {
-			return partial(err, itemID, completed...)
+			return fail(err)
 		}
 		completed = append(completed, "set up workspace")
 		j.phase("starting agent")
-		if err := s.startAgent(ctx, itemID, options.Mode); err != nil {
-			return partial(err, itemID, completed...)
+		deadline, err := s.startAgent(ctx, itemID, options.Mode)
+		if err != nil {
+			return fail(err)
 		}
 		if options.SendNothing && refreshed.Message() == "" {
 			return nil
 		}
-		// A new agent is busy, or not yet observed, while it starts; its first
-		// prompt waits until it is idle rather than being refused. An
-		// observation from before the start can look idle a moment too
-		// early, so a prompt refused as busy waits again, within the bound.
-		text := s.App.AgentStartupMessage(options.Prompt)
-		if notice := refreshed.Message(); notice != "" {
-			text = notice + "\n\n" + text
+		completed = append(completed, "started agent")
+		if err := s.deliverStart(ctx, j, itemID, message.ClientMessageId, deadline); err != nil {
+			return fail(err)
 		}
-		deadline := time.Now().Add(agentStartIdleTimeout)
-		// Started is not yet listening: wait until the agent takes prompts.
-		j.phase("waiting for the agent")
-		if runtime, err := s.App.Store.LoadAgentRuntime(itemID); err != nil {
-			return partial(err, itemID, append(completed, "started agent")...)
-		} else if runtime != nil {
-			if err := s.App.WaitForAgentPrompts(ctx, itemID, runtime, time.Until(deadline)); err != nil {
-				return partial(err, itemID, append(completed, "started agent")...)
-			}
-		}
-		for {
-			j.phase("waiting for the agent")
-			s.waitAgentIdle(ctx, itemID, time.Until(deadline))
-			j.phase("delivering startup message")
-			err := s.send(ctx, &v1.SendMessageRequest{ItemId: itemID, Text: text, Images: options.Images, Delivery: v1.Delivery_DELIVERY_PROMPT, ClientMessageId: options.ClientMessageId, StartMode: options.Mode})
-			if err == nil || !agentBusy(err) || !time.Now().Before(deadline) || ctx.Err() != nil {
-				return partial(err, itemID, append(completed, "started agent")...)
-			}
-			select {
-			case <-ctx.Done():
-				return partial(ctx.Err(), itemID, append(completed, "started agent")...)
-			case <-time.After(250 * time.Millisecond):
-			}
-		}
+		return nil
 	})
 	value, err := s.item(ctx, itemID)
 	if err != nil {
@@ -279,15 +278,15 @@ func (s *Server) ReopenItem(ctx context.Context, req *connect.Request[v1.ReopenI
 	return response(&v1.ReopenItemResponse{Item: value}, err)
 }
 
-// agentStartIdleTimeout bounds how long a start waits for its new agent to be
-// idle before delivering the first prompt anyway.
-const agentStartIdleTimeout = 2 * time.Minute
-
-// waitAgentIdle waits until the item's agent is observed idle, the timeout
-// passes, or ctx ends. Delivery reports any refusal that remains.
+// waitAgentIdle waits until the item's agent is observed idle or no longer
+// runs, the timeout passes, or ctx ends. Delivery reports any refusal that
+// remains.
 func (s *Server) waitAgentIdle(ctx context.Context, itemID string, timeout time.Duration) {
 	deadline := time.Now().Add(timeout)
 	for s.App.AgentBusy(ctx, itemID) && time.Now().Before(deadline) {
+		if running, err := s.App.AgentRuntimeStatus(ctx, resolve(itemID)); err == nil && !running.Online {
+			return
+		}
 		select {
 		case <-ctx.Done():
 			return

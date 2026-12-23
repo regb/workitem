@@ -133,7 +133,7 @@ func launchHeadless(ctx context.Context, r protocol.LaunchRequest, c Config, rep
 	if _, err := writeHeadlessFrame(writer, headlessControl(initID, "initialize")); err != nil {
 		return fail(err)
 	}
-	initialization := time.NewTimer(15 * time.Second)
+	initialization := time.NewTimer(protocol.StartTimeout)
 	defer initialization.Stop()
 	initDeadline := initialization.C
 	ticker := time.NewTicker(250 * time.Millisecond)

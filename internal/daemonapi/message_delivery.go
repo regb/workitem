@@ -20,7 +20,7 @@ func deliveryResult(value coordinator.CommandDelivery) (bool, error) {
 	case "confirmed":
 		return true, nil
 	case "not_sent", "cancelled":
-		return false, precondition(fmt.Sprintf("message was not sent (%s); fix the reported condition, then explicitly submit the original task with a new client_message_id", value.Reason))
+		return false, precondition(fmt.Sprintf("message was not sent (%s); fix the reported condition, then restart the agent if the message is still queued for it, which delivers it, or else submit it with a new client_message_id", value.Reason))
 	case "uncertain":
 		return false, precondition(fmt.Sprintf("message delivery is uncertain (%s); inspect native history before any resend", value.Reason))
 	}

@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	driverprotocol "github.com/regb/workitem/agentdriver/protocol"
 	"github.com/regb/workitem/internal/slotchannel"
 	"github.com/regb/workitem/internal/slotlink"
 )
@@ -45,7 +46,7 @@ const (
 	// waits to tell the host.
 	orphanLinger = 7 * 24 * time.Hour
 	// startWait bounds a slot agent's start.
-	startWait = 15 * time.Second
+	startWait = driverprotocol.StartTimeout
 	// replaceWait is how long a slot agent told to end has.
 	replaceWait = 10 * time.Second
 )

@@ -90,44 +90,46 @@ func (s *Server) GetAgent(ctx context.Context, req *connect.Request[v1.GetAgentR
 	value, control, warnings, err := s.agent(ctx, req.Msg.ItemId)
 	return response(&v1.GetAgentResponse{Agent: value, Control: control, Warnings: warnings}, err)
 }
-func (s *Server) startAgent(ctx context.Context, itemID string, wanted v1.AgentMode) error {
+
+// startAgent starts the item's agent and waits until it runs. It returns when
+// the start's allowance ends, which its first message shares.
+func (s *Server) startAgent(ctx context.Context, itemID string, wanted v1.AgentMode) (time.Time, error) {
+	var deadline time.Time
 	m, err := s.requireActive(ctx, itemID)
 	if err != nil {
-		return err
+		return deadline, err
 	}
 	if m.Checkout.Claim == nil {
-		return precondition("agent requires a workspace claim")
+		return deadline, precondition("agent requires a workspace claim")
 	}
 	setup := s.setup(ctx, itemID)
 	if setupBlocksAgent(setup) {
-		return precondition("workspace setup is running or failed; wait for it or retry it")
+		return deadline, precondition("workspace setup is running or failed; wait for it or retry it")
 	}
 	running, err := s.App.AgentRuntimeStatus(ctx, resolve(itemID))
 	if err != nil {
-		return err
+		return deadline, err
 	}
 	if running.Online && running.Runtime != nil && running.Runtime.Mode != mode(wanted) {
 		if s.App.AgentBusy(ctx, itemID) {
-			return precondition("agent is busy in another mode")
+			return deadline, precondition("agent is busy in another mode")
 		}
 		if _, err := s.App.StopAgentRuntime(ctx, resolve(itemID), false); err != nil {
-			return err
+			return deadline, err
 		}
 		if err := s.App.WaitForAgentStopped(ctx, itemID); err != nil {
-			return partial(err, itemID, "requested agent shutdown")
+			return deadline, partial(err, itemID, "requested agent shutdown")
 		}
 	}
 	result, err := s.App.EnsureAgentRuntime(ctx, resolve(itemID), agent.Mode(mode(wanted)))
 	if err != nil {
-		return err
+		return deadline, err
 	}
-	if err := s.App.WaitForAgentStarted(ctx, itemID, &result.Runtime); err != nil {
-		return err
-	}
-	// Follow-ups held while it was stopped reach it now it runs, after
-	// whatever started it.
-	s.deliverQueuedLater(itemID, 0)
-	return nil
+	deadline = time.Now().Add(s.App.AgentStartTimeout())
+	// What is held for it reaches it once it runs, even when it comes up
+	// after this start has given up on it.
+	s.deliverQueuedOnStart(itemID)
+	return deadline, s.App.WaitForAgentStarted(ctx, itemID, &result.Runtime)
 }
 func (s *Server) StartAgent(ctx context.Context, req *connect.Request[v1.StartAgentRequest]) (*connect.Response[v1.StartAgentResponse], error) {
 	m, err := s.requireActive(ctx, req.Msg.ItemId)
@@ -164,7 +166,8 @@ func (s *Server) StartAgent(ctx context.Context, req *connect.Request[v1.StartAg
 		unlock := s.lock(m.ID)
 		defer unlock()
 		j.phase("starting agent")
-		return s.startAgent(ctx, m.ID, req.Msg.Mode)
+		_, err := s.startAgent(ctx, m.ID, req.Msg.Mode)
+		return err
 	})
 	return response(&v1.StartAgentResponse{Agent: current, Job: job}, nil)
 }
@@ -227,7 +230,7 @@ func (s *Server) RestartAgent(ctx context.Context, req *connect.Request[v1.Resta
 		j.phase("restarting agent")
 		_, err := s.App.RestartAgent(ctx, resolve(req.Msg.ItemId))
 		if err == nil {
-			s.deliverQueuedLater(req.Msg.ItemId, 0)
+			s.deliverQueuedOnStart(req.Msg.ItemId)
 		}
 		if err != nil {
 			after, _, _, readErr := s.agent(ctx, req.Msg.ItemId)
@@ -495,6 +498,23 @@ func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMe
 		return nil, invalid("client_message_id must be at most 200 bytes without surrounding whitespace")
 	}
 	if r.ClientMessageId != "" {
+		_, queued, err := s.queuedMessage(r.ItemId, r.ClientMessageId)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		// A retry of a message a failed start left starts the agent again.
+		restart := false
+		if queued && !r.RequireOnline && r.Delivery != v1.Delivery_DELIVERY_FOLLOW_UP {
+			running, err := s.App.AgentRuntimeStatus(ctx, resolve(r.ItemId))
+			if err != nil {
+				return nil, rpcError(err)
+			}
+			if restart = !running.Online; restart {
+				if err := s.forgetUnsent(r.ItemId, r.ClientMessageId, ""); err != nil {
+					return nil, rpcError(err)
+				}
+			}
+		}
 		receipt, found, err := s.Core.Database().APIMessage(r.ItemId, r.ClientMessageId)
 		if err != nil {
 			return nil, rpcError(err)
@@ -504,9 +524,9 @@ func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMe
 			if done || err != nil {
 				return response(&v1.SendMessageResponse{Generation: receipt.Generation}, err)
 			}
-		} else if _, queued, err := s.queuedMessage(r.ItemId, r.ClientMessageId); err != nil || queued {
-			// A retry of a follow-up still held is held once.
-			return response(&v1.SendMessageResponse{Queued: queued}, rpcError(err))
+		} else if queued && !restart {
+			// Any other retry of a message still held is held once.
+			return response(&v1.SendMessageResponse{Queued: true}, nil)
 		}
 	}
 	var record *v1.PromptRenderRecord
@@ -573,7 +593,9 @@ func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMe
 	if r.Delivery == v1.Delivery_DELIVERY_STEER || r.Delivery == v1.Delivery_DELIVERY_FOLLOW_UP {
 		return nil, precondition("delivery requires a running, busy agent")
 	}
-	if r.ClientMessageId != "" {
+	if r.ClientMessageId == "" {
+		r.ClientMessageId = "message-" + id()
+	} else {
 		_, pending, err := s.Core.Database().APIMessage(r.ItemId, r.ClientMessageId)
 		if err != nil {
 			return nil, rpcError(err)
@@ -587,22 +609,26 @@ func (s *Server) SendMessage(ctx context.Context, req *connect.Request[v1.SendMe
 	if _, err := s.controlLeaseStarting(ctx, r.ItemId, r.LeaseId, true, false); err != nil {
 		return nil, rpcError(err)
 	}
+	if err := s.holdStart(ctx, r); err != nil {
+		return nil, rpcError(err)
+	}
 	who := caller(ctx)
 	job := s.startJobKey(ctx, "send_message", "send_message:"+r.ClientMessageId, r.ItemId, "", func(ctx context.Context, j *jobRun) error {
 		ctx = context.WithValue(ctx, identityKey{}, who)
 		unlock := s.lock(r.ItemId)
 		defer unlock()
 		if _, err := s.controlLeaseStarting(ctx, r.ItemId, r.LeaseId, true, false); err != nil {
-			return err
+			return s.startFailed(ctx, err, r.ItemId, r.ClientMessageId)
 		}
 		j.phase("starting agent")
-		if err := s.startAgent(ctx, r.ItemId, r.StartMode); err != nil {
-			return err
+		deadline, err := s.startAgent(ctx, r.ItemId, r.StartMode)
+		if err == nil {
+			err = s.deliverStart(ctx, j, r.ItemId, r.ClientMessageId, deadline)
 		}
-		j.phase("delivering message")
-		copy := proto.Clone(r).(*v1.SendMessageRequest)
-		copy.ExpectedGeneration = 0
-		return s.send(ctx, copy)
+		if err != nil {
+			return s.startFailed(ctx, err, r.ItemId, r.ClientMessageId)
+		}
+		return nil
 	})
 	return response(&v1.SendMessageResponse{Generation: current.Generation, Job: job, RenderRecord: record, Warnings: warnings}, nil)
 }
@@ -708,6 +734,9 @@ func (s *Server) UpdateAgentSettings(ctx context.Context, req *connect.Request[v
 		return nil, rpcError(err)
 	}
 	result, err := s.App.SetAgentSettings(ctx, opts)
+	if result.Restarted {
+		s.deliverQueuedOnStart(req.Msg.ItemId)
+	}
 	if err != nil {
 		if after, readErr := s.canonical(ctx, req.Msg.ItemId, 0); readErr == nil && !maps.Equal(after.Manifest.AgentSettings, before.Manifest.AgentSettings) {
 			return nil, partial(err, req.Msg.ItemId, "saved agent setting overrides")

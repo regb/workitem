@@ -524,8 +524,10 @@ type Agent struct {
 	// so input never reaches an agent started since the caller looked.
 	Generation uint32                 `protobuf:"varint,11,opt,name=generation,proto3" json:"generation,omitempty"`
 	StartedAt  *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
-	// queued are the follow-ups waiting for the end of the agent's turn,
-	// oldest first, in the order they will be delivered. Each can still be
+	// queued are the messages the agent does not have yet, oldest first, in
+	// the order they will be delivered: follow-ups waiting for the end of its
+	// turn, and the message of a start that has not delivered it, or failed
+	// before it did, which the agent gets once it runs. Each can still be
 	// withdrawn.
 	Queued []*QueuedMessage `protobuf:"bytes,13,rep,name=queued,proto3" json:"queued,omitempty"`
 	// connection says when the running agent cannot be reached, and
@@ -671,7 +673,7 @@ func (x *Agent) GetConnectionLostAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// QueuedMessage is a follow-up the daemon holds until the agent settles.
+// QueuedMessage is a message the daemon holds until the agent can take it.
 type QueuedMessage struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	ClientMessageId string                 `protobuf:"bytes,1,opt,name=client_message_id,json=clientMessageId,proto3" json:"client_message_id,omitempty"`
@@ -1314,7 +1316,8 @@ type SendMessageResponse struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Generation uint32                 `protobuf:"varint,1,opt,name=generation,proto3" json:"generation,omitempty"`
 	// job is set when the agent had to start first; the message is delivered
-	// when it is ready.
+	// when it is ready. If the start fails the message stays in Agent.queued,
+	// and the agent gets it once it runs; cancelling the job takes it back.
 	Job          *Job                `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
 	RenderRecord *PromptRenderRecord `protobuf:"bytes,3,opt,name=render_record,json=renderRecord,proto3" json:"render_record,omitempty"`
 	Warnings     []string            `protobuf:"bytes,4,rep,name=warnings,proto3" json:"warnings,omitempty"`

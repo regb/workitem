@@ -74,11 +74,24 @@ wi start --agent-mode headless item-slug
 
 `wi start` starts the agent but does not submit `DESCRIPTION.md` as a prompt. In the TUI, ask the agent to run `wi show` and act on the description.
 
-For creation and immediate delivery, use `wi new --title "Task" --desc-file task.md --start`. `--prompt` implies `--start` and overrides only the startup message. Registered managed worktrees receive per-launch Pi project approval, while `.envrc` approval remains separate. A readiness timeout or refused prompt reports a retained partial outcome; it does not report successful delivery. For an existing active item, use:
+For creation and immediate delivery, use `wi new --title "Task" --desc-file task.md --start`. `--prompt` implies `--start` and overrides only the startup message. Registered managed worktrees receive per-launch Pi project approval, while `.envrc` approval remains separate. A start that fails reports a partial outcome, never a successful delivery, and [keeps the message](#a-start-failed-before-its-message-was-delivered). For an existing active item, use:
 
 ```bash
 wi send --item ITEM 'Read the task with wi show, implement it, and report the result.'
 ```
+
+## A start failed before its message was delivered
+
+An agent has two minutes from its launch to start and take its first message, which leaves room for a busy machine; creating its slot and setting up its checkout come before and are not counted. A driver or agent that exits or reports a problem fails the start at once.
+
+The message is kept, with its images. `wi agent status ITEM` lists it under `queued`. Fix what the error names, then start the agent again; the message is delivered once:
+
+```bash
+wi resume ITEM
+wi send ITEM --withdraw MESSAGE_ID   # or take it back
+```
+
+An agent that comes up after its start gave up on it gets the message too. A message sent meanwhile follows it. Cancelling the start takes its message back. A message whose delivery is uncertain, because the agent stopped while taking it, is not sent again: the error says so, and the history shows whether it arrived.
 
 ## An `.envrc` is not loaded
 

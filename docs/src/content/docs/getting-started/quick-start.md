@@ -68,7 +68,7 @@ wi agent status add-api-retries
 wi agent monitor --content --item add-api-retries
 ```
 
-`wi agent monitor --content` follows the agent's reply, reasoning and tool calls as they happen; interrupt it to stop watching. These two paths are alternatives; do not create both examples with the same slug in one walkthrough. `wi resume` never sends a startup message.
+`wi agent monitor --content` follows the agent's reply, reasoning and tool calls as they happen; interrupt it to stop watching. These two paths are alternatives; do not create both examples with the same slug in one walkthrough. `wi resume` sends no message of its own.
 
 The daemon sets up the checkout and starts the agent as a job, which keeps going if you interrupt the command. Control delivery means the agent accepted the prompt. It does not mean the task is complete.
 

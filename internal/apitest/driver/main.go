@@ -175,6 +175,15 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 		_ = reply(p.Response{ProtocolVersion: p.Version, Error: err.Error()})
 		return err
 	}
+	if model, _ := settings["model"].(string); model == "test/exit-launch" {
+		// A driver that dies without a word, on request.
+		os.Exit(3)
+	} else if delay, ok := strings.CutPrefix(model, "test/slow-start:"); ok {
+		// A busy machine: the driver takes its time to report itself started.
+		if wait, err := time.ParseDuration(delay); err == nil {
+			time.Sleep(wait)
+		}
+	}
 	caps := p.Capabilities{LiveContent: true, IdleGuard: true, ImageInput: true, BundledSkills: true, NativeTUI: r.Runtime.Mode == p.ModeTUI, Headless: r.Runtime.Mode == p.ModeHeadless, Streaming: true, Prompt: true, Steering: true, FollowUp: true, Cancel: true, Monitor: true, Control: p.ControlStructured, Settings: []string{"model", "reasoning"}, Answer: true}
 	if emulated, _ := settings["emulated_tui"].(bool); emulated && r.Runtime.Mode == p.ModeTUI {
 		caps.Control = p.ControlEmulated
@@ -311,6 +320,12 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 			}
 			if c.Type == p.CommandAbort {
 				reason = p.ReasonAbortAccepted
+			}
+			if settings["model"] == "test/not-sent" && c.Type == p.CommandPrompt {
+				// It took the message and could not give it to its agent, as
+				// Claude when its editor is not empty.
+				_ = emit(p.RuntimeEvent{Type: p.EventCommandRejected, CommandID: c.ID, RequestID: c.RequestID, Failed: true, DeliveryState: "not_sent", ReasonCode: "delivery_failed"})
+				continue
 			}
 			accepted := p.RuntimeEvent{Type: p.EventCommandAccepted, CommandID: c.ID, RequestID: c.RequestID, ReasonCode: reason}
 			// Claude's messages wait for native submission, which the

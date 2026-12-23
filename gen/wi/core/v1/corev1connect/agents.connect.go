@@ -109,9 +109,8 @@ type AgentServiceClient interface {
 	// [title](wi:<id>), lets the agent read them: its item gains view access
 	// to each it could not view.
 	SendMessage(context.Context, *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error)
-	// WithdrawMessage takes back a follow-up the daemon still holds for the
-	// end of the agent's turn (SendMessageResponse.queued), before the agent
-	// gets it. A message the agent already took cannot be withdrawn: that
+	// WithdrawMessage takes back a message the daemon still holds for the
+	// agent (Agent.queued), before the agent gets it. A message the agent already took cannot be withdrawn: that
 	// fails with FAILED_PRECONDITION. It needs message access, like sending.
 	WithdrawMessage(context.Context, *connect.Request[v1.WithdrawMessageRequest]) (*connect.Response[v1.WithdrawMessageResponse], error)
 	// AbortTurn stops the agent's current turn.
@@ -370,9 +369,8 @@ type AgentServiceHandler interface {
 	// [title](wi:<id>), lets the agent read them: its item gains view access
 	// to each it could not view.
 	SendMessage(context.Context, *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error)
-	// WithdrawMessage takes back a follow-up the daemon still holds for the
-	// end of the agent's turn (SendMessageResponse.queued), before the agent
-	// gets it. A message the agent already took cannot be withdrawn: that
+	// WithdrawMessage takes back a message the daemon still holds for the
+	// agent (Agent.queued), before the agent gets it. A message the agent already took cannot be withdrawn: that
 	// fails with FAILED_PRECONDITION. It needs message access, like sending.
 	WithdrawMessage(context.Context, *connect.Request[v1.WithdrawMessageRequest]) (*connect.Response[v1.WithdrawMessageResponse], error)
 	// AbortTurn stops the agent's current turn.

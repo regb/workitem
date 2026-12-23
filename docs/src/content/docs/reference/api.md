@@ -85,7 +85,7 @@ Like Git, the API has two levels. Plumbing is the domain services' small operati
 
 | Porcelain | Plumbing, in order |
 | --- | --- |
-| `StartItem` | `SetItemState(ACTIVE)`, `EnsureWorkspace` (unless `skip_setup`), then `SendMessage` with the prompt or the startup message, or `StartAgent` with `send_nothing` |
+| `StartItem` | `SetItemState(ACTIVE)`, `EnsureWorkspace` (unless `skip_setup`), then `SendMessage` with the prompt or the startup message, or `StartAgent` with `send_nothing`. The message is held in `Agent.queued` until the agent has it |
 | `CreateAndStartItem` | `CreateItem`, then `StartItem` |
 | `ShelveItem` | `StopAgent`, `ReleaseWorkspace`, `SetItemState(BACKLOG)` |
 | `CloseItem` | `StopAgent` (with `force`), `CommitWorkspace` (with `commit_changes`), `ReleaseWorkspace`, `SetItemState(CLOSED)` |
@@ -103,7 +103,7 @@ The daemon enforces lifecycle invariants in the plumbing itself, so no order of 
 
 **Errors.** `NOT_FOUND`: no such item, repository or profile. `INVALID_ARGUMENT`: a malformed request. `FAILED_PRECONDITION`: the current state does not allow the operation, such as releasing a checkout while the agent runs; nothing changed. `ABORTED`: a fencing token, lease or confirmation is stale; re-read and retry. `ALREADY_EXISTS`: a name or slug is taken. `PERMISSION_DENIED`: the caller's endpoint may not do this.
 
-**Idempotency keys.** Creations that must not happen twice take a key: `CreateItemRequest.request_id` returns the item a first attempt created, however long ago, and `client_message_id` keeps a message from being delivered twice to the same item. The ID is also echoed on the live content stream, so the client can match the message to its history entry.
+**Idempotency keys.** Creations that must not happen twice take a key: `CreateItemRequest.request_id` returns the item a first attempt created, however long ago, and `client_message_id` keeps a message from being delivered twice to the same item; retrying a start or a send that failed with the same ID holds one message, not two. The ID is also echoed on the live content stream, so the client can match the message to its history entry.
 
 **Pages.** Lists that grow take `page_size` and `page_token` and return `next_page_token`, empty on the last page. Items and item events return all remaining matches when `page_size` is zero. `ListItems` keeps the `closed_limit` most recently updated closed items (50 by default), whatever the order, before pagination; `wi list` lifts that cap when closed items are requested. Notes, jobs, review revisions and review threads return at most 500 entries a page whatever is asked. Tokens are offsets: under concurrent changes a later page may shift. What rides along with a list, such as an item's current attachments with its notes, comes on every page.
 

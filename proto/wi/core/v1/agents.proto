@@ -45,9 +45,8 @@ service AgentService {
   // [title](wi:<id>), lets the agent read them: its item gains view access
   // to each it could not view.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
-  // WithdrawMessage takes back a follow-up the daemon still holds for the
-  // end of the agent's turn (SendMessageResponse.queued), before the agent
-  // gets it. A message the agent already took cannot be withdrawn: that
+  // WithdrawMessage takes back a message the daemon still holds for the
+  // agent (Agent.queued), before the agent gets it. A message the agent already took cannot be withdrawn: that
   // fails with FAILED_PRECONDITION. It needs message access, like sending.
   rpc WithdrawMessage(WithdrawMessageRequest) returns (WithdrawMessageResponse);
   // AbortTurn stops the agent's current turn.
@@ -154,8 +153,10 @@ message Agent {
   // so input never reaches an agent started since the caller looked.
   uint32 generation = 11;
   google.protobuf.Timestamp started_at = 12;
-  // queued are the follow-ups waiting for the end of the agent's turn,
-  // oldest first, in the order they will be delivered. Each can still be
+  // queued are the messages the agent does not have yet, oldest first, in
+  // the order they will be delivered: follow-ups waiting for the end of its
+  // turn, and the message of a start that has not delivered it, or failed
+  // before it did, which the agent gets once it runs. Each can still be
   // withdrawn.
   repeated QueuedMessage queued = 13;
   // connection says when the running agent cannot be reached, and
@@ -164,7 +165,7 @@ message Agent {
   google.protobuf.Timestamp connection_lost_at = 15;
 }
 
-// QueuedMessage is a follow-up the daemon holds until the agent settles.
+// QueuedMessage is a message the daemon holds until the agent can take it.
 message QueuedMessage {
   string client_message_id = 1;
   string text = 2;
@@ -267,7 +268,8 @@ message SendMessageRequest {
 message SendMessageResponse {
   uint32 generation = 1;
   // job is set when the agent had to start first; the message is delivered
-  // when it is ready.
+  // when it is ready. If the start fails the message stays in Agent.queued,
+  // and the agent gets it once it runs; cancelling the job takes it back.
   Job job = 2;
   PromptRenderRecord render_record = 3;
   repeated string warnings = 4;

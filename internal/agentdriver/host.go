@@ -2,6 +2,7 @@ package agentdriver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,7 +13,9 @@ import (
 	"github.com/regb/workitem/agentdriver/protocol"
 )
 
-const driverBootstrapTimeout = 10 * time.Second
+// driverBootstrapTimeout bounds a driver's launch handshake. A driver that
+// exits first fails it at once. Tests shorten it.
+var driverBootstrapTimeout = driverprotocol.StartTimeout
 
 // Executor runs the driver in its claimed slot. The runtime host retains
 // bootstrap, event and control socket ownership.
@@ -98,6 +101,9 @@ func Run(ctx context.Context, path string, args []string, request driverprotocol
 			}
 			return handshakeErr
 		default:
+			if errors.Is(readyCtx.Err(), context.DeadlineExceeded) {
+				handshakeErr = fmt.Errorf("agent driver %s did not answer within %s: %w", filepath.Base(path), driverBootstrapTimeout, handshakeErr)
+			}
 			return stop(handshakeErr)
 		}
 	}

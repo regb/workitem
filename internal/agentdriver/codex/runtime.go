@@ -26,7 +26,7 @@ const (
 	// stopGrace is how long Codex gets to exit after its input closes.
 	stopGrace = 3 * time.Second
 	// listenTimeout bounds how long Codex takes to listen on its socket.
-	listenTimeout = 30 * time.Second
+	listenTimeout = protocol.StartTimeout
 	// materializeNote is the developer message that makes a new thread's
 	// rollout exist before its first turn, so a later runtime can resume it.
 	materializeNote = "wi session started."

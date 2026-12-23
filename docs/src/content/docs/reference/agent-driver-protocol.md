@@ -13,6 +13,8 @@ The daemon starts drivers: for each agent it runs, and for the short-lived conve
 {"protocol_version":3,"driver":"pi","driver_version":"..."}
 ```
 
+An agent has one allowance of two minutes (`driverprotocol.StartTimeout`) from its launch until it takes its first message: the driver's `Ready` answer, its control socket and its first idle status all fall within it. A driver that exits or answers with an error fails the start at once, so a driver bounds its own steps no tighter.
+
 The process protocol is version 3; version 3 named the reasoning setting `reasoning` for every driver. Runtime control and event sockets keep their independent version 1, so existing runtimes do not need restarting when conversation transport changes. External drivers must use the version-3 bootstrap and opaque record format.
 
 After checking the driver name and protocol version, the daemon sends a request envelope. Its `operation` selects a runtime launch or conversation operation. The driver sends one response envelope.

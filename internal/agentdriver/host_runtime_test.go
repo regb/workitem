@@ -69,6 +69,28 @@ func TestRunUsesExecutorForBothModes(t *testing.T) {
 	}
 }
 
+// A driver has the whole start's allowance to answer, and one that exits
+// first fails at once.
+func TestRunBoundsBootstrap(t *testing.T) {
+	if driverBootstrapTimeout != driverprotocol.StartTimeout {
+		t.Fatalf("bootstrap allows %s of a start's %s", driverBootstrapTimeout, driverprotocol.StartTimeout)
+	}
+	request := func() driverprotocol.LaunchRequest {
+		return driverprotocol.LaunchRequest{Driver: "test", Runtime: driverprotocol.Runtime{Mode: driverprotocol.ModeHeadless, ControlSocketPath: filepath.Join(testutil.ShortTempDir(t), "control.sock")}}
+	}
+	exits := WithExecutor(t.Context(), func(context.Context, string, []string, []string) error { return errors.New("exit status 3") })
+	began := time.Now()
+	if err := Run(exits, "slot-driver", nil, request(), nil, nil); err == nil || !strings.Contains(err.Error(), "exit status 3") || time.Since(began) > 5*time.Second {
+		t.Fatalf("a driver that exits: %v after %s", err, time.Since(began))
+	}
+	driverBootstrapTimeout = 50 * time.Millisecond
+	defer func() { driverBootstrapTimeout = driverprotocol.StartTimeout }()
+	silent := WithExecutor(t.Context(), func(ctx context.Context, _ string, _, _ []string) error { <-ctx.Done(); return ctx.Err() })
+	if err := Run(silent, "slot-driver", nil, request(), nil, nil); err == nil || !strings.Contains(err.Error(), "did not answer within 50ms") {
+		t.Fatalf("a silent driver: %v", err)
+	}
+}
+
 func TestRunCancelsExecutorAfterRejectedReady(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
