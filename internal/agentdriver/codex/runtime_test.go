@@ -153,18 +153,23 @@ func (h *harness) wait(match func(protocol.RuntimeEvent) bool) protocol.RuntimeE
 	return protocol.RuntimeEvent{}
 }
 
-// find returns the latest event that matches, of all.
+// find returns the latest event that matches, of all, waiting for one: an
+// event may arrive after the answer to the command that caused it.
 func (h *harness) find(match func(protocol.RuntimeEvent) bool) protocol.RuntimeEvent {
 	h.t.Helper()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for i := len(h.events) - 1; i >= 0; i-- {
-		if match(h.events[i]) {
-			return h.events[i]
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		h.mu.Lock()
+		for i := len(h.events) - 1; i >= 0; i-- {
+			if match(h.events[i]) {
+				defer h.mu.Unlock()
+				return h.events[i]
+			}
+		}
+		h.mu.Unlock()
+		if time.Now().After(deadline) {
+			h.t.Fatal("no such event")
 		}
 	}
-	h.t.Fatal("no such event")
-	return protocol.RuntimeEvent{}
 }
 
 func settled(e protocol.RuntimeEvent) bool { return e.Type == protocol.EventAgentSettled }
