@@ -84,7 +84,10 @@ func TestSettle(t *testing.T) {
 	if err := End(t.Context(), dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Kill(-busy.Process.Pid, 0); err == nil {
-		t.Fatal("what the exec left running still runs")
+	// Killed, it may await its reaping by init for a moment.
+	for deadline := time.Now().Add(10 * time.Second); syscall.Kill(-busy.Process.Pid, 0) == nil; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("what the exec left running still runs")
+		}
 	}
 }

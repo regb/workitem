@@ -3,8 +3,8 @@ title: Nix installation
 description: Build, run, and pin Wi with an upstream flake.
 ---
 
-Wi's flake provides `packages.default`, `packages.wi`, `packages.web-client`, `apps.default`,
-`apps.wi`, `devShells.default`, and `checks.go-tests` for `x86_64-linux` and
+Wi's flake provides `packages.default`, `packages.wi`, `apps.default`,
+`apps.wi`, and `devShells.default` for `x86_64-linux` and
 `aarch64-darwin`. Enable Nix's `nix-command` and `flakes` experimental features.
 The locked nixpkgs input supplies Go 1.26, satisfying Wi's Go 1.24 minimum.
 
@@ -17,7 +17,7 @@ nix build .#default
 ./result/bin/wi version --json
 nix run . -- --help
 nix develop
-nix flake check -L
+nix develop --command go test ./...
 ```
 
 New files in a Git checkout must be tracked for Nix to include them. For a
@@ -72,64 +72,39 @@ nix build .#default
 No build or activation script fetches an unpinned HEAD. Updating this repository's
 own toolchain is a separate `nix flake update nixpkgs` operation. After Go module
 changes, update `vendorHash` in `flake.nix` using the hash reported by a build
-with `vendorHash = pkgs.lib.fakeHash;`, then rebuild and run the checks.
+with `vendorHash = pkgs.lib.fakeHash;`, then rebuild and run the tests.
 
 ## Version identity
 
 The flake embeds source identity through `internal/version.sourceRevision` and
 `internal/version.sourceModified` linker variables. It does not require `.git`
-in the build sandbox. A pinned Git source reports the full revision in
-`wi version --json`, a `devel+<12-character revision>` version, and
-`modified: false`. These are development builds even when main happens to point
+in the build sandbox. A pinned Git source reports a
+`devel+<12-character revision>` version. These are development builds even when main happens to point
 to a release commit.
 
-Dirty Git sources report their known base revision and `modified: true`.
-Sources without Git identity, including `path:` flakes, report `devel`, omit
-the revision, and conservatively report `modified: true`. No commit timestamp
-is invented from the snapshot modification time. Existing Go VCS discovery and
+Dirty Git sources report their base revision with a `-dirty` suffix. Sources
+without Git identity, including `path:` flakes, report `devel`. Existing Go VCS discovery and
 release linker flags still work for `scripts/install-local` and
 `scripts/release-local`.
 
 ## Checks and platform coverage
 
-`nix flake check` runs `go test ./...` in a separate derivation, with isolated
-HOME and XDG directories and the repository's existing process-test isolation.
-It uses vendored, hashed dependencies without network access. Test-generated
-script shebangs are patched to Nix store interpreters in the check source only.
-Test builds disable path trimming because real-binary fixtures use
-`runtime.Caller` to find the repository. No live agent or tmux server is needed.
-The credential-dependent native Pi smoke test remains opt-in and is not enabled.
+The tests start daemons, terminals and process sandboxes, which a Nix build
+sandbox does not allow, so they are not a flake check. Run them in the
+development shell, which has the tools they need:
 
-Thirteen tests are excluded from this sandbox check:
+```sh
+nix develop --command go test ./...
+```
 
-- `TestHeadlessRuntimeUsesNativeControlWithoutTmux` expects PATH to be unchanged,
-  but the implementation adds the configured `/usr/local/bin/wi` directory.
-  That directory is absent from the sandbox's initial PATH.
-- `TestCoordinatorWaitAndQueueReturnsAtomicPostTransitionSnapshot` and
-  `TestRepositoryRegistrationThroughOperatorEndpoint` create socket paths from
-  long test names that exceed Unix socket path limits in the sandbox.
-- `TestTmuxInputBracketedPasteOwnershipAndSteerKeys` uses process group 1 as an
-  invalid owner, but the Linux Nix sandbox can itself use process group 1.
-- `TestAgentProjectTrustRequiresVerifiedRegisteredManagedWorktree`,
-  `TestSetAgentSettingsAppliesLiveWhereTheRuntimeCan`,
-  `TestSetAgentSettingsWaitsForAStartingRuntime`,
-  `TestStructuredControlRequiresCurrentControllerAndLeaseGeneration`,
-  `TestAgentExecHoldsLockAndRunsPiWithExplicitRootConversationLocator`,
-  `TestAgentExecTUIDriverUsesPublicControlAndEventProtocol`,
-  `TestExternalObserverVerifiesRuntimeAndBuildsAgentProjection` and
-  `TestSingleProcessAndSnapshotAgreeOnIdentity` verify process identity, which
-  on macOS used to read `/bin/ps`. The macOS sandbox does not allow running
-  that setuid program. Process inspection now reads the kernel through
-  sysctl; these exclusions stay until the macOS Nix CI job confirms the tests
-  pass in its sandbox. Linux reads `/proc` and runs them. The macOS tests that
-  compare the kernel read with `ps` skip themselves where `ps` cannot run.
+No live agent or tmux server is needed. The credential-dependent native Pi
+smoke test remains opt-in and is not enabled.
 
-These exclusions do not affect ordinary `go test ./...` or the existing Go CI
-job. The Nix CI workflow builds, verifies clean revision provenance, exercises
-the development shell, and runs checks on Linux and Apple Silicon macOS. Local
-Linux validation does not establish a successful Darwin build; that requires
-the macOS CI job or a Darwin builder. `nix flake check --all-systems --no-build`
-can evaluate both systems without a Darwin builder.
+The Nix CI workflow builds, verifies clean revision provenance, exercises the
+development shell, and runs the tests in it on Linux and Apple Silicon macOS.
+Local Linux validation does not establish a successful Darwin build; that
+requires the macOS CI job or a Darwin builder. `nix flake check --all-systems
+--no-build` can evaluate both systems without a Darwin builder.
 
 ## Choose one executable
 

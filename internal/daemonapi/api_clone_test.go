@@ -62,7 +62,13 @@ func (f cloneFixture) integrate(t *testing.T, request *v1.IntegrateItemRequest, 
 			})
 		}
 		job := apitest.WaitDone(t, f.Clients, call(t, f.Clients.Repositories.IntegrateItem, request).Job)
-		if attempt < 5 && job.State == v1.JobState_JOB_STATE_FAILED && strings.Contains(job.Error, "code capture is in progress") {
+		if attempt < 5 && job.State == v1.JobState_JOB_STATE_FAILED && (strings.Contains(job.Error, "code capture is in progress") || strings.Contains(job.Error, "agent is busy")) {
+			// A refused export has its agent told to rebase, which is a turn.
+			for _, item := range items {
+				eventually(t, "the end of the agent's turn", func() bool {
+					return call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).GetObservation().GetAgentStatus() != v1.AgentStatus_AGENT_STATUS_BUSY
+				})
+			}
 			continue
 		}
 		return job

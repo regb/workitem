@@ -265,7 +265,7 @@ var helpDocs = map[string]helpDoc{
 	"version": {
 		Summary:     "Show the baked-in build version",
 		Usage:       []string{"wi version"},
-		Description: []string{"Development builds derive a unique version from Go's embedded Git revision and report dirty state. Release builds may inject a release name at link time; JSON also includes the full revision, commit time, and Go version."},
+		Description: []string{"Development builds derive a unique version from Go's embedded Git revision and report dirty state. Release builds may inject a release name at link time. JSON reports the running daemon: its version, API version, data root and start time."},
 	},
 	"new": {
 		Summary: "Create a durable work item",

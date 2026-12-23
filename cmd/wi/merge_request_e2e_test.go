@@ -38,6 +38,8 @@ func TestCLIAgentRequestsOwnerMerges(t *testing.T) {
 		}
 	}
 	agentMerge("--request", "--message", "Owner-approved work")
+	// An item is not ready while the work of its last turn is captured.
+	f.idle(item)
 	f.json(&shown, "show", item)
 	if shown.Item.MergeRequest == nil || !shown.Observation.ReadyToMerge {
 		t.Fatal(shown.String())

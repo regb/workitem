@@ -29,6 +29,7 @@ func TestPlacementSourceHistorySurvivesRestart(t *testing.T) {
 		t.Fatal(sources, err)
 	}
 }
+
 // A built-in sandbox driver runs without a command; any other needs one.
 func TestBuiltInPlacementSourcesNeedNoCommand(t *testing.T) {
 	db, _ := itemDatabase(t)

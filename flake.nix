@@ -18,14 +18,15 @@
             pname = "wi";
             version = "unstable-${if revision == "" then "unknown" else builtins.substring 0 12 revision}${if modified == "true" then "-dirty" else ""}";
             src = self;
-            vendorHash = "sha256-GpjNp0eHXF9c+AGWeS4lPrs1QdTE0KZkHopOsCxJFFo=";
+            vendorHash = "sha256-C1KRpxFdFivnmAHgTUBDUnXxfYEN26MG0brEgaVYH/Q=";
             subPackages = [ "cmd/wi" ];
             ldflags = [
               "-s" "-w"
               "-X=github.com/regb/workitem/internal/version.sourceRevision=${revision}"
               "-X=github.com/regb/workitem/internal/version.sourceModified=${modified}"
             ];
-            # The check below runs every package, not just cmd/wi.
+            # Tests need more than a build sandbox gives: CI runs them in the
+            # development shell.
             doCheck = false;
             meta = {
               description = "Short-lived development tasks built on Git, Pi, and tmux";
@@ -36,37 +37,7 @@
             };
           };
           testTools = with pkgs; [ git tmux fzf direnv nodejs ];
-          tests = wi.overrideAttrs (old: {
-            pname = "wi-tests";
-            nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ testTools;
-            doCheck = true;
-            # Generated test executables need store-backed interpreters too.
-            postPatch = ''
-              while IFS= read -r -d $'\0' file; do
-                substituteInPlace "$file" \
-                  --replace-quiet '#!/bin/sh' '#!${pkgs.runtimeShell}' \
-                  --replace-quiet '#!/bin/bash' '#!${pkgs.bash}/bin/bash' \
-                  --replace-quiet '#!/usr/bin/env ' '#!${pkgs.coreutils}/bin/env '
-              done < <(find . -name '*_test.go' -print0)
-            '';
-            checkPhase = ''
-              runHook preCheck
-              export HOME="$TMPDIR/home"
-              export XDG_CONFIG_HOME="$TMPDIR/config"
-              export XDG_DATA_HOME="$TMPDIR/data"
-              export XDG_CACHE_HOME="$TMPDIR/cache"
-              export XDG_STATE_HOME="$TMPDIR/state"
-              export XDG_RUNTIME_DIR="$TMPDIR/run"
-              mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
-              # runtime.Caller-based fixtures require untrimmed source paths.
-              export GOFLAGS="-mod=vendor"
-              export TMPDIR=/tmp
-              # See the Nix guide for these sandbox-specific exclusions.
-              go test ./... -skip '^(TestHeadlessRuntimeUsesNativeControlWithoutTmux|TestCoordinatorWaitAndQueueReturnsAtomicPostTransitionSnapshot|TestRepositoryRegistrationThroughOperatorEndpoint|TestTmuxInputBracketedPasteOwnershipAndSteerKeys|TestAgentProjectTrustRequiresVerifiedRegisteredManagedWorktree|TestSetAgentSettingsAppliesLiveWhereTheRuntimeCan|TestSetAgentSettingsWaitsForAStartingRuntime|TestStructuredControlRequiresCurrentControllerAndLeaseGeneration|TestAgentExecHoldsLockAndRunsPiWithExplicitRootConversationLocator|TestAgentExecTUIDriverUsesPublicControlAndEventProtocol|TestExternalObserverVerifiesRuntimeAndBuildsAgentProjection|TestSingleProcessAndSnapshotAgreeOnIdentity)$'
-              runHook postCheck
-            '';
-          });
-        in { inherit pkgs wi tests testTools; };
+        in { inherit pkgs wi testTools; };
     in {
       packages = forAllSystems (system: let p = perSystem system; in {
         default = p.wi;
@@ -77,7 +48,6 @@
         meta.description = "Wi CLI";
         program = "${self.packages.${system}.wi}/bin/wi";
       }; in { default = app; wi = app; });
-      checks = forAllSystems (system: { go-tests = (perSystem system).tests; });
       devShells = forAllSystems (system: let p = perSystem system; in {
         default = p.pkgs.mkShell {
           packages = [ p.pkgs.go_1_26 p.pkgs.buf ] ++ p.testTools;

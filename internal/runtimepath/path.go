@@ -11,7 +11,7 @@ import (
 )
 
 // SocketPath resolves the shared host/observer address, including the short
-// Darwin fallback. An empty namespace is used only by standalone native stores.
+// fallback for a path the system cannot bind. An empty namespace is used only by standalone native stores.
 func SocketPath(namespace, itemDir, itemID, runtimeID string, event bool) string {
 	relative := ControlSocket(itemID, runtimeID)
 	name := "control.sock"
@@ -25,8 +25,19 @@ func SocketPath(namespace, itemDir, itemID, runtimeID string, event bool) string
 	}
 	return PortableSocketPath(runtime.GOOS, filepath.Join(namespace, filepath.FromSlash(relative)), namespace, relative)
 }
+
+// SocketPathFits reports whether goos can bind and dial a Unix socket at
+// path: Darwin limits an address to 104 bytes, Linux to 108, both with its
+// ending zero byte.
+func SocketPathFits(goos, path string) bool {
+	if goos == "darwin" {
+		return len(path) < 100
+	}
+	return len(path) < 108
+}
+
 func PortableSocketPath(goos, candidate, namespace, relative string) string {
-	if goos != "darwin" || len(candidate) < 100 {
+	if SocketPathFits(goos, candidate) {
 		return candidate
 	}
 	digest := sha256.Sum256([]byte(filepath.Clean(namespace)))

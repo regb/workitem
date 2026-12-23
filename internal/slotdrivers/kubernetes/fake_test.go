@@ -33,6 +33,10 @@ func newFake(t *testing.T) (fake, Driver, map[string]any) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	// A slot's processes report their directory without links.
+	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+		t.Fatal(err)
+	}
 	f := fake{dir}
 	for _, name := range []string{"pods", "volume"} {
 		if err := os.Mkdir(f.file(name), 0o700); err != nil {
@@ -44,7 +48,8 @@ func newFake(t *testing.T) (fake, Driver, map[string]any) {
 		t.Fatal(err)
 	}
 	client := f.file("kubectl")
-	script := fmt.Sprintf("#!/bin/sh\n%s='%s' exec '%s' \"$@\"\n", fakeVariable, dir, self)
+	// A Nix shell's DEVELOPER_DIR, which no pod has, breaks macOS's git.
+	script := fmt.Sprintf("#!/bin/sh\nunset DEVELOPER_DIR SDKROOT\n%s='%s' exec '%s' \"$@\"\n", fakeVariable, dir, self)
 	if err := os.WriteFile(client, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

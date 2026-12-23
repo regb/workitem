@@ -110,7 +110,8 @@ func Run(ctx context.Context, path string, args []string, request driverprotocol
 			}
 			return handshakeErr
 		default:
-			if errors.Is(readyCtx.Err(), context.DeadlineExceeded) {
+			// The socket's own deadline may pass just before the context's.
+			if errors.Is(readyCtx.Err(), context.DeadlineExceeded) || errors.Is(handshakeErr, os.ErrDeadlineExceeded) {
 				handshakeErr = fmt.Errorf("agent driver %s did not answer within %s: %w", filepath.Base(path), driverBootstrapTimeout, handshakeErr)
 			}
 			return stop(handshakeErr)

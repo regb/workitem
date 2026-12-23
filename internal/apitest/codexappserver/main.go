@@ -378,20 +378,20 @@ func (s *server) handle(c *client, m message) {
 		}
 		go s.run(t, turn, inputText(p["input"]), str("clientUserMessageId"))
 	case "turn/steer":
-		t := s.thread(str("threadId"))
-		if t == nil || t.turn == nil || t.turn.id != str("expectedTurnId") {
+		turn := s.turn(str("threadId"))
+		if turn == nil || turn.id != str("expectedTurnId") {
 			c.fail(m.ID, -32600, "no active turn to steer")
 			return
 		}
-		t.turn.steer <- inputText(p["input"]) + "\x00" + str("clientUserMessageId")
-		c.respond(m.ID, map[string]any{"turnId": t.turn.id})
+		turn.steer <- inputText(p["input"]) + "\x00" + str("clientUserMessageId")
+		c.respond(m.ID, map[string]any{"turnId": turn.id})
 	case "turn/interrupt":
-		t := s.thread(str("threadId"))
-		if t == nil || t.turn == nil || t.turn.id != str("turnId") {
+		turn := s.turn(str("threadId"))
+		if turn == nil || turn.id != str("turnId") {
 			c.fail(m.ID, -32600, "no active turn")
 			return
 		}
-		t.turn.once.Do(func() { close(t.turn.stopped) })
+		turn.once.Do(func() { close(turn.stopped) })
 		c.respond(m.ID, map[string]any{})
 	default:
 		c.fail(m.ID, -32601, "method not found: "+m.Method)
@@ -409,6 +409,16 @@ func (s *server) thread(id string) *thread {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.threads[id]
+}
+
+// turn is the thread's active turn, which can end at any time.
+func (s *server) turn(id string) *activeTurn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t := s.threads[id]; t != nil {
+		return t.turn
+	}
+	return nil
 }
 
 func inputText(v any) string {

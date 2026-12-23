@@ -13,6 +13,7 @@ import (
 	"github.com/regb/workitem/internal/apperr"
 	"github.com/regb/workitem/internal/dataroot"
 	"github.com/regb/workitem/internal/model"
+	"github.com/regb/workitem/internal/runtimepath"
 )
 
 const (
@@ -193,9 +194,9 @@ func SocketPath(runtimeDir, dataRoot string) (string, error) {
 }
 
 func portableSocketPath(candidate string, parts ...string) string {
-	// Darwin limits Unix socket addresses to 104 bytes. Its default temporary
-	// directory is often already long enough to consume most of that budget.
-	if runtime.GOOS == "darwin" && len(candidate) >= 100 {
+	// Darwin's default temporary directory often consumes most of what a Unix
+	// socket address may hold.
+	if !runtimepath.SocketPathFits(runtime.GOOS, candidate) {
 		base := filepath.Join("/tmp", fmt.Sprintf("wi-%d", os.Getuid()))
 		return filepath.Join(append([]string{base}, parts...)...)
 	}

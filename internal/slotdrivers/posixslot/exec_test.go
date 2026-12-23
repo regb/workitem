@@ -95,7 +95,9 @@ stty size > "$1.first"; mv "$1.first" "$1.ready"
 i=0; while [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done`, "sh", result}, Env: map[string]string{"VALUE": "hush-hush"}, TTY: true}
 	x, seen := bareClient(t, request, slotprotocol.Stdio{Stdin: tty, Stdout: tty, Stderr: tty})
 	go func() { _, _ = io.Copy(io.Discard, master) }()
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		for i := 0; i < 200; i++ {
 			if _, err := os.Stat(result + ".ready"); err == nil {
 				break
@@ -105,6 +107,7 @@ i=0; while [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done`, "sh", result}, Env:
 		_ = pty.Setsize(tty, &pty.Winsize{Rows: 44, Cols: 102})
 	}()
 	code, err := x.Run(t.Context())
+	<-done
 	first, _ := os.ReadFile(result + ".ready")
 	resized, _ := os.ReadFile(result)
 	if err != nil || code != 3 || strings.TrimSpace(string(first)) != "33 101" || strings.TrimSpace(string(resized)) != "44 102" {

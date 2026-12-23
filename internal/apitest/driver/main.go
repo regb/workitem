@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -456,6 +457,9 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 							cmd.Env = append(cmd.Env, key+"="+value)
 						}
 						out, err := cmd.CombinedOutput()
+						if fields[0] == "env" {
+							out = withoutBuildHost(out)
+						}
 						status := -1
 						if cmd.ProcessState != nil {
 							status = cmd.ProcessState.ExitCode()
@@ -486,4 +490,20 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 			}
 		}
 	}
+}
+
+// withoutBuildHost drops from env's output what a CI runner and a Nix shell
+// set, which would fill the space a conversation's message has.
+func withoutBuildHost(env []byte) []byte {
+	var kept [][]byte
+	for _, line := range bytes.Split(env, []byte("\n")) {
+		noise := false
+		for _, prefix := range []string{"NIX_", "HOST_PATH=", "GITHUB_", "ACTIONS_", "RUNNER_", "JAVA_HOME", "ANDROID_", "XCODE_", "HOMEBREW_"} {
+			noise = noise || bytes.HasPrefix(line, []byte(prefix))
+		}
+		if !noise {
+			kept = append(kept, line)
+		}
+	}
+	return bytes.Join(kept, []byte("\n"))
 }

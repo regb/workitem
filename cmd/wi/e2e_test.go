@@ -73,6 +73,11 @@ func newBinaryFixtureWith(t *testing.T, claude bool) *binaryFixture {
 			t.Fatal(err)
 		}
 	}
+	// wi's own commits need a name, which Git takes from the user's account
+	// where it has one: a CI runner's has none.
+	if err := os.WriteFile(filepath.Join(root, "home", ".gitconfig"), []byte("[user]\n\tname = wi tests\n\temail = wi-tests@example.invalid\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	config := "[drivers.pi]\ncommand = " + fmt.Sprintf("%q", f.driver) + "\n"
 	if claude {
 		link := filepath.Join(root, "claude-driver")
@@ -148,9 +153,24 @@ func (f *binaryFixture) json(msg proto.Message, args ...string) {
 		f.t.Fatalf("wi %v API JSON: %v\n%s", args, err, out)
 	}
 }
+
+// idle waits for the agent to end its turn, and for the capture of its work
+// that follows, during which wi refuses to merge.
 func (f *binaryFixture) idle(item string) *v1.Agent {
 	f.t.Helper()
-	return apitest.WaitIdle(f.t, f.clients, item)
+	agent := apitest.WaitIdle(f.t, f.clients, item)
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		got, err := f.clients.Items.GetItem(f.t.Context(), connect.NewRequest(&v1.GetItemRequest{ItemId: item}))
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		if !got.Msg.Observation.GetCapturing() {
+			return agent
+		}
+		if time.Now().After(deadline) {
+			f.t.Fatalf("the capture of %s did not end", item)
+		}
+	}
 }
 func (f *binaryFixture) historyReady(item string, count int) {
 	f.t.Helper()
@@ -551,6 +571,7 @@ func TestCLIDirectoryPlacementEndToEnd(t *testing.T) {
 	if len(collected.Job.GetCollectSlots().GetDestroyed()) != 0 {
 		t.Fatal("collected a claimed slot", collected.String())
 	}
+	f.idle(item)
 	f.run("merge", "--item", item, "--local")
 	for name, want := range map[string]string{"from-agent.txt": "written by the agent\n", "from-slot.txt": "through slot driver\n"} {
 		check := exec.Command("git", "-C", claim.HostPath, "show", "main:"+name)
@@ -666,6 +687,7 @@ func TestCLIDirectoryCloneEndToEnd(t *testing.T) {
 	if out, err := request.CombinedOutput(); err != nil {
 		t.Fatalf("request merge: %v %s", err, out)
 	}
+	f.idle(item)
 	f.run("merge", "--item", item, "--local")
 	store, _ := filepath.Glob(filepath.Join(f.root, "data", "wi", "repositories", added.Repository.Id+"*"))
 	if len(store) == 0 {

@@ -577,6 +577,9 @@ func TestSeatbeltTerminalsOnlyWhenAsked(t *testing.T) {
 }
 
 func TestInheritedTerminals(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("only the macOS sandbox names terminals")
+	}
 	master, slave, err := pty.Open()
 	if err != nil {
 		t.Skipf("no pseudo-terminal: %v", err)

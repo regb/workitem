@@ -71,8 +71,8 @@ func TestCommandValidationAndRequestSize(t *testing.T) {
 	}
 }
 
-// An agent's environment is often larger than one environment variable may
-// be (128 KiB on Linux). It reaches the process through the request
+// An agent's environment is often larger in all than one environment variable
+// may be (128 KiB on Linux). It reaches the process through the request
 // descriptor, which the process in the slot does not inherit.
 func TestExecPassesALargeEnvironment(t *testing.T) {
 	c := client(t)
@@ -80,7 +80,7 @@ func TestExecPassesALargeEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"CLAUDE_SYSTEM_PROMPT": strings.Repeat("You are an agent. ", 12<<10)}
+	env := map[string]string{"CLAUDE_SYSTEM_PROMPT": strings.Repeat("You are an agent. ", 6<<10)}
 	for _, entry := range os.Environ() {
 		if key, value, ok := strings.Cut(entry, "="); ok && key != "" && !strings.ContainsRune(key, '%') {
 			env[key] = value
@@ -91,7 +91,7 @@ func TestExecPassesALargeEnvironment(t *testing.T) {
 	}
 	var out strings.Builder
 	code, err := c.Exec(t.Context(), s.Handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `printf '%s' "$CLAUDE_SYSTEM_PROMPT" | wc -c; printf '%s' "$WI_TEST_VARIABLE_399" | wc -c; if (true <&3) 2>/dev/null; then echo inherited; fi`}, Env: env}, slotprotocol.Stdio{Stdout: &out})
-	if fields := strings.Fields(out.String()); err != nil || code != 0 || len(fields) != 2 || fields[0] != strconv.Itoa(18*(12<<10)) || fields[1] != "256" {
+	if fields := strings.Fields(out.String()); err != nil || code != 0 || len(fields) != 2 || fields[0] != strconv.Itoa(18*(6<<10)) || fields[1] != "256" {
 		t.Fatalf("exec = %d %v %q", code, err, out.String())
 	}
 }

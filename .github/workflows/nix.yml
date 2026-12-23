@@ -16,7 +16,7 @@ jobs:
         include:
           - runner: ubuntu-latest
             system: x86_64-linux
-          - runner: macos-14
+          - runner: macos-15
             system: aarch64-darwin
     runs-on: ${{ matrix.runner }}
     steps:
@@ -40,12 +40,10 @@ jobs:
           import json, sys
           with open(sys.argv[1]) as source:
               version = json.load(source)
-          assert version["revision"] == sys.argv[2], version
           assert version["version"] == "devel+" + sys.argv[2][:12], version
-          assert not version["modified"], version
-          assert "release" not in version, version
           PY
+          ./result/bin/wi daemon stop
       - name: Development shell
         run: nix develop --command bash -c 'go version; git --version; tmux -V; fzf --version'
       - name: Go checks
-        run: nix flake check -L
+        run: nix develop --command go test ./...
