@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -678,7 +679,10 @@ func (rt *runtime) command(ctx context.Context, c protocol.ControlCommand) error
 		return fmt.Errorf("Codex command deduplication capacity reached; restart the runtime")
 	}
 	err := rt.apply(ctx, c)
-	rt.seen[c.ID] = err
+	// One refused for a running turn is sent again once the turn ends.
+	if !errors.Is(err, protocol.ErrNotIdle) {
+		rt.seen[c.ID] = err
+	}
 	return err
 }
 
@@ -719,7 +723,7 @@ func (rt *runtime) apply(ctx context.Context, c protocol.ControlCommand) error {
 	case c.Type == protocol.CommandSteer:
 		return rt.steer(ctx, c)
 	default:
-		return fmt.Errorf("Codex is busy; use steer or follow_up")
+		return protocol.NotIdle("Codex is busy; use steer or follow_up")
 	}
 }
 

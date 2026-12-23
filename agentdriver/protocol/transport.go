@@ -14,6 +14,16 @@ type BootstrapServer struct {
 	path     string
 }
 
+// RejectedError is a driver's own refusal of an operation, saying why.
+type RejectedError struct {
+	Operation string
+	Message   string
+}
+
+func (e *RejectedError) Error() string {
+	return fmt.Sprintf("driver rejected %s: %s", e.Operation, e.Message)
+}
+
 func Listen(path string) (*BootstrapServer, error) {
 	if path == "" {
 		return nil, fmt.Errorf("driver bootstrap socket path is required")
@@ -84,7 +94,7 @@ func (s *BootstrapServer) ServeRequestOnce(ctx context.Context, request Request)
 		return Response{}, fmt.Errorf("driver response protocol %d is incompatible with %d", response.ProtocolVersion, Version)
 	}
 	if response.Error != "" {
-		return response, fmt.Errorf("driver rejected %s: %s", request.Operation, response.Error)
+		return response, &RejectedError{Operation: string(request.Operation), Message: response.Error}
 	}
 	return response, nil
 }

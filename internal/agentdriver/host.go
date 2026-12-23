@@ -29,6 +29,9 @@ func WithExecutor(ctx context.Context, execute Executor) context.Context {
 	return context.WithValue(ctx, executorKey{}, execute)
 }
 
+// exitedReplyGrace is how long the reply of a driver that exited is awaited.
+const exitedReplyGrace = 200 * time.Millisecond
+
 type launchRewriteKey struct{}
 
 // WithLaunchRewrite has Run give the driver rewrite(request) instead of
@@ -73,7 +76,8 @@ func Run(ctx context.Context, path string, args []string, request driverprotocol
 	done := make(chan error, 1)
 	go func() {
 		done <- execute(runCtx, path, args, withDriverBootstrapSocket(env, bootstrapPath))
-		cancelReady()
+		// What the driver said before it exited may still be unread.
+		time.AfterFunc(exitedReplyGrace, cancelReady)
 	}()
 	stop := func(err error) error {
 		cancelRun()
@@ -91,6 +95,11 @@ func Run(ctx context.Context, path string, args []string, request driverprotocol
 	ready, handshakeErr := server.ServeOnce(readyCtx, served)
 	cancelReady()
 	if handshakeErr != nil {
+		// A driver that said why it refuses is not reported by its exit code.
+		var rejected *driverprotocol.RejectedError
+		if errors.As(handshakeErr, &rejected) {
+			return stop(handshakeErr)
+		}
 		// Execution may have failed before opening the bootstrap socket. Its
 		// result is queued before cancelReady wakes ServeOnce; do not replace
 		// a missing executable or a stale slot fence with context.Canceled.

@@ -441,7 +441,7 @@ func (s *Server) deliver(ctx context.Context, r *v1.SendMessageRequest) (bool, e
 	}
 	if err != nil {
 		var refused *driver.ControlRejectedError
-		if !nativeConfirmation && (errors.Is(err, driver.ErrNotIdle) || errors.As(err, &refused)) {
+		if errors.Is(err, driver.ErrNotIdle) || !nativeConfirmation && errors.As(err, &refused) {
 			_ = database.ForgetAPIMessage(r.ItemId, r.ClientMessageId)
 		}
 		return false, err

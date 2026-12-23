@@ -107,6 +107,11 @@ func (s *headlessControls) accept(c protocol.ControlCommand) error {
 	if c.Type == protocol.CommandAbort && (c.Message != "" || len(c.Images) > 0) {
 		return fmt.Errorf("abort cannot contain input")
 	}
+	// Refused before it is remembered: the caller sends the same command
+	// again once the turn ends, and must not get this answer then.
+	if c.Type == protocol.CommandPrompt && s.known[c.ID] == nil && s.busy() {
+		return protocol.NotIdle("Claude is busy; use steer or follow-up")
+	}
 	d, duplicate, err := s.remember(c)
 	if duplicate || err != nil {
 		return err
@@ -168,9 +173,6 @@ func (s *headlessControls) accept(c protocol.ControlCommand) error {
 	}
 	if len(s.work)+len(s.queue) >= 32 {
 		return reject(fmt.Errorf("Claude pending input limit reached"))
-	}
-	if c.Type == protocol.CommandPrompt && s.busy() {
-		return reject(fmt.Errorf("Claude is busy; use steer or follow-up"))
 	}
 	if !s.initialized || len(s.queue) > 0 || c.Type == protocol.CommandFollowUp && s.busy() {
 		if len(s.queue) >= 32 {

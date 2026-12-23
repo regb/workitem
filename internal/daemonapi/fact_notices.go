@@ -69,6 +69,7 @@ func (s *Server) deliverFact(ctx context.Context, notice heldNotice) {
 		// Held, not lost, as for a busy agent.
 		fmt.Fprintf(os.Stderr, "wi: %s notice to %s: %v; held\n", notice.Kind, notice.Receiver, err)
 		s.holdFact(notice)
+		s.retryHeldSoon(notice.Receiver, 0)
 	}
 }
 

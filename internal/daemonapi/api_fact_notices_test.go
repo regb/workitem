@@ -95,3 +95,48 @@ func TestFactNoticesTellTheAgentWhatWasDoneForIt(t *testing.T) {
 		t.Fatalf("a stopped agent was told: %d notices, then %d", before, after)
 	}
 }
+
+// A notice its agent refuses, being at work before wi sees it, or reports as
+// not sent, reaches it later, once. The refusal of one delivery is not the
+// answer to the next.
+func TestRefusedNoticesArriveLater(t *testing.T) {
+	t.Parallel()
+	for _, model := range []string{"test/busy-notice", "test/unsent-notice"} {
+		t.Run(model, func(t *testing.T) {
+			t.Parallel()
+			f := apitest.New(t, apitest.WithClaudeDriver())
+			repo := f.Repository(t, "test")
+			profiles := call(t, f.Clients.Profiles.ListAgentProfiles, &v1.ListAgentProfilesRequest{})
+			call(t, f.Clients.Profiles.PutAgentProfile, &v1.PutAgentProfileRequest{ExpectedRevision: profiles.Revision, Profile: &v1.AgentProfile{Name: "claude-test", Driver: "claude"}})
+			item := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: "Worker", AgentProfile: "claude-test"}).Item.Id
+			setModel(t, f, item, model)
+			apitest.Wait(t, f.Clients, call(t, f.Clients.Lifecycle.StartItem, &v1.StartItemRequest{ItemId: item, Start: &v1.StartOptions{Prompt: "first", Mode: headless}}).Job)
+			apitest.WaitIdle(t, f.Clients, item)
+			other := newItem(t, f, repo, "Other")
+			call(t, f.Clients.Items.GrantAccess, &v1.GrantAccessRequest{Subject: "item:" + item, Target: &v1.AccessTarget{Kind: v1.AccessTargetKind_ACCESS_TARGET_KIND_ITEM, Id: other.Id}, Level: v1.AccessLevel_ACCESS_LEVEL_VIEW})
+			noticed := func() int {
+				count := 0
+				for _, text := range userPrompts(t, f, item) {
+					if strings.HasPrefix(text, "wi notice") {
+						count++
+					}
+				}
+				return count
+			}
+			if model == "test/busy-notice" {
+				// Refused twice, it waits for the end of a turn.
+				time.Sleep(3 * time.Second)
+				if n := noticed(); n != 0 {
+					t.Fatalf("%d notices arrived early", n)
+				}
+				call(t, f.Clients.Agents.SendMessage, &v1.SendMessageRequest{ItemId: item, Text: "second"})
+			}
+			eventually(t, "the notice", func() bool { return noticed() > 0 })
+			apitest.WaitIdle(t, f.Clients, item)
+			time.Sleep(3 * time.Second)
+			if n := noticed(); n != 1 {
+				t.Fatalf("the notice arrived %d times", n)
+			}
+		})
+	}
+}

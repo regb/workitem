@@ -123,3 +123,28 @@ func TestRunCancelsExecutorAfterRejectedReady(t *testing.T) {
 		t.Fatal("executor survived rejection")
 	}
 }
+
+// A driver that refuses to launch and exits at once is reported by what it
+// said, not by its exit.
+func TestRunReportsWhyADriverRefused(t *testing.T) {
+	for range 50 {
+		ctx := WithExecutor(t.Context(), func(ctx context.Context, _ string, _, env []string) error {
+			var socket string
+			for _, entry := range env {
+				if value, ok := strings.CutPrefix(entry, driverprotocol.BootstrapSocketEnv+"="); ok {
+					socket = value
+				}
+			}
+			_, reply, err := driverprotocol.ConnectRequest(ctx, socket, driverprotocol.Hello{ProtocolVersion: driverprotocol.Version, Driver: "test"})
+			if err != nil {
+				return err
+			}
+			_ = reply(driverprotocol.Response{ProtocolVersion: driverprotocol.Version, Error: "no login"})
+			return errors.New("exit 1")
+		})
+		err := Run(ctx, "driver", nil, driverprotocol.LaunchRequest{Driver: "test", Runtime: driverprotocol.Runtime{Mode: driverprotocol.ModeHeadless, ControlSocketPath: filepath.Join(testutil.ShortTempDir(t), "control.sock")}}, nil, nil)
+		if err == nil || !strings.Contains(err.Error(), "no login") {
+			t.Fatalf("the reason was lost: %v", err)
+		}
+	}
+}

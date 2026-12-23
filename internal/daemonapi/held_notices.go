@@ -49,9 +49,10 @@ type heldNotice struct {
 	// followUp queues the notice behind a prompt delivered just before it,
 	// whose turn the agent's observed status may not show yet.
 	followUp bool
-	// Attempts counts failed deliveries; a notice is dropped after
-	// maxNoticeAttempts.
-	Attempts int `json:"attempts,omitempty"`
+	// Attempts counts failed deliveries. After maxNoticeAttempts the sweep
+	// tries the notice again only from RetryAt.
+	Attempts int       `json:"attempts,omitempty"`
+	RetryAt  time.Time `json:"retry_at,omitzero"`
 }
 
 func heldKey(receiver, sender string) string { return receiver + "/" + sender }
@@ -76,6 +77,7 @@ func (s *Server) holdNotice(receiver, sender, kind, eventID string) error {
 		return err
 	}
 	held.Kind, held.EventID, held.HeldAt = kind, eventID, time.Now().UTC()
+	held.Attempts, held.RetryAt = 0, time.Time{}
 	if kind == "settled" || kind == "failed" {
 		held.Turns++
 	}
@@ -157,10 +159,9 @@ func (s *Server) deliverHeldAfter(ctx context.Context, receiver string, sent boo
 		// before the agent is observed busy.
 		notice.followUp = sent
 		if err := s.sendNotice(ctx, notice); err != nil {
-			fmt.Fprintf(os.Stderr, "wi: deliver held notice from %s to %s: %v; held again\n", notice.Sender, notice.Receiver, err)
 			// A notice that could not be delivered is held again, for the
 			// next settle or sweep, rather than lost.
-			s.rehold(notice)
+			s.rehold(notice, err)
 			continue
 		}
 		sent = true
@@ -197,17 +198,37 @@ func (s *Server) deleteHeld(notice heldNotice) error {
 	return s.Core.Database().UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Delete: true}})
 }
 
-// maxNoticeAttempts bounds how often a notice whose delivery fails is held
-// again: a failure that persists, such as a refusal, is not retried forever.
+// maxNoticeAttempts is how often a delivery that fails is soon tried again.
+// A notice is then still held, and tried at each settle of its receiver and,
+// ever less often, by the sweep.
 const maxNoticeAttempts = 5
 
-// rehold keeps a notice whose delivery failed, unless one from the same
-// sender is held meanwhile: that one is newer.
-func (s *Server) rehold(notice heldNotice) {
-	notice.Attempts++
-	if notice.Attempts >= maxNoticeAttempts {
-		fmt.Fprintf(os.Stderr, "wi: dropped notice from %s to %s after %d failed deliveries\n", notice.Sender, notice.Receiver, notice.Attempts)
-		return
+// maxNoticeWait is the longest the sweep leaves a failing notice, and
+// maxNoticeAge how long one is held at all.
+const (
+	maxNoticeWait = 10 * time.Minute
+	maxNoticeAge  = 24 * time.Hour
+)
+
+// rehold keeps a notice whose delivery failed with cause, unless one from
+// the same sender is held meanwhile: that one is newer.
+func (s *Server) rehold(notice heldNotice, cause error) {
+	now := time.Now().UTC()
+	if notice.HeldAt.IsZero() {
+		notice.HeldAt = now
+	}
+	// An agent at work is no failure: the notice waits for its turn to end.
+	if !turnRefused(cause) {
+		notice.Attempts++
+		if now.Sub(notice.HeldAt) >= maxNoticeAge {
+			fmt.Fprintf(os.Stderr, "wi: dropped notice from %s to %s after %d failed deliveries: %v\n", notice.Sender, notice.Receiver, notice.Attempts, cause)
+			return
+		}
+		if notice.Attempts <= maxNoticeAttempts {
+			fmt.Fprintf(os.Stderr, "wi: deliver held notice from %s to %s: %v; held again\n", notice.Sender, notice.Receiver, cause)
+		} else {
+			notice.RetryAt = now.Add(min(time.Duration(notice.Attempts-maxNoticeAttempts)*time.Minute, maxNoticeWait))
+		}
 	}
 	s.notices.mu.Lock()
 	defer s.notices.mu.Unlock()
@@ -221,8 +242,36 @@ func (s *Server) rehold(notice heldNotice) {
 	if err != nil {
 		return
 	}
-	if database.UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Value: value}}) == nil {
+	if database.UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Value: value}}) == nil && !turnRefused(cause) && notice.Attempts < maxNoticeAttempts {
 		s.retryHeldSoon(notice.Receiver, notice.Attempts)
+	}
+}
+
+// noticeMessageID is the message ID to send notice under: the same as
+// before, so that it arrives once, unless what was sent under it never
+// arrived and never will, being reported as not sent or handed to a runtime
+// that is gone. A receipt refuses that ID for good.
+func (s *Server) noticeMessageID(ctx context.Context, notice heldNotice) (string, error) {
+	runtimeID := ""
+	if running, _ := s.App.AgentRuntimeStatus(ctx, resolve(notice.Receiver)); running.Online && running.Runtime != nil {
+		runtimeID = running.Runtime.ID
+	}
+	base := noticePrefix + notice.EventID
+	for id, n := base, 2; ; id, n = fmt.Sprintf("%s-%d", base, n), n+1 {
+		// One a failed start left is delivered by the next start.
+		if _, queued, err := s.queuedMessage(notice.Receiver, id); err != nil || queued {
+			return id, err
+		}
+		receipt, found, err := s.Core.Database().APIMessage(notice.Receiver, id)
+		if err != nil || !found {
+			return id, err
+		}
+		if done, _ := s.messageReceiptResult(receipt); done {
+			return id, nil
+		}
+		if receipt.RuntimeID == runtimeID && s.deliveryState(notice.Receiver, id) != "not_sent" {
+			return id, nil
+		}
 	}
 }
 
@@ -330,7 +379,13 @@ func (s *Server) sendNotice(ctx context.Context, notice heldNotice) error {
 		}
 		delivery = v1.Delivery_DELIVERY_UNSPECIFIED
 	}
-	sent, err := s.SendMessage(ctx, connect.NewRequest(&v1.SendMessageRequest{ItemId: notice.Receiver, Text: text, Delivery: delivery, ClientMessageId: noticePrefix + notice.EventID, StartMode: v1.AgentMode_AGENT_MODE_HEADLESS}))
+	messageID, err := s.noticeMessageID(ctx, notice)
+	if err != nil {
+		unlock()
+		done(nil)
+		return err
+	}
+	sent, err := s.SendMessage(ctx, connect.NewRequest(&v1.SendMessageRequest{ItemId: notice.Receiver, Text: text, Delivery: delivery, ClientMessageId: messageID, StartMode: v1.AgentMode_AGENT_MODE_HEADLESS}))
 	unlock()
 	var job *v1.Job
 	if err == nil {
@@ -370,7 +425,7 @@ func (s *Server) heldNoticeLoop() {
 				}
 			}
 			for _, notice := range held {
-				if seen[notice.Receiver] {
+				if seen[notice.Receiver] || time.Now().Before(notice.RetryAt) {
 					continue
 				}
 				seen[notice.Receiver] = true
@@ -433,6 +488,6 @@ func (s *Server) deliverAccessNotice(ctx context.Context, subject, ownerID, send
 	}
 	if err := s.sendNotice(ctx, notice); err != nil {
 		fmt.Fprintf(os.Stderr, "wi: notice refusal of %s to %s: %v; held\n", subject, ownerID, err)
-		s.rehold(notice)
+		s.rehold(notice, err)
 	}
 }

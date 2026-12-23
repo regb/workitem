@@ -222,6 +222,7 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 		}
 	}
 	seen := map[string]bool{}
+	unsentNotice, busyRefusals := "", 0
 	appendMessage := func(role, text string) string {
 		counter++
 		entry := fmt.Sprintf("fake%08d", counter)
@@ -281,6 +282,13 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 				request.Respond(p.NotIdle("test agent is busy"))
 				continue
 			}
+			if settings["model"] == "test/busy-notice" && strings.HasPrefix(c.Message, "wi notice") && busyRefusals < 2 {
+				// At work, as wi has yet to see, when notices first come.
+				busyRefusals++
+				mu.Unlock()
+				request.Respond(p.NotIdle("test agent is busy; use steer or follow-up"))
+				continue
+			}
 			if c.Type == p.CommandAnswer {
 				call := asked
 				if call == "" || c.ToolCallID != call || c.Answers["Which color?"] == "" {
@@ -321,7 +329,10 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 			if c.Type == p.CommandAbort {
 				reason = p.ReasonAbortAccepted
 			}
-			if settings["model"] == "test/not-sent" && c.Type == p.CommandPrompt {
+			if settings["model"] == "test/unsent-notice" && unsentNotice == "" && strings.HasPrefix(c.Message, "wi notice") {
+				unsentNotice = c.ID
+			}
+			if settings["model"] == "test/not-sent" && c.Type == p.CommandPrompt || unsentNotice != "" && c.ID == unsentNotice {
 				// It took the message and could not give it to its agent, as
 				// Claude when its editor is not empty.
 				_ = emit(p.RuntimeEvent{Type: p.EventCommandRejected, CommandID: c.ID, RequestID: c.RequestID, Failed: true, DeliveryState: "not_sent", ReasonCode: "delivery_failed"})

@@ -133,7 +133,7 @@ func (s *tuiControls) accept(ctx context.Context, c protocol.ControlCommand) err
 		return protocol.NotIdle("Claude is not observed idle")
 	}
 	if c.Type == protocol.CommandPrompt && s.ready && (s.busy || s.pending != nil || len(s.queue) > 0) {
-		return fmt.Errorf("Claude is busy; use steer or follow-up")
+		return protocol.NotIdle("Claude is busy; use steer or follow-up")
 	}
 	if c.Type == protocol.CommandSteer && s.pending != nil {
 		return fmt.Errorf("Claude is awaiting submission confirmation")

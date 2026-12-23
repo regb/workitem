@@ -1,15 +1,20 @@
 package daemonapi
 
 import (
+	"errors"
 	"testing"
 	"time"
+
+	driver "github.com/regb/workitem/agentdriver/protocol"
 )
 
 // A notice whose delivery failed is held again, for the next delivery, unless
-// a newer one from the same sender is held meanwhile; after a few failures it
-// is dropped rather than retried forever.
+// a newer one from the same sender is held meanwhile. One that keeps failing is
+// tried less often, and dropped only after a day. An agent at work is no
+// failure.
 func TestFailedNoticeDeliveriesAreHeldAgain(t *testing.T) {
 	s, owner, child, _ := authorizationFixture(t)
+	failure := errors.New("delivery failed")
 	notice := heldNotice{Receiver: owner, Sender: child, Kind: "access", EventID: "e1", Turns: 1, Text: "first", HeldAt: time.Now().UTC()}
 	held := func() []heldNotice {
 		t.Helper()
@@ -20,7 +25,7 @@ func TestFailedNoticeDeliveriesAreHeldAgain(t *testing.T) {
 		return out
 	}
 
-	s.rehold(notice)
+	s.rehold(notice, failure)
 	if got := held(); len(got) != 1 || got[0].Text != "first" || got[0].Attempts != 1 || got[0].followUp {
 		t.Fatalf("after one failure: %+v", got)
 	}
@@ -28,27 +33,37 @@ func TestFailedNoticeDeliveriesAreHeldAgain(t *testing.T) {
 	// A newer notice held meanwhile is kept.
 	newer := notice
 	newer.EventID, newer.Text, newer.Attempts = "e2", "newer", 0
-	s.rehold(newer)
+	s.rehold(newer, failure)
 	if got := held(); len(got) != 1 || got[0].Text != "first" {
 		t.Fatalf("a held notice was replaced: %+v", got)
 	}
 
-	// Failing again and again, it is eventually dropped.
-	current := held()[0]
-	for range maxNoticeAttempts {
+	again := func(current heldNotice, cause error) []heldNotice {
+		t.Helper()
 		if err := s.deleteHeld(current); err != nil {
 			t.Fatal(err)
 		}
-		s.rehold(current)
-		if got := held(); len(got) == 1 {
-			current = got[0]
-		} else {
-			current = heldNotice{}
-			break
+		s.rehold(current, cause)
+		return held()
+	}
+	for range 2 * maxNoticeAttempts {
+		got := again(held()[0], driver.NotIdle("busy"))
+		if len(got) != 1 || got[0].Attempts != 1 || !got[0].RetryAt.IsZero() {
+			t.Fatalf("a busy agent counted as a failure: %+v", got)
 		}
 	}
-	if current.EventID != "" {
-		t.Fatalf("a notice failing %d times was kept: %+v", maxNoticeAttempts, current)
+	for range 2 * maxNoticeAttempts {
+		if got := again(held()[0], failure); len(got) != 1 {
+			t.Fatalf("a failing notice was dropped: %+v", got)
+		}
+	}
+	current := held()[0]
+	if wait := time.Until(current.RetryAt); wait <= time.Minute || wait > maxNoticeWait {
+		t.Fatalf("a failing notice is tried again in %s", wait)
+	}
+	current.HeldAt = time.Now().UTC().Add(-maxNoticeAge)
+	if got := again(current, failure); len(got) != 0 {
+		t.Fatalf("a notice failing for a day was kept: %+v", got)
 	}
 }
 

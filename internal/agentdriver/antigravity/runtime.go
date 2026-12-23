@@ -657,7 +657,10 @@ func (rt *runtime) command(ctx context.Context, c protocol.ControlCommand) error
 		return fmt.Errorf("Antigravity command deduplication capacity reached; restart the runtime")
 	}
 	err := rt.apply(ctx, c)
-	rt.seen[c.ID] = err
+	// One refused for a running turn is sent again once the turn ends.
+	if !errors.Is(err, protocol.ErrNotIdle) {
+		rt.seen[c.ID] = err
+	}
 	return err
 }
 
@@ -715,7 +718,7 @@ func (rt *runtime) apply(ctx context.Context, c protocol.ControlCommand) error {
 		// prompt ends and the turn carries on under the new one.
 		return rt.prompt(c)
 	default:
-		return fmt.Errorf("Antigravity is busy; use steer or follow_up")
+		return protocol.NotIdle("Antigravity is busy; use steer or follow_up")
 	}
 }
 

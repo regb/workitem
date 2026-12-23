@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -274,6 +275,11 @@ func TestHeadlessRuntime(t *testing.T) {
 	h.must(protocol.CommandPrompt, "hold on", nil)
 	h.wait(func(e protocol.RuntimeEvent) bool { return e.Type == protocol.EventAgentStarted })
 	waitText(t, h, "Working on it.")
+	// A prompt is refused meanwhile, and taken when sent again after it.
+	refused := func(c *protocol.ControlCommand) { c.ID, c.RequestID = "refused", "refused" }
+	if err := h.command(protocol.CommandPrompt, "model", refused); !errors.Is(err, protocol.ErrNotIdle) {
+		t.Fatalf("a prompt during a turn: %v", err)
+	}
 	h.must(protocol.CommandSteer, "steered", nil)
 	h.wait(settled)
 	messages = h.history()
@@ -284,6 +290,11 @@ func TestHeadlessRuntime(t *testing.T) {
 	if strings.Join(got, "\n") != "user: hold on\nassistant: Working on it.\nuser: steered\nassistant: Echo: steered" {
 		t.Fatalf("steered turn:\n%s", strings.Join(got, "\n"))
 	}
+	h.must(protocol.CommandPrompt, "model", refused)
+	waitHistory(t, h, func(messages []protocol.HistoryMessage) bool {
+		return summary(messages[len(messages)-1]) == "assistant: Model: gpt-deep low"
+	})
+	h.drain()
 
 	// A question waits for the operator; a follow-up waits for the turn.
 	h.must(protocol.CommandPrompt, "ask", nil)

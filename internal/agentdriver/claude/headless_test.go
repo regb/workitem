@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -382,4 +383,38 @@ func TestClaudeHeadlessBackendProcess(t *testing.T) {
 		}
 	}
 	os.Exit(0)
+}
+
+// A prompt refused for a running turn is not remembered: the same command is
+// taken once the turn ends, and nothing records it as not sent.
+func TestHeadlessBusyRefusalIsNotRemembered(t *testing.T) {
+	w, received := pipeFrames[map[string]any](t)
+	events := []protocol.RuntimeEvent{}
+	s := &headlessControls{input: w, session: "session", initialized: true, emit: func(e protocol.RuntimeEvent) { events = append(events, e) }}
+	prompt := func(id string) protocol.ControlCommand {
+		return protocol.ControlCommand{ID: id, Type: protocol.CommandPrompt, Message: "work"}
+	}
+	if err := s.accept(prompt("a")); err != nil {
+		t.Fatal(err)
+	}
+	first := (<-received)["uuid"].(string)
+	for range 2 {
+		if err := s.accept(prompt("b")); !errors.Is(err, protocol.ErrNotIdle) {
+			t.Fatalf("a prompt during a turn: %v", err)
+		}
+	}
+	// A repeated command that was taken is still answered as before.
+	if err := s.accept(prompt("a")); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range events {
+		if e.CommandID == "b" {
+			t.Fatalf("a refused prompt left %+v", e)
+		}
+	}
+	s.result(headlessFrame{Subtype: "success", UserIDs: []string{first}})
+	if err := s.accept(prompt("b")); err != nil {
+		t.Fatalf("after the turn: %v", err)
+	}
+	<-received
 }
