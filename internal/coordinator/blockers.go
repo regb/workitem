@@ -291,7 +291,7 @@ func (d *Database) SweepBlockers(now time.Time) (int, error) {
 	due := 0
 	if err := d.db.View(func(tx *bolt.Tx) error {
 		var err error
-		due, err = sweepBlockersTx(tx, now, false)
+		due, err = d.sweepBlockersTx(tx, now, false)
 		return err
 	}); err != nil || due == 0 {
 		return 0, err
@@ -299,7 +299,7 @@ func (d *Database) SweepBlockers(now time.Time) (int, error) {
 	cleared := 0
 	err := d.db.Update(func(tx *bolt.Tx) error {
 		var err error
-		cleared, err = sweepBlockersTx(tx, now, true)
+		cleared, err = d.sweepBlockersTx(tx, now, true)
 		return err
 	})
 	if err == nil && cleared > 0 {
@@ -312,12 +312,12 @@ func (d *Database) SweepBlockers(now time.Time) (int, error) {
 // many events that took. Without apply it changes nothing and counts the
 // blockers due to clear, so a read-only transaction can tell whether a
 // sweep has work.
-func sweepBlockersTx(tx *bolt.Tx, now time.Time, apply bool) (int, error) {
+func (d *Database) sweepBlockersTx(tx *bolt.Tx, now time.Time, apply bool) (int, error) {
 	projection := tx.Bucket(bucketProjections).Bucket([]byte(ManifestProjection))
 	if projection == nil {
 		return 0, nil
 	}
-	all, err := manifestsFromProjection(projection)
+	all, err := d.manifestsTx(tx, nil)
 	if err != nil {
 		return 0, err
 	}

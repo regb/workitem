@@ -85,6 +85,15 @@ func oneWinner(t *testing.T, n int, attempt func(int) error) []error {
 	return failures
 }
 
+func mustID(t *testing.T) string {
+	t.Helper()
+	id, err := model.NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 // testItems are active fixture items with the given IDs.
 func testItems(now time.Time, ids ...string) []model.Manifest {
 	manifests := make([]model.Manifest, 0, len(ids))

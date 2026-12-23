@@ -260,7 +260,7 @@ func TestAnOwnerCountsItsWorkingDelegations(t *testing.T) {
 		"01K1OTHER0000000000000000": {AgentStatus: busy},
 		"01K1MINE00000000000000000": {AgentStatus: busy},
 	}
-	if got := countWorking(manifests, owner, func(m model.Manifest) *v1.ItemObservation { return observations[m.ID] }); got != 2 {
+	if got := countWorking(manifestsFrom(withManifests(t.Context(), manifests)).delegations[of], func(m model.Manifest) *v1.ItemObservation { return observations[m.ID] }); got != 2 {
 		t.Fatalf("working delegations = %d, want 2", got)
 	}
 }

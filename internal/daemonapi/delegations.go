@@ -54,16 +54,43 @@ func (s *Server) returnDelegations(closedID string) {
 	}()
 }
 
+// requestManifests are the manifests one request reads, shared by the
+// lookups it makes for each of its rows. They are not changed.
+type requestManifests struct {
+	byID map[string]*model.Manifest
+	// delegations are the active items of each owner.
+	delegations map[string][]*model.Manifest
+}
+
+type manifestsKey struct{}
+
+// withManifests carries a request's manifests to the observations and access
+// checks it makes.
+func withManifests(ctx context.Context, manifests []model.Manifest) context.Context {
+	r := &requestManifests{byID: make(map[string]*model.Manifest, len(manifests)), delegations: map[string][]*model.Manifest{}}
+	for i := range manifests {
+		m := &manifests[i]
+		r.byID[m.ID] = m
+		if m.State == model.StateActive {
+			r.delegations[m.OwnerPrincipal()] = append(r.delegations[m.OwnerPrincipal()], m)
+		}
+	}
+	return context.WithValue(ctx, manifestsKey{}, r)
+}
+
+func manifestsFrom(ctx context.Context) *requestManifests {
+	r, _ := ctx.Value(manifestsKey{}).(*requestManifests)
+	return r
+}
+
 // manifestLookup finds items by ID, for walking owner chains.
 func (s *Server) manifestLookup(ctx context.Context) func(string) (model.Manifest, bool) {
-	if manifests, ok := ctx.Value(manifestsKey{}).([]model.Manifest); ok {
-		byID := make(map[string]model.Manifest, len(manifests))
-		for _, manifest := range manifests {
-			byID[manifest.ID] = manifest
-		}
+	if manifests := manifestsFrom(ctx); manifests != nil {
 		return func(id string) (model.Manifest, bool) {
-			manifest, found := byID[id]
-			return manifest, found
+			if manifest := manifests.byID[id]; manifest != nil {
+				return *manifest, true
+			}
+			return model.Manifest{}, false
 		}
 	}
 	return func(id string) (model.Manifest, bool) {

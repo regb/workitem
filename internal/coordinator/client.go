@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"reflect"
 	"sync/atomic"
 	"time"
 
@@ -48,6 +49,9 @@ func (c *Client) Call(ctx context.Context, method string, payload any, result an
 			return err
 		}
 		if result != nil {
+			if handOver(method, value, result) {
+				return nil
+			}
 			data, err := json.Marshal(value)
 			if err != nil {
 				return err
@@ -117,6 +121,24 @@ func (c *Client) Call(ctx context.Context, method string, payload any, result an
 		}
 	}
 	return nil
+}
+
+// handOver gives an in-process caller the result of a frequent read as it
+// is, without encoding and decoding it. These methods build a result of their
+// own for each call, that nothing else refers to, with its repositories
+// resolved. It reports whether it did.
+func handOver(method string, value, result any) bool {
+	switch method {
+	case MethodListManifests, MethodCanonicalManifest, MethodAgentObservation, MethodAttentionActivity, MethodItemResources, MethodActionability:
+	default:
+		return false
+	}
+	target, source := reflect.ValueOf(result), reflect.ValueOf(value)
+	if target.Kind() != reflect.Pointer || target.IsNil() || source.Type() != target.Type().Elem() {
+		return false
+	}
+	target.Elem().Set(source)
+	return true
 }
 
 func (c *Client) Ping(ctx context.Context) error {

@@ -39,18 +39,22 @@ func (d *Database) ListRepositories() ([]model.OwnedRepository, error) {
 	}
 	result := make([]model.OwnedRepository, 0, len(raw))
 	for _, v := range raw {
-		var r model.OwnedRepository
-		if err := json.Unmarshal(v, &r); err != nil {
-			return nil, err
-		}
-		normalized, err := model.NormalizeOwnedRepository(r)
+		r, err := decodeRepository(v)
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, normalized)
+		result = append(result, r)
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
 	return result, nil
+}
+
+func decodeRepository(stored []byte) (model.OwnedRepository, error) {
+	var r model.OwnedRepository
+	if err := json.Unmarshal(stored, &r); err != nil {
+		return r, err
+	}
+	return model.NormalizeOwnedRepository(r)
 }
 
 func (d *Database) RegisterRepository(command RegisterRepositoryCommand) (RegisterRepositoryResult, error) {

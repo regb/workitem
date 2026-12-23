@@ -304,7 +304,7 @@ func (d *Database) DeleteEnvironment(command DeleteEnvironmentCommand) error {
 			return err
 		}
 		now := time.Now().UTC()
-		if err := releaseEnvironmentTx(tx, id, command.Name, now); err != nil {
+		if err := d.releaseEnvironmentTx(tx, id, command.Name, now); err != nil {
 			return err
 		}
 		if err := deleteTargetAccessTx(tx, model.AccessTarget{Kind: model.AccessTargetEnvironment, ID: command.Name, RepositoryID: id}); err != nil {
@@ -321,12 +321,12 @@ func (d *Database) DeleteEnvironment(command DeleteEnvironmentCommand) error {
 
 // releaseEnvironmentTx takes a named environment away from the closed items
 // that hold it, and refuses when an open one does.
-func releaseEnvironmentTx(tx *bolt.Tx, repositoryID, name string, now time.Time) error {
+func (d *Database) releaseEnvironmentTx(tx *bolt.Tx, repositoryID, name string, now time.Time) error {
 	projection := tx.Bucket(bucketProjections).Bucket([]byte(ManifestProjection))
 	if projection == nil {
 		return nil
 	}
-	manifests, err := manifestsFromProjection(projection)
+	manifests, err := d.manifestsTx(tx, func(m *model.Manifest) bool { return m.Repository.ID == repositoryID && m.Environment == name })
 	if err != nil {
 		return err
 	}
@@ -334,7 +334,6 @@ func releaseEnvironmentTx(tx *bolt.Tx, repositoryID, name string, now time.Time)
 	var closed []model.Manifest
 	for _, m := range manifests {
 		switch {
-		case m.Repository.ID != repositoryID || m.Environment != name:
 		case m.State == model.StateClosed:
 			closed = append(closed, m)
 		default:

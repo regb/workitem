@@ -1,7 +1,8 @@
 package view
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -25,17 +26,28 @@ const DefaultSearchLimit = 50
 const excerptRunes = 140
 
 // SearchText is an item's searchable text kept outside its manifest: the
-// description and the notes log, attachment names included.
+// description and the notes log, attachment names included. It keeps them
+// folded too, which costs more than searching them.
 type SearchText struct {
-	Description string
-	Notes       []string
+	description, notes             string
+	foldedDescription, foldedNotes string
+}
+
+func NewSearchText(description string, notes []string) SearchText {
+	joined := strings.Join(notes, "\n")
+	return SearchText{description: description, notes: joined, foldedDescription: fold(description), foldedNotes: fold(joined)}
+}
+
+// Size is how many bytes of text it holds.
+func (t SearchText) Size() int {
+	return len(t.description) + len(t.notes) + len(t.foldedDescription) + len(t.foldedNotes)
 }
 
 type SearchOptions struct {
 	Query string
-	// State limits results to backlog, active or closed items; empty
-	// searches all of them.
-	State string
+	// Match limits results to the items it accepts; nil searches all of
+	// them. It is asked before any text is read.
+	Match func(model.Manifest) bool
 	Limit int
 }
 
@@ -48,10 +60,10 @@ type SearchHit struct {
 }
 
 type SearchResult struct {
-	Query    string      `json:"query"`
-	Items    []SearchHit `json:"items"`
-	Total    int         `json:"total"`
-	Warnings []string    `json:"warnings"`
+	Query string      `json:"query"`
+	Items []SearchHit `json:"items"`
+	// Total counts every match, also those past the limit.
+	Total int `json:"total"`
 }
 
 // Search finds items whose title, slug, labels, description or notes
@@ -59,71 +71,56 @@ type SearchResult struct {
 // term. Results rank by the strongest field any term matched in, then by
 // most recent update. text reads an item's description and notes, and is
 // asked only for items the title and labels did not already decide.
-func (s *Service) Search(opts SearchOptions, folders int, text func(model.Manifest) SearchText) SearchResult {
+func Search(manifests []model.Manifest, opts SearchOptions, folders int, text func(model.Manifest) SearchText) SearchResult {
 	terms := SearchTerms(opts.Query)
 	limit := opts.Limit
 	if limit <= 0 {
 		limit = DefaultSearchLimit
 	}
-	result := SearchResult{Query: opts.Query, Items: []SearchHit{}, Warnings: []string{}}
+	result := SearchResult{Query: opts.Query, Items: []SearchHit{}}
 	if len(terms) == 0 {
 		return result
 	}
-	manifests, errs := s.store.ListManifests()
-	for _, err := range errs {
-		result.Warnings = append(result.Warnings, err.Error())
+	type match struct {
+		manifest *model.Manifest
+		field    int
+		text     SearchText
 	}
-	hits := []SearchHit{}
-	rank := map[string]int{}
-	for _, m := range manifests {
-		if opts.State != "" && m.State != opts.State {
+	matches := []match{}
+	for i := range manifests {
+		m := &manifests[i]
+		if opts.Match != nil && !opts.Match(*m) {
 			continue
 		}
-		fields := map[string]string{
-			SearchFieldTitle:  fold(m.Title + " " + m.Slug),
-			SearchFieldLabels: fold(strings.Join(m.Labels, " ")),
-		}
-		original := map[string]string{}
+		// In the order of searchFields.
+		fields := [...]string{fold(m.Title + " " + m.Slug), fold(strings.Join(m.Labels, " ")), "", ""}
+		var extra SearchText
 		// Description and notes are read only when the title and labels
-		// leave a term unmatched, or to place an excerpt.
-		if !allIn(terms, fields[SearchFieldTitle], fields[SearchFieldLabels]) {
-			extra := text(m)
-			original[SearchFieldDescription] = extra.Description
-			original[SearchFieldNotes] = strings.Join(extra.Notes, "\n")
-			fields[SearchFieldDescription] = fold(original[SearchFieldDescription])
-			fields[SearchFieldNotes] = fold(original[SearchFieldNotes])
-		}
-		values := make([]string, 0, len(fields))
-		for _, value := range fields {
-			values = append(values, value)
-		}
-		if !allIn(terms, values...) {
-			continue
-		}
-		hit := SearchHit{Item: makeItem(m, false, folders)}
-		for index, field := range searchFields {
-			if anyIn(terms, fields[field]) {
-				hit.Field = field
-				rank[m.ID] = index
-				break
+		// leave a term unmatched.
+		if !allIn(terms, fields[:2]...) {
+			extra = text(*m)
+			fields[2], fields[3] = extra.foldedDescription, extra.foldedNotes
+			if !allIn(terms, fields[:]...) {
+				continue
 			}
 		}
-		if hit.Field == SearchFieldDescription || hit.Field == SearchFieldNotes {
-			hit.Excerpt = excerpt(original[hit.Field], terms)
-		}
-		hits = append(hits, hit)
+		field := slices.IndexFunc(fields[:], func(value string) bool { return anyIn(terms, value) })
+		matches = append(matches, match{manifest: m, field: field, text: extra})
 	}
-	sort.SliceStable(hits, func(i, j int) bool {
-		if rank[hits[i].ID] != rank[hits[j].ID] {
-			return rank[hits[i].ID] < rank[hits[j].ID]
-		}
-		return newer(hits[i].Item, hits[j].Item)
+	slices.SortStableFunc(matches, func(a, b match) int {
+		return cmp.Or(cmp.Compare(a.field, b.field), b.manifest.UpdatedAt.Compare(a.manifest.UpdatedAt), cmp.Compare(a.manifest.ID, b.manifest.ID))
 	})
-	result.Total = len(hits)
-	if len(hits) > limit {
-		hits = hits[:limit]
+	result.Total = len(matches)
+	for _, found := range matches[:min(limit, len(matches))] {
+		hit := SearchHit{Item: makeItem(*found.manifest, false, folders), Field: searchFields[found.field]}
+		switch hit.Field {
+		case SearchFieldDescription:
+			hit.Excerpt = excerpt(found.text.description, terms)
+		case SearchFieldNotes:
+			hit.Excerpt = excerpt(found.text.notes, terms)
+		}
+		result.Items = append(result.Items, hit)
 	}
-	result.Items = hits
 	return result
 }
 
@@ -213,7 +210,7 @@ func excerpt(text string, terms []string) string {
 
 func runeIndex(text, term []rune) int {
 	for i := 0; i+len(term) <= len(text); i++ {
-		if string(text[i:i+len(term)]) == string(term) {
+		if slices.Equal(text[i:i+len(term)], term) {
 			return i
 		}
 	}

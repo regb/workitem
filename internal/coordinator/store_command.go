@@ -98,7 +98,7 @@ func (d *Database) ExecuteStoreCommand(command StoreCommand, payload json.RawMes
 		if revision != *command.ExpectedRevision {
 			return apperr.Stalef("item revision conflict: expected %d, current %d", *command.ExpectedRevision, revision)
 		}
-		eventType, compactPayload, err := applyCanonicalStoreMutation(tx, command, payload)
+		eventType, compactPayload, err := d.applyCanonicalStoreMutation(tx, command, payload)
 		if err != nil {
 			return err
 		}
@@ -158,7 +158,7 @@ func (d *Database) ExecuteStoreCommand(command StoreCommand, payload json.RawMes
 	return result, err
 }
 
-func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json.RawMessage) (string, json.RawMessage, error) {
+func (d *Database) applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json.RawMessage) (string, json.RawMessage, error) {
 	compact, _ := json.Marshal(map[string]any{"operation": command.Operation, "payload_digest": command.PayloadDigest})
 	projection := tx.Bucket(bucketProjections).Bucket([]byte(ManifestProjection))
 	switch command.Operation {
@@ -216,7 +216,7 @@ func applyCanonicalStoreMutation(tx *bolt.Tx, command StoreCommand, payload json
 		if normalized.ID != command.ItemID {
 			return "", nil, errors.New("manifest item id mismatch")
 		}
-		all, err := manifestsFromProjection(projection)
+		all, err := d.manifestsTx(tx, nil)
 		if err != nil {
 			return "", nil, err
 		}

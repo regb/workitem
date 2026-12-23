@@ -1,6 +1,8 @@
 package daemonapi_test
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -10,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/internal/apitest"
+	"github.com/regb/workitem/internal/model"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -125,6 +128,17 @@ func TestItemsRecord(t *testing.T) {
 		if none := call(t, f.Clients.Items.SearchItems, &v1.SearchItemsRequest{Query: "absent-word"}); none.Total != 0 {
 			t.Fatalf("search for an absent word: %v", none)
 		}
+		// A description edited outside wi, to one of the same length, is found.
+		path := filepath.Join(f.App().Store.ItemDir(item.Id), model.DescriptionFilename)
+		for _, text := range []string{"researched description", "searchable description"} {
+			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			word, _, _ := strings.Cut(text, " ")
+			if edited := call(t, f.Clients.Items.SearchItems, &v1.SearchItemsRequest{Query: word}); edited.Total != 1 {
+				t.Fatalf("search for %s after an outside edit: %v", word, edited)
+			}
+		}
 		view := call(t, f.Clients.Views.GetItemView, &v1.GetItemViewRequest{ItemId: item.Id})
 		if view.Item.Id != item.Id || view.Description != "searchable description" || view.Observation == nil {
 			t.Fatalf("view: %v", view)
@@ -230,4 +244,50 @@ func TestItemsRecord(t *testing.T) {
 		call(t, f.Clients.Items.DeleteItem, &v1.DeleteItemRequest{ItemId: item.Id, Confirm: true})
 		refused(t, connect.CodeNotFound, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item.Id})
 	})
+}
+
+// A search counts and returns only the items in the states asked for that
+// the caller may view; the total counts those past the limit too.
+func TestSearchFiltersByStateAndVisibility(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t)
+	repo := f.Repository(t, "test")
+	var items []*v1.Item
+	for _, title := range []string{"parent", "child", "stranger"} {
+		items = append(items, call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: repo, Title: title, Description: "haystack"}).Item)
+	}
+	parent, child, stranger := items[0], items[1], items[2]
+	call(t, f.Clients.Items.UpdateItem, &v1.UpdateItemRequest{ItemId: child.Id, Owner: model.ItemPrincipal(parent.Id)})
+	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: stranger.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
+	agent, _ := f.AgentClients(t, parent.Id)
+	backlog, active := v1.ItemState_ITEM_STATE_BACKLOG, v1.ItemState_ITEM_STATE_ACTIVE
+	for _, test := range []struct {
+		name   string
+		search func() *v1.SearchItemsResponse
+		total  uint32
+		hits   []string
+	}{
+		{"everything", func() *v1.SearchItemsResponse {
+			return call(t, f.Clients.Items.SearchItems, &v1.SearchItemsRequest{Query: "haystack"})
+		}, 3, []string{parent.Id, child.Id, stranger.Id}},
+		{"a limit", func() *v1.SearchItemsResponse {
+			return call(t, f.Clients.Items.SearchItems, &v1.SearchItemsRequest{Query: "haystack", Limit: 1})
+		}, 3, []string{""}},
+		{"a state", func() *v1.SearchItemsResponse {
+			return call(t, f.Clients.Items.SearchItems, &v1.SearchItemsRequest{Query: "haystack", States: []v1.ItemState{active}})
+		}, 1, []string{stranger.Id}},
+		{"an agent", func() *v1.SearchItemsResponse {
+			return call(t, agent.Items.SearchItems, &v1.SearchItemsRequest{Query: "haystack", States: []v1.ItemState{backlog, active}})
+		}, 2, []string{parent.Id, child.Id}},
+	} {
+		found := test.search()
+		if found.Total != test.total || len(found.Hits) != len(test.hits) {
+			t.Fatalf("%s: total %d with %d hits: %v", test.name, found.Total, len(found.Hits), found)
+		}
+		for _, hit := range found.Hits {
+			if test.hits[0] != "" && !slices.Contains(test.hits, hit.Item.Id) {
+				t.Errorf("%s: found %s", test.name, hit.Item.Title)
+			}
+		}
+	}
 }

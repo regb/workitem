@@ -58,6 +58,8 @@ type Database struct {
 	observations observationClock
 	// priceTable is the stored model prices, or those of the build.
 	priceTable atomic.Pointer[pricing.Table]
+	// manifests are the decoded manifests, for reads of many of them.
+	manifests manifestCache
 }
 
 type DatabaseStatus struct {
@@ -534,44 +536,6 @@ func (d *Database) ListItemEvents(itemID string) ([]DomainEvent, error) {
 		})
 	})
 	return events, err
-}
-
-func (d *Database) ListManifests() ([]model.Manifest, error) {
-	values, err := d.ListProjection(ManifestProjection)
-	if err != nil {
-		return nil, err
-	}
-	repositories, err := d.ListRepositories()
-	if err != nil {
-		return nil, err
-	}
-	byID := make(map[string]model.OwnedRepository, len(repositories))
-	for _, repository := range repositories {
-		byID[repository.ID] = repository
-	}
-	ids := make([]string, 0, len(values))
-	for id := range values {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	manifests := make([]model.Manifest, 0, len(ids))
-	for _, id := range ids {
-		var manifest model.Manifest
-		if err := json.Unmarshal(values[id], &manifest); err != nil {
-			return nil, fmt.Errorf("decode manifest projection %s: %w", id, err)
-		}
-		if manifest.Repository.ID != "" {
-			repository, found := byID[manifest.Repository.ID]
-			if !found {
-				return nil, fmt.Errorf("repository %s is not registered", manifest.Repository.ID)
-			}
-			if err := d.applyRepository(&manifest.Repository, repository); err != nil {
-				return nil, err
-			}
-		}
-		manifests = append(manifests, manifest)
-	}
-	return manifests, nil
 }
 
 func (d *Database) ListProjection(projection string) (map[string]json.RawMessage, error) {

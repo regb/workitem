@@ -1,7 +1,6 @@
 package daemonapi
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -41,7 +40,7 @@ func TestListManifestLookupUsesRequestSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.WithValue(t.Context(), manifestsKey{}, manifests)
+	ctx := withManifests(t.Context(), manifests)
 	// No Local client is available after construction: every ownership lookup
 	// in a list must use the same manifests, including the caller's own record.
 	lookup := s.manifestLookup(ctx)

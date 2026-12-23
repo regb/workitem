@@ -546,7 +546,7 @@ func (s *Server) ListItems(ctx context.Context, req *connect.Request[v1.ListItem
 	if err != nil {
 		return nil, rpcError(err)
 	}
-	ctx = context.WithValue(ctx, manifestsKey{}, manifests)
+	ctx = withManifests(ctx, manifests)
 	ranks := map[string]int{}
 	if r.Order == v1.ListOrder_LIST_ORDER_ATTENTION {
 		q, err := s.Local.ActionabilitySnapshot(ctx, coordinator.ActionabilitySnapshotRequest{ProjectedOnly: true, Queue: coordinator.ActionabilityQueueOptions{Strategy: s.Config.Attention.Priority}})
@@ -696,39 +696,30 @@ func recentClosed(rows []*v1.ItemSummary, limit uint32) []*v1.ItemSummary {
 }
 
 func (s *Server) SearchItems(ctx context.Context, req *connect.Request[v1.SearchItemsRequest]) (*connect.Response[v1.SearchItemsResponse], error) {
-	found := view.New(s.App.Store).Search(view.SearchOptions{Query: req.Msg.Query, Limit: 1 << 30}, s.Config.List.RepositoryFolders, func(m model.Manifest) view.SearchText {
-		description, _ := coordinator.ReadEditDescription(s.App.Store, m.ID)
-		notes, _ := itemnotes.Read(s.App.Store.ItemDir(m.ID))
-		extra := view.SearchText{Description: description}
-		for _, n := range notes {
-			extra.Notes = append(extra.Notes, n.Text)
-			if n.Attachment != nil {
-				extra.Notes = append(extra.Notes, n.Attachment.Name)
-			}
-		}
-		return extra
-	})
+	manifests, err := s.Local.ListManifests(ctx)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	ctx = withManifests(ctx, manifests)
 	visible, err := s.visibleTo(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := &v1.SearchItemsResponse{Hits: []*v1.SearchHit{}}
-	limit := req.Msg.Limit
-	if limit == 0 {
-		limit = 50
+	found := view.Search(manifests, view.SearchOptions{
+		Query: req.Msg.Query,
+		Limit: int(req.Msg.Limit),
+		Match: func(m model.Manifest) bool {
+			return ctx.Err() == nil && allowedState(req.Msg.States, m, false) && visible(m)
+		},
+	}, s.Config.List.RepositoryFolders, func(m model.Manifest) view.SearchText {
+		return s.searchTexts.read(s.App.Store, m.ID)
+	})
+	if err := ctx.Err(); err != nil {
+		return nil, rpcError(err)
 	}
+	out := &v1.SearchItemsResponse{Hits: []*v1.SearchHit{}, Total: uint32(found.Total)}
 	for _, hit := range found.Items {
-		m, err := s.App.Store.LoadManifest(hit.ID)
-		if err != nil {
-			return nil, rpcError(err)
-		}
-		if !allowedState(req.Msg.States, m, false) || !visible(m) {
-			continue
-		}
-		out.Total++
-		if uint32(len(out.Hits)) < limit {
-			out.Hits = append(out.Hits, &v1.SearchHit{Item: s.summary(ctx, m), Field: hit.Field, Excerpt: hit.Excerpt})
-		}
+		out.Hits = append(out.Hits, &v1.SearchHit{Item: s.summary(ctx, hit.Manifest), Field: hit.Field, Excerpt: hit.Excerpt})
 	}
 	return response(out, nil)
 }
@@ -1216,32 +1207,28 @@ func working(o *v1.ItemObservation) bool {
 // workingDelegations counts the active items the item delegated that are
 // working. A list shares one read of the manifests among its rows.
 func (s *Server) workingDelegations(ctx context.Context, itemID string, depth int) uint32 {
-	manifests, ok := ctx.Value(manifestsKey{}).([]model.Manifest)
-	if !ok {
-		var err error
-		if manifests, err = s.Local.ListManifests(ctx); err != nil {
+	manifests := manifestsFrom(ctx)
+	if manifests == nil {
+		all, err := s.Local.ListManifests(ctx)
+		if err != nil {
 			return 0
 		}
-		ctx = context.WithValue(ctx, manifestsKey{}, manifests)
+		ctx = withManifests(ctx, all)
+		manifests = manifestsFrom(ctx)
 	}
-	return countWorking(manifests, itemID, func(m model.Manifest) *v1.ItemObservation { return s.observationAt(ctx, m, depth+1) })
+	return countWorking(manifests.delegations[model.ItemPrincipal(itemID)], func(m model.Manifest) *v1.ItemObservation { return s.observationAt(ctx, m, depth+1) })
 }
 
-// countWorking counts the active items the item delegated that are working,
-// as observe sees them.
-func countWorking(manifests []model.Manifest, itemID string, observe func(model.Manifest) *v1.ItemObservation) uint32 {
-	owner := model.ItemPrincipal(itemID)
+// countWorking counts the delegations that are working, as observe sees them.
+func countWorking(delegations []*model.Manifest, observe func(model.Manifest) *v1.ItemObservation) uint32 {
 	count := uint32(0)
-	for _, m := range manifests {
-		if m.State == model.StateActive && m.OwnerPrincipal() == owner && working(observe(m)) {
+	for _, m := range delegations {
+		if working(observe(*m)) {
 			count++
 		}
 	}
 	return count
 }
-
-// manifestsKey carries a request's manifests to the observations it makes.
-type manifestsKey struct{}
 
 func plural(n int) string {
 	if n == 1 {

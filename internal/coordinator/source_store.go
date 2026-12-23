@@ -98,29 +98,23 @@ type conversationManifest struct {
 }
 
 // conversationManifests lists the items with a primary conversation, in ID
-// order, only active ones when asked. The importer runs twice a second, so it
-// decodes only the fields it needs rather than whole manifests.
+// order, only active ones when asked.
 func (d *Database) conversationManifests(activeOnly bool) ([]conversationManifest, error) {
 	var manifests []conversationManifest
 	err := d.db.View(func(tx *bolt.Tx) error {
-		bucket := tx.Bucket(bucketProjections).Bucket([]byte(ManifestProjection))
-		if bucket == nil {
-			return nil
+		snapshot, err := d.manifestSnapshot(tx)
+		if err != nil {
+			return err
 		}
-		return bucket.ForEach(func(key, value []byte) error {
-			if value == nil {
-				return nil
+		for _, entry := range snapshot.entries {
+			m := &entry.manifest
+			if m.PrimaryConversation == nil || activeOnly && m.State != model.StateActive {
+				continue
 			}
-			var manifest conversationManifest
-			if err := json.Unmarshal(value, &manifest); err != nil {
-				return fmt.Errorf("decode manifest projection %s: %w", key, err)
-			}
-			if manifest.PrimaryConversation == nil || activeOnly && manifest.State != model.StateActive {
-				return nil
-			}
-			manifests = append(manifests, manifest)
-			return nil
-		})
+			conversation := *m.PrimaryConversation
+			manifests = append(manifests, conversationManifest{ID: m.ID, State: m.State, PrimaryConversation: &conversation})
+		}
+		return nil
 	})
 	return manifests, err
 }

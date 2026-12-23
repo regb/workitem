@@ -432,6 +432,8 @@ func (s *Server) actionabilitySnapshot(ctx context.Context, currentItemID string
 		return ActionabilitySnapshotResult{}, err
 	}
 	projection := ProjectionMetadata{Revision: status.GlobalSequence, Source: "daemon.actionability_snapshot", ObservedAt: time.Now().UTC(), Fresh: true, Warnings: append([]string(nil), report.Warnings...)}
+	// The report is kept for other readers.
+	report.Warnings = append([]string(nil), report.Warnings...)
 	return ActionabilitySnapshotResult{Projection: projection, ConversationImport: report, Queue: queue, Selection: SelectActionability(queue, currentItemID)}, nil
 }
 

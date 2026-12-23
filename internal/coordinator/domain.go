@@ -1,6 +1,7 @@
 package coordinator
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -153,18 +154,25 @@ func (d *Database) CanonicalManifest(itemID string) (CanonicalManifest, error) {
 		return CanonicalManifest{}, fmt.Errorf("invalid work item id %q", itemID)
 	}
 	var result CanonicalManifest
+	resolved := false
 	err := d.db.View(func(tx *bolt.Tx) error {
 		projection := tx.Bucket(bucketProjections).Bucket([]byte(ManifestProjection))
 		if projection == nil || projection.Get([]byte(itemID)) == nil {
 			return store.ErrNotFound
 		}
-		if err := json.Unmarshal(projection.Get([]byte(itemID)), &result.Manifest); err != nil {
-			return err
-		}
+		stored := projection.Get([]byte(itemID))
 		result.Revision = decodeUint64(tx.Bucket(bucketRevisions).Get([]byte(itemID)))
-		return nil
+		// One item does not bring the whole snapshot up to date, but uses
+		// what it holds of it.
+		snapshot := d.manifests.latest.Load()
+		if entry := snapshot.find(itemID); entry != nil && bytes.Equal(entry.raw, stored) {
+			result.Manifest = entry.manifest.Clone()
+			resolved = entry.err == nil && snapshot.txid == tx.ID()
+			return nil
+		}
+		return json.Unmarshal(stored, &result.Manifest)
 	})
-	if err == nil {
+	if err == nil && !resolved {
 		err = d.resolveRepository(&result.Manifest.Repository)
 	}
 	return result, err
@@ -244,7 +252,7 @@ func (d *Database) executeManifestCommand(command ManifestCommand, queueOptions 
 		if revision != *command.ExpectedRevision {
 			return apperr.Stalef("item revision conflict: expected %d, current %d", *command.ExpectedRevision, revision)
 		}
-		allManifests, err := manifestsFromProjection(projection)
+		allManifests, err := d.manifestsTx(tx, nil)
 		if err != nil {
 			return err
 		}
@@ -278,7 +286,7 @@ func (d *Database) executeManifestCommand(command ManifestCommand, queueOptions 
 			}
 		}
 		if queueOptions != nil {
-			queue, err = actionabilityQueueFromTransaction(tx, *queueOptions)
+			queue, err = d.actionabilityQueueFromTransaction(tx, *queueOptions)
 			if err != nil {
 				return err
 			}
@@ -448,37 +456,24 @@ func applyManifestCommand(command ManifestCommand, manifest *model.Manifest, all
 	return pending, true, nil
 }
 
-func manifestsFromProjection(bucket *bolt.Bucket) ([]model.Manifest, error) {
-	manifests := []model.Manifest{}
-	err := bucket.ForEach(func(_, value []byte) error {
-		var manifest model.Manifest
-		if err := json.Unmarshal(value, &manifest); err != nil {
-			return err
-		}
-		manifests = append(manifests, manifest)
-		return nil
-	})
-	return manifests, err
-}
-
 func (d *Database) ActionabilityQueue(options ActionabilityQueueOptions) (ActionabilityQueueResult, error) {
 	var result ActionabilityQueueResult
 	err := d.db.View(func(tx *bolt.Tx) error {
 		var err error
-		result, err = actionabilityQueueFromTransaction(tx, options)
+		result, err = d.actionabilityQueueFromTransaction(tx, options)
 		return err
 	})
 	return result, err
 }
 
-func actionabilityQueueFromTransaction(tx *bolt.Tx, options ActionabilityQueueOptions) (ActionabilityQueueResult, error) {
+func (d *Database) actionabilityQueueFromTransaction(tx *bolt.Tx, options ActionabilityQueueOptions) (ActionabilityQueueResult, error) {
 	projection := tx.Bucket(bucketProjections)
-	manifestsBucket := projection.Bucket([]byte(ManifestProjection))
 	observationsBucket := projection.Bucket([]byte(AgentObservationProjection))
-	if manifestsBucket == nil {
+	if projection.Bucket([]byte(ManifestProjection)) == nil {
 		return ActionabilityQueueResult{}, errors.New("manifest projection is unavailable")
 	}
-	manifests, err := manifestsFromProjection(manifestsBucket)
+	// Only active items are queued, or at work for one that is.
+	manifests, err := d.manifestsTx(tx, func(m *model.Manifest) bool { return m.State == model.StateActive })
 	if err != nil {
 		return ActionabilityQueueResult{}, err
 	}

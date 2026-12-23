@@ -122,7 +122,7 @@ func (d *Database) executeCreateItemCommand(command CreateItemCommand) (CreateIt
 		if projection.Get([]byte(normalized.ID)) != nil {
 			return fmt.Errorf("work item id collision %s", normalized.ID)
 		}
-		manifests, err := manifestsFromProjection(projection)
+		manifests, err := d.manifestsTx(tx, nil)
 		if err != nil {
 			return err
 		}
