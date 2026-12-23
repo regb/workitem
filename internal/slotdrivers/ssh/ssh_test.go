@@ -77,8 +77,8 @@ func TestHandle(t *testing.T) {
 	}
 }
 
-// What an exec sends is one line, whatever the environment and arguments
-// hold, and the process's stdin follows it untouched.
+// An exec's environment and arguments arrive as they are, whatever they
+// hold, and the process's stdin follows untouched.
 func TestExecLine(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -94,20 +94,26 @@ func TestExecLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	hostile := "a'b\"c\nd\\n$HOME `id` \\\n end\\"
-	script := execScript(h, h.Dir+"/exec/1.pid", slotprotocol.ExecRequest{
+	var stdout bytes.Buffer
+	x := Driver{}.exec(Config{}, h, slotprotocol.ExecRequest{
 		Argv: []string{"sh", "-c", `printf '%s|%s|' "$VALUE" "$1"; pwd; cat`, "sh", hostile},
 		Env:  map[string]string{"VALUE": hostile},
-	})
-	line := oneLine(script)
-	if strings.Count(line, "\n") != 1 || !strings.HasSuffix(line, "\n") {
-		t.Fatalf("not one line: %q", line)
+	}, slotprotocol.Stdio{Stdin: strings.NewReader("first\nsecond"), Stdout: &stdout})
+	x.Client = func(_ context.Context, argv []string) (*exec.Cmd, func(), error) {
+		// As the server runs it: a command line for the user's shell.
+		return exec.Command("/bin/sh", "-c", remote(argv)), func() {}, nil
 	}
-	cmd := exec.Command("/bin/sh", "-c", reader)
-	// Not a file: a shell may read ahead of a line in one, and seek back.
-	cmd.Stdin = io.MultiReader(strings.NewReader(line), strings.NewReader("first\nsecond"))
-	out, err := cmd.Output()
-	if want := hostile + "|" + hostile + "|" + h.root() + "\nfirst\nsecond"; err != nil || string(out) != want {
-		t.Fatalf("got %q, %v\nwant %q", out, err, want)
+	code, err := x.Run(context.Background())
+	if want := hostile + "|" + hostile + "|" + h.root() + "\nfirst\nsecond"; err != nil || code != 0 || stdout.String() != want {
+		t.Fatalf("got %q, %d, %v\nwant %q", stdout.String(), code, err, want)
+	}
+	// A stopped slot refuses, and keeps no record.
+	if err := os.WriteFile(filepath.Join(h.Dir, "stopped"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var failure *connectionError
+	if _, err := x.Run(context.Background()); !errors.As(err, &failure) || !strings.Contains(err.Error(), "the slot is stopped") {
+		t.Fatalf("a stopped slot: %v", err)
 	}
 }
 

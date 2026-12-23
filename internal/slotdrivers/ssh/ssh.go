@@ -15,24 +15,20 @@ package ssh
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/regb/workitem/internal/slotdrivers/posixslot"
-	"github.com/regb/workitem/internal/slotdrivers/ttysession"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
@@ -226,26 +222,8 @@ func (h handle) valid() bool {
 // driver's own files.
 func (h handle) root() string { return h.Dir + "/w" }
 
-// quote quotes a value for the remote shell.
-func quote(value string) string { return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'" }
-
-func quoteAll(values []string) string {
-	quoted := make([]string, len(values))
-	for i, value := range values {
-		quoted[i] = quote(value)
-	}
-	return strings.Join(quoted, " ")
-}
-
-// reader is the remote command of every exec: it reads one line of its
-// stdin and runs it. What follows the line is the process's stdin: a shell
-// reads a line from a pipe byte by byte, and takes nothing after it.
-const reader = `exec /bin/sh -c 'IFS= read -r h; eval "$h"'`
-
-// oneLine is a script as the line reader runs.
-func oneLine(script string) string {
-	return `nl=$(printf '\nx'); nl=${nl%x}; eval ` + strings.ReplaceAll(quote("unset h nl\n"+script), "\n", `'"$nl"'`) + "\n"
-}
+// remote is argv as the command OpenSSH gives the remote user's shell.
+func remote(argv []string) string { return "exec " + posixslot.QuoteAll(argv) }
 
 // answerMark starts the output of the driver's own scripts. Anything before
 // it was printed by the remote user's shell startup files, which would
@@ -269,8 +247,8 @@ func (e *connectionError) Error() string {
 // run runs one of the driver's own scripts with args, and returns what it
 // printed.
 func (d Driver) run(ctx context.Context, config Config, stdin io.Reader, script string, args ...string) (string, error) {
-	line := oneLine("PATH=" + posixslot.SystemPath + "; export PATH\nset -- " + quoteAll(args) + "\necho " + answerMark + "\n" + script)
-	cmd, release, err := d.client(ctx, config, false, reader)
+	line := posixslot.OneLine("PATH=" + posixslot.SystemPath + "; export PATH\nset -- " + posixslot.QuoteAll(args) + "\necho " + answerMark + "\n" + script)
+	cmd, release, err := d.client(ctx, config, false, remote(posixslot.LineReader))
 	if err != nil {
 		return "", err
 	}
@@ -527,52 +505,11 @@ exit 0`, config.Root, owner)
 	return slots, nil
 }
 
-// execScript is the script of one exec: it records the process ID, so that
-// a cancelled exec can be stopped, checks that the slot runs, and becomes
-// the requested process. A record is made before the check, and a stop marks
-// before it looks: an exec racing it is refused or stopped.
-func execScript(h handle, pidFile string, request slotprotocol.ExecRequest) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "wi_d=%s wi_f=%s wi_path=$PATH\n", quote(h.Dir), quote(pidFile))
-	b.WriteString("PATH=" + posixslot.SystemPath + `
-[ -f "$wi_d/owner" ] || { echo "the slot is missing" >&2; exit 255; }
-if [ ! -e "$wi_d/stopped" ]; then
-  mkdir -p "$wi_d/exec"
-  for wi_p in "$wi_d/exec"/*.pid; do
-    [ -f "$wi_p" ] || continue
-    wi_n=; { read -r wi_n < "$wi_p"; } 2>/dev/null
-    [ -n "$wi_n" ] && ! kill -0 "$wi_n" 2>/dev/null && rm -f "$wi_p"
-  done
-  echo $$ > "$wi_f"
-fi
-[ ! -e "$wi_d/stopped" ] || { rm -f "$wi_f"; echo "the slot is stopped" >&2; exit 255; }
-[ ! -e "$wi_f.cancel" ] || { rm -f "$wi_f" "$wi_f.cancel"; exit 255; }
-`)
-	dir := request.Dir
-	if dir == "" {
-		dir = h.root()
-	}
-	fmt.Fprintf(&b, "cd %s || exit 255\nPATH=$wi_path\nunset wi_d wi_f wi_path wi_p wi_n\n", quote(dir))
-	keys := make([]string, 0, len(request.Env))
-	for key := range request.Env {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		fmt.Fprintf(&b, "export %s=%s\n", key, quote(request.Env[key]))
-	}
-	fmt.Fprintf(&b, "export %s=%s\n", DirVariable, quote(h.Dir))
-	if request.Argv0 != "" {
-		// exec -a is not POSIX sh; bash, dash and busybox sh have it.
-		fmt.Fprintf(&b, "exec -a %s %s", quote(request.Argv0), quoteAll(request.Argv))
-	} else {
-		fmt.Fprintf(&b, "exec %s", quoteAll(request.Argv))
-	}
-	return b.String()
+// guard refuses an exec in a slot that is missing or stopped.
+func (h handle) guard() string {
+	return `[ -f ` + posixslot.Quote(h.Dir+"/owner") + ` ] || { echo "the slot is missing" >&2; return 1; }
+[ ! -e ` + posixslot.Quote(h.Dir+"/stopped") + ` ] || { echo "the slot is stopped" >&2; return 1; }`
 }
-
-// stopGrace bounds how long a cancelled exec may take to end.
-const stopGrace = 10 * time.Second
 
 func (d Driver) Exec(ctx context.Context, raw, rawHandle json.RawMessage, request slotprotocol.ExecRequest, stdio slotprotocol.Stdio) (int, error) {
 	if err := (slotprotocol.Request{ProtocolVersion: slotprotocol.Version, Operation: slotprotocol.OperationExec, Handle: rawHandle, Exec: &request}).Validate(); err != nil {
@@ -582,121 +519,39 @@ func (d Driver) Exec(ctx context.Context, raw, rawHandle json.RawMessage, reques
 	if err != nil {
 		return 0, err
 	}
-	var nonce [8]byte
-	if _, err := rand.Read(nonce[:]); err != nil {
-		return 0, err
-	}
-	pidFile := h.Dir + "/exec/" + hex.EncodeToString(nonce[:]) + ".pid"
-	script := execScript(h, pidFile, request)
-	command, stdin := reader, stdio.Stdin
-	if request.TTY {
-		// The terminal is the process's stdin from its start: its script
-		// goes ahead, in a file that removes itself.
-		file := strings.TrimSuffix(pidFile, ".pid") + ".sh"
-		if _, err := d.run(ctx, config, strings.NewReader(`rm -f "$0"`+"\n"+script+"\n"), `[ -f "$1/owner" ] || { echo "the slot is missing" >&2; exit 1; }
-umask 077; mkdir -p "$1/exec" && cat > "$2"`, h.Dir, file); err != nil {
-			return 0, err
-		}
-		command = "exec /bin/sh " + quote(file)
-	} else {
-		line := strings.NewReader(oneLine(script))
-		if stdin == nil {
-			stdin = line
-		} else {
-			stdin = io.MultiReader(line, stdin)
-		}
-	}
-	cmd, release, err := d.client(ctx, config, request.TTY, command)
-	if err != nil {
-		return 0, err
-	}
-	defer release()
-	if request.TTY {
-		// The client relays the terminal's size changes only if it hears of
-		// them: a terminal that is no process's yet becomes its own.
-		cmd.SysProcAttr = ttysession.Attr(stdio.Stdin)
-	}
-	// The end of stderr explains a failure of the client.
-	last := &tail{limit: 4 << 10}
-	cmd.Stdout = stdio.Stdout
-	switch {
-	case request.TTY:
-		cmd.Stderr = stdio.Stderr
-	case stdio.Stderr != nil:
-		cmd.Stderr = io.MultiWriter(last, stdio.Stderr)
-	default:
-		cmd.Stderr = last
-	}
-	if err := posixslot.Start(cmd, stdin); err != nil {
-		return 0, err
-	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	stop := func(script string) {
-		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopGrace)
-		defer cancel()
-		_, _ = d.run(stopCtx, config, nil, script, pidFile)
-	}
-	select {
-	case err = <-done:
-		// The client may die of the same signal that cancelled ctx: the
-		// process in the slot still needs stopping.
-		if ctx.Err() != nil {
-			stop(cancelScript)
-			return 0, ctx.Err()
-		}
-	case <-ctx.Done():
-		stop(cancelScript)
-		select {
-		case <-done:
-		case <-time.After(time.Second):
-			_ = cmd.Process.Kill()
-			<-done
-		}
-		return 0, ctx.Err()
-	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == slotprotocol.ExitDriverFailure {
-		return 0, &connectionError{config.Host, last.String()}
-	}
-	if request.StopProcessGroup {
-		stop(posixslot.StopScript)
-	}
-	if errors.As(err, &exit) && exit.ExitCode() > 0 {
-		return exit.ExitCode(), nil
-	}
-	return 0, err
+	return d.exec(config, h, request, stdio).Run(ctx)
 }
 
-// cancelScript stops the exec recorded in $1, or has it refused if it has
-// not started: the mark is made before the record is read.
-const cancelScript = `[ -d "${1%/*}" ] || exit 0
-[ -f "$1" ] || : > "$1.cancel"
-[ -f "$1" ] || exit 0
-rm -f "$1.cancel"
-` + posixslot.StopScript
-
-// tail keeps the last bytes written to it.
-type tail struct {
-	mu    sync.Mutex
-	limit int
-	data  []byte
-}
-
-func (t *tail) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.data = append(t.data, p...)
-	if extra := len(t.data) - t.limit; extra > 0 {
-		t.data = append([]byte(nil), t.data[extra:]...)
+func (d Driver) exec(config Config, h handle, request slotprotocol.ExecRequest, stdio slotprotocol.Stdio) posixslot.Exec {
+	request.Env = maps.Clone(request.Env)
+	if request.Env == nil {
+		request.Env = map[string]string{}
 	}
-	return len(p), nil
-}
-
-func (t *tail) String() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return strings.TrimSpace(string(t.data))
+	request.Env[DirVariable] = h.Dir
+	dir := request.Dir
+	if dir == "" {
+		dir = h.root()
+	}
+	return posixslot.Exec{
+		Request: request, Stdio: stdio,
+		Records: h.Dir + "/exec", Guard: h.guard(), Dir: dir,
+		Client: func(ctx context.Context, argv []string) (*exec.Cmd, func(), error) {
+			return d.client(ctx, config, request.TTY, remote(argv))
+		},
+		Script: func(ctx context.Context, stdin io.Reader, script string, args ...string) error {
+			_, err := d.run(ctx, config, stdin, script, args...)
+			return err
+		},
+		Failure: func(status int, stderr string) error {
+			if status == slotprotocol.ExitDriverFailure {
+				return &connectionError{config.Host, stderr}
+			}
+			return nil
+		},
+		KeepStderr: true,
+		// The connection may be what broke.
+		ClientGrace: time.Second,
+	}
 }
 
 // client prepares the OpenSSH client running command on the machine, over a

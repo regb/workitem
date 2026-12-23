@@ -66,16 +66,6 @@ func hostGitConfig(ctx context.Context, key string) string {
 	return value
 }
 
-// StopScript ends the process recorded in the file $1 (its group when it
-// leads one), escalating to SIGKILL after a grace period.
-const StopScript = `p=$(cat "$1" 2>/dev/null) || exit 0
-case $p in ''|*[!0-9]*) exit 0 ;; esac
-[ "$p" -gt 1 ] || exit 0
-kill -TERM "-$p" 2>/dev/null || kill -TERM "$p" 2>/dev/null || exit 0
-i=0; while kill -0 "$p" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
-kill -KILL "-$p" 2>/dev/null || kill -KILL "$p" 2>/dev/null
-rm -f "$1"`
-
 // Start starts cmd, a client whose process runs in a slot, with stdin as
 // its input. Unlike a Cmd's own Stdin, a reader that is not a file is not
 // waited for: Wait returns once the client exited, though the reader has

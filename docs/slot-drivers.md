@@ -840,6 +840,15 @@ background included, and keeps the slot's files; exec is refused until
 wi reuses a slot for another item only when its driver declares both `stop`
 and `persistent`, and stops it before the next claim takes it.
 
+A built-in driver that reaches its slots through a command-line client
+(`docker`, `apple`, `ssh`) gets its exec from `posixslot.Exec`: the record of
+the process ID, cancellation, stopping descendants and terminal resizing. The
+driver supplies the client's command, how to run one of wi's own scripts, and
+how to tell its client's failures from the process's exit status. For a
+client that has no option for variables or a working directory, the script
+and the variables are sent ahead, on stdin or, with a terminal, in a file
+that removes itself; no value appears on a command line either way.
+
 An exec request may carry `grants`: host paths with an access (`read`,
 `write`, `connect`, `listen`, `execute`), at most 64, absolute and clean,
 never `/`. Enclosing drivers add them to the exec's policy; drivers that

@@ -12,12 +12,12 @@ package container
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"sort"
@@ -25,7 +25,6 @@ import (
 	"time"
 
 	"github.com/regb/workitem/internal/slotdrivers/posixslot"
-	"github.com/regb/workitem/internal/slotdrivers/ttysession"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
@@ -366,7 +365,7 @@ func (d Driver) prepareRoot(ctx context.Context, config Config, h handle) error 
 	if _, err := d.ownExec(ctx, config, h, true, `mkdir -p "$1" && chown "$2" "$1"`, Root, owner); err != nil {
 		return fmt.Errorf("prepare the slot's root: %w", err)
 	}
-	if _, err := d.ownExec(ctx, config, h, false, `chmod 700 "$1"`, Root); err != nil {
+	if _, err := d.ownExec(ctx, config, h, false, `chmod 700 "$1" && mkdir -p "$2"`, Root, execRecords); err != nil {
 		return fmt.Errorf("prepare the slot's root: %w", err)
 	}
 	return nil
@@ -453,23 +452,6 @@ func (d Driver) List(ctx context.Context, raw json.RawMessage, owner string) ([]
 	return slots, nil
 }
 
-// envPrefix carries exec variables through the CLI's environment under names
-// it ignores; a wrapper in the slot restores their names. Passing HOME or
-// DOCKER_HOST directly would reconfigure the CLI itself, and values on its
-// command line would be visible to the host's other users.
-const envPrefix = "WI_SLOT_ENV_"
-
-// execWrapper restores the request's variables, records the process ID so
-// a cancelled exec can be stopped, and becomes the requested process. It
-// first drops records of processes that have exited.
-const execWrapper = `dir=$1 pidfile=$2; shift 2
-user_path=$PATH; PATH=` + posixslot.SystemPath + `
-mkdir -p "$dir" 2>/dev/null
-for f in "$dir"/*.pid; do [ -f "$f" ] && ! kill -0 "$(cat "$f" 2>/dev/null)" 2>/dev/null && rm -f "$f"; done
-echo $$ > "$pidfile"
-PATH=$user_path
-`
-
 // validOwner accepts numeric UID:GID only.
 func validOwner(owner string) bool {
 	uid, gid, ok := strings.Cut(owner, ":")
@@ -478,9 +460,6 @@ func validOwner(owner string) bool {
 	}
 	return ok && numeric(uid) && numeric(gid)
 }
-
-// stopGrace bounds how long a cancelled exec may take to end.
-const stopGrace = 10 * time.Second
 
 func (d Driver) Exec(ctx context.Context, raw, rawHandle json.RawMessage, request slotprotocol.ExecRequest, stdio slotprotocol.Stdio) (int, error) {
 	if err := (slotprotocol.Request{ProtocolVersion: slotprotocol.Version, Operation: slotprotocol.OperationExec, Handle: rawHandle, Exec: &request}).Validate(); err != nil {
@@ -494,12 +473,39 @@ func (d Driver) Exec(ctx context.Context, raw, rawHandle json.RawMessage, reques
 	if err != nil {
 		return 0, err
 	}
-	var nonce [8]byte
-	if _, err := rand.Read(nonce[:]); err != nil {
-		return 0, err
-	}
-	pidDir := Root + "/exec"
-	pidFile := pidDir + "/" + hex.EncodeToString(nonce[:]) + ".pid"
+	return posixslot.Exec{
+		Request: request, Stdio: stdio,
+		// The CLI refuses an exec in a stopped container, sets the
+		// directory and passes the variables.
+		Records: execRecords, Carried: true,
+		Client: func(_ context.Context, argv []string) (*exec.Cmd, func(), error) {
+			cmd, err := d.execCommand(config, h, request, argv)
+			return cmd, func() {}, err
+		},
+		Script: func(ctx context.Context, _ io.Reader, script string, args ...string) error {
+			_, err := d.ownExec(ctx, config, h, false, script, args...)
+			return err
+		},
+		Failure: func(int, string) error {
+			// The CLI reports its own failures (no container, no daemon)
+			// with statuses a process could also use, so a nonzero status
+			// from a slot that is no longer running is the driver's failure.
+			if state, err := d.engine.state(ctx, d, config, h.Container); err != nil {
+				return fmt.Errorf("%s exec failed: %w", d.engine.name, err)
+			} else if state != "running" {
+				return fmt.Errorf("%s exec failed: container is %s", d.engine.name, state)
+			}
+			return nil
+		},
+		ClientGrace: 10 * time.Second,
+	}.Run(ctx)
+}
+
+// execRecords holds the records of a slot's execs.
+const execRecords = Root + "/exec"
+
+// execCommand is the CLI running argv in the container for a request.
+func (d Driver) execCommand(config Config, h handle, request slotprotocol.ExecRequest, argv []string) (*exec.Cmd, error) {
 	args := []string{"exec", "--interactive"}
 	if request.TTY {
 		args = append(args, "--tty")
@@ -510,92 +516,17 @@ func (d Driver) Exec(ctx context.Context, raw, rawHandle json.RawMessage, reques
 	if request.Dir != "" {
 		args = append(args, "--workdir", request.Dir)
 	}
-	keys := make([]string, 0, len(request.Env))
-	for key := range request.Env {
-		keys = append(keys, key)
+	names, env := posixslot.CarriedEnv(d.environment(), request.Env)
+	for _, name := range names {
+		args = append(args, "--env", name)
 	}
-	sort.Strings(keys)
-	script := execWrapper
-	// Values travel only in the CLI's environment, never on a command line.
-	env := posixslot.WithoutPrefix(os.Environ(), envPrefix)
-	if d.SearchPath != "" {
-		env = append(posixslot.WithoutPrefix(env, "PATH="), "PATH="+d.SearchPath)
-	}
-	for _, key := range keys {
-		args = append(args, "--env", envPrefix+key)
-		env = append(env, envPrefix+key+"="+request.Env[key])
-		script += fmt.Sprintf("export %s=\"$%s%s\"; unset %s%s\n", key, envPrefix, key, envPrefix, key)
-	}
-	argv := request.Argv
-	if request.Argv0 != "" {
-		// exec -a is not POSIX sh; bash, dash and busybox sh have it.
-		script += `a0=$1; shift; exec -a "$a0" "$@"`
-		argv = append([]string{request.Argv0}, request.Argv...)
-	} else {
-		script += `exec "$@"`
-	}
-	args = append(args, h.Container, "/bin/sh", "-c", script, "sh", pidDir, pidFile)
-	args = append(args, argv...)
 	cli, err := d.command(config)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	// Not CommandContext: cancellation must stop the process in the slot,
-	// which killing the CLI does not do.
-	cmd := exec.Command(cli, args...)
-	if request.TTY {
-		// The CLI relays the terminal's size changes only if it hears of
-		// them: a terminal that is no process's yet becomes its own.
-		cmd.SysProcAttr = ttysession.Attr(stdio.Stdin)
-	}
+	cmd := exec.Command(cli, append(append(args, h.Container), argv...)...)
 	cmd.Env = env
-	cmd.Stdout, cmd.Stderr = stdio.Stdout, stdio.Stderr
-	if err := posixslot.Start(cmd, stdio.Stdin); err != nil {
-		return 0, err
-	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	stop := func() {
-		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopGrace)
-		defer cancel()
-		_, _ = d.ownExec(stopCtx, config, h, false, posixslot.StopScript, pidFile)
-	}
-	select {
-	case err = <-done:
-		// The CLI may die of the same signal that cancelled ctx: the process
-		// in the slot still needs stopping.
-		if ctx.Err() != nil {
-			stop()
-			return 0, ctx.Err()
-		}
-	case <-ctx.Done():
-		stop()
-		select {
-		case <-done:
-		case <-time.After(stopGrace):
-			_ = cmd.Process.Kill()
-			<-done
-		}
-		return 0, ctx.Err()
-	}
-	if request.StopProcessGroup {
-		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopGrace)
-		_, _ = d.ownExec(stopCtx, config, h, false, posixslot.StopScript, pidFile)
-		cancel()
-	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() > 0 {
-		// The CLI reports its own failures (no container, no daemon) with
-		// statuses a process could also use, so a nonzero status from a
-		// slot that is no longer running is the driver's failure.
-		if state, stateErr := d.engine.state(ctx, d, config, h.Container); stateErr != nil {
-			return 0, fmt.Errorf("%s exec failed: %w", d.engine.name, stateErr)
-		} else if state != "running" {
-			return 0, fmt.Errorf("%s exec failed: container is %s", d.engine.name, state)
-		}
-		return exit.ExitCode(), nil
-	}
-	return 0, err
+	return cmd, nil
 }
 
 type cliError struct {
@@ -629,15 +560,21 @@ func (d Driver) command(config Config) (string, error) {
 	return posixslot.Client(d.engine.name, cli, d.SearchPath)
 }
 
+// environment is the CLI's, with the driver's search path.
+func (d Driver) environment() []string {
+	if d.SearchPath == "" {
+		return os.Environ()
+	}
+	return append(posixslot.WithoutPrefix(os.Environ(), "PATH="), "PATH="+d.SearchPath)
+}
+
 func (d Driver) cli(ctx context.Context, config Config, stdin []byte, args ...string) (string, error) {
 	cli, err := d.command(config)
 	if err != nil {
 		return "", err
 	}
 	cmd := exec.CommandContext(ctx, cli, args...)
-	if d.SearchPath != "" {
-		cmd.Env = append(posixslot.WithoutPrefix(os.Environ(), "PATH="), "PATH="+d.SearchPath)
-	}
+	cmd.Env = d.environment()
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
