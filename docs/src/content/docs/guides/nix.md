@@ -6,7 +6,7 @@ description: Build, run, and pin Wi with an upstream flake.
 Wi's flake provides `packages.default`, `packages.wi`, `apps.default`,
 `apps.wi`, and `devShells.default` for `x86_64-linux` and
 `aarch64-darwin`. Enable Nix's `nix-command` and `flakes` experimental features.
-The locked nixpkgs input supplies Go 1.26, satisfying Wi's Go 1.24 minimum.
+The locked nixpkgs input supplies Go 1.26, the oldest Wi supports.
 
 ## Build and run
 

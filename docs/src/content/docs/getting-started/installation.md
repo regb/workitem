@@ -3,14 +3,15 @@ title: Install wi
 description: Install the current development build and its runtime dependencies.
 ---
 
-`wi` is currently distributed from source and follows `main`. It targets Linux first and requires Go 1.24 or newer. Expect development releases to change while the command set settles.
+`wi` is currently distributed from source and follows `main`. It targets Linux first and requires Go 1.26 or newer. Expect development releases to change while the command set settles.
 
 ## Prerequisites
 
 Install these programs before building `wi`:
 
-- [Go](https://go.dev/doc/install) 1.24 or newer
+- [Go](https://go.dev/doc/install) 1.26 or newer
 - [Git](https://git-scm.com/)
+- [Node.js](https://nodejs.org/) 24 or newer with npm, to build the `wi web` client into the binary (not to run it)
 - [Pi](https://pi.dev) or [Claude Code](https://code.claude.com/) for coding agents
 - [tmux](https://github.com/tmux/tmux) for interactive TUI mode
 - [fzf](https://github.com/junegunn/fzf) 0.71+ for the optional `wi switch` picker
@@ -22,6 +23,7 @@ Check the prerequisites available for your workflow:
 ```bash
 go version
 git --version
+node --version
 pi --help
 tmux -V
 fzf --version

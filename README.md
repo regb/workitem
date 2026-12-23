@@ -91,7 +91,7 @@ From source, with Go and Node.js 24 or newer (Node.js only builds the browser
 client into the binary):
 
 ```bash
-git clone -b web/frontend https://github.com/regb/workitem.git
+git clone https://github.com/regb/workitem.git
 cd workitem
 scripts/install-local --clean
 ```
@@ -99,7 +99,7 @@ scripts/install-local --clean
 With Nix, which builds the client from its lockfile and embeds it:
 
 ```bash
-nix profile install github:regb/workitem/web/frontend
+nix profile install github:regb/workitem
 # or pin a revision: github:regb/workitem/<commit>
 ```
 
@@ -156,7 +156,7 @@ Stopping `wi web` or the daemon never stops running agents.
 ## Requirements
 
 - Linux (the primary target) or macOS
-- Go 1.24 or newer
+- Go 1.26 or newer
 - Git
 - A coding agent: [Pi](https://pi.dev) (the default), Claude Code, Codex, or Antigravity
 - tmux for interactive TUI runtimes
