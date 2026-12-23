@@ -94,15 +94,22 @@ func (f *remoteFixture) exported(item *v1.Item, name string) string {
 	}
 	f.run("agent", "runtime", "stop", "--item", item.Id, "--force")
 	f.run("close", item.Id, "--resolution", "completed")
+	out, err := f.storeFile(branch, name)
+	if err != nil {
+		f.t.Fatalf("the store lacks the agent's work: %v %s\n%s", err, out, shown.String())
+	}
+	return out
+}
+
+// storeFile is a file of a branch in the store.
+func (f *remoteFixture) storeFile(branch, name string) (string, error) {
+	f.t.Helper()
 	stores, _ := filepath.Glob(filepath.Join(f.root, "data", "wi", "repositories", f.repo+"*"))
 	if len(stores) != 1 {
 		f.t.Fatalf("stores: %v", stores)
 	}
 	out, err := exec.Command("git", "--git-dir", stores[0], "show", branch+":"+name).CombinedOutput()
-	if err != nil {
-		f.t.Fatalf("the store lacks the agent's work: %v %s\n%s", err, out, shown.String())
-	}
-	return string(out)
+	return string(out), err
 }
 
 // TestCLISSHEndToEnd runs an agent on a machine reached over SSH: it runs a

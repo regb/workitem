@@ -23,6 +23,7 @@ const routes = [
   'guides/delegation',
   'guides/review-and-follow-up',
   'guides/tmux',
+  'guides/kubernetes',
   'guides/merging',
   'guides/prompt-templates',
   'guides/schedules',

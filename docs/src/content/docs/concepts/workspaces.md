@@ -90,6 +90,7 @@ A **placement profile** says where an item's checkout and agent run. The built-i
 | `seatbelt` (macOS), `bwrap` (Linux) | The item's own clone, inside a process sandbox on this machine | process |
 | `ssh` | The item's own clone, on another machine reached over SSH | none |
 | `docker`, `apple` (macOS) | The item's own clone, inside a container or a lightweight VM | container, vm |
+| `kubernetes` | The item's own clone, in a pod of a Kubernetes cluster | container |
 | A configured executable | Wherever the operator's driver puts it | none |
 
 ```bash
@@ -105,6 +106,14 @@ An item takes its placement from `--place`, else from the agent delegating it, e
 A sandboxed, container or VM slot holds a clone with no remote; Wi exchanges commits with the store as checked bundles. Its agent reaches that clone, a private home, its own credential and the daemon's socket, the files and executables the profile grants, and the network the profile allows (`https` by default, `outbound` or `none`). It does not reach the rest of your home directory, Wi's data, or other items' checkouts and credentials. This is what turns [access levels](../access/#access-is-not-isolation) into a boundary.
 
 The sandbox protects your machine from the agent, not what you put inside it: repository files such as a `.env` are copied into the slot, and with `https` anything the agent can read can leave. `bwrap` is not yet verified on Linux. `wi placement doctor` checks a profile in a throwaway slot. See [Placements and slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md) for settings, the driver protocol and the full list of limits.
+
+### When a slot is lost
+
+A Kubernetes cluster may evict a pod at any time. The item then shows its agent as stopped, with the cluster's reason. Send the agent a message, or start it again: it gets a new pod with the item's branch and its conversation, and is told what happened.
+
+Work that had not reached Wi is lost. Wi takes an item's commits and changes at the end of each turn, so this is at most the turn under way. Changes that were not committed are not put back in the new checkout; Wi names the commit where it keeps those of the last turn.
+
+Slots of the other drivers stay when their machine is away, and Wi waits for them.
 
 ### A placement profile is a trust level
 

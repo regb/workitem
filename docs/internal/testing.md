@@ -36,15 +36,19 @@ It skips when Claude (2.1.299 or later), Git or a supported login is missing; on
 - The mode-switching case goes TUI, headless, TUI on one conversation and checks recall across each change.
 - Each test uses a synthetic repository in private roots under `/tmp/wcn-*`, with onboarding and trust preconfigured; it never answers a live dialog. For a subscription login it copies only the credential file, mode 0600, and removes it afterwards. Transcripts and logs stay in the printed evidence directory: do not publish them.
 
-**Slot drivers.** Tests of the drivers that need an engine run only when `SLOTDRIVER_LIVE` names them, comma-separated (`docker`, `apple`, `ssh`), and skip without Docker:
+**Slot drivers.** Tests of the drivers that need an engine run only when `SLOTDRIVER_LIVE` names them, comma-separated (`docker`, `apple`, `ssh`, `kubernetes`), and skip without Docker:
 
 ```sh
 SLOTDRIVER_LIVE=ssh go test ./internal/slotdrivers/ssh/... -count=1
 SLOTDRIVER_LIVE=docker SLOTDRIVER_LIVE_IMAGE=wi-slot go test ./internal/slotdrivers/container -count=1
 SLOTDRIVER_LIVE=ssh,docker go test ./cmd/wi -run 'TestCLISSH|TestCLIDocker' -count=1 -v
+SLOTDRIVER_LIVE=kubernetes go test ./internal/slotdrivers/kubernetes -run Live -count=1 -v
+SLOTDRIVER_LIVE=kubernetes go test ./cmd/wi -run TestCLIKubernetes -count=1 -parallel 4 -v
 ```
 
 `internal/slotdrivers/ssh/sshtest` stands in for a remote machine: a container running `sshd`, named `wi-sshtest-*` and removed when its test ends, behind a TCP bridge the test can cut (`Kill`), silence (`Outage`) and restore. The end-to-end tests of `cmd/wi/e2e_ssh_test.go` do so during an agent's turn and check that it arrives whole, once. The default suite covers the same losses without Docker, over the `directory` driver: `internal/daemonapi/api_relayed_link_test.go`.
+
+`internal/slotdrivers/kubernetes/kubetest` is a cluster of the tests' own: k3s in a privileged container named `wi-kubetest-*`, one for each test process, removed when its tests end or by itself after an hour. Each test gets a namespace, a bridge to cut and a kubeconfig of its own; the caller's kubeconfig is never read. The slots' image is loaded into the node, so there is no registry. The tests need `kubectl` and Docker, and skip without them. The default suite tests the driver without a cluster, against a fake `kubectl` (`fake_test.go`), and the loss of a slot over the `directory` driver (`internal/daemonapi/api_lost_slot_test.go`).
 
 `cmd/wi/e2e_restart_test.go` stops the daemon during a remote turn and starts it again, of the same build and of another, with the network up or down. `TestCLISSHLargeRepository` generates a large repository and logs what seeding, export and reuse take; it runs only when `SLOTDRIVER_LIVE` also names `large`.
 

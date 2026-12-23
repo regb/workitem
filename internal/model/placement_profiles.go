@@ -279,10 +279,11 @@ func (m Manifest) PlacementProfileName() string {
 const SandboxKind = "sandbox"
 
 // BuiltInSlotDriver reports the slot drivers built into the daemon, which
-// run without a command: the process sandboxes and the container drivers.
+// run without a command: the process sandboxes, the container drivers, ssh and
+// kubernetes.
 func BuiltInSlotDriver(name string) bool {
 	switch name {
-	case "seatbelt", "bwrap", "docker", "apple", "ssh":
+	case "seatbelt", "bwrap", "docker", "apple", "ssh", "kubernetes":
 		return true
 	}
 	return false

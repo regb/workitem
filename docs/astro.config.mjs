@@ -47,6 +47,7 @@ export default defineConfig({
             { label: 'Review agent work', slug: 'guides/review-and-follow-up' },
             { label: 'Use tmux', slug: 'guides/tmux' },
             { label: 'Run agents on a remote machine', slug: 'guides/ssh' },
+            { label: 'Run agents in Kubernetes', slug: 'guides/kubernetes' },
             { label: 'Merge completed work', slug: 'guides/merging' },
             { label: 'Write prompt templates', slug: 'guides/prompt-templates' },
             { label: 'Schedule recurring work', slug: 'guides/schedules' },

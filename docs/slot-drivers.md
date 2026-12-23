@@ -13,6 +13,7 @@ the store on the daemon's host. A slot's driver is one of:
 | `seatbelt` (macOS), `bwrap` (Linux) | `sandbox` | `process` | `clone` | Built in; see [Process sandboxes](#process-sandboxes). |
 | `docker`, `apple` (macOS) | `container`, `vm` | `container`, `vm` | `clone` | Built in; see [Containers and VMs](#containers-and-vms). |
 | `ssh` | `remote` | `none` | `clone` | Built in; see [Remote machines](#remote-machines). |
+| `kubernetes` | `remote` | `container` | `clone` | Built in; see [Kubernetes](#kubernetes). |
 | configured executable | `host` | `none` | `worktree` or `clone` | Trusted operator code speaking the [protocol](#protocol). |
 
 Configured drivers are registered in the installation configuration:
@@ -725,6 +726,29 @@ under it, the host runs another; the agent works on meanwhile.
 - A TUI agent's private tmux is started by the slot agent, and lives on
   too; the terminal attaches to it again.
 
+### Lost slots
+
+A slot can be lost with everything in it, which is not the same as being out
+of reach: wi takes a slot for lost only when its driver says it is `missing`.
+The agent is then reported stopped, with the driver's reason (`the slot is
+gone: pod ... has ended: Evicted: ...`), and `wi workspace release` says the
+same.
+
+What follows depends on the driver's `persistent` capability:
+
+- A driver without it (`kubernetes`) loses slots as part of its use. The
+  item's next start, or `wi workspace ensure`, gives up the lost claim and
+  makes a new slot from the item's branch, with the item's conversation. It
+  warns of what was lost, and tells the agent once it runs.
+- A persistent slot that is missing may come back, with the disk it was on.
+  Its claim stays until someone closes or shelves the item with `--force`.
+
+Either way, what the slot had not exported is lost. A clone is exported when
+a turn of its agent ends, so that is at most the work of the turn under way,
+and of commands run since. Commits exported by then are on the branch.
+Uncommitted changes of the last export are not put in the new slot; the
+store keeps them in the commit the warning names.
+
 ### Limits
 
 - The default network of either engine reaches the internet, the host's own
@@ -792,6 +816,81 @@ Limits:
 - An agent on PATH for your login shell may not be for wi's commands: set
   PATH with `wi env set --place PROFILE PATH=...`.
 
+## Kubernetes
+
+`kubernetes` makes each slot a pod of a cluster, reached with `kubectl`. It
+describes kind `remote` and isolation `container`, takes checkout mode
+`clone`, and its slots are relayed like a container's, so they survive a
+[lost connection](#lost-connections). See the
+[guide](src/content/docs/guides/kubernetes.md) for setting one up.
+
+```
+wi placement profile add cluster --driver kubernetes --checkout-mode clone \
+  --isolation container \
+  --set image=registry.example.com/wi-slot:1 context=work namespace=agents cpu=2 memory=4Gi
+wi placement doctor cluster
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `image` | The slot's image, as for [containers](#containers-and-vms): `sh`, Git, the agents, and tmux for TUI agents. Required. |
+| `context`, `namespace` | Where the pods go. Unset, what the kubeconfig has current when a slot is made. |
+| `kubeconfig` | Another client configuration than the daemon user's, an absolute path. |
+| `service_account` | The pods' service account, whose token they then get. Unset, they get no token. |
+| `image_pull_secrets` | A list of the namespace's secrets for the registry. |
+| `pull` | `missing`, `always` or `never`; Kubernetes' own rule unless set. |
+| `node_selector`, `tolerations` | As in a pod's specification: an object of labels, a list of `{"key", "operator", "value", "effect"}`. |
+| `cpu`, `memory` | What a slot requests, such as `500m` and `2Gi`. |
+| `cpu_limit`, `memory_limit` | What it may use at most. |
+| `runtime_class` | The pods' runtime class, such as one of gVisor or Kata. |
+| `kubectl` | The client, on the daemon's PATH unless set. |
+
+Lists and objects are given as JSON: `--set
+'tolerations=[{"key":"agents","operator":"Exists"}]'`.
+
+A slot lasts for one claim: the driver declares neither `stop` nor
+`persistent`, so release deletes the pod, and every claim gets a new one.
+Every command names the context and the namespace, and a slot keeps those it
+was made in, whatever becomes current later.
+
+The pod, `wi-SLOT`, only idles; everything runs in it with `kubectl exec`.
+It is never restarted, runs as the image's user without Linux capabilities
+or privilege escalation, and has one volume, an `emptyDir` at `/wi`, which
+holds the checkout. Its label `wi/owner`, a hash, finds the pods of an
+installation; wi's own labels are in its annotations. The driver deletes
+only pods that carry its installation's marks.
+
+Commands and their variables, secrets included, cross on the client's
+standard input. They are in no manifest, annotation or command line.
+
+Making a slot waits at most 10 minutes for the pod to run, 3 for a node to
+take it, and 20 seconds while an image cannot be pulled. It then fails with
+what Kubernetes says, such as `ErrImagePull` or `Insufficient cpu`, and
+deletes the pod. A create over a quota fails at once.
+
+The account of the context needs, in the namespace:
+
+| Resource | Verbs |
+| --- | --- |
+| `pods` | `create`, `get`, `list`, `delete` |
+| `pods/exec` | `create`, `get` |
+| `events` | `list`; optional, for the reason a pod does not start |
+
+Limits:
+
+- A pod may be evicted, preempted or deleted at any time, with the work that
+  was not exported: see [Lost slots](#lost-slots).
+- Set `context` and `namespace`. `wi placement collect` looks for orphaned
+  pods only where the profile points now.
+- A namespace that enforces the `restricted` Pod Security level refuses the
+  pod: the driver does not set `runAsNonRoot`. `baseline` accepts it.
+- A pod on a node the cluster cannot reach stays `Terminating`. Release then
+  fails after 90 seconds, and the pod remains for collection.
+- The pod's network is the cluster's: `NetworkPolicy` is yours to set.
+- `kubectl` sends a terminal's size just after the process starts, as a
+  resize: a program that reads it only once, at its start, may find none.
+- wi mounts nothing, so an account's login file is not shared with the slot.
+
 ## Slot terminals
 
 A terminal in a slot is a terminal exec through its driver, so it works the
@@ -844,13 +943,16 @@ wi reuses a slot for another item only when its driver declares both `stop`
 and `persistent`, and stops it before the next claim takes it.
 
 A built-in driver that reaches its slots through a command-line client
-(`docker`, `apple`, `ssh`) gets its exec from `posixslot.Exec`: the record of
+(`docker`, `apple`, `ssh`, `kubernetes`) gets its exec from `posixslot.Exec`: the record of
 the process ID, cancellation, stopping descendants and terminal resizing. The
 driver supplies the client's command, how to run one of wi's own scripts, and
 how to tell its client's failures from the process's exit status. For a
 client that has no option for variables or a working directory, the script
 and the variables are sent ahead, on stdin or, with a terminal, in a file
-that removes itself; no value appears on a command line either way.
+that removes itself; no value appears on a command line either way. For a
+client whose exit status does not tell the process's from a failure of its
+own (`kubectl`), the slot reports the process's status itself, and a client
+that ends without it has failed.
 
 An exec request may carry `grants`: host paths with an access (`read`,
 `write`, `connect`, `listen`, `execute`), at most 64, absolute and clean,
@@ -966,8 +1068,6 @@ operator's plugin executable stays trusted code.
 
 ## Limitations
 
-- Slots run on the daemon's host: as host directories, process sandboxes,
-  containers or VMs. There are no remote machines.
 - Reuse is for items trusted alike: a warm slot's home directory and caches
   carry over (see [Slot reuse](#slot-reuse)).
 - An item cannot move to another profile once it has held a claim.

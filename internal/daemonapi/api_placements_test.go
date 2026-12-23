@@ -40,7 +40,7 @@ func TestPlacementProfilesAndClaims(t *testing.T) {
 	if len(drivers.Drivers) == 0 || drivers.Drivers[0].Name != "host" {
 		t.Fatal(drivers)
 	}
-	builtIn := map[string][2]string{"seatbelt": {"sandbox", "process"}, "bwrap": {"sandbox", "process"}, "docker": {"container", "container"}, "apple": {"vm", "vm"}, "ssh": {"remote", "none"}}
+	builtIn := map[string][2]string{"seatbelt": {"sandbox", "process"}, "bwrap": {"sandbox", "process"}, "docker": {"container", "container"}, "apple": {"vm", "vm"}, "ssh": {"remote", "none"}, "kubernetes": {"remote", "container"}}
 	for _, d := range drivers.Drivers[1:] {
 		if want, ok := builtIn[d.Name]; !ok || d.Kind != want[0] || d.Isolation != want[1] {
 			t.Fatal(drivers)

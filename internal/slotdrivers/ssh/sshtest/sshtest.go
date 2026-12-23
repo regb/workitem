@@ -45,7 +45,7 @@ var live []string
 // Docker client's context.
 func Prepare() {
 	live = strings.Split(os.Getenv(LiveVariable), ",")
-	if !Live("ssh") && !Live("docker") || os.Getenv(dockerHostVariable) != "" {
+	if !slices.ContainsFunc([]string{"ssh", "docker", "kubernetes"}, Live) || os.Getenv(dockerHostVariable) != "" {
 		return
 	}
 	host := os.Getenv("DOCKER_HOST")
@@ -85,6 +85,9 @@ func docker(ctx context.Context, args ...string) *exec.Cmd {
 	}
 	return cmd
 }
+
+// DockerCommand is docker for other harnesses.
+func DockerCommand(ctx context.Context, args ...string) *exec.Cmd { return docker(ctx, args...) }
 
 // Machine is a machine reached over SSH through a bridge.
 type Machine struct {

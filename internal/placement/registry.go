@@ -16,6 +16,7 @@ import (
 	"github.com/regb/workitem/internal/slotdriver"
 	"github.com/regb/workitem/internal/slotdrivers/container"
 	"github.com/regb/workitem/internal/slotdrivers/host"
+	"github.com/regb/workitem/internal/slotdrivers/kubernetes"
 	"github.com/regb/workitem/internal/slotdrivers/sandbox"
 	"github.com/regb/workitem/internal/slotdrivers/ssh"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
@@ -88,6 +89,21 @@ func (r *Registry) sshDriver(name string) (ssh.Driver, bool) {
 		return ssh.Driver{}, false
 	}
 	d := ssh.Driver{}
+	for _, entry := range r.environment("") {
+		if path, found := strings.CutPrefix(entry, "PATH="); found {
+			d.SearchPath = path
+		}
+	}
+	return d, true
+}
+
+// kubernetesDriver returns the built-in kubernetes driver, unless the
+// configuration names a command for it.
+func (r *Registry) kubernetesDriver(name string) (kubernetes.Driver, bool) {
+	if _, configured := r.Commands[name]; configured || name != kubernetes.Name {
+		return kubernetes.Driver{}, false
+	}
+	d := kubernetes.Driver{}
 	for _, entry := range r.environment("") {
 		if path, found := strings.CutPrefix(entry, "PATH="); found {
 			d.SearchPath = path
@@ -198,6 +214,9 @@ func (r *Registry) Names() []string {
 	if _, ok := r.sshDriver(ssh.Name); ok {
 		names = append(names, ssh.Name)
 	}
+	if _, ok := r.kubernetesDriver(kubernetes.Name); ok {
+		names = append(names, kubernetes.Name)
+	}
 	for name := range r.Commands {
 		if name != "host" {
 			names = append(names, name)
@@ -244,6 +263,9 @@ func (r *Registry) Driver(name string, config json.RawMessage, pinnedCommand []s
 		return &Backend{Native: d, Config: config}, nil
 	}
 	if d, ok := r.sshDriver(name); ok && len(pinnedCommand) == 0 {
+		return &Backend{Native: d, Config: config}, nil
+	}
+	if d, ok := r.kubernetesDriver(name); ok && len(pinnedCommand) == 0 {
 		return &Backend{Native: d, Config: config}, nil
 	}
 	command := append([]string(nil), pinnedCommand...)
