@@ -135,12 +135,21 @@ func TestLongTurnsStillNoticeTheAsker(t *testing.T) {
 	}
 	delegation := created.Msg.Item.Id
 	eventually(t, "the owner's notice of the delegation's long turn", func() bool {
-		for _, m := range call(t, f.Clients.Agents.GetHistory, &v1.GetHistoryRequest{ItemId: owner.Id}).Messages {
-			if text := messageText(m); m.Role == v1.MessageRole_MESSAGE_ROLE_USER && strings.HasPrefix(text, "wi notice:") && strings.Contains(text, delegation) {
-				return true
+		// The notice quotes the prompt, so the owner's fake agent takes a
+		// long turn of its own on it: the notice is pages back at once.
+		request := &v1.GetHistoryRequest{ItemId: owner.Id}
+		for {
+			history := call(t, f.Clients.Agents.GetHistory, request)
+			for _, m := range history.Messages {
+				if text := messageText(m); m.Role == v1.MessageRole_MESSAGE_ROLE_USER && strings.HasPrefix(text, "wi notice:") && strings.Contains(text, delegation) {
+					return true
+				}
 			}
+			if history.NextBefore == "" {
+				return false
+			}
+			request = &v1.GetHistoryRequest{ItemId: owner.Id, LeafId: history.LeafId, Before: history.NextBefore}
 		}
-		return false
 	})
 	// Let both turns finish, so stopping the agents at cleanup does not race
 	// a long turn under load.
