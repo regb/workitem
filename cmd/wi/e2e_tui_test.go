@@ -29,7 +29,9 @@ func (f *binaryFixture) tui(repository string) {
 		if out, err := inventory.CombinedOutput(); err == nil {
 			t.Fatalf("unexpected existing test server: %s", out)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		// For all the steps together, on a machine many times slower than
+		// a developer's; each wait has a limit of its own.
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		wait := func(job *v1.Job) {
 			t.Helper()

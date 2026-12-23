@@ -294,7 +294,8 @@ func WaitDone(t testing.TB, clients *apitransport.Clients, job *v1.Job) *v1.Job 
 	if job == nil {
 		t.Fatal("job absent")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	// A job can take several of an agent's steps.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*AgentWait)
 	defer cancel()
 	stream, err := clients.Jobs.WatchJob(ctx, connect.NewRequest(&v1.WatchJobRequest{JobId: job.Id}))
 	if err != nil {

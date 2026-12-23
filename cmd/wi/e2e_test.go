@@ -411,7 +411,7 @@ func TestCLIAPIEndToEnd(t *testing.T) {
 	if start := started.Job.GetAgentStart(); started.Job.GetState() != v1.JobState_JOB_STATE_SUCCEEDED || start.GetGeneration() != first.Generation || start.GetMode() != v1.AgentMode_AGENT_MODE_HEADLESS {
 		t.Fatal("start result", started.Job.String())
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), apitest.AgentWait)
 	defer cancel()
 	send := exec.CommandContext(ctx, f.wi, "send", "--item", agentItem, "--stdin")
 	send.Env = f.env
