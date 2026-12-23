@@ -1,6 +1,6 @@
 // Package posixslot holds what the slot drivers that reach a POSIX system
 // through a command-line client share: the container drivers (docker exec,
-// container exec) and the ssh driver.
+// container exec), ssh and kubernetes.
 package posixslot
 
 import (

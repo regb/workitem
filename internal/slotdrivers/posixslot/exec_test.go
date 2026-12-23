@@ -42,10 +42,11 @@ func bareClient(t *testing.T, request slotprotocol.ExecRequest, stdio slotprotoc
 			Client: func(_ context.Context, argv []string) (*exec.Cmd, func(), error) {
 				return run(argv), func() {}, nil
 			},
-			Script: func(_ context.Context, stdin io.Reader, script string, args ...string) error {
+			Script: func(_ context.Context, stdin io.Reader, script string, args ...string) (string, error) {
 				cmd := run(append([]string{"/bin/sh", "-c", script, "sh"}, args...))
 				cmd.Stdin = stdin
-				return cmd.Run()
+				out, err := cmd.Output()
+				return string(out), err
 			},
 			Failure:     func(int, string) error { return nil },
 			ClientGrace: time.Second,

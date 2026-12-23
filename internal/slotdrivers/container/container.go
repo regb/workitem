@@ -482,9 +482,8 @@ func (d Driver) Exec(ctx context.Context, raw, rawHandle json.RawMessage, reques
 			cmd, err := d.execCommand(config, h, request, argv)
 			return cmd, func() {}, err
 		},
-		Script: func(ctx context.Context, _ io.Reader, script string, args ...string) error {
-			_, err := d.ownExec(ctx, config, h, false, script, args...)
-			return err
+		Script: func(ctx context.Context, _ io.Reader, script string, args ...string) (string, error) {
+			return d.ownExec(ctx, config, h, false, script, args...)
 		},
 		Failure: func(int, string) error {
 			// The CLI reports its own failures (no container, no daemon)

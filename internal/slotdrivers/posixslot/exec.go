@@ -9,6 +9,7 @@ import (
 	"io"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -58,11 +59,17 @@ type Exec struct {
 	// Client prepares the client running argv in the slot. The caller sets
 	// its streams, and calls release once it exited.
 	Client func(ctx context.Context, argv []string) (cmd *exec.Cmd, release func(), err error)
-	// Script runs one of the driver's own scripts in the slot.
-	Script func(ctx context.Context, stdin io.Reader, script string, args ...string) error
+	// Script runs one of the driver's own scripts in the slot, and returns
+	// what it printed.
+	Script func(ctx context.Context, stdin io.Reader, script string, args ...string) (string, error)
+	// Confirmed: the client's exit status does not tell the process's from
+	// a failure of its own, so the slot reports it: on stderr (see
+	// Confirmation) or, with a terminal, in a file. Failure is then called
+	// only for a client that ended without the process's status.
+	Confirmed bool
 	// Failure returns the driver's failure behind a client's nonzero exit
 	// status, or nil when the status is the process's. stderr is the end of
-	// the client's, when KeepStderr asks for it.
+	// the client's, when KeepStderr or Confirmed ask for it.
 	Failure    func(status int, stderr string) error
 	KeepStderr bool
 	// ClientGrace bounds waiting for the client to exit once the process of
@@ -76,20 +83,38 @@ func (x Exec) Run(ctx context.Context) (int, error) {
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return 0, err
 	}
-	record := x.Records + "/" + hex.EncodeToString(nonce[:])
+	id := hex.EncodeToString(nonce[:])
+	record := x.Records + "/" + id
 	stop := func(script string) {
 		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopGrace)
 		defer cancel()
-		_ = x.Script(stopCtx, nil, script, record)
+		_, _ = x.Script(stopCtx, nil, script, record)
 	}
-	script, stdin := x.script(record), x.Stdio.Stdin
+	last := &tail{limit: 4 << 10}
+	stdout, stderr := x.Stdio.Stdout, x.Stdio.Stderr
+	report := ""
+	var confirmation *Confirmation
+	switch {
+	case x.Confirmed && x.Request.TTY:
+		// What the process writes comes on the client's stdout; its stderr
+		// is the client's own.
+		report, stderr = `echo "$wi_s" > `+Quote(record+".status"), last
+	case x.Confirmed:
+		confirmation = NewConfirmation(id, stderr)
+		report, stderr = confirmation.Report(), confirmation
+	case x.KeepStderr && !x.Request.TTY:
+		if stderr = io.Writer(last); x.Stdio.Stderr != nil {
+			stderr = io.MultiWriter(last, x.Stdio.Stderr)
+		}
+	}
+	script, stdin := x.script(record, report), x.Stdio.Stdin
 	var argv []string
 	written := false
 	switch {
 	case x.Carried:
 		argv = append([]string{"/bin/sh", "-c", script, "sh"}, x.Request.Argv...)
 	case x.Request.TTY:
-		if err := x.Script(ctx, strings.NewReader(`rm -f "$0"`+"\n"+script+"\n"), x.guard("exit 1")+`umask 077; mkdir -p "$1" && cat > "$2.sh"`, x.Records, record); err != nil {
+		if _, err := x.Script(ctx, strings.NewReader(`rm -f "$0"`+"\n"+script+"\n"), x.guard("exit 1")+`umask 077; mkdir -p "$1" && cat > "$2.sh"`, x.Records, record); err != nil {
 			return 0, err
 		}
 		argv, written = []string{"/bin/sh", record + ".sh"}, true
@@ -115,14 +140,7 @@ func (x Exec) Run(ctx context.Context) (int, error) {
 		// them: a terminal that is no process's yet becomes its own.
 		cmd.SysProcAttr = ttysession.Attr(x.Stdio.Stdin)
 	}
-	last := &tail{limit: 4 << 10}
-	cmd.Stdout, cmd.Stderr = x.Stdio.Stdout, x.Stdio.Stderr
-	if x.KeepStderr && !x.Request.TTY {
-		cmd.Stderr = last
-		if x.Stdio.Stderr != nil {
-			cmd.Stderr = io.MultiWriter(last, x.Stdio.Stderr)
-		}
-	}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if err := Start(cmd, stdin); err != nil {
 		if written {
 			stop(cancelScript)
@@ -131,37 +149,88 @@ func (x Exec) Run(ctx context.Context) (int, error) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	select {
-	case err = <-done:
-		// The client may die of the same signal that cancelled ctx: the
-		// process in the slot still needs stopping.
-		if ctx.Err() != nil {
+	// A client may wait for whatever holds the process's output open. What
+	// the process left running is to end with it, so it is not waited for.
+	var ended <-chan struct{}
+	if confirmation != nil && x.Request.StopProcessGroup {
+		ended = confirmation.Seen()
+	}
+	stopped := false
+	for exited := false; !exited; {
+		select {
+		case err = <-done:
+			exited = true
+		case <-ended:
+			stop(StopScript)
+			ended, stopped = nil, true
+		case <-ctx.Done():
 			stop(cancelScript)
+			select {
+			case <-done:
+			case <-time.After(x.ClientGrace):
+				_ = cmd.Process.Kill()
+				<-done
+			}
 			return 0, ctx.Err()
 		}
-	case <-ctx.Done():
+	}
+	// The client may die of the same signal that cancelled ctx: the process
+	// in the slot still needs stopping.
+	if ctx.Err() != nil {
 		stop(cancelScript)
-		select {
-		case <-done:
-		case <-time.After(x.ClientGrace):
-			_ = cmd.Process.Kill()
-			<-done
-		}
 		return 0, ctx.Err()
+	}
+	// A client that failed may not have run a script written ahead, which
+	// holds the exec's variables.
+	unread := func() {
+		if written {
+			stop(`rm -f "$1.sh"`)
+		}
 	}
 	status := 0
 	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() > 0 {
+	switch {
+	case x.Confirmed:
+		said, known := last.String(), false
+		if confirmation != nil {
+			status, known = confirmation.Status()
+			said = confirmation.Said()
+		} else {
+			status, known = x.recorded(ctx, record)
+		}
+		if !known {
+			unread()
+			if failure := x.Failure(cmd.ProcessState.ExitCode(), said); failure != nil {
+				return 0, failure
+			}
+			return 0, fmt.Errorf("the client ended without the process's exit status: %s", said)
+		}
+		err = nil
+	case errors.As(err, &exit) && exit.ExitCode() > 0:
 		status = exit.ExitCode()
 		if failure := x.Failure(status, last.String()); failure != nil {
+			unread()
 			return 0, failure
 		}
 		err = nil
 	}
-	if x.Request.StopProcessGroup {
+	if x.Request.StopProcessGroup && !stopped {
 		stop(StopScript)
 	}
 	return status, err
+}
+
+// recorded is the exit status the slot has of a confirmed exec with a
+// terminal.
+func (x Exec) recorded(ctx context.Context, record string) (int, bool) {
+	ctx, cancel := context.WithTimeout(ctx, stopGrace)
+	defer cancel()
+	out, err := x.Script(ctx, nil, `[ -f "$1.status" ] || exit 0; cat "$1.status"; rm -f "$1.status"`, record)
+	if err != nil {
+		return 0, false
+	}
+	status, err := strconv.Atoi(strings.TrimSpace(out))
+	return status, err == nil && status >= 0
 }
 
 func (x Exec) guard(refuse string) string {
@@ -176,7 +245,13 @@ func (x Exec) guard(refuse string) string {
 // processes that have exited. The record is made before the guard and the
 // cancel mark are looked at, and a stop or a cancel marks before it reads
 // the record: an exec racing one is refused or stopped.
-func (x Exec) script(record string) string {
+//
+// With a report, code that ends the script by telling the process's exit
+// status, the script stays as the process's parent. It is still the one
+// recorded, and leads the group, so what stops the process reaches both. It
+// takes signals without dying of them, so that it always has the status to
+// report, and is there as long as the process is.
+func (x Exec) script(record, report string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "wi_d=%s wi_f=%s.pid wi_path=$PATH\nPATH=%s\n", Quote(x.Records), Quote(record), SystemPath)
 	b.WriteString(x.guard("exit 255"))
@@ -206,11 +281,17 @@ echo $$ > "$wi_f"
 	if !x.Carried {
 		b.WriteString("set -- " + QuoteAll(x.Request.Argv) + "\n")
 	}
+	command := `exec "$@"`
 	if x.Request.Argv0 != "" {
 		// exec -a is not POSIX sh; bash, dash and busybox sh have it.
-		fmt.Fprintf(&b, `exec -a %s "$@"`, Quote(x.Request.Argv0))
+		command = fmt.Sprintf(`exec -a %s "$@"`, Quote(x.Request.Argv0))
+	}
+	if report == "" {
+		b.WriteString(command)
 	} else {
-		b.WriteString(`exec "$@"`)
+		// A subshell has the signals' default actions again. What the shell
+		// itself says of a process that a signal ended is not the process's.
+		fmt.Fprintf(&b, "trap : HUP INT QUIT TERM\nexec 3>&2 2>/dev/null\n( exec 2>&3 3>&-; %s )\nwi_s=$?\nexec 2>&3 3>&-\n%s", command, report)
 	}
 	return b.String()
 }

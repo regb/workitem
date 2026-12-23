@@ -538,9 +538,8 @@ func (d Driver) exec(config Config, h handle, request slotprotocol.ExecRequest, 
 		Client: func(ctx context.Context, argv []string) (*exec.Cmd, func(), error) {
 			return d.client(ctx, config, request.TTY, remote(argv))
 		},
-		Script: func(ctx context.Context, stdin io.Reader, script string, args ...string) error {
-			_, err := d.run(ctx, config, stdin, script, args...)
-			return err
+		Script: func(ctx context.Context, stdin io.Reader, script string, args ...string) (string, error) {
+			return d.run(ctx, config, stdin, script, args...)
 		},
 		Failure: func(status int, stderr string) error {
 			if status == slotprotocol.ExitDriverFailure {
