@@ -60,11 +60,7 @@ func peerName(conn net.Conn) string {
 	}
 	name := ""
 	_ = raw.Control(func(fd uintptr) {
-		if sa, err := syscall.Getpeername(int(fd)); err == nil {
-			if unix, ok := sa.(*syscall.SockaddrUnix); ok {
-				name = unix.Name
-			}
-		}
+		name = socketPeerName(int(fd))
 	})
 	return name
 }
