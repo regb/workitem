@@ -38,6 +38,15 @@ func TestFailedNoticeDeliveriesAreHeldAgain(t *testing.T) {
 		t.Fatalf("a held notice was replaced: %+v", got)
 	}
 
+	// It then speaks for the turns of both.
+	for _, turn := range []heldNotice{{EventID: "t2", Turns: 1}, {EventID: "t1", Turns: 2}} {
+		turn.Receiver, turn.Sender, turn.Kind = owner, child, "settled"
+		s.rehold(turn, failure)
+	}
+	if turns, _, err := s.takeHeld(heldKey(owner, child)); err != nil || turns.EventID != "t2" || turns.Turns != 3 {
+		t.Fatalf("turns held twice: %+v, %v", turns, err)
+	}
+
 	again := func(current heldNotice, cause error) []heldNotice {
 		t.Helper()
 		if err := s.deleteHeld(current); err != nil {

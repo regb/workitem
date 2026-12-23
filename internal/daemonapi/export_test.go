@@ -196,6 +196,11 @@ func (s *Server) HoldTurnNotice(ctx context.Context, receiver, sender string) er
 	return nil
 }
 
+// TurnAsker is the item that asked for the turn itemID's agent ended at.
+func (s *Server) TurnAsker(ctx context.Context, itemID string, at time.Time) string {
+	return s.turnAsker(ctx, itemID, at)
+}
+
 // HeldNotices counts the notices held for receiver.
 func (s *Server) HeldNotices(receiver string) int {
 	held, _ := s.heldFor(receiver)

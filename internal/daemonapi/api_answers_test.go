@@ -192,6 +192,31 @@ func TestNoticesHeldAsTheReceiverSettlesAreDelivered(t *testing.T) {
 	}
 }
 
+// A turn is answered to who asked for it, even when the next prompt, another's,
+// is in the conversation before its end is handled.
+func TestATurnsAskerIsNotTheNextTurns(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t, apitest.WithAgents())
+	repo := f.Repository(t, "test")
+	top, _ := activeItem(t, f, repo, "Top")
+	startAgent(t, f, top.Id)
+	created, err := accessRuntimeClients(t, f, top.Id).Lifecycle.CreateAndStartItem(t.Context(), accessAsCLI(&v1.CreateAndStartItemRequest{Item: &v1.CreateItemRequest{RepositoryId: repo, Title: "Child"}, Start: &v1.StartOptions{Prompt: "first", Mode: v1.AgentMode_AGENT_MODE_HEADLESS}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := created.Msg.Item.Id
+	asker := func(at time.Time) string { return f.API().TurnAsker(t.Context(), child, at) }
+	eventually(t, "the first prompt", func() bool { return asker(time.Now()) == top.Id })
+	apitest.WaitIdle(t, f.Clients, child)
+	ended := time.Now()
+	call(t, f.Clients.Agents.SendMessage, &v1.SendMessageRequest{ItemId: child, Text: "second"})
+	eventually(t, "the second prompt", func() bool { return asker(time.Now()) == "" })
+	if got := asker(ended); got != top.Id {
+		t.Fatalf("the first turn was asked by %q", got)
+	}
+	apitest.WaitIdle(t, f.Clients, child)
+}
+
 // A notice for a busy agent waits until it settles, and is then written
 // from what is true: one per answering item, the newest, saying how many
 // turns it covers, none for an item that closed meanwhile, and never an

@@ -118,7 +118,7 @@ func (s *Server) noticeOwner(ctx context.Context, event coordinator.RuntimeSeman
 		return err
 	}
 	answering := current.Manifest
-	askerID := s.turnAsker(ctx, answering.ID)
+	askerID := s.turnAsker(ctx, answering.ID, event.Timestamp)
 	if askerID == "" || askerID == answering.ID {
 		return nil
 	}
@@ -190,15 +190,17 @@ func (s *Server) deliverTurnNotice(ctx context.Context, receiverID string, answe
 // noticePrefix begins a notice's message ID.
 const noticePrefix = "notice-"
 
-// turnAsker is the item whose message the agent's latest turn answers: the
-// sender of the last prompt in its conversation, if an item's agent sent it.
+// turnAsker is the item whose message the agent's turn answers that ended, or
+// asked its question, at the time at: the sender of the last prompt in its
+// conversation by then, if an item's agent sent it. A later prompt may be
+// there already, and is the next turn's.
 // Completions of background work are not prompts: they continue the turn
 // that started the work. Nor are notices: a turn answering one continues
 // the work asked before it, but is reported only to the item's owner, up the
 // ownership tree, which has no cycles: agents never notify each other back
 // and forth.
-func (s *Server) turnAsker(ctx context.Context, itemID string) string {
-	asker, throughNotice := s.lastAsker(ctx, itemID)
+func (s *Server) turnAsker(ctx context.Context, itemID string, at time.Time) string {
+	asker, throughNotice := s.lastAsker(ctx, itemID, at)
 	if !throughNotice || asker == "" {
 		return asker
 	}
@@ -208,11 +210,11 @@ func (s *Server) turnAsker(ctx context.Context, itemID string) string {
 	return ""
 }
 
-// lastAsker is the item that sent the last prompt that was not a notice, and
+// lastAsker is the item that sent the last prompt by at that was not a notice, and
 // whether notices came after it. A long turn fills whole pages of history
 // with the agent's own steps, so it reads back page by page, up to
 // maxAskerPages, until it finds a prompt.
-func (s *Server) lastAsker(ctx context.Context, itemID string) (string, bool) {
+func (s *Server) lastAsker(ctx context.Context, itemID string, at time.Time) (string, bool) {
 	throughNotice := false
 	request := &v1.GetHistoryRequest{ItemId: itemID}
 	for page := 0; page < maxAskerPages; page++ {
@@ -223,7 +225,7 @@ func (s *Server) lastAsker(ctx context.Context, itemID string) (string, bool) {
 		messages := history.Msg.Messages
 		for i := len(messages) - 1; i >= 0; i-- {
 			m := messages[i]
-			if m.Role != v1.MessageRole_MESSAGE_ROLE_USER {
+			if m.Role != v1.MessageRole_MESSAGE_ROLE_USER || m.Time != nil && m.Time.AsTime().After(at) {
 				continue
 			}
 			var text strings.Builder

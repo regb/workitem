@@ -235,6 +235,13 @@ func (s *Server) rehold(notice heldNotice, cause error) {
 	database := s.Core.Database()
 	var newer heldNotice
 	if found, err := database.ReadProjection(heldNoticesProjection, notice.key(), &newer); err == nil && found {
+		// The newer one speaks for the turns of this one too.
+		if notice.Kind == "settled" || notice.Kind == "failed" {
+			newer.Turns += notice.Turns
+			if value, err := json.Marshal(newer); err == nil {
+				_ = database.UpdateProjections([]coordinator.ProjectionUpdate{{Projection: heldNoticesProjection, Key: notice.key(), Value: value}})
+			}
+		}
 		return
 	}
 	notice.followUp = false
