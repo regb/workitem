@@ -71,6 +71,9 @@ func (d *Database) recordRepositoryUpstream(command SetRepositoryUpstreamCommand
 			result.Duplicate = true
 			return nil
 		}
+		if err := receiptExpiredTx(tx, command.ID); err != nil {
+			return err
+		}
 		if pending := tx.Bucket(bucketProjections).Bucket([]byte(repositorySyncProjection)); pending != nil && pending.Get([]byte(command.RepositoryID)) != nil {
 			return fmt.Errorf("finish or abort pending repository reconciliation before changing upstream")
 		}

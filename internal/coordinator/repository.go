@@ -89,6 +89,9 @@ func (d *Database) RegisterRepository(command RegisterRepositoryCommand) (Regist
 			result.Duplicate = true
 			return nil
 		}
+		if err := receiptExpiredTx(tx, command.ID); err != nil {
+			return err
+		}
 		bucket, err := tx.Bucket(bucketProjections).CreateBucketIfNotExists([]byte(RepositoryProjection))
 		if err != nil {
 			return err

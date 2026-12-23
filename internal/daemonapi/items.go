@@ -43,10 +43,10 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 	if r.RequestId != "" {
 		sum := sha256.Sum256([]byte(caller(ctx).principal.String() + ":" + r.RequestId))
 		commandID = "api-create:" + hex.EncodeToString(sum[:])
-		if saved, found, err := s.Core.Database().CreatedItem(commandID); err != nil {
+		if itemID, found, err := s.Core.Database().CreatedItem(commandID); err != nil {
 			return nil, err
 		} else if found {
-			value, err := s.item(ctx, saved.Manifest.ID)
+			value, err := s.item(ctx, itemID)
 			return response(&v1.CreateItemResponse{Item: value}, err)
 		}
 	}
@@ -154,7 +154,7 @@ func (s *Server) CreateItem(ctx context.Context, req *connect.Request[v1.CreateI
 	created, err := s.Local.CreateItem(ctx, coordinator.CreateItemRequest{Command: coordinator.CreateItemCommand{ID: commandID, ProtocolVersion: coordinator.ProtocolVersion, Manifest: prepared.Manifest, DescriptionDigest: coordinator.DescriptionDigest(r.Description), Actor: origin.Actor, For: origin.For, Cause: origin.Cause, CreatedAt: prepared.Manifest.CreatedAt}, Description: r.Description})
 	if err != nil {
 		if retained, found, _ := s.Core.Database().CreatedItem(commandID); found {
-			return nil, partial(err, retained.Manifest.ID, "created item")
+			return nil, partial(err, retained, "created item")
 		}
 		return nil, rpcError(err)
 	}

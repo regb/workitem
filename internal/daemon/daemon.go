@@ -45,7 +45,14 @@ type Daemon struct {
 // New composes a daemon. The coordinator listens on its socket once New
 // returns; Serve answers requests. ctx bounds the daemon's background work.
 func New(ctx context.Context, o Options) (*Daemon, error) {
-	core, err := coordinator.NewServerAt(coordinator.ServerConfig{Paths: o.Paths, Socket: o.Socket, Decoders: daemonapp.ConversationDecoders(o.Config, o.Self, o.Env)})
+	if err := o.Config.ApplyDaemonEnvironment(o.Env); err != nil {
+		return nil, err
+	}
+	retention, err := config.ParseReceiptRetention(o.Config.Database.ReceiptRetention)
+	if err != nil {
+		return nil, err
+	}
+	core, err := coordinator.NewServerAt(coordinator.ServerConfig{Paths: o.Paths, Socket: o.Socket, ReceiptRetention: retention, Decoders: daemonapp.ConversationDecoders(o.Config, o.Self, o.Env)})
 	if err != nil {
 		return nil, err
 	}

@@ -135,7 +135,7 @@ func Main(ctx context.Context, args []string) int {
 	info, probeErr := clients.System.GetInfo(probe, connect.NewRequest(&v1.GetInfoRequest{}))
 	cancel()
 	if probeErr != nil && explicitSocket == "" {
-		if _, _, err := ensureDaemonRunning(ctx, paths, socket, cfgFile.Daemon.Managed); err != nil {
+		if _, _, err := ensureDaemonRunning(ctx, paths, socket, cfgFile.Daemon.Managed, os.Stderr); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return ExitError
 		}

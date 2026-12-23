@@ -53,8 +53,9 @@ func probeDaemon(ctx context.Context, paths xdg.Paths, socketPath string) (coord
 }
 
 // ensureDaemonRunning controls the local service only. It never opens storage
-// or invokes a domain use case in the client process.
-func ensureDaemonRunning(ctx context.Context, paths xdg.Paths, socketPath string, managed bool) (coordinator.Status, bool, error) {
+// or invokes a domain use case in the client process. A daemon that says it
+// needs longer to start is waited for, telling stderr why.
+func ensureDaemonRunning(ctx context.Context, paths xdg.Paths, socketPath string, managed bool, stderr io.Writer) (coordinator.Status, bool, error) {
 	probe, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
 	status, err := probeDaemon(probe, paths, socketPath)
 	cancel()
@@ -63,6 +64,11 @@ func ensureDaemonRunning(ctx context.Context, paths xdg.Paths, socketPath string
 			return status, false, fmt.Errorf("daemon build differs; restart the daemon with this wi build")
 		}
 		return status, false, nil
+	}
+	logPath := filepath.Join(paths.DataStateRoot, "daemon.log")
+	if coordinator.StartupNotice(paths.DataStateRoot) != "" {
+		// One is starting: another would only wait for its database.
+		return awaitStartingDaemon(ctx, paths, socketPath, logPath, stderr)
 	}
 	if managed {
 		return status, false, fmt.Errorf("the wi daemon is managed by a service manager; start or restart it there")
@@ -74,7 +80,6 @@ func ensureDaemonRunning(ctx context.Context, paths xdg.Paths, socketPath string
 	if err := os.MkdirAll(paths.DataStateRoot, 0700); err != nil {
 		return status, false, err
 	}
-	logPath := filepath.Join(paths.DataStateRoot, "daemon.log")
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		return status, false, err
@@ -96,7 +101,18 @@ func ensureDaemonRunning(ctx context.Context, paths xdg.Paths, socketPath string
 		return status, false, err
 	}
 	_ = command.Process.Release()
-	deadline := time.Now().Add(15 * time.Second)
+	return awaitStartingDaemon(ctx, paths, socketPath, logPath, stderr)
+}
+
+// daemonStartWait is how long a daemon may take to answer without saying
+// why.
+const daemonStartWait = 15 * time.Second
+
+// awaitStartingDaemon waits for a daemon that was just started, for as long
+// as it says it is busy starting.
+func awaitStartingDaemon(ctx context.Context, paths xdg.Paths, socketPath, logPath string, stderr io.Writer) (status coordinator.Status, started bool, err error) {
+	told := false
+	deadline := time.Now().Add(daemonStartWait)
 	for time.Now().Before(deadline) {
 		if err := ctx.Err(); err != nil {
 			return status, true, err
@@ -106,6 +122,13 @@ func ensureDaemonRunning(ctx context.Context, paths xdg.Paths, socketPath string
 		cancel()
 		if err == nil {
 			return status, true, nil
+		}
+		if notice := coordinator.StartupNotice(paths.DataStateRoot); notice != "" {
+			if !told {
+				fmt.Fprintf(stderr, "wi: %s\n", notice)
+				told = true
+			}
+			deadline = time.Now().Add(daemonStartWait)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -148,7 +171,7 @@ func runDaemonMain(ctx context.Context, args []string, paths xdg.Paths, stdout, 
 		if err != nil {
 			return fail(err)
 		}
-		status, started, err := ensureDaemonRunning(ctx, paths, socket, cfg.Managed)
+		status, started, err := ensureDaemonRunning(ctx, paths, socket, cfg.Managed, stderr)
 		if err != nil {
 			return fail(err)
 		}

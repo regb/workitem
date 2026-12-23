@@ -112,6 +112,9 @@ func (d *Database) executeCreateItemCommand(command CreateItemCommand) (CreateIt
 			result.Duplicate = true
 			return nil
 		}
+		if err := receiptExpiredTx(tx, command.ID); err != nil {
+			return err
+		}
 		if err := validateCreationRepositoryReference(tx, normalized); err != nil {
 			return err
 		}

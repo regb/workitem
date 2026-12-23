@@ -1,7 +1,6 @@
 package coordinator
 
 import (
-	"encoding/json"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -33,21 +32,16 @@ func (d *Database) ChangesSnapshot(epoch string, after uint64) (ChangesResult, <
 // in-process API composition, never to a remote client.
 func (s *Server) Database() *Database { return s.database }
 
-// CreatedItem recovers the durable result for an API creation idempotency key.
-func (d *Database) CreatedItem(commandID string) (CreateItemResult, bool, error) {
-	var result CreateItemResult
+// CreatedItem names the item an API creation's idempotency key created, from
+// the item's creation event: the key holds for as long as history does,
+// however old the creation's receipt.
+func (d *Database) CreatedItem(commandID string) (string, bool, error) {
+	var event DomainEvent
 	found := false
 	err := d.db.View(func(tx *bolt.Tx) error {
-		data := tx.Bucket(bucketDomainCommands).Get([]byte(commandID))
-		if data == nil {
-			return nil
-		}
-		var outcome createCommandOutcome
-		if err := json.Unmarshal(data, &outcome); err != nil {
-			return err
-		}
-		result, found = outcome.Result, outcome.Command.ID != ""
-		return nil
+		var err error
+		event, found, err = recordedEventTx(tx, domainEventID(commandID, 0))
+		return err
 	})
-	return result, found, err
+	return event.ItemID, found, err
 }

@@ -324,6 +324,7 @@ type GetHealthResponse struct {
 	Healthy           bool                   `protobuf:"varint,1,opt,name=healthy,proto3" json:"healthy,omitempty"`
 	Problems          []string               `protobuf:"bytes,2,rep,name=problems,proto3" json:"problems,omitempty"`
 	LastObservationAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=last_observation_at,json=lastObservationAt,proto3" json:"last_observation_at,omitempty"`
+	Database          *DatabaseUsage         `protobuf:"bytes,4,opt,name=database,proto3" json:"database,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -379,6 +380,148 @@ func (x *GetHealthResponse) GetLastObservationAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *GetHealthResponse) GetDatabase() *DatabaseUsage {
+	if x != nil {
+		return x.Database
+	}
+	return nil
+}
+
+// DatabaseUsage is the size of the daemon's database file and what fills it.
+type DatabaseUsage struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SizeBytes uint64                 `protobuf:"varint,1,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	// free_bytes hold nothing: later writes reuse them, and the daemon gives
+	// them back when it starts and finds half of the file free.
+	FreeBytes uint64 `protobuf:"varint,2,opt,name=free_bytes,json=freeBytes,proto3" json:"free_bytes,omitempty"`
+	// contents, largest first, are as of measured_at. The daemon measures them
+	// shortly after it starts and then hourly; both are absent until then.
+	Contents      []*DatabaseContent     `protobuf:"bytes,3,rep,name=contents,proto3" json:"contents,omitempty"`
+	MeasuredAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=measured_at,json=measuredAt,proto3" json:"measured_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DatabaseUsage) Reset() {
+	*x = DatabaseUsage{}
+	mi := &file_wi_core_v1_system_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DatabaseUsage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DatabaseUsage) ProtoMessage() {}
+
+func (x *DatabaseUsage) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_system_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DatabaseUsage.ProtoReflect.Descriptor instead.
+func (*DatabaseUsage) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *DatabaseUsage) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *DatabaseUsage) GetFreeBytes() uint64 {
+	if x != nil {
+		return x.FreeBytes
+	}
+	return 0
+}
+
+func (x *DatabaseUsage) GetContents() []*DatabaseContent {
+	if x != nil {
+		return x.Contents
+	}
+	return nil
+}
+
+func (x *DatabaseUsage) GetMeasuredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.MeasuredAt
+	}
+	return nil
+}
+
+// DatabaseContent is one kind of record in the database.
+type DatabaseContent struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Name    string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Entries uint64                 `protobuf:"varint,2,opt,name=entries,proto3" json:"entries,omitempty"`
+	// bytes count the records, without the file format's own overhead.
+	Bytes         uint64 `protobuf:"varint,3,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DatabaseContent) Reset() {
+	*x = DatabaseContent{}
+	mi := &file_wi_core_v1_system_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DatabaseContent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DatabaseContent) ProtoMessage() {}
+
+func (x *DatabaseContent) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_system_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DatabaseContent.ProtoReflect.Descriptor instead.
+func (*DatabaseContent) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *DatabaseContent) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DatabaseContent) GetEntries() uint64 {
+	if x != nil {
+		return x.Entries
+	}
+	return 0
+}
+
+func (x *DatabaseContent) GetBytes() uint64 {
+	if x != nil {
+		return x.Bytes
+	}
+	return 0
+}
+
 type RunDiagnosticsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -387,7 +530,7 @@ type RunDiagnosticsRequest struct {
 
 func (x *RunDiagnosticsRequest) Reset() {
 	*x = RunDiagnosticsRequest{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[5]
+	mi := &file_wi_core_v1_system_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -399,7 +542,7 @@ func (x *RunDiagnosticsRequest) String() string {
 func (*RunDiagnosticsRequest) ProtoMessage() {}
 
 func (x *RunDiagnosticsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[5]
+	mi := &file_wi_core_v1_system_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -412,7 +555,7 @@ func (x *RunDiagnosticsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunDiagnosticsRequest.ProtoReflect.Descriptor instead.
 func (*RunDiagnosticsRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{5}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{7}
 }
 
 // Diagnostic is one check's result.
@@ -427,7 +570,7 @@ type Diagnostic struct {
 
 func (x *Diagnostic) Reset() {
 	*x = Diagnostic{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[6]
+	mi := &file_wi_core_v1_system_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -439,7 +582,7 @@ func (x *Diagnostic) String() string {
 func (*Diagnostic) ProtoMessage() {}
 
 func (x *Diagnostic) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[6]
+	mi := &file_wi_core_v1_system_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -452,7 +595,7 @@ func (x *Diagnostic) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Diagnostic.ProtoReflect.Descriptor instead.
 func (*Diagnostic) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{6}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Diagnostic) GetCheck() string {
@@ -485,7 +628,7 @@ type RunDiagnosticsResponse struct {
 
 func (x *RunDiagnosticsResponse) Reset() {
 	*x = RunDiagnosticsResponse{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[7]
+	mi := &file_wi_core_v1_system_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -497,7 +640,7 @@ func (x *RunDiagnosticsResponse) String() string {
 func (*RunDiagnosticsResponse) ProtoMessage() {}
 
 func (x *RunDiagnosticsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[7]
+	mi := &file_wi_core_v1_system_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -510,7 +653,7 @@ func (x *RunDiagnosticsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunDiagnosticsResponse.ProtoReflect.Descriptor instead.
 func (*RunDiagnosticsResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{7}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RunDiagnosticsResponse) GetDiagnostics() []*Diagnostic {
@@ -529,7 +672,7 @@ type GetConfigRequest struct {
 
 func (x *GetConfigRequest) Reset() {
 	*x = GetConfigRequest{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[8]
+	mi := &file_wi_core_v1_system_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -541,7 +684,7 @@ func (x *GetConfigRequest) String() string {
 func (*GetConfigRequest) ProtoMessage() {}
 
 func (x *GetConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[8]
+	mi := &file_wi_core_v1_system_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -554,7 +697,7 @@ func (x *GetConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConfigRequest.ProtoReflect.Descriptor instead.
 func (*GetConfigRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{8}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetConfigRequest) GetShowSensitive() bool {
@@ -574,7 +717,7 @@ type GetConfigResponse struct {
 
 func (x *GetConfigResponse) Reset() {
 	*x = GetConfigResponse{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[9]
+	mi := &file_wi_core_v1_system_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -586,7 +729,7 @@ func (x *GetConfigResponse) String() string {
 func (*GetConfigResponse) ProtoMessage() {}
 
 func (x *GetConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[9]
+	mi := &file_wi_core_v1_system_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -599,7 +742,7 @@ func (x *GetConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConfigResponse.ProtoReflect.Descriptor instead.
 func (*GetConfigResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{9}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetConfigResponse) GetConfigJson() string {
@@ -625,7 +768,7 @@ type PluginOption struct {
 
 func (x *PluginOption) Reset() {
 	*x = PluginOption{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[10]
+	mi := &file_wi_core_v1_system_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -637,7 +780,7 @@ func (x *PluginOption) String() string {
 func (*PluginOption) ProtoMessage() {}
 
 func (x *PluginOption) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[10]
+	mi := &file_wi_core_v1_system_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -650,7 +793,7 @@ func (x *PluginOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginOption.ProtoReflect.Descriptor instead.
 func (*PluginOption) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{10}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *PluginOption) GetName() string {
@@ -716,7 +859,7 @@ type Plugin struct {
 
 func (x *Plugin) Reset() {
 	*x = Plugin{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[11]
+	mi := &file_wi_core_v1_system_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -728,7 +871,7 @@ func (x *Plugin) String() string {
 func (*Plugin) ProtoMessage() {}
 
 func (x *Plugin) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[11]
+	mi := &file_wi_core_v1_system_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -741,7 +884,7 @@ func (x *Plugin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Plugin.ProtoReflect.Descriptor instead.
 func (*Plugin) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{11}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Plugin) GetName() string {
@@ -794,7 +937,7 @@ type ListPluginsRequest struct {
 
 func (x *ListPluginsRequest) Reset() {
 	*x = ListPluginsRequest{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[12]
+	mi := &file_wi_core_v1_system_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -806,7 +949,7 @@ func (x *ListPluginsRequest) String() string {
 func (*ListPluginsRequest) ProtoMessage() {}
 
 func (x *ListPluginsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[12]
+	mi := &file_wi_core_v1_system_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -819,7 +962,7 @@ func (x *ListPluginsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPluginsRequest.ProtoReflect.Descriptor instead.
 func (*ListPluginsRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{12}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{14}
 }
 
 type ListPluginsResponse struct {
@@ -831,7 +974,7 @@ type ListPluginsResponse struct {
 
 func (x *ListPluginsResponse) Reset() {
 	*x = ListPluginsResponse{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[13]
+	mi := &file_wi_core_v1_system_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -843,7 +986,7 @@ func (x *ListPluginsResponse) String() string {
 func (*ListPluginsResponse) ProtoMessage() {}
 
 func (x *ListPluginsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[13]
+	mi := &file_wi_core_v1_system_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -856,7 +999,7 @@ func (x *ListPluginsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPluginsResponse.ProtoReflect.Descriptor instead.
 func (*ListPluginsResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{13}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListPluginsResponse) GetPlugins() []*Plugin {
@@ -876,7 +1019,7 @@ type ShutdownRequest struct {
 
 func (x *ShutdownRequest) Reset() {
 	*x = ShutdownRequest{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[14]
+	mi := &file_wi_core_v1_system_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -888,7 +1031,7 @@ func (x *ShutdownRequest) String() string {
 func (*ShutdownRequest) ProtoMessage() {}
 
 func (x *ShutdownRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[14]
+	mi := &file_wi_core_v1_system_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -901,7 +1044,7 @@ func (x *ShutdownRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShutdownRequest.ProtoReflect.Descriptor instead.
 func (*ShutdownRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{14}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ShutdownRequest) GetForce() bool {
@@ -920,7 +1063,7 @@ type ShutdownResponse struct {
 
 func (x *ShutdownResponse) Reset() {
 	*x = ShutdownResponse{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[15]
+	mi := &file_wi_core_v1_system_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -932,7 +1075,7 @@ func (x *ShutdownResponse) String() string {
 func (*ShutdownResponse) ProtoMessage() {}
 
 func (x *ShutdownResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[15]
+	mi := &file_wi_core_v1_system_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -945,7 +1088,7 @@ func (x *ShutdownResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShutdownResponse.ProtoReflect.Descriptor instead.
 func (*ShutdownResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{15}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ShutdownResponse) GetJob() *Job {
@@ -963,7 +1106,7 @@ type RotateCredentialsRequest struct {
 
 func (x *RotateCredentialsRequest) Reset() {
 	*x = RotateCredentialsRequest{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[16]
+	mi := &file_wi_core_v1_system_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -975,7 +1118,7 @@ func (x *RotateCredentialsRequest) String() string {
 func (*RotateCredentialsRequest) ProtoMessage() {}
 
 func (x *RotateCredentialsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[16]
+	mi := &file_wi_core_v1_system_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -988,7 +1131,7 @@ func (x *RotateCredentialsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateCredentialsRequest.ProtoReflect.Descriptor instead.
 func (*RotateCredentialsRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{16}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{18}
 }
 
 type RotateCredentialsResponse struct {
@@ -999,7 +1142,7 @@ type RotateCredentialsResponse struct {
 
 func (x *RotateCredentialsResponse) Reset() {
 	*x = RotateCredentialsResponse{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[17]
+	mi := &file_wi_core_v1_system_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1011,7 +1154,7 @@ func (x *RotateCredentialsResponse) String() string {
 func (*RotateCredentialsResponse) ProtoMessage() {}
 
 func (x *RotateCredentialsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[17]
+	mi := &file_wi_core_v1_system_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1024,7 +1167,7 @@ func (x *RotateCredentialsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateCredentialsResponse.ProtoReflect.Descriptor instead.
 func (*RotateCredentialsResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{17}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{19}
 }
 
 type GetUsageRequest struct {
@@ -1040,7 +1183,7 @@ type GetUsageRequest struct {
 
 func (x *GetUsageRequest) Reset() {
 	*x = GetUsageRequest{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[18]
+	mi := &file_wi_core_v1_system_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1052,7 +1195,7 @@ func (x *GetUsageRequest) String() string {
 func (*GetUsageRequest) ProtoMessage() {}
 
 func (x *GetUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[18]
+	mi := &file_wi_core_v1_system_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1065,7 +1208,7 @@ func (x *GetUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUsageRequest.ProtoReflect.Descriptor instead.
 func (*GetUsageRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{18}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GetUsageRequest) GetRefresh() bool {
@@ -1100,7 +1243,7 @@ type GetUsageResponse struct {
 
 func (x *GetUsageResponse) Reset() {
 	*x = GetUsageResponse{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[19]
+	mi := &file_wi_core_v1_system_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1112,7 +1255,7 @@ func (x *GetUsageResponse) String() string {
 func (*GetUsageResponse) ProtoMessage() {}
 
 func (x *GetUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[19]
+	mi := &file_wi_core_v1_system_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1125,7 +1268,7 @@ func (x *GetUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUsageResponse.ProtoReflect.Descriptor instead.
 func (*GetUsageResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{19}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetUsageResponse) GetEnabled() bool {
@@ -1189,7 +1332,7 @@ type UsageQuota struct {
 
 func (x *UsageQuota) Reset() {
 	*x = UsageQuota{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[20]
+	mi := &file_wi_core_v1_system_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1201,7 +1344,7 @@ func (x *UsageQuota) String() string {
 func (*UsageQuota) ProtoMessage() {}
 
 func (x *UsageQuota) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[20]
+	mi := &file_wi_core_v1_system_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1214,7 +1357,7 @@ func (x *UsageQuota) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageQuota.ProtoReflect.Descriptor instead.
 func (*UsageQuota) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{20}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *UsageQuota) GetProvider() string {
@@ -1303,7 +1446,7 @@ type UsageWindow struct {
 
 func (x *UsageWindow) Reset() {
 	*x = UsageWindow{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[21]
+	mi := &file_wi_core_v1_system_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1315,7 +1458,7 @@ func (x *UsageWindow) String() string {
 func (*UsageWindow) ProtoMessage() {}
 
 func (x *UsageWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[21]
+	mi := &file_wi_core_v1_system_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1328,7 +1471,7 @@ func (x *UsageWindow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageWindow.ProtoReflect.Descriptor instead.
 func (*UsageWindow) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{21}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *UsageWindow) GetId() string {
@@ -1385,7 +1528,7 @@ type UsageCredits struct {
 
 func (x *UsageCredits) Reset() {
 	*x = UsageCredits{}
-	mi := &file_wi_core_v1_system_proto_msgTypes[22]
+	mi := &file_wi_core_v1_system_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1397,7 +1540,7 @@ func (x *UsageCredits) String() string {
 func (*UsageCredits) ProtoMessage() {}
 
 func (x *UsageCredits) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_system_proto_msgTypes[22]
+	mi := &file_wi_core_v1_system_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1410,7 +1553,7 @@ func (x *UsageCredits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageCredits.ProtoReflect.Descriptor instead.
 func (*UsageCredits) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{22}
+	return file_wi_core_v1_system_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *UsageCredits) GetRemaining() float64 {
@@ -1456,11 +1599,24 @@ const file_wi_core_v1_system_proto_rawDesc = "" +
 	"\x05label\x18\x03 \x01(\tR\x05label\x12\x1c\n" +
 	"\tprincipal\x18\x04 \x01(\tR\tprincipal\x12\x17\n" +
 	"\aitem_id\x18\x05 \x01(\tR\x06itemIdJ\x04\b\x01\x10\x02R\x06access\"\x12\n" +
-	"\x10GetHealthRequest\"\x95\x01\n" +
+	"\x10GetHealthRequest\"\xcc\x01\n" +
 	"\x11GetHealthResponse\x12\x18\n" +
 	"\ahealthy\x18\x01 \x01(\bR\ahealthy\x12\x1a\n" +
 	"\bproblems\x18\x02 \x03(\tR\bproblems\x12J\n" +
-	"\x13last_observation_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x11lastObservationAt\"\x17\n" +
+	"\x13last_observation_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x11lastObservationAt\x125\n" +
+	"\bdatabase\x18\x04 \x01(\v2\x19.wi.core.v1.DatabaseUsageR\bdatabase\"\xc3\x01\n" +
+	"\rDatabaseUsage\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x01 \x01(\x04R\tsizeBytes\x12\x1d\n" +
+	"\n" +
+	"free_bytes\x18\x02 \x01(\x04R\tfreeBytes\x127\n" +
+	"\bcontents\x18\x03 \x03(\v2\x1b.wi.core.v1.DatabaseContentR\bcontents\x12;\n" +
+	"\vmeasured_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"measuredAt\"U\n" +
+	"\x0fDatabaseContent\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
+	"\aentries\x18\x02 \x01(\x04R\aentries\x12\x14\n" +
+	"\x05bytes\x18\x03 \x01(\x04R\x05bytes\"\x17\n" +
 	"\x15RunDiagnosticsRequest\"J\n" +
 	"\n" +
 	"Diagnostic\x12\x14\n" +
@@ -1572,7 +1728,7 @@ func file_wi_core_v1_system_proto_rawDescGZIP() []byte {
 }
 
 var file_wi_core_v1_system_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_wi_core_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_wi_core_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_wi_core_v1_system_proto_goTypes = []any{
 	(CallerKind)(0),                   // 0: wi.core.v1.CallerKind
 	(*GetInfoRequest)(nil),            // 1: wi.core.v1.GetInfoRequest
@@ -1580,63 +1736,68 @@ var file_wi_core_v1_system_proto_goTypes = []any{
 	(*Caller)(nil),                    // 3: wi.core.v1.Caller
 	(*GetHealthRequest)(nil),          // 4: wi.core.v1.GetHealthRequest
 	(*GetHealthResponse)(nil),         // 5: wi.core.v1.GetHealthResponse
-	(*RunDiagnosticsRequest)(nil),     // 6: wi.core.v1.RunDiagnosticsRequest
-	(*Diagnostic)(nil),                // 7: wi.core.v1.Diagnostic
-	(*RunDiagnosticsResponse)(nil),    // 8: wi.core.v1.RunDiagnosticsResponse
-	(*GetConfigRequest)(nil),          // 9: wi.core.v1.GetConfigRequest
-	(*GetConfigResponse)(nil),         // 10: wi.core.v1.GetConfigResponse
-	(*PluginOption)(nil),              // 11: wi.core.v1.PluginOption
-	(*Plugin)(nil),                    // 12: wi.core.v1.Plugin
-	(*ListPluginsRequest)(nil),        // 13: wi.core.v1.ListPluginsRequest
-	(*ListPluginsResponse)(nil),       // 14: wi.core.v1.ListPluginsResponse
-	(*ShutdownRequest)(nil),           // 15: wi.core.v1.ShutdownRequest
-	(*ShutdownResponse)(nil),          // 16: wi.core.v1.ShutdownResponse
-	(*RotateCredentialsRequest)(nil),  // 17: wi.core.v1.RotateCredentialsRequest
-	(*RotateCredentialsResponse)(nil), // 18: wi.core.v1.RotateCredentialsResponse
-	(*GetUsageRequest)(nil),           // 19: wi.core.v1.GetUsageRequest
-	(*GetUsageResponse)(nil),          // 20: wi.core.v1.GetUsageResponse
-	(*UsageQuota)(nil),                // 21: wi.core.v1.UsageQuota
-	(*UsageWindow)(nil),               // 22: wi.core.v1.UsageWindow
-	(*UsageCredits)(nil),              // 23: wi.core.v1.UsageCredits
-	(*timestamppb.Timestamp)(nil),     // 24: google.protobuf.Timestamp
-	(*Job)(nil),                       // 25: wi.core.v1.Job
+	(*DatabaseUsage)(nil),             // 6: wi.core.v1.DatabaseUsage
+	(*DatabaseContent)(nil),           // 7: wi.core.v1.DatabaseContent
+	(*RunDiagnosticsRequest)(nil),     // 8: wi.core.v1.RunDiagnosticsRequest
+	(*Diagnostic)(nil),                // 9: wi.core.v1.Diagnostic
+	(*RunDiagnosticsResponse)(nil),    // 10: wi.core.v1.RunDiagnosticsResponse
+	(*GetConfigRequest)(nil),          // 11: wi.core.v1.GetConfigRequest
+	(*GetConfigResponse)(nil),         // 12: wi.core.v1.GetConfigResponse
+	(*PluginOption)(nil),              // 13: wi.core.v1.PluginOption
+	(*Plugin)(nil),                    // 14: wi.core.v1.Plugin
+	(*ListPluginsRequest)(nil),        // 15: wi.core.v1.ListPluginsRequest
+	(*ListPluginsResponse)(nil),       // 16: wi.core.v1.ListPluginsResponse
+	(*ShutdownRequest)(nil),           // 17: wi.core.v1.ShutdownRequest
+	(*ShutdownResponse)(nil),          // 18: wi.core.v1.ShutdownResponse
+	(*RotateCredentialsRequest)(nil),  // 19: wi.core.v1.RotateCredentialsRequest
+	(*RotateCredentialsResponse)(nil), // 20: wi.core.v1.RotateCredentialsResponse
+	(*GetUsageRequest)(nil),           // 21: wi.core.v1.GetUsageRequest
+	(*GetUsageResponse)(nil),          // 22: wi.core.v1.GetUsageResponse
+	(*UsageQuota)(nil),                // 23: wi.core.v1.UsageQuota
+	(*UsageWindow)(nil),               // 24: wi.core.v1.UsageWindow
+	(*UsageCredits)(nil),              // 25: wi.core.v1.UsageCredits
+	(*timestamppb.Timestamp)(nil),     // 26: google.protobuf.Timestamp
+	(*Job)(nil),                       // 27: wi.core.v1.Job
 }
 var file_wi_core_v1_system_proto_depIdxs = []int32{
-	24, // 0: wi.core.v1.GetInfoResponse.started_at:type_name -> google.protobuf.Timestamp
+	26, // 0: wi.core.v1.GetInfoResponse.started_at:type_name -> google.protobuf.Timestamp
 	3,  // 1: wi.core.v1.GetInfoResponse.caller:type_name -> wi.core.v1.Caller
 	0,  // 2: wi.core.v1.Caller.kind:type_name -> wi.core.v1.CallerKind
-	24, // 3: wi.core.v1.GetHealthResponse.last_observation_at:type_name -> google.protobuf.Timestamp
-	7,  // 4: wi.core.v1.RunDiagnosticsResponse.diagnostics:type_name -> wi.core.v1.Diagnostic
-	11, // 5: wi.core.v1.Plugin.options:type_name -> wi.core.v1.PluginOption
-	12, // 6: wi.core.v1.ListPluginsResponse.plugins:type_name -> wi.core.v1.Plugin
-	25, // 7: wi.core.v1.ShutdownResponse.job:type_name -> wi.core.v1.Job
-	21, // 8: wi.core.v1.GetUsageResponse.quotas:type_name -> wi.core.v1.UsageQuota
-	24, // 9: wi.core.v1.GetUsageResponse.checked_at:type_name -> google.protobuf.Timestamp
-	24, // 10: wi.core.v1.UsageQuota.observed_at:type_name -> google.protobuf.Timestamp
-	22, // 11: wi.core.v1.UsageQuota.windows:type_name -> wi.core.v1.UsageWindow
-	23, // 12: wi.core.v1.UsageQuota.credits:type_name -> wi.core.v1.UsageCredits
-	24, // 13: wi.core.v1.UsageWindow.resets_at:type_name -> google.protobuf.Timestamp
-	1,  // 14: wi.core.v1.SystemService.GetInfo:input_type -> wi.core.v1.GetInfoRequest
-	4,  // 15: wi.core.v1.SystemService.GetHealth:input_type -> wi.core.v1.GetHealthRequest
-	6,  // 16: wi.core.v1.SystemService.RunDiagnostics:input_type -> wi.core.v1.RunDiagnosticsRequest
-	9,  // 17: wi.core.v1.SystemService.GetConfig:input_type -> wi.core.v1.GetConfigRequest
-	13, // 18: wi.core.v1.SystemService.ListPlugins:input_type -> wi.core.v1.ListPluginsRequest
-	19, // 19: wi.core.v1.SystemService.GetUsage:input_type -> wi.core.v1.GetUsageRequest
-	15, // 20: wi.core.v1.SystemService.Shutdown:input_type -> wi.core.v1.ShutdownRequest
-	17, // 21: wi.core.v1.SystemService.RotateCredentials:input_type -> wi.core.v1.RotateCredentialsRequest
-	2,  // 22: wi.core.v1.SystemService.GetInfo:output_type -> wi.core.v1.GetInfoResponse
-	5,  // 23: wi.core.v1.SystemService.GetHealth:output_type -> wi.core.v1.GetHealthResponse
-	8,  // 24: wi.core.v1.SystemService.RunDiagnostics:output_type -> wi.core.v1.RunDiagnosticsResponse
-	10, // 25: wi.core.v1.SystemService.GetConfig:output_type -> wi.core.v1.GetConfigResponse
-	14, // 26: wi.core.v1.SystemService.ListPlugins:output_type -> wi.core.v1.ListPluginsResponse
-	20, // 27: wi.core.v1.SystemService.GetUsage:output_type -> wi.core.v1.GetUsageResponse
-	16, // 28: wi.core.v1.SystemService.Shutdown:output_type -> wi.core.v1.ShutdownResponse
-	18, // 29: wi.core.v1.SystemService.RotateCredentials:output_type -> wi.core.v1.RotateCredentialsResponse
-	22, // [22:30] is the sub-list for method output_type
-	14, // [14:22] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	26, // 3: wi.core.v1.GetHealthResponse.last_observation_at:type_name -> google.protobuf.Timestamp
+	6,  // 4: wi.core.v1.GetHealthResponse.database:type_name -> wi.core.v1.DatabaseUsage
+	7,  // 5: wi.core.v1.DatabaseUsage.contents:type_name -> wi.core.v1.DatabaseContent
+	26, // 6: wi.core.v1.DatabaseUsage.measured_at:type_name -> google.protobuf.Timestamp
+	9,  // 7: wi.core.v1.RunDiagnosticsResponse.diagnostics:type_name -> wi.core.v1.Diagnostic
+	13, // 8: wi.core.v1.Plugin.options:type_name -> wi.core.v1.PluginOption
+	14, // 9: wi.core.v1.ListPluginsResponse.plugins:type_name -> wi.core.v1.Plugin
+	27, // 10: wi.core.v1.ShutdownResponse.job:type_name -> wi.core.v1.Job
+	23, // 11: wi.core.v1.GetUsageResponse.quotas:type_name -> wi.core.v1.UsageQuota
+	26, // 12: wi.core.v1.GetUsageResponse.checked_at:type_name -> google.protobuf.Timestamp
+	26, // 13: wi.core.v1.UsageQuota.observed_at:type_name -> google.protobuf.Timestamp
+	24, // 14: wi.core.v1.UsageQuota.windows:type_name -> wi.core.v1.UsageWindow
+	25, // 15: wi.core.v1.UsageQuota.credits:type_name -> wi.core.v1.UsageCredits
+	26, // 16: wi.core.v1.UsageWindow.resets_at:type_name -> google.protobuf.Timestamp
+	1,  // 17: wi.core.v1.SystemService.GetInfo:input_type -> wi.core.v1.GetInfoRequest
+	4,  // 18: wi.core.v1.SystemService.GetHealth:input_type -> wi.core.v1.GetHealthRequest
+	8,  // 19: wi.core.v1.SystemService.RunDiagnostics:input_type -> wi.core.v1.RunDiagnosticsRequest
+	11, // 20: wi.core.v1.SystemService.GetConfig:input_type -> wi.core.v1.GetConfigRequest
+	15, // 21: wi.core.v1.SystemService.ListPlugins:input_type -> wi.core.v1.ListPluginsRequest
+	21, // 22: wi.core.v1.SystemService.GetUsage:input_type -> wi.core.v1.GetUsageRequest
+	17, // 23: wi.core.v1.SystemService.Shutdown:input_type -> wi.core.v1.ShutdownRequest
+	19, // 24: wi.core.v1.SystemService.RotateCredentials:input_type -> wi.core.v1.RotateCredentialsRequest
+	2,  // 25: wi.core.v1.SystemService.GetInfo:output_type -> wi.core.v1.GetInfoResponse
+	5,  // 26: wi.core.v1.SystemService.GetHealth:output_type -> wi.core.v1.GetHealthResponse
+	10, // 27: wi.core.v1.SystemService.RunDiagnostics:output_type -> wi.core.v1.RunDiagnosticsResponse
+	12, // 28: wi.core.v1.SystemService.GetConfig:output_type -> wi.core.v1.GetConfigResponse
+	16, // 29: wi.core.v1.SystemService.ListPlugins:output_type -> wi.core.v1.ListPluginsResponse
+	22, // 30: wi.core.v1.SystemService.GetUsage:output_type -> wi.core.v1.GetUsageResponse
+	18, // 31: wi.core.v1.SystemService.Shutdown:output_type -> wi.core.v1.ShutdownResponse
+	20, // 32: wi.core.v1.SystemService.RotateCredentials:output_type -> wi.core.v1.RotateCredentialsResponse
+	25, // [25:33] is the sub-list for method output_type
+	17, // [17:25] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_system_proto_init() }
@@ -1645,16 +1806,16 @@ func file_wi_core_v1_system_proto_init() {
 		return
 	}
 	file_wi_core_v1_jobs_proto_init()
-	file_wi_core_v1_system_proto_msgTypes[20].OneofWrappers = []any{}
-	file_wi_core_v1_system_proto_msgTypes[21].OneofWrappers = []any{}
 	file_wi_core_v1_system_proto_msgTypes[22].OneofWrappers = []any{}
+	file_wi_core_v1_system_proto_msgTypes[23].OneofWrappers = []any{}
+	file_wi_core_v1_system_proto_msgTypes[24].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_system_proto_rawDesc), len(file_wi_core_v1_system_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   23,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

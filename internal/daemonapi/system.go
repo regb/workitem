@@ -38,6 +38,15 @@ func (s *Server) GetHealth(ctx context.Context, req *connect.Request[v1.GetHealt
 	if err != nil {
 		out.Problems = []string{err.Error()}
 	}
+	if usage, err := s.Core.Database().Usage(); err == nil {
+		out.Database = &v1.DatabaseUsage{SizeBytes: usage.SizeBytes, FreeBytes: usage.FreeBytes}
+		if !usage.MeasuredAt.IsZero() {
+			out.Database.MeasuredAt = stamp(usage.MeasuredAt)
+		}
+		for _, content := range usage.Contents {
+			out.Database.Contents = append(out.Database.Contents, &v1.DatabaseContent{Name: content.Name, Entries: content.Entries, Bytes: content.Bytes})
+		}
+	}
 	if disk := s.diskProblems(); len(disk) > 0 {
 		out.Healthy, out.Problems = false, append(out.Problems, disk...)
 	}

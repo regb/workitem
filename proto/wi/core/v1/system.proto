@@ -96,6 +96,27 @@ message GetHealthResponse {
   bool healthy = 1;
   repeated string problems = 2;
   google.protobuf.Timestamp last_observation_at = 3;
+  DatabaseUsage database = 4;
+}
+
+// DatabaseUsage is the size of the daemon's database file and what fills it.
+message DatabaseUsage {
+  uint64 size_bytes = 1;
+  // free_bytes hold nothing: later writes reuse them, and the daemon gives
+  // them back when it starts and finds half of the file free.
+  uint64 free_bytes = 2;
+  // contents, largest first, are as of measured_at. The daemon measures them
+  // shortly after it starts and then hourly; both are absent until then.
+  repeated DatabaseContent contents = 3;
+  google.protobuf.Timestamp measured_at = 4;
+}
+
+// DatabaseContent is one kind of record in the database.
+message DatabaseContent {
+  string name = 1;
+  uint64 entries = 2;
+  // bytes count the records, without the file format's own overhead.
+  uint64 bytes = 3;
 }
 
 message RunDiagnosticsRequest {}

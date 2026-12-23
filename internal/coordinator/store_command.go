@@ -89,6 +89,9 @@ func (d *Database) ExecuteStoreCommand(command StoreCommand, payload json.RawMes
 			result.Duplicate = true
 			return nil
 		}
+		if err := receiptExpiredTx(tx, command.ID); err != nil {
+			return err
+		}
 		projection := tx.Bucket(bucketProjections).Bucket([]byte(ManifestProjection))
 		if projection == nil || projection.Get([]byte(command.ItemID)) == nil {
 			return store.ErrNotFound

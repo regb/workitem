@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/regb/workitem/internal/config"
 	"github.com/regb/workitem/internal/plugins/bundled"
@@ -142,5 +143,48 @@ func TestDaemonManagedSetting(t *testing.T) {
 	cfg, warnings, err := config.Load(path)
 	if err != nil || !cfg.Daemon.Managed || len(warnings) != 0 {
 		t.Fatalf("full load: %+v %v %v", cfg.Daemon, warnings, err)
+	}
+}
+
+func TestReceiptRetention(t *testing.T) {
+	for text, want := range map[string]time.Duration{"7d": 7 * 24 * time.Hour, "36h": 36 * time.Hour, "1h": time.Hour, "forever": 0} {
+		if got, err := config.ParseReceiptRetention(text); err != nil || got != want {
+			t.Errorf("%s: %v %v", text, got, err)
+		}
+	}
+	for _, text := range []string{"", "7", "59m", "0d", "-1d", "0", "1.5d", "999999999d", "never"} {
+		if got, err := config.ParseReceiptRetention(text); err == nil {
+			t.Errorf("%q accepted as %v", text, got)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	load := func(content string) (config.Config, error) {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, warnings, err := config.Load(path)
+		if len(warnings) != 0 {
+			t.Fatalf("warnings: %v", warnings)
+		}
+		return cfg, err
+	}
+	if cfg, err := load(""); err != nil || cfg.Database.ReceiptRetention != "7d" {
+		t.Fatalf("default: %+v %v", cfg.Database, err)
+	}
+	if _, err := load("[database]\nreceipt_retention = \"5m\"\n"); err == nil || !strings.Contains(err.Error(), "database.receipt_retention") {
+		t.Fatalf("too short: %v", err)
+	}
+	cfg, err := load("[database]\nreceipt_retention = \"30d\"\n")
+	if err != nil || cfg.Database.ReceiptRetention != "30d" {
+		t.Fatalf("configured: %+v %v", cfg.Database, err)
+	}
+	if err := cfg.ApplyDaemonEnvironment(map[string]string{config.ReceiptRetentionVariable: ""}); err != nil || cfg.Database.ReceiptRetention != "30d" {
+		t.Fatalf("empty override: %+v %v", cfg.Database, err)
+	}
+	if err := cfg.ApplyDaemonEnvironment(map[string]string{config.ReceiptRetentionVariable: "forever"}); err != nil || cfg.Database.ReceiptRetention != "forever" {
+		t.Fatalf("override: %+v %v", cfg.Database, err)
+	}
+	if err := cfg.ApplyDaemonEnvironment(map[string]string{config.ReceiptRetentionVariable: "soon"}); err == nil || !strings.Contains(err.Error(), config.ReceiptRetentionVariable) {
+		t.Fatalf("bad override: %v", err)
 	}
 }

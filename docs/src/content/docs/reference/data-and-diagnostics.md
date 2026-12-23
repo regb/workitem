@@ -34,6 +34,16 @@ The current database uses schema 8. The daemon upgrades schema 5, 6, or 7 on sta
 
 Keep the old executable until the transition is complete. Stop the old daemon with its matching build before starting the new one. Clients check the daemon's API version with `SystemService.GetInfo` and refuse a different major version; builds from before the API cannot talk to an API daemon, and an API client cannot talk to an older daemon, so stop an older daemon with its own build.
 
+## Database size
+
+`wi daemon status` shows the size of `wi.db`, how much of the file is free, and what fills the rest (`GetHealthResponse.database`). The daemon measures the contents shortly after it starts and then hourly.
+
+Event history and event IDs are kept forever: history is append-only, and an ID is what refuses an event or a command that already ran. Command receipts, the stored results of commands, are pruned once older than the [receipt retention](../configuration/#receipt-retention), 7 days by default. The daemon prunes in small batches in the background, when it starts and hourly; a first run over many old receipts takes minutes, and a restart meanwhile is harmless.
+
+A command retried after its receipt was pruned does not run again: it fails with `FAILED_PRECONDITION`, saying that its ID was already used and its receipt has expired. A command that had changed nothing left no trace, so its retry is judged like a new command, against the revision it expects. The `request_id` of an item creation has no such limit: it names the item it created for as long as history does.
+
+Pruning leaves free space inside the file, which later writes reuse. To give it back to the disk, the daemon compacts a database of at least 64 MB when it starts and finds half of the file free. It writes the copy to `wi.db.compact`, compares it with the original, and only then puts it in place, so an interruption at any point leaves a complete database. The commands waiting for the daemon say that it is compacting, and wait for as long as it does; a few gigabytes take under a minute. Without enough free disk space for the copy, the daemon logs it and starts with the database as it is.
+
 ## Observation freshness
 
 The daemon checks active worktrees when it starts and every 10 seconds in the background. Processes refresh every 2 seconds and conversations every 500 ms. `wi list` ranks the latest projections without waiting for those refreshes. Use `wi list --inspect` to re-observe agents, worktrees and conversations before listing. The API does the same when `ListItems.inspect` is true. `wi workspace status` reads the selected checkout's state from the daemon.
@@ -50,7 +60,7 @@ wi daemon status
 wi daemon doctor
 ```
 
-`status` reports the daemon's health (`SystemService.GetHealth`); `doctor` runs its diagnostics (`RunDiagnostics`): the database's schema and event sequence, and the observation projection's warnings. Run the daemon in the foreground when startup itself is failing:
+`status` reports the daemon's health and its [database's size](#database-size) (`SystemService.GetHealth`); `doctor` runs its diagnostics (`RunDiagnostics`): the database's schema and event sequence, and the observation projection's warnings. Run the daemon in the foreground when startup itself is failing:
 
 ```bash
 wi daemon serve

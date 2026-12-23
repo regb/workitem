@@ -221,7 +221,7 @@ var helpDocs = map[string]helpDoc{
 	"daemon status": {
 		Summary:     "Inspect a running coordinator",
 		Usage:       []string{"wi daemon status"},
-		Description: []string{"Reports daemon identity, socket, database schema, and committed global event sequence."},
+		Description: []string{"Reports the daemon's health and problems, the size of its database and how much of the file is free, and what fills it: command receipts, event history, event IDs and other records, as last measured (shortly after the daemon starts, then hourly)."},
 	},
 	"daemon doctor": {
 		Summary:     "Validate the running coordinator and native sources",

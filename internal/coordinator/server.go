@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/regb/workitem/internal/diskspace"
 	gitpkg "github.com/regb/workitem/internal/git"
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/options"
@@ -50,6 +51,7 @@ type Server struct {
 	conversationDecoders       ConversationDecoders
 	repositorySettingsRegistry *options.Registry
 	managed                    bool
+	receiptRetention           time.Duration
 	leases                     *leaseTable
 	closed                     chan struct{}
 	closeDone                  chan struct{}
@@ -81,16 +83,31 @@ type ServerConfig struct {
 	// Socket is the public API socket.
 	Socket   string
 	Decoders ConversationDecoders
+	// ReceiptRetention is how long command receipts are kept; zero keeps
+	// them forever.
+	ReceiptRetention time.Duration
 }
 
 // NewServerAt serves config.Paths.DataRoot like NewServer.
 func NewServerAt(config ServerConfig) (*Server, error) {
-	return newServer(config.Paths.DataRoot, config.Paths.DataRuntimeRoot, config.Paths.DataStateRoot, config.Socket, config.Decoders)
+	server, err := newServer(config.Paths.DataRoot, config.Paths.DataRuntimeRoot, config.Paths.DataStateRoot, config.Socket, config.Decoders)
+	if err == nil {
+		server.receiptRetention = config.ReceiptRetention
+	}
+	return server, err
 }
 
 func newServer(dataRoot, runtimeRoot, stateRoot, socketPath string, conversationDecoders ConversationDecoders) (*Server, error) {
 	if strings.TrimSpace(socketPath) == "" {
 		return nil, errors.New("socket path is required")
+	}
+	// A database left as it is serves as well, only larger.
+	compact := compaction{path: DatabasePath(dataRoot), minimum: compactMinimum, free: diskspace.Statfs, announce: func(message string) func() {
+		fmt.Fprintf(os.Stderr, "wi: %s\n", message)
+		return announceStartup(stateRoot, message)
+	}}
+	if err := compact.run(); err != nil {
+		fmt.Fprintf(os.Stderr, "wi: the database was not compacted: %v\n", err)
 	}
 	database, err := OpenDatabase(dataRoot)
 	if err != nil {
@@ -181,6 +198,8 @@ func (s *Server) Serve(ctx context.Context) error {
 	go s.reconcileExternal(ctx)
 	s.wg.Add(1)
 	go s.sweepBlockers(ctx)
+	s.wg.Add(1)
+	go s.maintainDatabase(ctx)
 	go func() {
 		select {
 		case <-ctx.Done():

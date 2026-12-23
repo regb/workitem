@@ -9,6 +9,7 @@ import (
 
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
 	"github.com/regb/workitem/internal/apiview"
+	"github.com/regb/workitem/internal/diskspace"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -19,6 +20,8 @@ import (
 // the reflection fallback renders new response fields as readable labeled text.
 func renderRPC(w io.Writer, message proto.Message) error {
 	switch value := message.(type) {
+	case *v1.GetHealthResponse:
+		return renderHealth(w, value)
 	case *v1.GetItemResponse:
 		return renderItem(w, value.Item, value.Description)
 	case *v1.ListNotesResponse:
@@ -346,4 +349,29 @@ func renderEnvironment(w io.Writer, variables []*v1.EnvironmentVariable) {
 		}
 		fmt.Fprintf(w, "%s=%s\n", variable.Key, variable.Value)
 	}
+}
+
+// renderHealth shows the daemon's health, then its database's size.
+func renderHealth(w io.Writer, value *v1.GetHealthResponse) error {
+	fmt.Fprintf(w, "Healthy: %t\n", value.Healthy)
+	for _, problem := range value.Problems {
+		fmt.Fprintln(w, "Problem:", problem)
+	}
+	database := value.Database
+	if database == nil {
+		return nil
+	}
+	fmt.Fprintf(w, "Database: %s, %s free\n", humanBytes(database.SizeBytes), humanBytes(database.FreeBytes))
+	table := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	for _, content := range database.Contents {
+		fmt.Fprintf(table, "  %s\t%s\t%d entries\n", content.Name, humanBytes(content.Bytes), content.Entries)
+	}
+	return table.Flush()
+}
+
+func humanBytes(n uint64) string {
+	if n < 1<<20 {
+		return fmt.Sprintf("%d KB", (n+1<<10-1)>>10)
+	}
+	return diskspace.Bytes(n)
 }

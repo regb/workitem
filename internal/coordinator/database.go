@@ -60,6 +60,8 @@ type Database struct {
 	priceTable atomic.Pointer[pricing.Table]
 	// manifests are the decoded manifests, for reads of many of them.
 	manifests manifestCache
+	// contents is what filled the database when last measured.
+	contents atomic.Pointer[DatabaseUsage]
 }
 
 type DatabaseStatus struct {
@@ -77,6 +79,10 @@ type Command struct {
 	ExpectedRevision *uint64         `json:"expected_revision,omitempty"`
 	Payload          json.RawMessage `json:"payload,omitempty"`
 	ReceivedAt       time.Time       `json:"received_at"`
+	// eventIsReceipt stores no receipt for a command of one event: a retry
+	// is answered from the event, found by its ID. Runtimes report events by
+	// the million, and a receipt would store each a second time.
+	eventIsReceipt bool
 }
 
 type PendingEvent struct {
@@ -147,7 +153,7 @@ func OpenDatabase(dataRoot string) (*Database, error) {
 		return nil, fmt.Errorf("secure data root: %w", err)
 	}
 	path := DatabasePath(dataRoot)
-	db, err := bolt.Open(path, 0o600, &bolt.Options{Timeout: 2 * time.Second})
+	db, err := openBolt(path)
 	if err != nil {
 		return nil, fmt.Errorf("open coordinator database: %w", err)
 	}
@@ -291,6 +297,7 @@ func (d *Database) Status() (DatabaseStatus, error) {
 func (d *Database) Commit(command Command, pending []PendingEvent, updates []ProjectionUpdate) (CommitResult, error) {
 	return d.commit(command, pending, updates, nil)
 }
+
 func (d *Database) commit(command Command, pending []PendingEvent, updates []ProjectionUpdate, writeRecords func(*bolt.Tx) error) (CommitResult, error) {
 	if command.ID == "" || command.Type == "" {
 		return CommitResult{}, errors.New("command id and type are required")
@@ -298,7 +305,16 @@ func (d *Database) commit(command Command, pending []PendingEvent, updates []Pro
 	var result CommitResult
 	err := d.db.Update(func(tx *bolt.Tx) error {
 		commands := tx.Bucket(bucketCommands)
-		if existing := commands.Get([]byte(command.ID)); existing != nil {
+		if command.eventIsReceipt {
+			first, found, err := recordedEventTx(tx, pending[0].ID)
+			if err != nil {
+				return err
+			}
+			if found && first.CausationID == command.ID {
+				result = CommitResult{CommandID: command.ID, Events: []DomainEvent{first}, FinalSequence: first.Sequence, ItemRevision: first.ItemRevision, Duplicate: true}
+				return nil
+			}
+		} else if existing := commands.Get([]byte(command.ID)); existing != nil {
 			if err := json.Unmarshal(existing, &result); err != nil {
 				return fmt.Errorf("decode prior command outcome: %w", err)
 			}
@@ -323,7 +339,7 @@ func (d *Database) commit(command Command, pending []PendingEvent, updates []Pro
 				return errors.New("event id and type are required")
 			}
 			if eventIDs.Get([]byte(value.ID)) != nil {
-				return fmt.Errorf("duplicate event id %s", value.ID)
+				return fmt.Errorf("%w %s", errDuplicateEvent, value.ID)
 			}
 			sequence++
 			itemRevision := uint64(0)
@@ -370,6 +386,9 @@ func (d *Database) commit(command Command, pending []PendingEvent, updates []Pro
 			return err
 		}
 		result.FinalSequence = sequence
+		if command.eventIsReceipt {
+			return nil
+		}
 		encoded, err := json.Marshal(result)
 		if err != nil {
 			return err
@@ -580,6 +599,22 @@ func (d *Database) ReadProjection(projection, key string, target any) (bool, err
 		return false, err
 	}
 	return true, nil
+}
+
+// errDuplicateEvent refuses an event whose ID is already in the history.
+var errDuplicateEvent = errors.New("duplicate event id")
+
+// recordedEventTx reads an event of the history by its ID.
+func recordedEventTx(tx *bolt.Tx, eventID string) (DomainEvent, bool, error) {
+	sequence := tx.Bucket(bucketEventIDs).Get([]byte(eventID))
+	if sequence == nil {
+		return DomainEvent{}, false, nil
+	}
+	var event DomainEvent
+	if err := json.Unmarshal(tx.Bucket(bucketEvents).Get(sequence), &event); err != nil {
+		return DomainEvent{}, false, fmt.Errorf("read recorded event %s: %w", eventID, err)
+	}
+	return event, true, nil
 }
 
 func encodeUint64(value uint64) []byte {

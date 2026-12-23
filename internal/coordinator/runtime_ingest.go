@@ -270,8 +270,8 @@ func IngestRuntimeEvent(ctx context.Context, database *Database, event RuntimeSe
 		fields["connection"], fields["state"], fields["problem"] = event.Connection, event.State, event.Problem
 	}
 	payload, _ := json.Marshal(fields)
-	commandID := "runtime-event:" + event.ID
-	committed, err := database.Commit(Command{ID: commandID, ProtocolVersion: ProtocolVersion, Type: "runtime.event.ingest", Actor: "runtime", ItemID: event.WorkItemID, ReceivedAt: time.Now().UTC()}, []PendingEvent{{ID: event.ID, ItemID: event.WorkItemID, Type: event.Type, Timestamp: event.Timestamp.UTC(), Actor: "runtime", Payload: payload}}, updates)
+	commandID := runtimeReceiptPrefix + event.ID
+	committed, err := database.Commit(Command{ID: commandID, ProtocolVersion: ProtocolVersion, Type: "runtime.event.ingest", Actor: "runtime", ItemID: event.WorkItemID, ReceivedAt: time.Now().UTC(), eventIsReceipt: true}, []PendingEvent{{ID: event.ID, ItemID: event.WorkItemID, Type: event.Type, Timestamp: event.Timestamp.UTC(), Actor: "runtime", Payload: payload}}, updates)
 	if err != nil {
 		return RuntimeIngestResult{}, err
 	}

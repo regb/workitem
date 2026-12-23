@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/pelletier/go-toml/v2"
 	"github.com/regb/workitem/internal/model"
@@ -31,6 +33,7 @@ type Config struct {
 	AgentStatus AgentStatusConfig                 `json:"agent_status"`
 	Attention   AttentionConfig                   `json:"attention"`
 	Daemon      DaemonConfig                      `json:"daemon"`
+	Database    DatabaseConfig                    `json:"database"`
 	Repo        RepoConfig                        `json:"repo"`
 	Drivers     map[string]DriverDefinitionConfig `json:"drivers"`
 	SlotDrivers map[string]SlotDriverConfig       `json:"slot_drivers,omitempty"`
@@ -47,6 +50,60 @@ type Config struct {
 // the daemon; the service manager restarts it.
 type DaemonConfig struct {
 	Managed bool `json:"managed" toml:"managed"`
+}
+
+// ReceiptRetentionVariable, in the daemon's environment, overrides
+// database.receipt_retention.
+const ReceiptRetentionVariable = "WI_RECEIPT_RETENTION"
+
+// Bounds of the receipt retention: a retry comes within minutes, or once a
+// sleeping computer wakes.
+const (
+	DefaultReceiptRetention = "7d"
+	MinimumReceiptRetention = time.Hour
+	receiptRetentionForever = "forever"
+	maximumRetentionDays    = 36500
+)
+
+// DatabaseConfig says what the daemon keeps in its database. ReceiptRetention
+// is how long a retried command returns its first result: a number of days
+// (7d), a Go duration (36h), or forever.
+type DatabaseConfig struct {
+	ReceiptRetention string `json:"receipt_retention"`
+}
+
+// ParseReceiptRetention reads a retention; zero is forever.
+func ParseReceiptRetention(text string) (time.Duration, error) {
+	if text == receiptRetentionForever {
+		return 0, nil
+	}
+	retention, err := time.ParseDuration(text)
+	if count, found := strings.CutSuffix(text, "d"); found {
+		var days int
+		if days, err = strconv.Atoi(count); err == nil && days > maximumRetentionDays {
+			err = fmt.Errorf("too long")
+		}
+		retention = time.Duration(days) * 24 * time.Hour
+	}
+	if err != nil {
+		return 0, fmt.Errorf("invalid receipt retention %q: use a number of days such as 7d, a duration such as 36h, or forever", text)
+	}
+	if retention < MinimumReceiptRetention {
+		return 0, fmt.Errorf("receipt retention %q is too short: retries need at least 1h", text)
+	}
+	return retention, nil
+}
+
+// ApplyDaemonEnvironment overrides settings with the variables of the
+// daemon's environment. An empty variable overrides nothing.
+func (cfg *Config) ApplyDaemonEnvironment(env map[string]string) error {
+	if text := strings.TrimSpace(env[ReceiptRetentionVariable]); text != "" {
+		if _, err := ParseReceiptRetention(text); err != nil {
+			return fmt.Errorf("%s: %w", ReceiptRetentionVariable, err)
+		}
+		cfg.Database.ReceiptRetention = text
+	}
+	return nil
 }
 
 // Follow-upstream policies: what wi new does with the integration branch of
@@ -125,7 +182,7 @@ type AgentStatusMarkersConfig struct {
 }
 
 func Default() Config {
-	return Config{Agent: AgentConfig{StartupMessage: DefaultStartupMessage, AppendSystemPrompt: DefaultAppendSystemPrompt, UsageLimitMessage: DefaultUsageLimitMessage}, DeepWork: DeepWorkConfig{MaxActive: DefaultMaxDeepWorkActive}, List: ListConfig{RepositoryFolders: DefaultRepositoryFolders}, Repo: RepoConfig{FollowUpstream: FollowUpstreamFastForward}, Attention: AttentionConfig{Priority: priority.DefaultStrategy}, Drivers: map[string]DriverDefinitionConfig{"pi": {Defaults: map[string]any{}}, "claude": {Defaults: map[string]any{}}, "antigravity": {Defaults: map[string]any{}}, "codex": {Defaults: map[string]any{}}}, PluginSettings: map[string]map[string]any{}}
+	return Config{Agent: AgentConfig{StartupMessage: DefaultStartupMessage, AppendSystemPrompt: DefaultAppendSystemPrompt, UsageLimitMessage: DefaultUsageLimitMessage}, DeepWork: DeepWorkConfig{MaxActive: DefaultMaxDeepWorkActive}, List: ListConfig{RepositoryFolders: DefaultRepositoryFolders}, Repo: RepoConfig{FollowUpstream: FollowUpstreamFastForward}, Database: DatabaseConfig{ReceiptRetention: DefaultReceiptRetention}, Attention: AttentionConfig{Priority: priority.DefaultStrategy}, Drivers: map[string]DriverDefinitionConfig{"pi": {Defaults: map[string]any{}}, "claude": {Defaults: map[string]any{}}, "antigravity": {Defaults: map[string]any{}}, "codex": {Defaults: map[string]any{}}}, PluginSettings: map[string]map[string]any{}}
 }
 
 // PluginRegistrations reads only installation metadata to build a declarative
@@ -207,7 +264,7 @@ func LoadWithRegistry(path string, registry *options.Registry) (Config, []string
 	// Validate the typed core and preserve plugin options for registered schemas.
 	known := map[string]map[string]bool{
 		"deep_work": {"max_active": true}, "item": {"defaults": true}, "list": {"repository_folders": true, "labels": true}, "agent": {"startup_message": true, "append_system_prompt": true, "usage_limit_message": true}, "agent_status": {"markers": true}, "attention": {"priority": true},
-		"daemon": {"managed": true}, "repo": {"follow_upstream": true},
+		"daemon": {"managed": true}, "database": {"receipt_retention": true}, "repo": {"follow_upstream": true},
 	}
 	for section, value := range root {
 		if keys, ok := known[section]; ok {
@@ -381,6 +438,9 @@ func Validate(cfg Config) error {
 	}
 	if _, err := priority.Rank(cfg.Attention.Priority, nil); err != nil {
 		return err
+	}
+	if _, err := ParseReceiptRetention(cfg.Database.ReceiptRetention); err != nil {
+		return fmt.Errorf("database.receipt_retention: %w", err)
 	}
 	if cfg.Repo.FollowUpstream != FollowUpstreamFastForward && cfg.Repo.FollowUpstream != FollowUpstreamOff {
 		return fmt.Errorf("repo.follow_upstream must be %q or %q", FollowUpstreamFastForward, FollowUpstreamOff)

@@ -80,7 +80,8 @@ func (s *Server) StoreReview(ctx context.Context, next reviewcore.State, expecte
 		}
 		return bucket.Put([]byte(next.ItemID), body)
 	})
-	if err == nil && result.Duplicate {
+	// The event outlives the receipt of an operation that ran long ago.
+	if err == nil && result.Duplicate || errors.Is(err, errDuplicateEvent) {
 		return ErrReviewOperationExpired
 	}
 	return err

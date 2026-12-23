@@ -59,6 +59,9 @@ func (d *Database) RenameRepository(command RenameRepositoryCommand) (RenameRepo
 			result.Duplicate = true
 			return nil
 		}
+		if err := receiptExpiredTx(tx, command.ID); err != nil {
+			return err
+		}
 		bucket := tx.Bucket(bucketProjections).Bucket([]byte(RepositoryProjection))
 		if bucket == nil || bucket.Get([]byte(command.RepositoryID)) == nil {
 			return fmt.Errorf("repository %s is not registered", command.RepositoryID)

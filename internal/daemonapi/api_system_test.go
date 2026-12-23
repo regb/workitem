@@ -24,7 +24,7 @@ func TestSystemDescribesTheDaemon(t *testing.T) {
 	if info.ApiVersion != "1.0" || info.DataRoot != f.DataRoot() || info.DefaultAgentProfile != "test" || info.StartedAt == nil || info.Caller.GetKind() != v1.CallerKind_CALLER_KIND_LOCAL_OPERATOR || info.Caller.GetPrincipal() != "user:operator" {
 		t.Fatalf("info: %v", info)
 	}
-	if health := call(t, clients.System.GetHealth, &v1.GetHealthRequest{}); !health.Healthy || len(health.Problems) != 0 || health.LastObservationAt == nil {
+	if health := call(t, clients.System.GetHealth, &v1.GetHealthRequest{}); !health.Healthy || len(health.Problems) != 0 || health.LastObservationAt == nil || health.Database.GetSizeBytes() == 0 {
 		t.Fatalf("health: %v", health)
 	}
 	diagnostics := call(t, clients.System.RunDiagnostics, &v1.RunDiagnosticsRequest{}).Diagnostics

@@ -206,7 +206,7 @@ func (d *Database) committedEdit(command ManifestCommand) (bool, error) {
 	err := d.db.View(func(tx *bolt.Tx) error {
 		encoded := tx.Bucket(bucketDomainCommands).Get([]byte(command.ID))
 		if encoded == nil {
-			return nil
+			return receiptExpiredTx(tx, command.ID)
 		}
 		var outcome domainCommandOutcome
 		if err := json.Unmarshal(encoded, &outcome); err != nil {

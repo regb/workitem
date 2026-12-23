@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/regb/workitem/internal/config"
 	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/daemon"
 	"github.com/regb/workitem/internal/direnv"
@@ -25,9 +26,13 @@ func daemonBootstrapEnvironment(entries []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The daemon would refuse a bad value in its log; say so here.
+	if err := new(config.Config).ApplyDaemonEnvironment(values); err != nil {
+		return nil, err
+	}
 	result := []string{}
 	for key, value := range values {
-		if strings.HasPrefix(key, "WI_") && key != daemon.PricesVariable && key != coordinator.SyncVariable || strings.HasPrefix(key, "DIRENV_") || key == "TMUX" || key == "TMUX_PANE" || key == "PWD" || key == "OLDPWD" {
+		if strings.HasPrefix(key, "WI_") && key != daemon.PricesVariable && key != coordinator.SyncVariable && key != config.ReceiptRetentionVariable || strings.HasPrefix(key, "DIRENV_") || key == "TMUX" || key == "TMUX_PANE" || key == "PWD" || key == "OLDPWD" {
 			continue
 		}
 		result = append(result, key+"="+value)

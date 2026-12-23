@@ -234,6 +234,9 @@ func (d *Database) executeManifestCommand(command ManifestCommand, queueOptions 
 			}
 			return nil
 		}
+		if err := receiptExpiredTx(tx, command.ID); err != nil {
+			return err
+		}
 		projection, err := tx.Bucket(bucketProjections).CreateBucketIfNotExists([]byte(ManifestProjection))
 		if err != nil {
 			return err

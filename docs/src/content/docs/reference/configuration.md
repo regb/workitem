@@ -134,6 +134,17 @@ without a login session with `loginctl enable-linger USER`. On macOS, a
 LaunchAgent running `wi daemon serve` with `KeepAlive` and
 `AbandonProcessGroup` set plays the same role.
 
+## Receipt retention
+
+The daemon keeps a receipt of each command, so that a client that retries one gets the first result instead of running it twice. `database.receipt_retention` says for how long: a number of days (`7d`, the default), a duration such as `36h`, at least `1h`, or `forever`.
+
+```toml
+[database]
+receipt_retention = "7d"
+```
+
+`WI_RECEIPT_RETENTION` overrides it. The daemon applies the setting, so the variable must be in the daemon's environment as it starts: that of the service manager's unit, or of the command that starts the daemon. Set in another shell, it changes nothing until the daemon restarts from there. See [Database size](../data-and-diagnostics/#database-size) for what a retry past the retention does.
+
 ## Default labels
 
 Default labels are client policy. `wi new` combines labels from `item.defaults.labels` in user configuration, `WI_ITEM_DEFAULT_LABELS` in its own environment, and explicit `--label` flags, and sends the result; the daemon adds no labels of its own, and a repository's `.config/wi.toml` no longer supplies any. `--no-default-labels` suppresses configured and environment defaults.
@@ -450,6 +461,7 @@ Use command help to see variables accepted by a specific command. Common variabl
 | `WI_CLAIM_ID` | Set by wi for an item's agent, setup and commands: the workspace claim they run in, by which releasing a worktree [ends what they left running](../../concepts/workspaces/#what-the-item-left-running) |
 | `WI_MODEL_PRICES_URL` | Read by the daemon as it starts: another URL of the models.dev catalog to sync [model prices](../../concepts/token-usage/#where-the-prices-come-from) from, or `off` to not sync them |
 | `WI_DATABASE_SYNC` | Read by the daemon as it starts: `off` stops it flushing its database to disk on each commit, for throwaway daemons such as the test suite's; a crash can then lose or corrupt their data |
+| `WI_RECEIPT_RETENTION` | Read by the daemon as it starts: how long it keeps command receipts, over [`database.receipt_retention`](#receipt-retention) |
 | `WI_CLIENT_ID` | Client name the CLI gives the daemon for control leases (default `cli`) |
 
 Agents also receive `WI_AGENT_RUNTIME_ID`, `WI_AGENT_MODE`, `WI_AGENT_CONTROL_SOCKET`, and `WI_AGENT_EVENT_SOCKET`. Tmux panes receive `TMUX` and `TMUX_PANE`; headless agents do not require them. Driver-specific variables are implementation details.

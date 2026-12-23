@@ -48,6 +48,8 @@ type SetRepositorySettingResult struct {
 type repositorySettingOutcome struct {
 	Digest string                     `json:"repository_setting_digest"`
 	Result SetRepositorySettingResult `json:"repository_setting_result"`
+	// CommittedAt is absent from receipts of earlier builds.
+	CommittedAt time.Time `json:"committed_at"`
 }
 
 func readSettingsTx(tx *bolt.Tx, id string) (model.RepositorySettings, error) {
@@ -175,6 +177,9 @@ func (d *Database) SetRepositorySetting(command SetRepositorySettingCommand, reg
 			result.Duplicate = true
 			return nil
 		}
+		if err := receiptExpiredTx(tx, command.ID); err != nil {
+			return err
+		}
 		repositories := tx.Bucket(bucketProjections).Bucket([]byte(RepositoryProjection))
 		if repositories == nil || repositories.Get([]byte(command.RepositoryID)) == nil {
 			return fmt.Errorf("repository %s is not registered", command.RepositoryID)
@@ -252,7 +257,7 @@ func (d *Database) SetRepositorySetting(command SetRepositorySettingCommand, reg
 			result.Revision = settings.Revision
 			result.Sequence = sequence
 		}
-		data, err := json.Marshal(repositorySettingOutcome{Digest: digest, Result: result})
+		data, err := json.Marshal(repositorySettingOutcome{Digest: digest, Result: result, CommittedAt: time.Now().UTC()})
 		if err != nil {
 			return err
 		}
