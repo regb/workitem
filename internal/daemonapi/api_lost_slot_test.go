@@ -19,8 +19,12 @@ func (f relayedFixture) evict(t *testing.T) {
 	if len(slots) == 0 {
 		t.Fatal("no slot to evict")
 	}
+	// Moved away first, a slot is gone at once though its agent still writes
+	// into it; it is removed once nothing does.
+	gone := t.TempDir()
 	for _, root := range slots {
-		if err := os.RemoveAll(filepath.Dir(root)); err != nil {
+		slot := filepath.Dir(root)
+		if err := os.Rename(slot, filepath.Join(gone, filepath.Base(slot))); err != nil {
 			t.Fatal(err)
 		}
 	}
