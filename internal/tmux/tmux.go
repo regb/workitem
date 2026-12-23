@@ -105,7 +105,7 @@ func (c Client) EnsureSession(ctx context.Context, spec SessionSpec) (bool, erro
 		return true, err
 	}
 	newWindow := []string{"new-window", "-t", spec.Name + ":", "-n", "shell", "-c", spec.CWD}
-	if _, err := c.run(ctx, newWindow, nil); err != nil {
+	if _, err := c.run(ctx, newWindow, windowEnv(spec.Env)); err != nil {
 		return true, err
 	}
 	if _, err := c.run(ctx, []string{"select-window", "-t", spec.Name + ":agent"}, nil); err != nil {
@@ -240,18 +240,29 @@ func (c Client) LaunchCommand(ctx context.Context, spec LaunchSpec) error {
 			return err
 		}
 		if exists {
-			_, err = c.run(ctx, []string{"respawn-pane", "-k", "-c", spec.CWD, "-t", target, command}, nil)
+			_, err = c.run(ctx, []string{"respawn-pane", "-k", "-c", spec.CWD, "-t", target, command}, windowEnv(spec.Env))
 			return err
 		}
-		_, err = c.run(ctx, []string{"new-window", "-t", spec.SessionName + ":", "-n", "agent", "-c", spec.CWD, command}, nil)
+		_, err = c.run(ctx, []string{"new-window", "-t", spec.SessionName + ":", "-n", "agent", "-c", spec.CWD, command}, windowEnv(spec.Env))
 		return err
 	}
 	name := strings.TrimSpace(spec.WindowName)
 	if name == "" {
 		name = "agent"
 	}
-	_, err = c.run(ctx, []string{"new-window", "-t", spec.SessionName + ":", "-n", name, "-c", spec.CWD, command}, nil)
+	_, err = c.run(ctx, []string{"new-window", "-t", spec.SessionName + ":", "-n", name, "-c", spec.CWD, command}, windowEnv(spec.Env))
 	return err
+}
+
+// windowEnv is the environment of a tmux command that starts a process. tmux
+// gives a new pane the PATH of the client that asked for it, not the
+// session's, so the client must run with the PATH the pane should have.
+func windowEnv(env map[string]string) []string {
+	path, ok := env["PATH"]
+	if !ok {
+		return nil
+	}
+	return mergeEnv(os.Environ(), map[string]string{"PATH": path})
 }
 
 func ShellCommand(argv []string) (string, error) {

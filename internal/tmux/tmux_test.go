@@ -166,6 +166,41 @@ func TestLaunchCommandSetsEnvironmentThenTargetsTheWindow(t *testing.T) {
 	}
 }
 
+// tmux takes a new pane's PATH from its client, not from the session, so the
+// commands that start a pane run with the agent's PATH.
+func TestPanesStartWithTheAgentsPath(t *testing.T) {
+	t.Setenv("PATH", "/daemon")
+	env := map[string]string{"PATH": "/agent:/bin"}
+	r := &recordingRunner{outs: [][]byte{nil, []byte("agent\n")}}
+	launch := tmux.LaunchSpec{SessionName: "s", CWD: "/w", Env: env, Command: []string{"wi"}, ReuseAgentWindow: true}
+	if err := (tmux.Client{Runner: r}).LaunchCommand(context.Background(), launch); err != nil {
+		t.Fatal(err)
+	}
+	created := &recordingRunner{errs: []error{errors.New("no server running: exit status 1")}}
+	if _, err := (tmux.Client{Runner: created}).EnsureSession(context.Background(), tmux.SessionSpec{Name: "s", CWD: "/w", Env: env}); err != nil {
+		t.Fatal(err)
+	}
+	started := 0
+	for _, call := range append(r.calls, created.calls...) {
+		switch call.Args[0] {
+		case "respawn-pane", "new-window", "new-session":
+			started++
+			var paths []string
+			for _, entry := range call.Env {
+				if strings.HasPrefix(entry, "PATH=") {
+					paths = append(paths, entry)
+				}
+			}
+			if !reflect.DeepEqual(paths, []string{"PATH=/agent:/bin"}) {
+				t.Errorf("%s ran with %q", call.Args[0], paths)
+			}
+		}
+	}
+	if started != 3 {
+		t.Fatalf("%d panes started, want 3", started)
+	}
+}
+
 // PaneInfo and SessionEnvironment parse tmux's output: tab-separated pane
 // fields, and environment lines where "-NAME" marks a removed variable.
 func TestPaneInfoAndSessionEnvironmentParseOutput(t *testing.T) {
