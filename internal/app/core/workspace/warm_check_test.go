@@ -250,10 +250,16 @@ type rootDriver struct {
 	root      string
 	execErr   error
 	destroyed *bool
+	// unstoppable: the driver does not declare stop.
+	unstoppable bool
 }
 
 func (d rootDriver) Describe() slotprotocol.Description {
-	return slotprotocol.Description{Name: "root", Capabilities: slotprotocol.Capabilities{Persistent: true}}
+	return slotprotocol.Description{Name: "root", Capabilities: slotprotocol.Capabilities{Persistent: true, Stop: !d.unstoppable}}
+}
+func (d rootDriver) Stop(context.Context, json.RawMessage, json.RawMessage) error { return nil }
+func (d rootDriver) Status(context.Context, json.RawMessage, json.RawMessage) (slotprotocol.Status, error) {
+	return slotprotocol.Status{State: slotprotocol.StateRunning}, nil
 }
 func (d rootDriver) Create(context.Context, json.RawMessage, slotprotocol.CreateRequest) (slotprotocol.Slot, error) {
 	return slotprotocol.Slot{SlotID: "wi-warm", Handle: json.RawMessage(`{}`), Root: d.root}, nil
@@ -321,6 +327,10 @@ func TestWarmDriverSlotIsCheckedBeforeTaken(t *testing.T) {
 	failing := rootDriver{root: parkedSlot(t), execErr: errors.New("open /wi/exec/42.pid: Read-only file system")}
 	if taken, reason, destroyed := take(failing); taken || !destroyed || !strings.HasPrefix(reason, "had a read-only filesystem") {
 		t.Fatalf("a read-only slot: taken %v destroyed %v reason %q", taken, destroyed, reason)
+	}
+
+	if taken, reason, destroyed := take(rootDriver{root: parkedSlot(t), unstoppable: true}); taken || !destroyed || !strings.Contains(reason, "cannot stop it") {
+		t.Fatalf("a slot whose driver cannot stop it: taken %v destroyed %v reason %q", taken, destroyed, reason)
 	}
 
 	writable := parkedSlot(t)

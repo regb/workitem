@@ -1,5 +1,6 @@
 // Package directory runs slots on the host. It does not enforce isolation.
-// Slot lifecycle manages driver metadata only, never shared Git worktrees.
+// Slot lifecycle manages driver metadata and the processes of the slot's
+// execs, never shared Git worktrees.
 package directory
 
 import (
@@ -18,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/regb/workitem/internal/slotdrivers/processgroups"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
@@ -290,6 +292,9 @@ func (Driver) Start(ctx context.Context, raw, h json.RawMessage) error {
 		return err
 	})
 }
+
+// Stop marks the slot stopped, then ends the process groups of its execs
+// and of what they left running. Its files stay.
 func (Driver) Stop(ctx context.Context, raw, h json.RawMessage) error {
 	return withSlot(ctx, raw, h, func(root *os.Root) error {
 		if _, err := read(root); err != nil {
@@ -299,7 +304,10 @@ func (Driver) Stop(ctx context.Context, raw, h json.RawMessage) error {
 		if err != nil {
 			return err
 		}
-		return f.Close()
+		if err := f.Close(); err != nil {
+			return err
+		}
+		return processgroups.End(ctx, root.Name())
 	})
 }
 
@@ -357,6 +365,14 @@ func (Driver) Destroy(ctx context.Context, raw, h json.RawMessage) error {
 		return nil
 	}
 	if err != nil {
+		return err
+	}
+	// Marked stopped first, no exec starts in it meanwhile.
+	if f, err := root.OpenFile("stopped", os.O_WRONLY|os.O_CREATE|syscall.O_NOFOLLOW, 0600); err == nil {
+		f.Close()
+	}
+	if err := processgroups.End(ctx, root.Name()); err != nil {
+		root.Close()
 		return err
 	}
 	err = root.Remove("slot.json")
@@ -425,7 +441,8 @@ func (Driver) Exec(ctx context.Context, raw, h json.RawMessage, request slotprot
 	if request.TTY {
 		return 0, fmt.Errorf("host driver does not allocate terminals")
 	}
-	err := withSlot(ctx, raw, h, func(root *os.Root) error {
+	state := ""
+	running := func(root *os.Root) error {
 		if _, err := read(root); err != nil {
 			return err
 		}
@@ -433,8 +450,10 @@ func (Driver) Exec(ctx context.Context, raw, h json.RawMessage, request slotprot
 		if stop {
 			return fmt.Errorf("slot is not running")
 		}
+		state = root.Name()
 		return err
-	})
+	}
+	err := withSlot(ctx, raw, h, running)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, fmt.Errorf("slot is not running")
 	}
@@ -462,6 +481,19 @@ func (Driver) Exec(ctx context.Context, raw, h json.RawMessage, request slotprot
 	if err = cmd.Start(); err != nil {
 		return 0, err
 	}
+	// A stop marks the slot before it ends the tracked groups: an exec
+	// racing it is ended by it, or sees the mark here.
+	if err = processgroups.Track(state, cmd.Process.Pid); err == nil {
+		err = withSlot(context.WithoutCancel(ctx), raw, h, running)
+	}
+	if err != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = cmd.Wait()
+		_ = processgroups.Settle(state, cmd.Process.Pid)
+		return 0, fmt.Errorf("track the slot's process: %w", err)
+	}
+	// Best effort, as the exec itself is over.
+	defer func() { _ = processgroups.Settle(state, cmd.Process.Pid) }()
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	select {

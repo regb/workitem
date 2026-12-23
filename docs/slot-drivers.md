@@ -3,7 +3,7 @@
 A placement profile is a coordinator record naming a slot driver, its
 settings, a checkout mode (`worktree` or `clone`), a declared isolation
 (`none`, `process`, `container`, `vm`). It has no reuse setting: every
-driver whose slots persist reuses them (see [Slot reuse](#slot-reuse)). `local` is the
+driver whose slots persist and can be stopped reuses them (see [Slot reuse](#slot-reuse)). `local` is the
 built-in, immutable profile over the `host` driver: a reusable worktree of
 the store on the daemon's host. A slot's driver is one of:
 
@@ -233,10 +233,12 @@ checkout path). Like every slot whose driver keeps it, they are kept warm betwee
 
 ## Slot reuse
 
-Reuse is always on, and not a profile setting: every driver whose slots
-persist (`persistent` capability) has its slot kept warm at release for a
-later claim, and the built-in `host` worktrees are reused likewise. A
-driver without that capability gets a new slot for each claim. A placement
+Reuse is always on, and not a profile setting: every driver that declares
+both the `persistent` and the `stop` capability has its slot kept warm at
+release for a later claim, and the built-in `host` worktrees are reused
+likewise. `persistent` says that the slot is still there for the next claim,
+`stop` that nothing of the previous one runs in it. A driver without either
+gets a new slot for each claim, destroyed at its release. A placement
 profile stored with the former `reuse` field still loads; the value is
 ignored and dropped when the profiles are next written. Every kind of slot
 is cleaned by one rule at each claim of a warm slot:
@@ -246,7 +248,7 @@ is cleaned by one rule at each claim of a warm slot:
    (a server started in the background): each exec's group is tracked by
    its ID and its members' start times, so a group ID the system has since
    reused is never signalled; a process that started a session of its own
-   is not tracked. The `directory` test driver stops nothing.
+   is not tracked. The `directory` test driver does the same.
 2. wi's own files for the previous item are removed from the slot's root:
    the conversation's copy (`ROOT/conversation`), runtime and command
    directories (`ROOT/r`, `ROOT/c`), the uploaded wi (`ROOT/bin`, uploaded
@@ -275,7 +277,7 @@ slot](src/content/docs/concepts/workspaces.md#reusing-a-slot)).
 
 Release keeps the slot only when it passes its checks: the per-claim files
 are removed, a release marker (`ROOT/.wi-released`) is written, and the slot
-is stopped where the driver can (`stop` capability). A claim takes a warm
+is stopped. A claim takes a warm
 slot only if it holds that marker; a slot left by a forced close or a crash
 is destroyed instead, and the claim gets a fresh one with a warning. A slot
 that cannot be parked at release is destroyed.
@@ -832,6 +834,12 @@ choice and whether to stop descendants after the foreground exits. On
 cancellation the client sends TERM to the driver process group, then KILL
 after a grace period. The driver must stop its slot-side process group too.
 
+`stop` ends every process running in the slot, those its execs left in the
+background included, and keeps the slot's files; exec is refused until
+`start`. A driver that cannot do that must not declare the `stop` capability:
+wi reuses a slot for another item only when its driver declares both `stop`
+and `persistent`, and stops it before the next claim takes it.
+
 An exec request may carry `grants`: host paths with an access (`read`,
 `write`, `connect`, `listen`, `execute`), at most 64, absolute and clean,
 never `/`. Enclosing drivers add them to the exec's policy; drivers that
@@ -840,7 +848,7 @@ pseudo-terminals (a TUI agent's private tmux); an enclosing driver allows
 them only then.
 
 A description declares kind, platform-independent capabilities, and
-isolation. Capabilities include mounts, sockets, stopping with files retained,
+isolation. Capabilities include mounts, sockets, stopping (as above),
 persistence and terminal allocation. Platform OS and architecture come from
 create. Status may report an address.
 
@@ -849,7 +857,9 @@ directory implementations run this same kit. Tests cover lifecycle
 idempotency, owner-scoped listing, refusal of another protocol version,
 stream and exit-status preservation, a 256 KiB environment and the request
 descriptor not reaching the process, capability behavior, stopping
-descendants after the foreground process, and cancellation. Driver-specific tests also cover
+descendants after the foreground process, cancellation, and, for a driver that
+declares `stop`, that a stop ends what an exec left running and keeps the
+slot's files. Driver-specific tests also cover
 malformed responses, size limits, path escape, symlink substitution and
 process descendants.
 

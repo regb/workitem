@@ -3,9 +3,11 @@ package directory
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/regb/workitem/internal/testutil"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
@@ -41,5 +43,36 @@ func TestRejectsRelativeDirectory(t *testing.T) {
 	}
 	if err := (Driver{}).ValidateConfig(context.Background(), json.RawMessage(`{"dir":"/x","extra":1}`)); err == nil {
 		t.Fatal("an unknown setting was accepted")
+	}
+}
+
+// Stopping a slot ends an exec still running in it.
+func TestStopEndsARunningExec(t *testing.T) {
+	ctx := t.Context()
+	d := Driver{}
+	config, _ := json.Marshal(Config{Dir: filepath.Join(t.TempDir(), "slots")})
+	slot, err := d.Create(ctx, config, slotprotocol.CreateRequest{SlotID: "busy", Owner: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, input := io.Pipe()
+	done := make(chan int, 1)
+	go func() {
+		code, _ := d.Exec(ctx, config, slot.Handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", "echo started; exec sleep 60"}}, slotprotocol.Stdio{Stdout: input})
+		done <- code
+	}()
+	if _, err := io.ReadFull(started, make([]byte, len("started\n"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Stop(ctx, config, slot.Handle); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the exec outlived its slot's stop")
+	}
+	if _, err := d.Exec(ctx, config, slot.Handle, slotprotocol.ExecRequest{Argv: []string{"true"}}, slotprotocol.Stdio{}); err == nil {
+		t.Fatal("a stopped slot ran a command")
 	}
 }

@@ -172,13 +172,7 @@ func Run(t TestingT, suite Suite) {
 	}
 
 	if capabilities.Stop {
-		suite.must(t, ctx, slotprotocol.Request{Operation: slotprotocol.OperationStop, Handle: handle})
-		suite.expectState(t, ctx, handle, slotprotocol.StateStopped)
-		if _, _, code, _ := suite.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"true"}}, ""); code != slotprotocol.ExitDriverFailure {
-			t.Fatalf("exec in a stopped slot exited %d, want %d", code, slotprotocol.ExitDriverFailure)
-		}
-		suite.must(t, ctx, slotprotocol.Request{Operation: slotprotocol.OperationStart, Handle: handle})
-		suite.expectState(t, ctx, handle, slotprotocol.StateRunning)
+		suite.checkStop(t, ctx, handle, created.Root)
 	}
 
 	suite.must(t, ctx, slotprotocol.Request{Operation: slotprotocol.OperationDestroy, Handle: handle})
@@ -263,26 +257,63 @@ func (s Suite) checkVersionRefused(t TestingT, ctx context.Context) {
 // checks the driver ended it once the command exited.
 func (s Suite) checkStopProcessGroup(t TestingT, ctx context.Context, handle json.RawMessage, root string) {
 	t.Helper()
-	pidFile := root + "/background.pid"
-	_, stderr, code, err := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `sleep 600 >/dev/null 2>&1 </dev/null & echo $! > "$1"`, "sh", pidFile}, StopProcessGroup: true}, "")
-	if err != nil || code != 0 {
-		t.Fatalf("exec with stop_process_group: %d, %v, %s", code, err, stderr)
-	}
-	out, _, code, err := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"cat", pidFile}}, "")
-	pid := strings.TrimSpace(out)
-	if err != nil || code != 0 || pid == "" {
-		t.Fatalf("read background pid: %q (%d, %v)", out, code, err)
-	}
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(100 * time.Millisecond) {
-		_, _, code, err := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `kill -0 "$1" 2>/dev/null`, "sh", pid}}, "")
-		if err == nil && code != 0 {
-			break
-		}
+	beats := root + "/background.beats"
+	s.startBackground(t, ctx, handle, beats, true)
+	for deadline := time.Now().Add(10 * time.Second); s.beating(t, ctx, handle, beats); {
 		if time.Now().After(deadline) {
-			t.Fatalf("background process %s outlived its command with stop_process_group", pid)
+			t.Fatalf("a background process outlived its command with stop_process_group")
 		}
 	}
-	_, _, _, _ = s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"rm", "-f", pidFile}}, "")
+	_, _, _, _ = s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"rm", "-f", beats}}, "")
+}
+
+// checkStop stops the slot and starts it again: a background process an exec
+// had left running is gone, and the slot's files are still there. wi hands a
+// warm slot to its next item on this promise.
+func (s Suite) checkStop(t TestingT, ctx context.Context, handle json.RawMessage, root string) {
+	t.Helper()
+	beats := root + "/stop.beats"
+	s.startBackground(t, ctx, handle, beats, false)
+	if !s.beating(t, ctx, handle, beats) {
+		t.Fatalf("a background process did not outlive its command")
+	}
+	s.must(t, ctx, slotprotocol.Request{Operation: slotprotocol.OperationStop, Handle: handle})
+	s.expectState(t, ctx, handle, slotprotocol.StateStopped)
+	if _, _, code, _ := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"true"}}, ""); code != slotprotocol.ExitDriverFailure {
+		t.Fatalf("exec in a stopped slot exited %d, want %d", code, slotprotocol.ExitDriverFailure)
+	}
+	s.must(t, ctx, slotprotocol.Request{Operation: slotprotocol.OperationStart, Handle: handle})
+	s.expectState(t, ctx, handle, slotprotocol.StateRunning)
+	// Reading the beats fails when the file did not survive.
+	if s.beating(t, ctx, handle, beats) {
+		t.Fatalf("a background process outlived the slot's stop")
+	}
+	_, _, _, _ = s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"rm", "-f", beats}}, "")
+}
+
+// startBackground runs a command that leaves a process in the background,
+// which writes to the file beats several times a second. Its writes tell
+// whether it runs: a slot may not let one exec see another's processes, and
+// one that restarts uses process IDs again. It ends by itself after ten
+// minutes or so.
+func (s Suite) startBackground(t TestingT, ctx context.Context, handle json.RawMessage, beats string, stopProcessGroup bool) {
+	t.Helper()
+	_, stderr, code, err := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `echo start > "$1"
+(i=0; while [ $i -lt 3000 ]; do echo beat >> "$1"; i=$((i+1)); sleep 0.2; done) >/dev/null 2>&1 </dev/null &`, "sh", beats}, StopProcessGroup: stopProcessGroup}, "")
+	if err != nil || code != 0 {
+		t.Fatalf("leave a background process: %d, %v, %s", code, err, stderr)
+	}
+}
+
+// beating reports whether the background process still writes to beats.
+func (s Suite) beating(t TestingT, ctx context.Context, handle json.RawMessage, beats string) bool {
+	t.Helper()
+	out, stderr, code, err := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `[ -s "$1" ] || exit 1; wc -c < "$1"; sleep 1; wc -c < "$1"`, "sh", beats}}, "")
+	sizes := strings.Fields(out)
+	if err != nil || code != 0 || len(sizes) != 2 {
+		t.Fatalf("read the slot's file %s: %q (%d, %v, %s)", beats, out, code, err, stderr)
+	}
+	return sizes[0] != sizes[1]
 }
 
 func (s Suite) expectState(t TestingT, ctx context.Context, handle json.RawMessage, want string) {

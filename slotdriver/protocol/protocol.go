@@ -17,6 +17,13 @@
 // wi cancels an operation by sending SIGTERM to the driver's process group,
 // then SIGKILL after a grace period. On SIGTERM an exec driver stops the
 // process in the slot (platform CLIs such as docker exec do not), then exits.
+//
+// stop ends every process running in the slot, those its execs left in the
+// background included, and keeps the slot's files; exec is refused until
+// start. wi hands a slot from one item to the next only between a stop and a
+// start, so it reuses the slots of a driver only when that driver declares
+// both the persistent and the stop capability (Capabilities.Reusable). Any
+// other driver gets a new slot for each claim, destroyed at its release.
 package slotprotocol
 
 import (
@@ -84,13 +91,18 @@ type Capabilities struct {
 	// Mount: the driver can make host paths visible at the same absolute
 	// path inside the slot (a shared filesystem).
 	Mount bool `json:"mount,omitempty"`
-	// Stop: the driver can stop a slot and start it again, keeping its files.
+	// Stop: the driver can stop a slot, which ends every process running in
+	// it and keeps its files, and start it again.
 	Stop bool `json:"stop,omitempty"`
 	// Persistent: slots survive the daemon and the host restarting.
 	Persistent bool `json:"persistent,omitempty"`
 	// TTY: exec can allocate a terminal.
 	TTY bool `json:"tty,omitempty"`
 }
+
+// Reusable reports a driver whose slots can serve one claim after another:
+// they persist, and stopping one ends what the previous claim left running.
+func (c Capabilities) Reusable() bool { return c.Persistent && c.Stop }
 
 type Description struct {
 	Name         string       `json:"name"`

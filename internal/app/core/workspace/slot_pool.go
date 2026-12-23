@@ -17,9 +17,10 @@ import (
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
-// A driver slot whose driver's slots persist outlives its claim: release
+// A driver slot whose driver's slots are reusable (they persist and can be
+// stopped, see slotprotocol.Capabilities.Reusable) outlives its claim: release
 // parks it (wi's files for the item removed, a release marker written, the
-// slot stopped where the driver can), and a later claim of the same pool
+// slot stopped), and a later claim of the same pool
 // takes it warm. The driver is the record of what exists: a warm slot is
 // one the driver lists that no claim names, labelled with its pool when it
 // was created. Collection destroys warm slots like any other unclaimed one.
@@ -232,8 +233,7 @@ printf '%s' "$1" > ` + claimMarker + `
 rm -f -- ` + releasedMarker
 
 // takeWarmSlot prepares a reserved warm slot for its new claim: its
-// processes stopped (the slot is stopped and started again where the driver
-// can), the slot created again by its ID, which returns it, checked to be
+// processes ended (the slot is stopped and started again), the slot created again by its ID, which returns it, checked to be
 // writable where wi writes, and wi's files for the previous claim removed.
 // A slot that fails any of these, or was not released through its checks
 // (forced, or left by a crash), is not taken: it is destroyed and the claim
@@ -248,7 +248,12 @@ func (s *Service) takeWarmSlot(ctx context.Context, m model.Manifest, backend *p
 	drop := func(handle json.RawMessage, reason string, cause error) (slotprotocol.Slot, bool, string, error) {
 		return slotprotocol.Slot{}, false, reason, s.dropWarmSlot(ctx, backend, handle, cause)
 	}
-	if description.Capabilities.Stop && len(p.Handle) > 0 {
+	// Pinning takes a warm slot only from a driver whose slots are reusable;
+	// the driver may have been replaced since.
+	if !description.Capabilities.Reusable() {
+		return drop(p.Handle, "is no longer reusable: its driver cannot stop it", fmt.Errorf("its driver's slots are not reusable"))
+	}
+	if len(p.Handle) > 0 {
 		if err := backend.Stop(ctx, p.Handle); err != nil {
 			return drop(p.Handle, warmReason("could not be stopped", err), fmt.Errorf("stop: %w", err))
 		}
@@ -257,11 +262,9 @@ func (s *Service) takeWarmSlot(ctx context.Context, m model.Manifest, backend *p
 	if err != nil {
 		return drop(p.Handle, warmReason("could not be created again", err), fmt.Errorf("create: %w", err))
 	}
-	if description.Capabilities.Stop {
-		if status, err := backend.Status(ctx, placed.Handle); err == nil && status.State == slotprotocol.StateStopped {
-			if err := backend.Start(ctx, placed.Handle); err != nil {
-				return drop(placed.Handle, warmReason("could not be started", err), fmt.Errorf("start: %w", err))
-			}
+	if status, err := backend.Status(ctx, placed.Handle); err == nil && status.State == slotprotocol.StateStopped {
+		if err := backend.Start(ctx, placed.Handle); err != nil {
+			return drop(placed.Handle, warmReason("could not be started", err), fmt.Errorf("start: %w", err))
 		}
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -313,8 +316,7 @@ func (s *Service) dropWarmSlot(ctx context.Context, backend *placement.Backend, 
 
 // parkPlacement keeps a released claim's reusable driver slot for the next
 // claim: its per-claim files removed, the release marker written, and the
-// slot stopped where the driver can. A slot that cannot be parked is
-// destroyed instead.
+// slot stopped. A slot that cannot be parked is destroyed instead.
 func (s *Service) parkPlacement(ctx context.Context, m model.Manifest) ([]string, error) {
 	p := m.Checkout.Claim.Placement
 	backend, err := s.registry.Driver(p.Driver, p.Config, p.DriverCommand, p.DriverPath)
@@ -322,6 +324,11 @@ func (s *Service) parkPlacement(ctx context.Context, m model.Manifest) ([]string
 		return nil, err
 	}
 	if len(p.Handle) == 0 || p.Root == "" {
+		return nil, s.destroyPlacement(ctx, m)
+	}
+	// Pool labels say that the slot was reusable when it was made; its
+	// driver may have been replaced since.
+	if description, err := backend.Describe(ctx); err != nil || !description.Capabilities.Reusable() {
 		return nil, s.destroyPlacement(ctx, m)
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -335,17 +342,15 @@ func (s *Service) parkPlacement(ctx context.Context, m model.Manifest) ([]string
 		return []string{warning}, s.destroyPlacement(ctx, m)
 	}
 	var warnings []string
-	if description, err := backend.Describe(ctx); err == nil && description.Capabilities.Stop {
-		if err := backend.Stop(ctx, p.Handle); err != nil {
-			warnings = append(warnings, fmt.Sprintf("could not stop warm slot %s: %v; the next claim stops it", p.SlotID, err))
-		}
+	if err := backend.Stop(ctx, p.Handle); err != nil {
+		warnings = append(warnings, fmt.Sprintf("could not stop warm slot %s: %v; the next claim stops it", p.SlotID, err))
 	}
 	return warnings, nil
 }
 
 // WarmSlotProfile names the placement profile a listed driver slot was
 // pooled for, or "" for a slot of no pool: one made fresh for one item,
-// for a driver whose slots do not persist, or before slots were pooled.
+// for a driver whose slots are not reusable, or before slots were pooled.
 func WarmSlotProfile(slot slotprotocol.Slot) string {
 	if slot.Labels[labelPool] == "" {
 		return ""

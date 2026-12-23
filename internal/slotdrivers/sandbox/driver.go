@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/regb/workitem/internal/slotdrivers/directory"
+	"github.com/regb/workitem/internal/slotdrivers/processgroups"
 	"github.com/regb/workitem/internal/slotdrivers/ttysession"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 	"golang.org/x/sys/unix"
@@ -318,8 +319,8 @@ func (d Driver) Start(ctx context.Context, raw, h json.RawMessage) error {
 	return (directory.Driver{}).Start(ctx, lifecycle(c), h)
 }
 
-// Stop marks the slot stopped, then ends the process groups its execs left
-// running: a stopped sandbox runs nothing.
+// Stop marks the slot stopped, then ends the process groups of its execs and
+// of what they left running.
 func (d Driver) Stop(ctx context.Context, raw, h json.RawMessage) error {
 	c, err := d.config(raw)
 	if err != nil {
@@ -335,6 +336,9 @@ func (d Driver) Destroy(ctx context.Context, raw, h json.RawMessage) error {
 	if err != nil {
 		return err
 	}
+	// Marked stopped first, no exec starts in it meanwhile. A slot that
+	// cannot be marked, such as a damaged one, is destroyed all the same.
+	_ = (directory.Driver{}).Stop(ctx, lifecycle(c), h)
 	if err := d.endGroups(ctx, c, h); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -354,7 +358,7 @@ func (d Driver) endGroups(ctx context.Context, c Config, h json.RawMessage) erro
 	if _, err := os.Lstat(p.state); err != nil {
 		return err
 	}
-	return endGroups(ctx, p.state)
+	return processgroups.End(ctx, p.state)
 }
 func (d Driver) List(ctx context.Context, raw json.RawMessage, owner string) ([]slotprotocol.Slot, error) {
 	c, err := d.config(raw)
@@ -418,10 +422,20 @@ func (d Driver) Exec(ctx context.Context, raw, h json.RawMessage, request slotpr
 	if err = ctx.Err(); err != nil {
 		return 0, err
 	}
-	return run(ctx, argv, env, dir, request, stdio, func(group int) {
-		// Untracked, a group outlives a warm slot's next claim; tracking
-		// is best effort, as the exec itself succeeded.
-		_ = trackGroup(context.WithoutCancel(ctx), p.state, group)
+	return run(ctx, argv, env, dir, request, stdio, tracker{
+		started: func(group int) error {
+			if err := processgroups.Track(p.state, group); err != nil {
+				return err
+			}
+			// A stop marks the slot before it ends the tracked groups.
+			status, err := d.Status(context.WithoutCancel(ctx), raw, h)
+			if err == nil && status.State != slotprotocol.StateRunning {
+				err = fmt.Errorf("slot is not running")
+			}
+			return err
+		},
+		// Best effort, as the exec itself is over.
+		exited: func(group int) { _ = processgroups.Settle(p.state, group) },
 	})
 }
 
@@ -504,10 +518,16 @@ func firstShell(p Policy) string {
 	return "/bin/sh"
 }
 
-// run starts the enclosed process and stops it as the protocol requires.
-// run runs argv and returns its exit status. left is told of the process
-// group the process led when members of it outlive the process.
-func run(ctx context.Context, argv, env []string, dir string, request slotprotocol.ExecRequest, stdio slotprotocol.Stdio, left func(group int)) (int, error) {
+// tracker is told of the process group an exec's process leads: when it
+// started, where an error ends it, and when it exited.
+type tracker struct {
+	started func(group int) error
+	exited  func(group int)
+}
+
+// run runs argv, stops it as the protocol requires, and returns its exit
+// status.
+func run(ctx context.Context, argv, env []string, dir string, request slotprotocol.ExecRequest, stdio slotprotocol.Stdio, track tracker) (int, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env, cmd.Dir = env, dir
 	// A process that keeps the caller's terminal stays in its process group,
@@ -538,6 +558,15 @@ func run(ctx context.Context, argv, env []string, dir string, request slotprotoc
 			_ = cmd.Process.Signal(sig)
 		}
 	}
+	if leader := group || (cmd.SysProcAttr != nil && cmd.SysProcAttr.Setsid); leader {
+		if err := track.started(cmd.Process.Pid); err != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			_ = cmd.Wait()
+			track.exited(cmd.Process.Pid)
+			return 0, fmt.Errorf("track the slot's process: %w", err)
+		}
+		defer track.exited(cmd.Process.Pid)
+	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	var err error
@@ -561,8 +590,6 @@ func run(ctx context.Context, argv, env []string, dir string, request slotprotoc
 		if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState.Success() {
 			err = nil
 		}
-	} else if leader := group || (cmd.SysProcAttr != nil && cmd.SysProcAttr.Setsid); leader && left != nil && syscall.Kill(-cmd.Process.Pid, 0) == nil {
-		left(cmd.Process.Pid)
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() >= 0 {

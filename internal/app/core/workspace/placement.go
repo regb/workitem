@@ -51,7 +51,7 @@ func (s *Service) placementProfile(ctx context.Context, m model.Manifest) (model
 }
 
 // pinPlacement pins the profile on the new claim and reserves its driver
-// slot: a warm one of its pool when the driver's slots persist and the item
+// slot: a warm one of its pool when the driver's slots are reusable and the item
 // does not ask for a fresh slot, else a new one. held counts the profile's
 // slots other items' claims hold. It returns the warm slots the claim
 // retires, already marked as being collected, for the caller to destroy
@@ -86,9 +86,10 @@ func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile m
 	// A new slot is named by its claim. A forced release may have left the
 	// previous resource alive for collection.
 	p.SlotID = "wi-" + strings.ToLower(c.ID)
-	// A driver whose slots do not persist cannot keep one warm: each claim
-	// makes a new slot, and the pool limit counts only claimed ones.
-	if !description.Capabilities.Persistent {
+	// A driver whose slots cannot be reused keeps none warm: each claim makes
+	// a new slot without pool labels, which its release destroys, and the
+	// pool limit counts only claimed ones.
+	if !description.Capabilities.Reusable() {
 		if profile.PoolLimit > 0 && held >= profile.PoolLimit {
 			return retiredSlots{}, poolLimitError(profile)
 		}
@@ -320,8 +321,8 @@ func SlotDestroying(m model.Manifest) bool {
 
 // releasePlacement parks a driver slot of a pool for the next claim, or
 // destroys it: when destroy is asked, when the item asked for a fresh slot,
-// or when the slot belongs to no pool (its driver's slots do not persist,
-// or the claim was made before slots were pooled).
+// or when the slot belongs to no pool (its driver's slots are not
+// reusable, or the claim was made before slots were pooled).
 func (s *Service) releasePlacement(ctx context.Context, m model.Manifest, destroy bool) ([]string, error) {
 	c := m.Checkout.Claim
 	if c == nil || c.Placement == nil || c.Placement.Driver == "host" {
