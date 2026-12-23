@@ -149,10 +149,10 @@ The results come from the daemon's `GetUsage`, where each account's quota carrie
 
 ## Caching and identity
 
-Only the latest normalized quota per account/configuration binding is cached, under `$XDG_CACHE_HOME/wi/quota-v5` or `~/.cache/wi/quota-v5`, with private permissions. No usage history or coordinator events are recorded. Earlier formats are ignored. Concurrent queries share a file lock; malformed or interrupted cache writes are rebuildable.
+Only the latest normalized quota per account/configuration binding is cached, under `$XDG_CACHE_HOME/wi/quota-v5` or `~/.cache/wi/quota-v5`, with private permissions. No usage history or coordinator events are recorded. Earlier formats are ignored. Subscriptions are queried side by side. Concurrent queries of the same one share a file lock; malformed or interrupted cache writes are rebuildable.
 
 Normal reads reuse observations for five minutes. `--refresh` has a one-minute minimum interval. Failures back off for at least five minutes, including explicit refresh; native rate-limit hints, and Antigravity's `Retry-After`, can extend this. Wi does not retry, and apart from Antigravity's single quota request it does not make HTTP requests outside the native client.
 
 Claude/Codex/Antigravity account IDs identify `$CLAUDE_CONFIG_DIR` or `~/.claude`, `$CODEX_HOME` or `~/.codex`, and `~/.gemini/antigravity-cli`. These are configuration slots, not verified billing identities. A login change can leave the previous observation visible until cache expiry; observation time does not prove the current login's quota.
 
-OpenCode Go's ID also includes the native connection/workspace binding. Native selection is resolved before cache lookup/account filtering and rechecked before returning cached data. Selecting a different account/workspace cannot reuse the previous binding's quota. Only rechecked matching identities may retain stale data after a transient failure.
+OpenCode Go's ID also includes the native connection/workspace binding. Native selection is resolved on each read, before cache lookup/account filtering, and rechecked before returning cached data if another query held the cache meanwhile. Selecting a different account/workspace cannot reuse the previous binding's quota. Only rechecked matching identities may retain stale data after a transient failure.

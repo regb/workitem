@@ -32,12 +32,37 @@ func (c Cache) now() time.Time {
 	}
 	return time.Now().UTC()
 }
+
+// lockWait is how long a read may wait for the cache before the account it
+// looked up is checked again.
+const lockWait = time.Second
+
+// Get returns a provider's quota, from the cache while it is fresh.
 func (c Cache) Get(ctx context.Context, p Provider, refresh bool) (Quota, error) {
+	q, _, err := c.GetAccount(ctx, p, "", refresh)
+	return q, err
+}
+
+// GetAccount is Get for a provider whose native account has the given ID,
+// any if empty. It reports whether the provider's account matched.
+func (c Cache) GetAccount(ctx context.Context, p Provider, account string, refresh bool) (Quota, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	if resolver, ok := p.(AccountResolver); ok {
+	resolver, resolved := p.(AccountResolver)
+	if resolved {
 		p = resolver.ResolveAccount(ctx)
 	}
+	if account != "" && p.Account().ID != account {
+		return Quota{}, false, nil
+	}
+	q, err := c.get(ctx, p, refresh, resolved)
+	return q, true, err
+}
+
+// get reads a bound provider's quota. justResolved says its account was
+// looked up for this read, so a cached quota needs no second lookup, which
+// may start a native client, unless the cache was held meanwhile.
+func (c Cache) get(ctx context.Context, p Provider, refresh, justResolved bool) (Quota, error) {
 	started := c.now()
 	key := fingerprint(p.Account().Provider + ":" + p.Account().ID)
 	path := filepath.Join(c.Root, key+".json")
@@ -56,7 +81,7 @@ func (c Cache) Get(ctx context.Context, p Provider, refresh bool) (Quota, error)
 	valid := previous.Version == cacheFormatVersion && previous.Quota.Account == p.Account() && !previous.Quota.CheckedAt.After(now)
 	if valid && (now.Before(previous.RefreshAfter) || (!refresh && previous.Quota.NextRefreshAt != nil && now.Before(*previous.Quota.NextRefreshAt)) || !previous.Quota.CheckedAt.Before(started)) {
 		q := previous.Quota
-		if validator, ok := p.(CachedQuotaValidator); ok {
+		if validator, ok := p.(CachedQuotaValidator); ok && (!justResolved || now.Sub(started) > lockWait) {
 			q = validator.ValidateCachedQuota(ctx, q)
 		}
 		return AgeObservation(q, now), nil

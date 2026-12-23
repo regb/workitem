@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"sync"
 	"time"
 
 	"github.com/regb/workitem/internal/usage"
@@ -94,24 +95,35 @@ func run(ctx context.Context, args []string, opts Options, jsonOut bool) error {
 		return err
 	}
 	cache := usage.Cache{Root: root}
-	quotas := []usage.Quota{}
-	for _, p := range selected {
+	// Each provider starts its own native client, which takes seconds: they
+	// are asked side by side, and shown in order.
+	type answer struct {
+		quota   usage.Quota
+		matched bool
+		err     error
+	}
+	answers := make([]answer, len(selected))
+	var wait sync.WaitGroup
+	for i, p := range selected {
 		if *provider != "" && p.Account().Provider != *provider {
 			continue
 		}
-		if *account != "" {
-			if resolver, ok := p.(usage.AccountResolver); ok {
-				p = resolver.ResolveAccount(ctx)
-			}
-			if p.Account().ID != *account {
-				continue
-			}
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			a := &answers[i]
+			a.quota, a.matched, a.err = cache.GetAccount(ctx, p, *account, *refresh)
+		}()
+	}
+	wait.Wait()
+	quotas := []usage.Quota{}
+	for _, a := range answers {
+		if a.err != nil {
+			return a.err
 		}
-		q, err := cache.Get(ctx, p, *refresh)
-		if err != nil {
-			return err
+		if a.matched {
+			quotas = append(quotas, a.quota)
 		}
-		quotas = append(quotas, q)
 	}
 	if *account != "" && len(quotas) == 0 {
 		return usageError{fmt.Errorf("no selected native account/configuration matches --account")}

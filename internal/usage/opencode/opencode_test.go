@@ -103,6 +103,31 @@ func TestCacheResolvesUnboundOpenCodeAdapter(t *testing.T) {
 	}
 }
 
+// Each lookup starts OpenCode, which takes over a second.
+func TestCachedQuotaLooksTheAccountUpOnce(t *testing.T) {
+	a, _, _, _ := fixtureAdapter(t)
+	run, commands := a.run, 0
+	a.run = func(ctx context.Context, command, args []string, env map[string]string, files map[string][]byte) ([]byte, error) {
+		commands++
+		return run(ctx, command, args, env, files)
+	}
+	cache := usage.Cache{Root: t.TempDir(), Now: a.Now}
+	for i, want := range []int{2, 1} { // Identity and quota, then identity alone.
+		commands = 0
+		if q, err := cache.Get(context.Background(), a, false); err != nil || q.State != usage.OK || commands != want {
+			t.Fatalf("read %d: %d commands, want %d: %v %v", i+1, commands, want, q, err)
+		}
+	}
+	id := a.ResolveAccount(context.Background()).Account().ID
+	commands = 0
+	if q, matched, err := cache.GetAccount(context.Background(), a, id, false); err != nil || !matched || q.State != usage.OK || commands != 1 {
+		t.Fatalf("by account: %d commands, matched %v: %v %v", commands, matched, q, err)
+	}
+	if _, matched, err := cache.GetAccount(context.Background(), a, "opencode-go:other", false); err != nil || matched {
+		t.Fatal(matched, err)
+	}
+}
+
 func TestNativeOpenCodeCachedIdentityRecheck(t *testing.T) {
 	a, calls, binding, _ := fixtureAdapter(t)
 	cache := usage.Cache{Root: t.TempDir(), Now: a.Now}
