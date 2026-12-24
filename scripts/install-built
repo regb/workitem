@@ -1,0 +1,71 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    cat <<'EOF2'
+usage: scripts/install-built STAGE GOBIN
+
+Move the wi programs built in STAGE to GOBIN, and restart the daemon with
+them if one runs. STAGE must be on GOBIN's file system, so that each program
+is replaced at once. install-local and release-local use it.
+EOF2
+}
+
+case "${1:-}" in -h|--help) usage; exit 0 ;; esac
+if [ "$#" -ne 2 ]; then
+    usage >&2
+    exit 2
+fi
+stage=$1
+gobin=$2
+
+# The daemon accepts only agents of its own build: stop it with the build
+# that started it, swap the binaries in at once, and start it with the new
+# one. The previous wi is kept in the stage to stop an old daemon a client
+# may still have started in between.
+running=0
+if [ -x "$gobin/wi" ]; then
+    mkdir -p "$stage/previous"
+    cp -p "$gobin/wi" "$stage/previous/wi"
+    if "$gobin/wi" daemon status >/dev/null 2>&1; then
+        running=1
+        "$gobin/wi" daemon stop >/dev/null
+    fi
+fi
+for built in "$stage"/wi*; do
+    mv -f "$built" "$gobin/${built##*/}"
+done
+
+# daemon_current says whether the running daemon is this build: wi version
+# adds a line when the daemon runs another build.
+daemon_current() {
+    ! "$gobin/wi" version 2>/dev/null | grep -q "another build"
+}
+
+if [ "$running" -eq 1 ]; then
+    started=0
+    for _ in 1 2 3 4 5 6; do
+        if "$gobin/wi" daemon start >/dev/null 2>&1; then
+            if daemon_current; then
+                started=1
+                break
+            fi
+            # An old daemon was started meanwhile: stop it with its own build.
+            "$stage/previous/wi" daemon stop >/dev/null 2>&1 || "$gobin/wi" daemon stop >/dev/null 2>&1 || true
+        fi
+        sleep 2
+    done
+    if [ "$started" -eq 0 ]; then
+        echo "install-built: the daemon is not running this build; run wi daemon stop with the build it runs, then wi daemon start" >&2
+        exit 1
+    fi
+fi
+
+# A sandbox's copy of wi follows the installed one.
+if [ -d "$HOME/.agentbox/tools/bin" ]; then
+    agentbox_tmp="$HOME/.agentbox/tools/bin/.wi.$$"
+    trap 'rm -f "$agentbox_tmp"' EXIT HUP INT TERM
+    cp -p "$gobin/wi" "$agentbox_tmp"
+    mv -f "$agentbox_tmp" "$HOME/.agentbox/tools/bin/wi"
+fi
+[ "$running" -eq 0 ] || echo "restarted the daemon with this build"

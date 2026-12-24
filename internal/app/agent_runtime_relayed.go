@@ -193,7 +193,7 @@ func (a *App) slotBinary(p *model.Placement) (string, error) {
 	}
 	candidate := filepath.Join(filepath.Dir(self), "wi-"+p.OS+"-"+p.Arch)
 	if info, err := os.Stat(candidate); err != nil || !info.Mode().IsRegular() {
-		return "", fmt.Errorf("no wi build for the slot's platform %s/%s next to %s: build it with scripts/install-local", p.OS, p.Arch, self)
+		return "", fmt.Errorf("no wi build for the slot's platform %s/%s: %s is missing; scripts/install-local builds those for Linux and for Macs with Apple silicon", p.OS, p.Arch, candidate)
 	}
 	return candidate, nil
 }

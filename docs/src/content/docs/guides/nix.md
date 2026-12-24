@@ -26,7 +26,9 @@ That command resolves main when invoked. Use a locked consumer input for a
 repeatable installation.
 
 The package contains the Wi executable and its embedded resources, including
-the `wi web` browser client. The flake builds the client from
+the `wi web` browser client, the optional plugins `wi-github` and `wi-usage`,
+and the builds of Wi for slots of other platforms (`wi-linux-arm64` and so
+on), which Wi looks for next to itself. The flake builds the client from
 `web/package-lock.json` with Node.js (`packages.web-client`) and embeds it;
 running Wi needs no Node.js. A plain `go build` or `go install` embeds only a
 placeholder page: build the client first with `scripts/build-web`, as

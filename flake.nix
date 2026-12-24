@@ -42,7 +42,7 @@
             inherit version;
             src = self;
             vendorHash = "sha256-C1KRpxFdFivnmAHgTUBDUnXxfYEN26MG0brEgaVYH/Q=";
-            subPackages = [ "cmd/wi" ];
+            subPackages = [ "cmd/wi" "cmd/wi-github" "cmd/wi-usage" ];
             preBuild = ''
               cp -r ${webClient} internal/web/dist/app
               chmod -R u+w internal/web/dist/app
@@ -52,6 +52,15 @@
               "-X=github.com/regb/workitem/internal/version.sourceRevision=${revision}"
               "-X=github.com/regb/workitem/internal/version.sourceModified=${modified}"
             ];
+            # The builds wi puts in slots of other platforms, next to it. They
+            # are stripped already, and this platform's tools do not know them.
+            postBuild = ''
+              sh scripts/build-slots "$NIX_BUILD_TOP" -ldflags "''${ldflags[*]}"
+            '';
+            postInstall = ''
+              install -m 0755 "$NIX_BUILD_TOP"/wi-*-* "$out/bin/"
+            '';
+            dontStrip = true;
             # Tests need more than a build sandbox gives: CI runs them in the
             # development shell.
             doCheck = false;

@@ -26,7 +26,7 @@ A placement profile over the `kubernetes` driver runs each item's checkout and a
 
 Your context's account must be allowed to create, get, list and delete pods in the namespace, and to create and get `pods/exec`.
 
-`scripts/install-local` builds the Linux builds Wi uploads next to `wi`.
+Wi uploads its Linux build from the directory it is installed in, where every way of installing it puts one.
 
 ## Add the profile
 

@@ -60,15 +60,6 @@ modified=false
 pkg=github.com/regb/workitem/internal/version
 ldflags="-X $pkg.sourceRevision=$revision -X $pkg.sourceModified=$modified -X $pkg.sourceBranch=$branch"
 
-# slot_builds builds wi for the Linux slots (containers and VMs) next to
-# the host's, as wi-linux-ARCH: a relayed slot runs the build of its
-# platform.
-slot_builds() {
-    for arch in arm64 amd64; do
-        CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -ldflags "$ldflags" -o "$1/wi-linux-$arch" ./cmd/wi
-    done
-}
-
 gobin=$(go env GOBIN)
 if [ -z "$gobin" ]; then
     gopath=$(go env GOPATH)
@@ -81,7 +72,7 @@ if [ -n "${WI_ITEM_CREDENTIAL_FILE:-}" ] && [ "$shared" -eq 0 ]; then
     mkdir -p "$private"
     scripts/build-web
     GOBIN="$private" go install -ldflags "$ldflags" ./cmd/wi ./cmd/wi-github ./cmd/wi-usage ./cmd/wi-smoke
-    slot_builds "$private"
+    scripts/build-slots "$private" -ldflags "$ldflags"
     echo "built: $private/wi ($("$private/wi" version 2>/dev/null | head -1 || true))"
     echo "The shared wi and its daemon are unchanged. Smoke-test in disposable roots:"
     echo "  $private/wi-smoke sh -c 'wi version; wi daemon start'"
@@ -100,64 +91,15 @@ stage="$gobin/.wi-stage.$$"
 trap 'rm -rf "$stage"' EXIT HUP INT TERM
 mkdir -p "$stage"
 GOBIN="$stage" go install -ldflags "$ldflags" ./cmd/wi ./cmd/wi-github ./cmd/wi-usage
-slot_builds "$stage"
-
-# The daemon accepts only agents of its own build: stop it with the build
-# that started it, swap the binaries in at once, and start it with the new
-# one. The previous wi is kept in the stage to stop an old daemon a client
-# may still have started in between.
-running=0
-if [ -x "$gobin/wi" ]; then
-    cp -p "$gobin/wi" "$stage/wi-previous"
-    if "$gobin/wi" daemon status >/dev/null 2>&1; then
-        running=1
-        "$gobin/wi" daemon stop >/dev/null
-    fi
-fi
-for name in wi wi-github wi-usage wi-linux-arm64 wi-linux-amd64; do
-    mv -f "$stage/$name" "$gobin/$name"
-done
-
-# daemon_current says whether the running daemon is this build: wi version
-# adds a line when the daemon runs another build.
-daemon_current() {
-    ! "$gobin/wi" version 2>/dev/null | grep -q "another build"
-}
-
-if [ "$running" -eq 1 ]; then
-    started=0
-    for _ in 1 2 3 4 5 6; do
-        if "$gobin/wi" daemon start >/dev/null 2>&1; then
-            if daemon_current; then
-                started=1
-                break
-            fi
-            # An old daemon was started meanwhile: stop it with its own build.
-            "$stage/wi-previous" daemon stop >/dev/null 2>&1 || "$gobin/wi" daemon stop >/dev/null 2>&1 || true
-        fi
-        sleep 2
-    done
-    if [ "$started" -eq 0 ]; then
-        echo "install-local: the daemon is not running this build; run wi daemon stop with the build it runs, then wi daemon start" >&2
-        exit 1
-    fi
-fi
+scripts/build-slots "$stage" -ldflags "$ldflags"
+restarted=$(scripts/install-built "$stage" "$gobin")
 rm -rf "$stage"
 trap - EXIT HUP INT TERM
-
-# A sandbox's copy of wi follows the installed one.
-if [ -d "$HOME/.agentbox/tools/bin" ]; then
-    agentbox_tmp="$HOME/.agentbox/tools/bin/.wi.$$"
-    trap 'rm -f "$agentbox_tmp"' EXIT HUP INT TERM
-    cp -p "$gobin/wi" "$agentbox_tmp"
-    mv -f "$agentbox_tmp" "$HOME/.agentbox/tools/bin/wi"
-    trap - EXIT HUP INT TERM
-fi
 
 if [ "$quiet" -eq 0 ]; then
     "$gobin/wi" version
     echo "installed: $gobin/wi"
     echo "installed: $gobin/wi-github (optional plugin, enabled through [plugins.github])"
     echo "installed: $gobin/wi-usage (optional plugin, enabled through [plugins.usage])"
-    [ "$running" -eq 1 ] && echo "restarted the daemon with this build"
+    [ -z "$restarted" ] || echo "$restarted"
 fi

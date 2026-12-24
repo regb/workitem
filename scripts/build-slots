@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    cat <<'EOF2'
+usage: scripts/build-slots DIR [GO-BUILD-FLAG...]
+
+Build wi into DIR as wi-OS-ARCH for the platforms its slots may run on other
+than this one: Linux containers, VMs and remote machines, and Macs with
+Apple silicon. wi puts the build of a slot's platform in it, and looks for it
+next to its own executable. The flags must give it the identity of that wi.
+EOF2
+}
+
+case "${1:-}" in
+    -h|--help) usage; exit 0 ;;
+    ""|-*) usage >&2; exit 2 ;;
+esac
+dir=$1
+shift
+
+own="$(go env GOHOSTOS)-$(go env GOHOSTARCH)"
+for platform in linux-arm64 linux-amd64 darwin-arm64; do
+    [ "$platform" != "$own" ] || continue
+    CGO_ENABLED=0 GOOS=${platform%-*} GOARCH=${platform#*-} go build "$@" -o "$dir/wi-$platform" ./cmd/wi
+done

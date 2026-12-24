@@ -6,7 +6,9 @@ usage() {
 usage: scripts/release-local <vMAJOR.MINOR.PATCH[-PRERELEASE]>
 
 Test and build the current clean commit, create an annotated local tag, and
-atomically install that exact release binary. The tag is not pushed.
+install that exact release: wi, its optional plugins wi-github and wi-usage,
+and the builds wi puts in slots of other platforms. A running daemon is
+restarted with it. The tag is not pushed.
 EOF
 }
 
@@ -41,23 +43,22 @@ echo "testing $(git rev-parse --short=12 HEAD)"
 scripts/build-web --test
 go test ./...
 
-tmpdir=$(mktemp -d)
-trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
-ldflags="-X github.com/regb/workitem/internal/version.release=$version"
-go build -buildvcs=true -trimpath -ldflags "$ldflags" -o "$tmpdir/wi" ./cmd/wi
-
-# Tag only after tests and the exact release artifact have been built.
-git tag -a "$version" -m "wi $version"
-
 gobin=$(go env GOBIN)
 if [ -z "$gobin" ]; then
     gopath=$(go env GOPATH)
     gobin=${gopath%%:*}/bin
 fi
-mkdir -p "$gobin"
-staged="$gobin/.wi.$$.tmp"
-install -m 0755 "$tmpdir/wi" "$staged"
-mv -f "$staged" "$gobin/wi"
+stage="$gobin/.wi-stage.$$"
+trap 'rm -rf "$stage"' EXIT HUP INT TERM
+mkdir -p "$stage"
+ldflags="-X github.com/regb/workitem/internal/version.release=$version"
+go build -buildvcs=true -trimpath -ldflags "$ldflags" -o "$stage/" ./cmd/wi ./cmd/wi-github ./cmd/wi-usage
+scripts/build-slots "$stage" -buildvcs=true -trimpath -ldflags "$ldflags"
+
+# Tag only after tests and the exact release artifacts have been built.
+git tag -a "$version" -m "wi $version"
+
+scripts/install-built "$stage" "$gobin"
 
 "$gobin/wi" version
 echo "created local tag: $version"
