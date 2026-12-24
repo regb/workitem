@@ -114,6 +114,10 @@ export function savedPromptText(content: unknown): string {
   return textFromContent(content).replace(imageNote, "").trim();
 }
 
+// NotIdleError refuses a command that required an idle agent. wi then keeps
+// the message for the end of the turn, rather than count a failed delivery.
+class NotIdleError extends Error {}
+
 type NativeObservation = { agent_state: "active" | "idle" | "failed"; leaf_id: string; readiness: "busy" | "ready" };
 
 // Pi owns branch selection and run finality. Never derive current state from
@@ -560,7 +564,7 @@ export default function wiBridge(pi: ExtensionAPI) {
     if (!command.id) throw new Error("control command id is required");
     if (handled.has(command.id)) return;
     validateControlContent(command);
-    if (command.require_idle && (submittedWork || !context?.isIdle() || context.hasPendingMessages())) throw new Error("agent became busy; operation refused without interrupting the turn");
+    if (command.require_idle && (submittedWork || !context?.isIdle() || context.hasPendingMessages())) throw new NotIdleError("agent became busy; operation refused without interrupting the turn");
     handled.add(command.id);
     try {
       switch (command.type) {
@@ -688,7 +692,7 @@ export default function wiBridge(pi: ExtensionAPI) {
             const error = await execute(JSON.parse(raw) as ControlCommand);
             socket.end(`${JSON.stringify({ accepted: !error, error })}\n`);
           } catch (error) {
-            socket.end(`${JSON.stringify({ accepted: false, error: String(error) })}\n`);
+            socket.end(`${JSON.stringify({ accepted: false, error: String(error), reason: error instanceof NotIdleError ? "not_idle" : undefined })}\n`);
           }
         })();
       });

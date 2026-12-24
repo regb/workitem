@@ -229,3 +229,30 @@ func TestUnsentStartupMessageWaitsForTheNextRuntime(t *testing.T) {
 	startAgent(t, f, item)
 	deliveredOnce(t, f, item, "first")
 }
+
+// A message the agent itself refuses, as one without a login for its model,
+// fails the start and each send with the agent's reason, and leaves an agent
+// shown with that problem, which stops without force.
+func TestAnAgentRefusesItsMessage(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t, apitest.WithAgents())
+	item := call(t, f.Clients.Items.CreateItem, &v1.CreateItemRequest{RepositoryId: f.Repository(t, "test"), Title: "refused"}).Item.Id
+	setModel(t, f, item, "test/no-login")
+	job := call(t, f.Clients.Lifecycle.StartItem, &v1.StartItemRequest{ItemId: item, Start: &v1.StartOptions{Prompt: "first", Mode: headless, ClientMessageId: "m1"}}).Job
+	if done := failedStart(t, f, job); !strings.Contains(done.Error, "no login") {
+		t.Fatalf("start: %v", done)
+	}
+	if ids := queuedIDs(t, f, item); !slices.Equal(ids, []string{"m1"}) {
+		t.Fatalf("held: %v", ids)
+	}
+	if err := refused(t, connect.CodeFailedPrecondition, f.Clients.Agents.SendMessage, &v1.SendMessageRequest{ItemId: item, Text: "second", ClientMessageId: "m2", Delivery: v1.Delivery_DELIVERY_PROMPT}); !strings.Contains(err.Error(), "no login") {
+		t.Fatalf("send: %v", err)
+	}
+	if agent := agentsGet(t, f, item); agent.Status != v1.AgentStatus_AGENT_STATUS_PROBLEM {
+		t.Fatalf("agent: %v", agent)
+	}
+	call(t, f.Clients.Agents.StopAgent, &v1.StopAgentRequest{ItemId: item})
+	setModel(t, f, item, "test/model")
+	startAgent(t, f, item)
+	deliveredOnce(t, f, item, "first")
+}

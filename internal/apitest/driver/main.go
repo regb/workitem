@@ -290,6 +290,14 @@ func launch(ctx context.Context, r p.LaunchRequest, reply func(p.Response) error
 				request.Respond(p.NotIdle("test agent is busy; use steer or follow-up"))
 				continue
 			}
+			if settings["model"] == "test/no-login" && c.Type == p.CommandPrompt {
+				// Its agent refuses the message itself, as Pi without a login
+				// for its model.
+				mu.Unlock()
+				_ = emit(p.RuntimeEvent{Type: p.EventCommandRejected, CommandID: c.ID, RequestID: c.RequestID, Failed: true, DeliveryState: "not_sent", ReasonCode: "native_auth_failed"})
+				request.Respond(fmt.Errorf("test agent refused the message: no login"))
+				continue
+			}
 			if c.Type == p.CommandAnswer {
 				call := asked
 				if call == "" || c.ToolCallID != call || c.Answers["Which color?"] == "" {

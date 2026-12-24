@@ -44,7 +44,7 @@ func RuntimeReasonText(code string) string {
 	case "interaction_required":
 		return "Interactive approval or user input is unavailable in headless mode"
 	case "native_auth_failed":
-		return "The agent's authentication or account access failed; inspect its private runtime output"
+		return "The agent's login or account access failed; log it in, or choose a model it has a login for"
 	case "usage_limit":
 		return "Usage limit reached; the turn stopped until it resets"
 	case "native_api_failed":

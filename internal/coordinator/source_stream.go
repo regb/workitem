@@ -43,6 +43,8 @@ type runtimeEventHeader struct {
 	ReasonCode string `json:"reason_code,omitempty"`
 	// UsageProvider names whose quota ran out on a usage_limit failure.
 	UsageProvider string `json:"usage_provider,omitempty"`
+	// DeliveryState is what became of a command, such as not_sent.
+	DeliveryState string `json:"delivery_state,omitempty"`
 }
 
 func fileFingerprint(file *os.File, size int64) (string, error) {
@@ -156,6 +158,21 @@ func applyRuntimeActivity(activity *RuntimeActivity, event runtimeEventHeader, i
 		}
 		activity.TurnState = "busy"
 		activity.LastRequestedAt = &at
+	case agent.EventCommandRejected:
+		// The agent does not have the message, so an acceptance reported
+		// before is void: without a turn of its own, the agent is not at work.
+		if activity.AgentState == "active" || event.DeliveryState != "not_sent" {
+			break
+		}
+		if activity.TurnState == "busy" {
+			activity.TurnState = "idle"
+		}
+		if event.ReasonCode == "native_auth_failed" {
+			// It refuses the next one too, until someone logs it in.
+			activity.AgentState = "failed"
+			activity.TurnState = "failed"
+			activity.FailureReason, activity.FailureProvider = event.ReasonCode, ""
+		}
 	case agent.EventTurnStarted, agent.EventToolStarted:
 		activity.RuntimeState = recovered(activity.RuntimeState)
 		activity.TurnState = "busy"

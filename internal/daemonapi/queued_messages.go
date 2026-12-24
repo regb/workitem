@@ -218,8 +218,7 @@ func (s *Server) handOverAs(ctx context.Context, next queuedMessage, runtimeID s
 		_ = s.deleteQueued(next.ItemID, next.MessageID)
 		return nil
 	}
-	var refused *driver.ControlRejectedError
-	if turnRefused(err) || errors.As(err, &refused) {
+	if turnRefused(err) {
 		// The agent started a turn meanwhile and refused it: it never had
 		// it, and it waits for that turn's end.
 		_ = s.Core.Database().ForgetAPIMessage(next.ItemID, next.MessageID)

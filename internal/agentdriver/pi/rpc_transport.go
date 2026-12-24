@@ -26,6 +26,11 @@ import (
 
 const rpcReadyCommandID = "wi-runtime-ready"
 
+// answerWait is how long the sender of a message waits for Pi to take or
+// refuse it. Pi answers once it checked its model and login, which is soon
+// unless an extension holds the message.
+const answerWait = 2 * time.Second
+
 type rpcOutput struct {
 	Type       string            `json:"type"`
 	ID         string            `json:"id,omitempty"`
@@ -63,10 +68,13 @@ type nativeRPCTransport struct {
 	unsaved []unsavedMessage
 	// prompts are submitted prompts with a request ID, oldest first, waiting
 	// for the user message that carries them.
-	prompts          []submittedPrompt
-	busy             bool
-	work             map[string]bool // Submitted work, with true marking settlement before its response.
-	responses        map[string]func(error)
+	prompts []submittedPrompt
+	busy    bool
+	work    map[string]bool // Submitted work, with true marking settlement before its response.
+	// responses answer the control clients that wait for Pi's own answer.
+	responses map[string]func(error)
+	// overdue are submitted work Pi has not answered within answerWait.
+	overdue          chan string
 	shutdownPending  bool
 	ready            bool
 	stopping         bool
@@ -130,6 +138,7 @@ func runNativeRPC(ctx context.Context, path string, args, env []string, spec Exe
 		handled:   map[string]bool{},
 		work:      map[string]bool{},
 		responses: map[string]func(error){},
+		overdue:   make(chan string, 64),
 		liveNonce: hex.EncodeToString(nonceBytes),
 	}
 	content, err := driverprotocol.ListenContent(driverprotocol.ContentSocketPath(spec.ControlSocketPath), spec.RuntimeID, spec.WorkItemID, true)
@@ -214,6 +223,8 @@ func runNativeRPC(ctx context.Context, path string, args, env []string, spec Exe
 				}
 				waitingForReady = nil
 			}
+		case id := <-transport.overdue:
+			transport.handedOver(id)
 		case request, ok := <-control.Requests():
 			if !ok {
 				continue
@@ -289,11 +300,56 @@ func (t *nativeRPCTransport) handleControlRequest(request agent.ControlSocketReq
 		return
 	}
 	err := t.sendCommand(request.Command)
-	if err == nil && request.Command.RequireIdle && request.Command.Type == agent.CommandShutdown {
-		t.responses[request.Command.ID] = request.Respond
-	} else {
+	id := request.Command.ID
+	_, waiting := t.pending[id]
+	switch {
+	case err == nil && request.Command.RequireIdle && request.Command.Type == agent.CommandShutdown:
+		t.responses[id] = request.Respond
+	case err == nil && waiting && isWork(request.Command.Type) && t.responses[id] == nil:
+		t.responses[id] = request.Respond
+		time.AfterFunc(answerWait, func() {
+			select {
+			case t.overdue <- id:
+			case <-t.liveContext.Done():
+			}
+		})
+	default:
 		request.Respond(err)
 	}
+}
+
+// isWork reports a command that gives the agent something to do.
+func isWork(commandType string) bool {
+	return commandType == agent.CommandPrompt || commandType == agent.CommandSteer || commandType == agent.CommandFollowUp
+}
+
+// handedOver answers the sender of a message Pi has had for answerWait
+// without a word: Pi has it, and the agent counts as at work from here on.
+// What Pi says of it later is still reported.
+func (t *nativeRPCTransport) handedOver(id string) {
+	respond := t.responses[id]
+	if respond == nil {
+		return
+	}
+	delete(t.responses, id)
+	t.emitLiveConfirmed(agent.RuntimeEvent{Type: agent.EventCommandAccepted, RequestID: t.pending[id].RequestID, Timestamp: time.Now().UTC()})
+	respond(nil)
+}
+
+// refusal is Pi's reason for refusing a message, without the pointers to its
+// documentation that follow, and the reason code wi keeps.
+func refusal(message string) (error, string) {
+	message, _, _ = strings.Cut(strings.TrimSpace(message), "\n\n")
+	if message == "" {
+		message = "it gave no reason"
+	}
+	code := "native_command_rejected"
+	for _, sign := range []string{"No API key found", "Authentication failed", "No model selected", "No models available"} {
+		if strings.HasPrefix(message, sign) {
+			code = "native_auth_failed"
+		}
+	}
+	return fmt.Errorf("Pi refused the message: %s", message), code
 }
 
 func scanRPCOutput(stdout io.Reader, lines chan<- []byte, result chan<- error, log io.Writer) {
@@ -402,8 +458,9 @@ func (t *nativeRPCTransport) handleOutput(raw []byte) error {
 			t.shutdownPending = false
 			t.stopping = output.Success
 		}
-		if respond := t.responses[output.ID]; respond != nil {
-			delete(t.responses, output.ID)
+		respond := t.responses[output.ID]
+		delete(t.responses, output.ID)
+		if respond != nil && !isWork(command.Type) {
 			if output.Success {
 				respond(nil)
 			} else {
@@ -423,6 +480,12 @@ func (t *nativeRPCTransport) handleOutput(raw []byte) error {
 			event.Type = agent.EventCommandRejected
 			event.Error = output.Error
 			t.forgetPrompt(command.RequestID)
+			if isWork(command.Type) {
+				event.DeliveryState = "not_sent"
+				_, event.ReasonCode = refusal(output.Error)
+				// Pi never had it: it may be sent again under its ID.
+				delete(t.handled, command.ID)
+			}
 		}
 		if command.Type == agent.CommandAbort && output.Success {
 			event.ReasonCode = agent.ReasonAbortAccepted
@@ -435,6 +498,22 @@ func (t *nativeRPCTransport) handleOutput(raw []byte) error {
 		}
 		if err := t.emit(event); err != nil {
 			return err
+		}
+		if isWork(command.Type) && output.Success && disposition.Disposition == "handled" && !t.busy && len(t.work) == 0 {
+			// An extension dealt with it, such as its slash command: no turn
+			// follows to settle what was accepted.
+			if err := t.emit(agent.RuntimeEvent{Type: agent.EventAgentSettled, RequestID: command.RequestID, Outcome: "completed", Backend: "pi"}); err != nil {
+				return err
+			}
+		}
+		if respond != nil && isWork(command.Type) {
+			// The daemon knows of the work, or its refusal, before the sender.
+			if output.Success {
+				respond(nil)
+			} else {
+				reason, _ := refusal(output.Error)
+				respond(reason)
+			}
 		}
 		if command.Type == agent.CommandShutdown && output.Success {
 			return t.emit(agent.RuntimeEvent{Type: agent.EventRuntimeStopping, Backend: "pi"})
@@ -569,7 +648,7 @@ func (t *nativeRPCTransport) queueLiveEvent(event agent.RuntimeEvent, ack chan s
 		return false
 	}
 	t.ensureRuntimeEventID(&event)
-	semantic := driverprotocol.RuntimeEvent{ProtocolVersion: driverprotocol.RuntimeVersion, EventID: event.EventID, RuntimeID: t.spec.RuntimeID, WorkItemID: t.spec.WorkItemID, Type: event.Type, Timestamp: event.Timestamp, CommandID: event.CommandID, RequestID: event.RequestID, Role: event.Role, ToolName: event.ToolName, Outcome: event.Outcome, AgentState: event.AgentState, LeafID: event.LeafID, Readiness: event.Readiness, ReasonCode: event.ReasonCode, UsageProvider: event.UsageProvider, Settings: event.Settings, NativeIDs: event.NativeIDs, Failed: event.Failed || event.Type == agent.EventRuntimeFailed || event.Type == agent.EventCommandRejected}
+	semantic := driverprotocol.RuntimeEvent{ProtocolVersion: driverprotocol.RuntimeVersion, EventID: event.EventID, RuntimeID: t.spec.RuntimeID, WorkItemID: t.spec.WorkItemID, Type: event.Type, Timestamp: event.Timestamp, CommandID: event.CommandID, RequestID: event.RequestID, Role: event.Role, ToolName: event.ToolName, Outcome: event.Outcome, AgentState: event.AgentState, LeafID: event.LeafID, Readiness: event.Readiness, ReasonCode: event.ReasonCode, DeliveryState: event.DeliveryState, UsageProvider: event.UsageProvider, Settings: event.Settings, NativeIDs: event.NativeIDs, Failed: event.Failed || event.Type == agent.EventRuntimeFailed || event.Type == agent.EventCommandRejected}
 	select {
 	case t.liveQueue <- queuedLiveEvent{event: semantic, ack: ack}:
 		return true
@@ -712,8 +791,7 @@ func (t *nativeRPCTransport) sendCommand(command agent.ControlCommand) error {
 		delete(native, "streamingBehavior")
 	}
 	// Reserve work before acknowledging handoff. Native events can arrive later.
-	isWork := command.Type == agent.CommandPrompt || command.Type == agent.CommandSteer || command.Type == agent.CommandFollowUp
-	if isWork {
+	if isWork(command.Type) {
 		if t.work == nil {
 			t.work = map[string]bool{}
 		}
@@ -726,7 +804,7 @@ func (t *nativeRPCTransport) sendCommand(command agent.ControlCommand) error {
 		delete(t.handled, command.ID)
 		return err
 	}
-	if isWork && command.RequestID != "" {
+	if isWork(command.Type) && command.RequestID != "" {
 		t.prompts = append(t.prompts, submittedPrompt{requestID: command.RequestID, text: strings.TrimSpace(command.Message)})
 		if len(t.prompts) > 16 {
 			t.prompts = t.prompts[1:]
@@ -735,16 +813,9 @@ func (t *nativeRPCTransport) sendCommand(command agent.ControlCommand) error {
 	if command.Type == agent.CommandShutdown {
 		t.shutdownPending = true
 	}
-	// A successful write transfers ownership to Pi's native RPC transport.
-	// Publish compact actionability before replying to the control client; the
-	// later backend response remains separate confirmation evidence.
-	// Only work is published early. A setting change, shutdown or abort
-	// starts none; its response reports the outcome, and an early acceptance
-	// would read as new work, leaving an aborted idle agent busy.
-	if !isWork {
-		return nil
-	}
-	t.emitLiveConfirmed(agent.RuntimeEvent{Type: agent.EventCommandAccepted, RequestID: command.RequestID, Timestamp: time.Now().UTC()})
+	// Pi's response says whether it took the command. Work is published as
+	// accepted then, or once Pi is overdue: published on its handoff, a
+	// message Pi refuses would leave an idle agent busy.
 	return nil
 }
 

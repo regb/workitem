@@ -28,6 +28,9 @@ assert.notEqual(lstatSync(controlPath).ino,first,'the second session did not rep
 async function exchange(path,value){return await new Promise((resolve,reject)=>{const socket=createConnection(path);let data='';socket.on('error',reject);socket.on('connect',()=>socket.write(JSON.stringify(value)+'\n'));socket.on('data',chunk=>{data+=chunk;if(data.includes('\n')){socket.destroy();resolve(JSON.parse(data.split('\n')[0]));}});});}
 const value=await exchange(controlPath,{protocol_version:1,runtime_id:'owner',work_item_id:'item',id:'after-restart',type:'prompt',message:'work',require_idle:true});
 assert.equal(value.accepted,true);
+// At work now, it says so when it refuses, so that wi waits for the turn's end.
+const busy=await exchange(controlPath,{protocol_version:1,runtime_id:'owner',work_item_id:'item',id:'while-busy',type:'prompt',message:'more',require_idle:true});
+assert.equal(busy.accepted,false);assert.equal(busy.reason,'not_idle');
 // No private name is left behind.
 assert.deepEqual(readdirSync(dirname(controlPath)).filter(name=>name.startsWith('.')),[]);
 callbacks.get('session_shutdown')({},ctx);
