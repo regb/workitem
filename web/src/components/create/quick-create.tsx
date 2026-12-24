@@ -10,10 +10,11 @@ import { useConfirm } from '@/components/confirm'
 import { Button } from '@/components/ui/button'
 import { startWork, useCreatePicks } from '@/lib/create'
 import { drafts } from '@/lib/drafts'
-import { useNamedEnvironments, useProfileModels } from '@/lib/queries'
+import { loginMachines, machineName } from '@/lib/placements'
+import { useAccounts, useDefaultMachine, useMachines, useNamedEnvironments, useProfileModels } from '@/lib/queries'
 import { ui } from '@/lib/ui-state'
 import { cn } from '@/lib/utils'
-import { AgentPicker, choiceOverrides, EnvironmentPicker, ProjectPicker, type AgentChoice } from './pickers'
+import { AgentPicker, choiceOverrides, EnvironmentPicker, MachinePicker, ProjectPicker, type AgentChoice } from './pickers'
 
 // QuickCreate starts new work from a task: a four-line field that grows as
 // it is typed, then a row with the repository and agent profile and Start.
@@ -33,7 +34,22 @@ export function QuickCreate({ onCreated, className }: { onCreated?: () => void; 
   // A named environment belongs to one repository: choosing another clears it.
   const { data: environments = [] } = useNamedEnvironments(project)
   const [environment, setEnvironment] = useState('')
-  useEffect(() => setEnvironment(''), [project])
+  // The machine is the repository's default unless one is chosen, and is
+  // chosen for one repository too.
+  const { data: machines = [] } = useMachines()
+  const { data: usual = 'local' } = useDefaultMachine(project)
+  const { data: accountList } = useAccounts(machines.length > 1)
+  const [chosenMachine, setMachine] = useState('')
+  const machine = chosenMachine || usual
+  const profile = agents.find(a => a.name === agent)
+  const logins = loginMachines(profile, accountList?.accounts)
+  // An agent without a login where it would run cannot start there.
+  const noLogin = machines.length > 1 && !!logins && !logins.includes(machine)
+  const elsewhere = noLogin ? machines.filter(m => logins.includes(m.name)) : []
+  useEffect(() => {
+    setEnvironment('')
+    setMachine('')
+  }, [project])
   const attached = useAttachments(startsWithImages(profileModels, choice.model))
   const unknown = ui.use(state => state.creationUnknown)
   const [prompt, setPrompt] = useState(drafts.task)
@@ -60,7 +76,7 @@ export function QuickCreate({ onCreated, className }: { onCreated?: () => void; 
   // fails comes back to the box, unless something else was typed meanwhile.
   const submit = () => {
     if (!ready) return
-    const request = { project_id: project, agent, prompt: prompt.trim(), ...choiceOverrides(choice, profileModels), ...(environment ? { environment } : {}) }
+    const request = { project_id: project, agent, prompt: prompt.trim(), ...choiceOverrides(choice, profileModels), ...(environment ? { environment } : {}), ...(chosenMachine ? { machine: chosenMachine } : {}) }
     const files = { images: attached.images(), files: attached.files() }
     const pending = pendingFor(prompt, '', grants)
     setRetained(undefined)
@@ -109,17 +125,29 @@ export function QuickCreate({ onCreated, className }: { onCreated?: () => void; 
           onPaste={attached.paste}
           className="max-h-60 min-h-[7rem] resize-none border-0 bg-transparent shadow-none focus-visible:ring-0 md:min-h-[6rem] dark:bg-transparent"
         />
-        <div className="flex items-center justify-end gap-1 px-2 pb-2">
+        {/* With a machine to show, a phone needs a second line. */}
+        <div className={cn('flex items-center justify-end gap-1 px-2 pb-2', machines.length > 1 && 'flex-wrap')}>
           <AttachButton onFiles={files => void attached.add(files)} disabled={locked} />
           <span className="flex-1" />
           <ProjectPicker projects={projects} value={project} disabled={locked || loading} onChange={setProject} />
           {environments.length > 0 && <EnvironmentPicker environments={environments} value={environment} onChange={setEnvironment} disabled={locked || loading} />}
+          {machines.length > 1 && <MachinePicker machines={machines} value={machine} fallback={usual} logins={logins} onChange={setMachine} disabled={locked || loading} />}
           <AgentPicker agents={agents} value={choice} onChange={choose} disabled={locked || loading} />
           <Button type="submit" size="sm" disabled={!ready} className="ms-1 shrink-0">
             <ArrowUpIcon /> Start
           </Button>
         </div>
       </form>
+      {noLogin && (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-amber-300">
+          {profile?.label || agent} has no login on {machineName(machines.find(m => m.name === machine) ?? machines[0])}, so it cannot start there.
+          {elsewhere.map(m => (
+            <Button key={m.name} type="button" variant="outline" size="xs" onClick={() => setMachine(m.name)}>
+              Run on {machineName(m)}
+            </Button>
+          ))}
+        </p>
+      )}
       {!loading && !projects.length && <p className="text-xs text-amber-300">No registered repositories yet. Register one with wi repo add NAME --from SOURCE.</p>}
       {!loading && !agents.length && <p className="text-xs text-amber-300">No configured agent profiles are available.</p>}
       {retained && (

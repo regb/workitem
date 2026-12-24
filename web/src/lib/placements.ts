@@ -1,4 +1,6 @@
+import type { Account } from '@/gen/wi/core/v1/accounts_pb'
 import type { PlacementProfile, SlotDriver } from '@/gen/wi/core/v1/placements_pb'
+import type { AgentProfile } from '@/gen/wi/core/v1/profiles_pb'
 import { placements, repositories } from './rpc'
 
 // Placements is what the placements settings show: the profiles the caller
@@ -41,4 +43,15 @@ export function settingText(value: unknown): string {
       .join(', ')
   }
   return String(value)
+}
+
+export const machineName = (machine: PlacementProfile) => machine.label || machine.name
+
+// loginMachines names the machines an agent profile's account has a login
+// on, or undefined when nothing is known: a profile without an account uses
+// whatever login it finds where it runs.
+export function loginMachines(agent: AgentProfile | undefined, accounts: Account[] | undefined): string[] | undefined {
+  const account = agent?.account && accounts?.find(a => a.name === agent.account)
+  if (!account) return undefined
+  return account.credentials.filter(c => !c.driver || c.driver === agent.driver).map(c => c.placement)
 }

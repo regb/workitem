@@ -8,6 +8,7 @@ import { tone } from '@/components/tones'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { StartOnMenu } from '@/components/start-menu'
 import { useWaitMenu } from '@/components/wait-menu'
 import { closeItem, reopenItem, startItem, waitItem } from '@/lib/actions'
 import type { ListItem, WorkList } from '@/lib/views'
@@ -82,6 +83,7 @@ export function ItemRow({ row, list, project, quiet, detail }: { row: ListItem; 
               <DropdownMenuItem onSelect={() => startItem(row.id, true)} title="Start from the upstream's latest commit instead of the one it was filed at">
                 Rebase &amp; start
               </DropdownMenuItem>
+              <StartOnMenu id={row.id} />
             </DropdownMenuContent>
           </DropdownMenu>
         </span>

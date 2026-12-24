@@ -83,6 +83,8 @@ Claude Code needs no first run on the machine. When an agent starts, Wi marks it
 wi new --place build-box --title 'Speed up the build' --start --prompt 'Find what is slow.'
 ```
 
+In `wi web`, pick the machine from the machine chip of the New box. To send all new items of a repository there, make it the default with `wi placement default build-box --repo NAME`.
+
 ## What stopping ends
 
 Stopping or releasing a checkout ends the processes started in it, those left in the background too. A process can still get away:

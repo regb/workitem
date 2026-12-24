@@ -7,7 +7,7 @@ Element.prototype.scrollIntoView ??= () => {}
 Element.prototype.hasPointerCapture ??= () => false
 Element.prototype.releasePointerCapture ??= () => {}
 
-const started = vi.hoisted(() => [] as Array<[string, boolean | undefined]>)
+const started = vi.hoisted(() => [] as Array<[string, boolean | undefined, string?]>)
 const acted = vi.hoisted(() => [] as unknown[][])
 const navigated = vi.hoisted(() => [] as unknown[])
 vi.mock('@tanstack/react-router', () => ({
@@ -15,8 +15,8 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => (to: unknown) => navigated.push(to),
 }))
 vi.mock('@/lib/actions', () => ({
-  startItem: async (id: string, rebase?: boolean) => {
-    started.push([id, rebase])
+  startItem: async (id: string, rebase?: boolean, machine?: string) => {
+    started.push(machine ? [id, rebase, machine] : [id, rebase])
     return true
   },
   closeItem: async () => true,
@@ -26,6 +26,8 @@ vi.mock('@/lib/actions', () => ({
   grantRequested: async (...args: unknown[]) => acted.push(['grant', ...args]),
   dismissRequested: async (...args: unknown[]) => acted.push(['dismiss', ...args]),
 }))
+const machines = vi.hoisted(() => [{ name: 'local', label: '' }, { name: 'macbook', label: 'MacBook' }])
+vi.mock('@/lib/queries', () => ({ useMachines: () => ({ data: machines }) }))
 vi.mock('@/components/wait-menu', () => ({ useWaitMenu: () => ({ items: null, dialogs: null }) }))
 vi.mock('@/components/confirm', () => ({ useConfirm: () => async () => true }))
 
@@ -48,6 +50,15 @@ it('starts a backlog item as filed, or rebased onto its upstream', async () => {
   fireEvent.pointerDown(screen.getByRole('button', { name: 'More ways to start Old task' }), { button: 0, pointerType: 'mouse' })
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Rebase & start' }))
   await waitFor(() => expect(started).toEqual([['b1', undefined], ['b1', true]]))
+})
+
+it('starts a backlog item on a chosen machine', async () => {
+  const { ItemRow } = await import('./item-row')
+  render(<ItemRow row={row} list={{} as WorkList} project="repo" quiet={false} />)
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'More ways to start Old task' }), { button: 0, pointerType: 'mouse' })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Start on' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'MacBook' }))
+  await waitFor(() => expect(started).toEqual([['b1', false, 'macbook']]))
 })
 
 // Each action an item asks of you is a chip on its row, acting in place; a

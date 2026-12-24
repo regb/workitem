@@ -346,3 +346,32 @@ func TestAccountUsageIsCheckedWithEachAccountsCredential(t *testing.T) {
 	}
 	noValueSaid(t, value, &v1.GetUsageResponse{Quotas: []*v1.UsageQuota{quotas["claude/main"], quotas["claude/dir"], quotas["claude/token"], quotas["claude/none"], quotas["claude/mixed"]}})
 }
+
+// An agent whose account has no login on the item's machine is refused
+// before the item claims a workspace, so the item can still be started on the
+// machine that has it, with the message it was given.
+func TestAWrongMachineDoesNotPinTheItem(t *testing.T) {
+	t.Parallel()
+	f := apitest.New(t, apitest.WithClaudeDriver())
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "macbook", Driver: "host"}})
+	call(t, f.Clients.Accounts.PutAccount, &v1.PutAccountRequest{Account: "claude/mac"})
+	call(t, f.Clients.Accounts.SetAccountCredential, &v1.SetAccountCredentialRequest{Account: "claude/mac", Placement: "macbook", Credential: &v1.SetAccountCredentialRequest_Native{Native: true}})
+	profiles := call(t, f.Clients.Profiles.ListAgentProfiles, &v1.ListAgentProfilesRequest{})
+	call(t, f.Clients.Profiles.PutAgentProfile, &v1.PutAgentProfileRequest{ExpectedRevision: profiles.Revision, Profile: &v1.AgentProfile{Name: "claude-mac", Driver: "claude", Account: "claude/mac"}})
+	created := call(t, f.Clients.Lifecycle.CreateAndStartItem, &v1.CreateAndStartItemRequest{
+		Item:  &v1.CreateItemRequest{RepositoryId: f.Repository(t, "test"), Title: "Check the machine", AgentProfile: "claude-mac"},
+		Start: &v1.StartOptions{Prompt: "first", Mode: headless, ClientMessageId: "m1"},
+	})
+	if done := failedStart(t, f, created.Job); !strings.Contains(done.Error, "only on macbook: place the item there") {
+		t.Fatalf("start: %v", done)
+	}
+	item := created.Item.Id
+	if claim := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).Item.Checkout.Claim; claim != nil {
+		t.Fatalf("the refused start claimed %v", claim)
+	}
+	apitest.Wait(t, f.Clients, call(t, f.Clients.Lifecycle.StartItem, &v1.StartItemRequest{ItemId: item, Start: &v1.StartOptions{PlacementProfile: "macbook", Mode: headless}}).Job)
+	deliveredOnce(t, f, item, "first")
+	if claim := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: item}).Item.Checkout.Claim; claim.GetPlacement().GetProfile() != "macbook" {
+		t.Fatalf("started on %v", claim)
+	}
+}

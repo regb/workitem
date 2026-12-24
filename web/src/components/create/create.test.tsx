@@ -6,11 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentMode } from '@/gen/wi/core/v1/common_pb'
 import { calls, resetRPC, rpcReplies } from '@/lib/rpc-mock'
 
+// account is the provider account of the one agent profile.
+const account = vi.hoisted(() => ({ name: '' }))
 vi.mock('@/lib/rpc', async original => (await import('@/lib/rpc-mock')).mockRPC(await original()))
 vi.mock('@/lib/queries', async original => ({
   ...(await original<object>()),
   useProjects: () => ({ data: [{ id: 'repo', name: 'repo' }], isPending: false }),
-  useAgents: () => ({ data: [{ name: 'claude', label: 'Claude', driver: 'claude' }], isPending: false }),
+  useAgents: () => ({ data: [{ name: 'claude', label: 'Claude', driver: 'claude', account: account.name }], isPending: false }),
   useProfileModels: () => ({
     data: {
       agent: 'claude',
@@ -113,6 +115,53 @@ describe('QuickCreate', () => {
     fireEvent.keyDown(box, { key: 'Enter' })
     const request = started('Check the migration', {})
     await waitFor(() => expect(calls('lifecycle.createAndStartItem')).toEqual([{ ...request, item: { ...request.item, environment: 'staging' } }]))
+  })
+})
+
+describe('QuickCreate machine', () => {
+  const mount = async () => {
+    const { QuickCreate } = await import('./quick-create')
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <QuickCreate />
+      </QueryClientProvider>,
+    )
+  }
+  const start = (task: string) => {
+    const box = screen.getByLabelText('New task') as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: task } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+  }
+  beforeEach(() => {
+    rpcReplies.set('placements.listPlacementProfiles', () => ({ profiles: [{ name: 'local', label: '', driver: 'host' }, { name: 'macbook', label: 'MacBook', driver: 'ssh' }] }))
+    rpcReplies.set('placements.getRepositoryPlacement', () => ({ profile: '' }))
+    rpcReplies.set('accounts.listAccounts', () => ({ accounts: [{ name: 'claude/mac', credentials: [{ placement: 'macbook', driver: '' }] }] }))
+  })
+
+  it('runs the item on the chosen machine', async () => {
+    await mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Machine: local' }))
+    fireEvent.click(await screen.findByRole('radio', { name: /MacBook/ }))
+    expect(screen.getByRole('button', { name: 'Machine: MacBook' })).toBeTruthy()
+    start('Build the app')
+    const request = started('Build the app', {})
+    await waitFor(() => expect(calls('lifecycle.createAndStartItem')).toEqual([{ ...request, item: { ...request.item, placementProfile: 'macbook' } }]))
+  })
+
+  it('says when the agent has no login there, and offers the machine that has it', async () => {
+    account.name = 'claude/mac'
+    await mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Run on MacBook' }))
+    expect(screen.queryByText(/has no login/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Machine: MacBook' })).toBeTruthy()
+    account.name = ''
+  })
+
+  it('shows no picker when there is one machine', async () => {
+    rpcReplies.set('placements.listPlacementProfiles', () => ({ profiles: [{ name: 'local', label: '', driver: 'host' }] }))
+    await mount()
+    await waitFor(() => expect(calls('placements.listPlacementProfiles')).toHaveLength(1))
+    expect(screen.queryByRole('button', { name: /^Machine/ })).toBeNull()
   })
 })
 

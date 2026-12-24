@@ -58,8 +58,8 @@ export function retrySetup(id: string) {
 
 // start starts an item headless, the way a tab drives it, and waits for the
 // job doing it.
-async function start(id: string, clientMessageId: string, refresh = false) {
-  const out = await lifecycle.startItem({ itemId: id, start: { mode: AgentMode.HEADLESS, clientMessageId, refresh } })
+async function start(id: string, clientMessageId: string, refresh = false, machine = '') {
+  const out = await lifecycle.startItem({ itemId: id, start: { mode: AgentMode.HEADLESS, clientMessageId, refresh, ...(machine ? { placementProfile: machine } : {}) } })
   return awaitJob(out.job)
 }
 
@@ -67,12 +67,13 @@ async function start(id: string, clientMessageId: string, refresh = false) {
 // the configured startup message and reads the item's description itself.
 // With rebase, like wi start --refresh, it starts from its upstream's latest
 // commit instead of the one it was filed at; the daemon refuses when the
-// branch already has commits of its own.
-export async function startItem(id: string, rebase = false) {
+// branch already has commits of its own. machine names the placement profile
+// to run on, for an item that never had a workspace.
+export async function startItem(id: string, rebase = false, machine = '') {
   clearError()
   setLaunching(id, true)
   try {
-    const out = await start(id, newClientID(), rebase)
+    const out = await start(id, newClientID(), rebase, machine)
     if (out?.warnings.length) toast.info('Started.', warnings(out))
     return true
   } catch (error) {

@@ -41,6 +41,8 @@ export function mockRPC(original: object) {
     lifecycle: client('lifecycle'),
     workspaces: client('workspaces'),
     jobs: client('jobs'),
+    accounts: client('accounts'),
+    placements: client('placements'),
     profiles: client('profiles'),
     repositories: client('repositories'),
     awaitJob: async (job: unknown) => job,

@@ -2,7 +2,7 @@ import { keepPreviousData, QueryClient, useQuery } from '@tanstack/react-query'
 import { readChat } from './chat-view'
 import { readWorkList, searchItems } from './items'
 import { listProjects, listRepositories, readEnvironment, readSetup } from './repositories'
-import { items, profiles, promptTemplates, repositories, rpcMessage, schedules, system } from './rpc'
+import { accounts, items, placements, profiles, promptTemplates, repositories, rpcMessage, schedules, system } from './rpc'
 import type { Live } from './views'
 import { readAgentSettings, readProfileModels } from './settings-view'
 import { readPlacements } from './placements'
@@ -56,6 +56,12 @@ export const useRepositorySetup = (project: string) => useQuery({ queryKey: keys
 // the page reads again every two seconds for its result.
 export const useUsage = () => useQuery({ queryKey: keys.usage, queryFn: () => system.getUsage({}), staleTime: 0, refetchInterval: query => (query.state.data?.refreshing ? 2_000 : 60_000) })
 export const usePlacements = () => useQuery({ queryKey: keys.placements, queryFn: () => readPlacements(), staleTime: 0 })
+// The machines new work can run on: the placement profiles the caller may see.
+export const useMachines = () => useQuery({ queryKey: ['machines'], queryFn: async () => (await placements.listPlacementProfiles({})).profiles, staleTime: 0 })
+// The machine a repository's items run on unless they name another.
+export const useDefaultMachine = (project: string) =>
+  useQuery({ queryKey: ['default-machine', project], queryFn: async () => (await placements.getRepositoryPlacement({ repositoryId: project })).profile || 'local', enabled: !!project, staleTime: 0 })
+export const useAccounts = (enabled = true) => useQuery({ queryKey: ['accounts'], queryFn: ({ signal }) => accounts.listAccounts({}, { signal }), enabled, staleTime: 0 })
 export const useAgentProfiles = () => useQuery({ queryKey: keys.agentProfiles, queryFn: () => profiles.listAgentProfiles({}), staleTime: 0 })
 // Next and last runs change as schedules fire, so the list refreshes.
 export const useSchedules = () => useQuery({ queryKey: keys.schedules, queryFn: async () => (await schedules.listSchedules({})).schedules, staleTime: 0, refetchInterval: 30_000 })

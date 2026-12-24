@@ -4,6 +4,7 @@ import { ArrowLeftIcon, BellIcon, ChevronRightIcon, CircleCheckIcon, ClockIcon, 
 import { useConfirm } from '@/components/confirm'
 import { TicketSheet } from '@/components/chat/ticket-sheet'
 import { tone } from '@/components/tones'
+import { StartOnMenu } from '@/components/start-menu'
 import { useWaitMenu } from '@/components/wait-menu'
 import { useMoveOn, useWait } from '@/hooks/use-move-on'
 import { Button } from '@/components/ui/button'
@@ -156,6 +157,8 @@ function ChatActions({ id }: { id: string }) {
   const state = data?.item.state
   const busy = !!data?.runtime.online && data?.status === 'busy'
   const title = data?.item.title ?? ''
+  // An item whose start failed before it had a workspace can go anywhere.
+  const unplaced = state === 'backlog' || (state === 'active' && !data?.item.checkout.claim && !data?.item.primary_conversation)
   // Closing and waiting run in the background while the page moves on.
   const canMoveOn = !!data && state !== 'closed'
   const leave = (done: boolean) => done && navigate({ to: '/' })
@@ -221,6 +224,7 @@ function ChatActions({ id }: { id: string }) {
               Rebase &amp; start
             </DropdownMenuItem>
           )}
+          {unplaced && <StartOnMenu id={id} />}
           {state === 'closed' && (
             <DropdownMenuItem onSelect={() => reopenItem(id)}>
               <RotateCcwIcon /> Reopen

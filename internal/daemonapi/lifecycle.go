@@ -129,6 +129,9 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 		if err := s.requireWorkspacePlacement(ctx, itemID); err != nil {
 			return fail(err)
 		}
+		if err := s.App.CheckAccountPlacement(ctx, resolve(itemID)); err != nil {
+			return fail(err)
+		}
 		if _, err := s.App.EnsureWorkItemWorkspace(ctx, resolve(itemID)); err != nil {
 			return fail(err)
 		}

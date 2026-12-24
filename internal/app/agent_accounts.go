@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/regb/workitem/internal/accountlogin"
@@ -177,7 +178,7 @@ func (a *App) agentLogin(ctx context.Context, m model.Manifest) (*agentLogin, er
 	placement := m.PlacementProfileName()
 	credential, ok := account.CredentialFor(placement, profile.Driver)
 	if !ok {
-		return nil, apperr.Preconditionf("account %s has no credential on placement %s for %s: run wi account login %s --place %s%s", id, placement, profile.Driver, id, placement, driverFlag(provider, profile.Driver))
+		return nil, noCredential(account, placement, provider, profile.Driver)
 	}
 	enclosed := m.Checkout.Claim != nil && workspacecore.Enclosing(*m.Checkout.Claim)
 	login := &agentLogin{Account: id, Placement: placement, Support: support, Credential: credential, Secrets: map[string]string{}, Variables: map[string]string{}, Launch: map[string]string{}}
@@ -228,6 +229,54 @@ func (a *App) agentLogin(ctx context.Context, m model.Manifest) (*agentLogin, er
 		return nil, apperr.Preconditionf("account %s has a credential of unknown kind %q on placement %s", id, credential.Kind, placement)
 	}
 	return login, nil
+}
+
+// noCredential refuses an agent whose account is not proven on its
+// placement. An account proven elsewhere usually means the wrong machine was
+// chosen, so those come first.
+func noCredential(account model.Account, placement, provider, driver string) error {
+	var others []string
+	for _, credential := range account.Credentials {
+		if _, ok := account.CredentialFor(credential.Placement, driver); ok && !slices.Contains(others, credential.Placement) {
+			others = append(others, credential.Placement)
+		}
+	}
+	login := fmt.Sprintf("run wi account login %s --place %s%s", account.ID(), placement, driverFlag(provider, driver))
+	if len(others) > 0 {
+		return apperr.Preconditionf("account %s has no login on placement %s, only on %s: place the item there, or %s", account.ID(), placement, strings.Join(others, ", "), login)
+	}
+	return apperr.Preconditionf("account %s has no credential on placement %s for %s: %s", account.ID(), placement, driver, login)
+}
+
+// CheckAccountPlacement refuses, before an item first claims a workspace,
+// an account with no credential on the item's placement. The claim would fix
+// the item to a machine its agent cannot start on.
+func (a *App) CheckAccountPlacement(ctx context.Context, opts ResolveOptions) error {
+	m, err := a.ResolveItem(ctx, opts)
+	if err != nil || m.Checkout.EverMaterialized() {
+		return err
+	}
+	profile, id := a.itemAccount(m)
+	if id == "" {
+		return nil
+	}
+	provider, _, err := model.ParseAccountID(id)
+	if err != nil {
+		return nil
+	}
+	accounts, err := a.accounts(ctx)
+	if err != nil {
+		return fmt.Errorf("read accounts: %w", err)
+	}
+	// A missing or unsuitable account is refused as the agent starts.
+	account, ok := accounts.Find(id)
+	if !ok {
+		return nil
+	}
+	if _, ok := account.CredentialFor(m.PlacementProfileName(), profile.Driver); !ok {
+		return noCredential(account, m.PlacementProfileName(), provider, profile.Driver)
+	}
+	return nil
 }
 
 // driverFlag is the --driver a wi account login command for a driver

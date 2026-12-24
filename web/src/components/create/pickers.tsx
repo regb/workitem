@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { BracesIcon, CheckIcon, ChevronDownIcon } from 'lucide-react'
+import { BracesIcon, CheckIcon, ChevronDownIcon, MonitorIcon } from 'lucide-react'
 import { DriverLogo, driverNames } from '@/components/agent-logo'
 import { findModel, levelsFor, modelLabel, ModelList, shownSettings, ThinkingLevels } from '@/components/chat/model-picker'
 import { Button } from '@/components/ui/button'
@@ -8,8 +8,10 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useIsMobile } from '@/hooks/use-mobile'
 import type { AgentProfile } from '@/gen/wi/core/v1/profiles_pb'
+import type { PlacementProfile } from '@/gen/wi/core/v1/placements_pb'
 import type { Environment } from '@/gen/wi/core/v1/repositories_pb'
 import type { AgentSettings, Project } from '@/lib/views'
+import { machineName } from '@/lib/placements'
 import { useProfileModels } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
@@ -227,6 +229,53 @@ export function EnvironmentPicker({
             </span>
           </button>
         ))}
+      </div>
+    </Picker>
+  )
+}
+
+// MachinePicker chooses the machine new work runs on. logins names those the
+// chosen agent has a login on, when known; the others say they have none.
+export function MachinePicker({ machines, value, fallback, logins, onChange, disabled }: { machines: PlacementProfile[]; value: string; fallback: string; logins?: string[]; onChange: (name: string) => void; disabled?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const current = machines.find(machine => machine.name === value)
+  const label = current ? machineName(current) : value
+  return (
+    <Picker
+      open={open}
+      onOpenChange={setOpen}
+      title="Machine"
+      trigger={
+        <Button type="button" variant="ghost" size="sm" disabled={disabled} aria-label={`Machine: ${label}`} className={cn(chip, chipShrink, 'max-w-36 gap-1')}>
+          <MonitorIcon className="size-3.5 shrink-0" />
+          <span className="truncate">{label}</span>
+          <ChevronDownIcon className="size-3 shrink-0 opacity-60" />
+        </Button>
+      }
+    >
+      <div className="flex max-h-[60vh] flex-col overflow-y-auto p-1 md:max-h-72" role="radiogroup" aria-label="Machines">
+        {machines.map(machine => {
+          const about = [logins && !logins.includes(machine.name) && 'No login for this agent', machine.name === fallback && 'Default', machine.name === 'local' ? 'Where wi runs' : machine.driver].filter(Boolean).join(' · ')
+          return (
+            <button
+              key={machine.name}
+              type="button"
+              role="radio"
+              aria-checked={machine.name === value}
+              onClick={() => {
+                setOpen(false)
+                onChange(machine.name)
+              }}
+              className={cn('flex w-full items-start gap-2 rounded-md px-2 py-2.5 text-left text-sm hover:bg-muted md:py-1.5', machine.name === value && 'bg-muted')}
+            >
+              <CheckIcon className={cn('mt-0.5 size-4 shrink-0', machine.name === value ? 'opacity-100' : 'opacity-0')} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{machineName(machine)}</span>
+                <span className="block truncate text-xs text-muted-foreground">{about}</span>
+              </span>
+            </button>
+          )
+        })}
       </div>
     </Picker>
   )

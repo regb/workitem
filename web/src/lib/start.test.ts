@@ -24,6 +24,12 @@ describe('starting a backlog item', () => {
     expect(calls('lifecycle.startItem')).toEqual([{ itemId: 'item', start: { mode: AgentMode.HEADLESS, clientMessageId: expect.any(String), refresh: true } }])
   })
 
+  it('starts it on a chosen machine', async () => {
+    const { startItem } = await import('./actions')
+    expect(await startItem('item', false, 'macbook')).toBe(true)
+    expect(calls('lifecycle.startItem')).toEqual([{ itemId: 'item', start: { mode: AgentMode.HEADLESS, clientMessageId: expect.any(String), refresh: false, placementProfile: 'macbook' } }])
+  })
+
   it('reports a refused start', async () => {
     const { startItem } = await import('./actions')
     const { ui } = await import('./ui-state')

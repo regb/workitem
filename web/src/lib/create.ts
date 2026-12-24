@@ -53,7 +53,7 @@ const requestKey = (body: object) => {
 // starts, and the prompt names them: the item is created first, then
 // started, so a failed upload leaves it saved and not started.
 export async function startWork(
-  request: { project_id: string; agent: string; prompt: string; model?: string; reasoning?: string; environment?: string },
+  request: { project_id: string; agent: string; prompt: string; model?: string; reasoning?: string; environment?: string; machine?: string },
   open: (id: string) => void,
   grants: Record<string, AccessLevel> = {},
   attached: { images?: HistoryImage[]; files?: { file: File; name: string }[] } = {},
@@ -69,7 +69,7 @@ export async function startWork(
   if (request.model) agentSettings.model = request.model
   if (request.reasoning) agentSettings.reasoning = request.reasoning
   try {
-    const fields = { repositoryId: request.project_id, description: request.prompt, generateTitle: true, agentProfile: request.agent, agentSettings, ...(request.environment ? { environment: request.environment } : {}), requestId: `web-${key}` }
+    const fields = { repositoryId: request.project_id, description: request.prompt, generateTitle: true, agentProfile: request.agent, agentSettings, ...(request.environment ? { environment: request.environment } : {}), ...(request.machine ? { placementProfile: request.machine } : {}), requestId: `web-${key}` }
     const images = (attached.images ?? []).map(image => ({ mimeType: image.mime_type, data: Uint8Array.from(atob(image.data), c => c.charCodeAt(0)), alt: image.alt ?? '' }))
     const start = { prompt: request.prompt, mode: AgentMode.HEADLESS, clientMessageId: `web-${key}-prompt`, ...(images.length ? { images } : {}) }
     const files = attached.files ?? []
