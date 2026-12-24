@@ -7,9 +7,9 @@ A placement profile over the `ssh` driver keeps an item's checkout and agent on 
 
 ## Prepare the machine
 
-The machine needs Linux with a POSIX shell, Git, tmux for agents in a terminal, and the agents you want to run, such as Claude Code. It does not need Wi, which uploads its own build.
+The machine needs Linux, or macOS on Apple silicon, with Git, tmux for agents in a terminal, and the agents you want to run, such as Claude Code. It does not need Wi, which uploads its own build. For a Mac, read [Use a Mac](#use-a-mac) too.
 
-1. Make an account for Wi alone. The driver isolates nothing: an agent can read everything its account can.
+1. Make an account for Wi alone. The driver isolates nothing: an agent can read everything its account can. That includes the checkouts, logins and secrets of the other work placed there, also by another placement profile that uses the same account. Make one account for each level of trust.
 2. Make a key for it, without a passphrase, and authorize it:
 
    ```sh
@@ -26,7 +26,21 @@ The machine needs Linux with a POSIX shell, Git, tmux for agents in a terminal, 
    It must print Git's version and nothing else: Wi refuses a login shell that prints for non-interactive sessions.
 4. Where systemd ends a user's processes at logout (`KillUserProcesses=yes`), let them stay: `sudo loginctl enable-linger wi`.
 
-`scripts/install-local` builds the Linux builds Wi uploads next to `wi`.
+Wi uploads the build for the machine's platform from the directory it is installed in. `scripts/install-local`, `scripts/release-local` and the Nix package put all of them there.
+
+### Use a Mac
+
+- Turn on **Remote Login** for Wi's account, in System Settings under General, Sharing. It needs no other right.
+- Install the command line tools (`xcode-select --install`), which bring Git. Install tmux and the agents, for instance with Homebrew.
+- Commands over SSH do not get the PATH of your terminal. Once you [added the profile](#add-the-profile), give it one that has Homebrew's programs:
+
+  ```sh
+  wi env set --place macbook PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+  ```
+
+- Give the agent its login with a token, as [below](#give-the-agent-a-login). Claude Code keeps a login of its own in the keychain, which is locked for connections over SSH.
+- Keep the Mac awake: agents stop while it sleeps, and go on when it wakes. A MacBook sleeps when its lid closes. On power, `sudo pmset -c sleep 0` keeps it from sleeping by itself.
+- macOS keeps programs run over SSH out of Documents, Desktop and Downloads. Wi's directory, `~/.wi-slots`, is not in them; if you set `root`, keep it so.
 
 ## Add the profile
 
@@ -68,6 +82,15 @@ Claude Code needs no first run on the machine. When an agent starts, Wi marks it
 ```sh
 wi new --place build-box --title 'Speed up the build' --start --prompt 'Find what is slow.'
 ```
+
+## What stopping ends
+
+Stopping or releasing a checkout ends the processes started in it, those left in the background too. A process can still get away:
+
+- on Linux, one that dropped its environment (`env -i`, or a service that starts with a clean one), since Wi knows its processes by a variable;
+- on macOS, a program Apple ships, such as `sh` or `sleep`, that outlived what started it, left its process group and works outside of the checkout. macOS does not tell the environment of these.
+
+Neither happens in ordinary work. After an agent that starts services, look with `ps` as Wi's account.
 
 ## What it costs
 

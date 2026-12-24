@@ -92,8 +92,11 @@ func DockerCommand(ctx context.Context, args ...string) *exec.Cmd { return docke
 // Machine is a machine reached over SSH through a bridge.
 type Machine struct {
 	*Bridge
-	// Container is its Docker container.
+	// Container is its Docker container; empty for this Mac.
 	Container string
+	// User and Home are its user and that user's home; OS and Arch its
+	// platform, with Go's names.
+	User, Home, OS, Arch string
 	// IdentityFile and KnownHosts are the client's key and the file that
 	// pins the machine's host key.
 	IdentityFile, KnownHosts string
@@ -154,12 +157,16 @@ exec '%s' "$@"
 	return cli
 }
 
-// Start runs a machine for the test, and removes it when the test ends.
+// Start runs a machine for the test, and removes it when the test ends: a
+// container, or this Mac when MacName was asked for.
 func Start(t testing.TB) *Machine {
 	t.Helper()
+	if Live(MacName) {
+		return startMac(t)
+	}
 	image := Image(t, "ssh")
 	dir := t.TempDir()
-	m := &Machine{Container: ContainerPrefix + strings.ToLower(rand.Text()[:10]), IdentityFile: filepath.Join(dir, "id"), KnownHosts: filepath.Join(dir, "known_hosts")}
+	m := &Machine{Container: ContainerPrefix + strings.ToLower(rand.Text()[:10]), User: "box", Home: "/home/box", OS: "linux", Arch: Arch(t), IdentityFile: filepath.Join(dir, "id"), KnownHosts: filepath.Join(dir, "known_hosts")}
 	command(t, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "wi-sshtest", "-f", m.IdentityFile)
 	key, err := os.ReadFile(m.IdentityFile + ".pub")
 	if err != nil {
@@ -172,24 +179,34 @@ func Start(t testing.TB) *Machine {
 	})
 	command(t, "docker", "run", "--detach", "--init=false", "--name", m.Container, "--label", "wi.sshtest=1", "--env", "AUTHORIZED_KEY="+strings.TrimSpace(string(key)), "--publish", "127.0.0.1::22", image)
 	address, _, _ := strings.Cut(command(t, "docker", "port", m.Container, "22/tcp"), "\n")
-	if err := waitForServer(m.Container, address); err != nil {
+	if err := waitForServer(address, func() []byte {
+		out, _ := docker(context.Background(), "logs", m.Container).CombinedOutput()
+		return out
+	}); err != nil {
 		t.Fatal(err)
 	}
-	hostKey := strings.Fields(command(t, "docker", "exec", m.Container, "cat", "/etc/ssh/ssh_host_ed25519_key.pub"))
+	m.serve(t, address, command(t, "docker", "exec", m.Container, "cat", "/etc/ssh/ssh_host_ed25519_key.pub"))
+	return m
+}
+
+// serve puts the bridge before the machine's server and pins its host key.
+func (m *Machine) serve(t testing.TB, address, hostKey string) {
+	t.Helper()
+	var err error
 	if m.Bridge, err = NewBridge(address); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Bridge.Close)
-	if err := os.WriteFile(m.KnownHosts, []byte(fmt.Sprintf("[127.0.0.1]:%d %s %s\n", m.Port(), hostKey[0], hostKey[1])), 0o600); err != nil {
+	key := strings.Fields(hostKey)
+	if err := os.WriteFile(m.KnownHosts, []byte(fmt.Sprintf("[127.0.0.1]:%d %s %s\n", m.Port(), key[0], key[1])), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return m
 }
 
 // Config is the ssh driver's settings for the machine. The user's OpenSSH
 // configuration plays no part.
 func (m *Machine) Config() map[string]any {
-	return map[string]any{"host": "127.0.0.1", "port": m.Port(), "user": "box", "identity_file": m.IdentityFile, "known_hosts": m.KnownHosts, "ssh_config": "/dev/null"}
+	return map[string]any{"host": "127.0.0.1", "port": m.Port(), "user": m.User, "identity_file": m.IdentityFile, "known_hosts": m.KnownHosts, "ssh_config": "/dev/null"}
 }
 
 // JSON is Config encoded.
@@ -198,20 +215,13 @@ func (m *Machine) JSON() json.RawMessage {
 	return data
 }
 
-// Arch is the machine's architecture, with Go's name; its system is linux.
+// Arch is the architecture of Docker's containers, with Go's name.
 func Arch(t testing.TB) string {
 	t.Helper()
 	return command(t, "docker", "version", "--format", "{{.Server.Arch}}")
 }
 
-// Run runs a shell script on the machine as its user, without SSH, and
-// returns what it printed.
-func (m *Machine) Run(t testing.TB, script string) string {
-	t.Helper()
-	return command(t, "docker", "exec", "--user", "box", "--env", "HOME=/home/box", m.Container, "/bin/sh", "-c", script)
-}
-
-func waitForServer(container, address string) error {
+func waitForServer(address string, log func() []byte) error {
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		if conn, err := net.DialTimeout("tcp", address, time.Second); err == nil {
 			_ = conn.SetDeadline(time.Now().Add(time.Second))
@@ -223,8 +233,7 @@ func waitForServer(container, address string) error {
 			}
 		}
 		if time.Now().After(deadline) {
-			out, _ := docker(context.Background(), "logs", container).CombinedOutput()
-			return fmt.Errorf("sshd does not answer on %s: %s", address, out)
+			return fmt.Errorf("sshd does not answer on %s: %s", address, log())
 		}
 	}
 }

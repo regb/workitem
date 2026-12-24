@@ -80,7 +80,10 @@ func (r Remote) Up(ctx context.Context, image string) error {
 		return err
 	}
 	address, _, _ = strings.Cut(address, "\n")
-	if err := waitForServer(remoteContainer, address); err != nil {
+	if err := waitForServer(address, func() []byte {
+		out, _ := docker(ctx, "logs", remoteContainer).CombinedOutput()
+		return out
+	}); err != nil {
 		return err
 	}
 	hostKey, err := output(docker(ctx, "exec", remoteContainer, "cat", "/etc/ssh/ssh_host_ed25519_key.pub"))

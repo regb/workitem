@@ -29,13 +29,14 @@ type remoteFixture struct {
 func newRemoteFixture(t *testing.T, profile ...string) *remoteFixture {
 	t.Helper()
 	machine := sshtest.Start(t)
+	apitest.BuildFor(t, machine.OS, machine.Arch)
 	f := newPlacedFixture(t, "ssh", machine.Config(), profile...)
 	f.machine = machine
 	return f
 }
 
 // newPlacedFixture is a daemon whose placement profile "remote" places items
-// with a driver of Linux slots.
+// with driver.
 func newPlacedFixture(t *testing.T, driver string, config map[string]any, profile ...string) *remoteFixture {
 	t.Helper()
 	f := &remoteFixture{binaryFixture: newBinaryFixture(t)}
@@ -57,7 +58,9 @@ func newPlacedFixture(t *testing.T, driver string, config map[string]any, profil
 	if err := os.WriteFile(filepath.Join(f.root, "home", ".gitconfig"), []byte("[user]\n\tname = Remote Test\n\temail = remote@example.invalid\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	apitest.BuildFor(t, "linux", sshtest.Arch(t))
+	if driver != "ssh" {
+		apitest.BuildFor(t, "linux", sshtest.Arch(t))
+	}
 	var added v1.AddRepositoryResponse
 	f.json(&added, "repo", "add", "remote", "--from", f.source, "--local")
 	f.repo = added.Repository.Id
@@ -115,6 +118,10 @@ func (f *remoteFixture) storeFile(branch, name string) (string, error) {
 // TestCLISSHEndToEnd runs an agent on a machine reached over SSH: it runs a
 // turn and edits its clone there, and its work comes back to the store.
 func TestCLISSHEndToEnd(t *testing.T) {
+	system := "Linux"
+	if sshtest.Live(sshtest.MacName) {
+		system = "Darwin"
+	}
 	for _, mode := range []string{"headless", "tui"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
@@ -122,7 +129,7 @@ func TestCLISSHEndToEnd(t *testing.T) {
 			item := f.start("Remote work", mode, "write file from-agent.txt")
 			f.historyReady(item.Id, 2)
 			f.idle(item.Id)
-			if out := string(f.run("send", item.Id, "--wait", "run command uname -s")); !strings.Contains(out, "output: Linux") {
+			if out := string(f.run("send", item.Id, "--wait", "run command uname -s")); !strings.Contains(out, "output: "+system) {
 				t.Fatalf("the agent does not run on the machine: %s", out)
 			}
 			if out := string(f.run("send", item.Id, "--wait", "run command wi show --json")); !strings.Contains(out, item.Id) || !strings.Contains(out, "status: 0") {
@@ -303,6 +310,16 @@ func TestCLISSHOutage(t *testing.T) {
 // agentProcesses are the agent drivers running on the machine.
 func (f *remoteFixture) agentProcesses() string {
 	f.t.Helper()
+	if f.machine.OS == "darwin" {
+		// This Mac runs the host's side too: only the slots' are in its home.
+		var found []string
+		for _, line := range strings.Split(f.machine.Processes(f.t, f.machine.Home+"/"), "\n") {
+			if strings.Contains(line+" ", "/driver ") {
+				found = append(found, line)
+			}
+		}
+		return strings.Join(found, "\n")
+	}
 	return strings.TrimSpace(f.machine.Run(f.t, `for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2>/dev/null; echo; done | grep "[/]driver " || true`))
 }
 

@@ -17,6 +17,8 @@ import (
 //
 //	SLOTDRIVER_LIVE=ssh SLOTDRIVER_LIVE_SSH_IMAGE=wi-sshtest-agents \
 //	go test ./cmd/wi -run TestCLISSHClaudeStarts -v
+//
+// or, with SLOTDRIVER_LIVE=ssh-mac and any image, claude on this Mac.
 func TestCLISSHClaudeStarts(t *testing.T) {
 	if os.Getenv(sshtest.ImageVariable) == "" {
 		t.Skipf("set %s to an image with claude in it", sshtest.ImageVariable)
@@ -25,6 +27,10 @@ func TestCLISSHClaudeStarts(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f := newRemoteFixture(t)
 			f.run("env", "set", "--place", "remote", "ANTHROPIC_BASE_URL=http://127.0.0.1:9", "ANTHROPIC_AUTH_TOKEN=none", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
+			if f.machine.OS == "darwin" {
+				// A Mac's login shell sets its own PATH.
+				f.run("env", "set", "--place", "remote", "PATH="+os.Getenv("PATH"))
+			}
 			var started v1.CreateAndStartItemResponse
 			f.json(&started, "new", "--repo", f.repo, "--title", "Claude starts", "--agent", "claude", "--place", "remote", "--start", "--agent-mode", mode, "--prompt", "Say hello.")
 			f.until("the prompt in Claude's conversation", func() bool {

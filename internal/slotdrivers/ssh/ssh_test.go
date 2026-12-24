@@ -125,7 +125,7 @@ func TestConformance(t *testing.T) {
 		t.Fatal(err)
 	}
 	slotdrivertest.Run(t, slotdrivertest.Suite{Command: []string{executable}, Config: m.JSON(), Env: append(os.Environ(), serveVariable+"=1")})
-	if left := m.Run(t, "ls -A /home/box/.wi-slots"); left != "" {
+	if left := m.Run(t, "ls -A ~/.wi-slots"); left != "" {
 		t.Fatalf("the destroyed slot left %q", left)
 	}
 }
@@ -167,12 +167,13 @@ func TestSlots(t *testing.T) {
 	}
 
 	// Stopping a slot ends what it left running, and nothing of the others.
-	run(t, d, config, slot, `trap '' TERM; (trap '' TERM; exec setsid sleep 611) >/dev/null 2>&1 </dev/null &`)
-	run(t, d, config, other, `setsid sleep 612 >/dev/null 2>&1 </dev/null &`)
+	run(t, d, config, slot, `trap '' TERM; (trap '' TERM; exec `+m.Setsid()+`sleep 611) >/dev/null 2>&1 </dev/null &`)
+	run(t, d, config, other, m.Setsid()+`sleep 612 >/dev/null 2>&1 </dev/null &`)
+	awaitProcesses(t, m, "sleep 61", 2)
 	if err := d.Stop(ctx, config, slot.Handle); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.Run(t, "ps -o args | grep '[s]leep 61'"); got != "sleep 612" {
+	if got := m.Processes(t, "sleep 61"); got != "sleep 612" {
 		t.Errorf("after the stop: %q", got)
 	}
 	if status, err := d.Status(ctx, config, slot.Handle); err != nil || status.State != slotprotocol.StateStopped {
@@ -211,9 +212,65 @@ func TestSlots(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	if got := m.Run(t, "ls -A /home/box/.wi-slots; ps -o args | grep '[s]leep 61' || true"); got != "" {
+	if got := m.Run(t, "ls -A ~/.wi-slots") + m.Processes(t, "sleep 61"); got != "" {
 		t.Errorf("left after destroying: %q", got)
 	}
+}
+
+// awaitProcesses waits until count processes of the machine hold text.
+func awaitProcesses(t *testing.T, m *sshtest.Machine, text string, count int) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		got := m.Processes(t, text)
+		if got != "" && strings.Count(got, "\n")+1 == count {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("processes with %q: %q, want %d", text, got, count)
+		}
+	}
+}
+
+// What a stop has to end in spite of what the process did to get away: its
+// parents ended, or it left their directory, session or group. On a Mac the
+// programs Apple ships tell nothing of their environment.
+func TestStopFindsProcesses(t *testing.T) {
+	t.Parallel()
+	m := sshtest.Start(t)
+	d := Driver{}
+	slot := newSlot(t, d, m.JSON(), "stop")
+	quiet := " >/dev/null 2>&1 </dev/null"
+	// An orphan of an exec's group that left the directory, once other
+	// execs dropped the records of those that ended.
+	run(t, d, m.JSON(), slot, "cd /; sleep 621"+quiet+" &")
+	run(t, d, m.JSON(), slot, "true")
+	// An orphan of a session of its own.
+	run(t, d, m.JSON(), slot, m.Setsid()+"sleep 622"+quiet+" &")
+	// Descendants away from the directory, each of a session of its own,
+	// whose parent ends first.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = d.Exec(ctx, m.JSON(), slot.Handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", "cd /; sh -c 'trap \"\" TERM; sleep 623; :'"}}, slotprotocol.Stdio{Stdout: io.Discard, Stderr: io.Discard})
+	}()
+	awaitProcesses(t, m, "sleep 623", 2)
+	// Somebody else's, in a directory whose name starts like the slot's.
+	var h handle
+	if err := json.Unmarshal(slot.Handle, &h); err != nil {
+		t.Fatal(err)
+	}
+	m.Run(t, "mkdir "+h.Dir+"-other && cd "+h.Dir+"-other && { "+m.Setsid()+"sleep 624"+quiet+" & }")
+	awaitProcesses(t, m, "sleep 624", 1)
+	if err := d.Stop(context.Background(), m.JSON(), slot.Handle); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Processes(t, "sleep 62"); got != "sleep 624" {
+		t.Errorf("after the stop: %q", got)
+	}
+	<-done
+	m.Run(t, "pkill -f 'sleep 62[4]'")
 }
 
 // Nothing of a process's environment appears on a command line of the
@@ -247,17 +304,13 @@ func TestEnvironmentIsPrivate(t *testing.T) {
 		}
 		wg.Wait()
 	}()
-	for deadline := time.Now().Add(10 * time.Second); m.Run(t, "ps -o args | grep -c '[s]leep 613' || true") != "2"; time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the processes did not start")
-		}
-	}
-	if got := m.Run(t, "ps -o args | grep '[h]ush-hush' | grep -v ' ps -o args '; grep -r hush-hush /home/box/.wi-slots; true"); got != "" {
+	awaitProcesses(t, m, "sleep 613", 2)
+	if got := m.Processes(t, "hush-hush") + m.Run(t, "grep -r hush-hush ~/.wi-slots; true"); got != "" {
 		t.Errorf("the environment is visible: %q", got)
 	}
 	cancel()
 	<-done
-	if got := m.Run(t, "ps -o args | grep '[s]leep 613' || true"); got != "" {
+	if got := m.Processes(t, "sleep 613"); got != "" {
 		t.Errorf("cancelled processes still run: %q", got)
 	}
 }
@@ -341,7 +394,7 @@ func TestRefusals(t *testing.T) {
 	}
 	// A root too long for sockets.
 	settings = m.Config()
-	settings["root"] = "/home/box/" + strings.Repeat("long", 20)
+	settings["root"] = m.Home + "/" + strings.Repeat("long", 20)
 	long, _ := json.Marshal(settings)
 	if err := create(long); err == nil || !strings.Contains(err.Error(), "too long") {
 		t.Errorf("a long root: %v", err)

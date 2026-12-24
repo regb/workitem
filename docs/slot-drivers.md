@@ -644,8 +644,8 @@ rotations from two docker containers, two Apple VMs and the host lost no update 
 A container shares no sockets or files with the host, so its claims are
 relayed (`transport` on the claim's placement; drivers without the `sockets`
 capability, which requires checkout mode `clone`). wi uploads its own Linux
-build into the slot (`/wi/bin/DIGEST/wi`, the `wi-linux-ARCH` built next to
-the daemon by `scripts/install-local`), once per content and claim, and runs
+build into the slot (`/wi/bin/DIGEST/wi`, the `wi-OS-ARCH` installed next to
+the daemon's executable), once per content and claim, and runs
 `wi internal-slot-agent` there. The slot agent carries a
 multiplexed channel (`internal/slotchannel`): processes, writes into the
 slot, connections to sockets in the slot, and connections from the slot to
@@ -790,15 +790,19 @@ wi placement doctor build-box
 | `ssh` | The OpenSSH client, on the daemon's PATH unless set. |
 
 The client never prompts: the key must need no passphrase or be in the
-daemon's agent, and the host key must be known. The machine needs a POSIX
-shell, Git, `/proc` (Linux; tested against Alpine and Debian), tmux for TUI
-agents, and the agents themselves. It needs no wi: wi uploads its own build
-for the machine's platform. A login shell that prints something for
+daemon's agent, and the host key must be known. The machine needs Linux with
+`/proc` (tested against Alpine and Debian) or macOS on Apple silicon, a POSIX
+shell, Git, tmux for TUI agents, and the agents themselves. It needs no wi:
+wi uploads its own build for the machine's platform. A login shell that prints something for
 non-interactive sessions is refused with what it printed.
 
 A slot is a directory `ROOT/SLOT` holding what the driver records and `w/`,
 the slot's root. Stopping a slot stops every process that carries its
-marker in the environment; destroying it removes the directory. Slots are
+marker in the environment; destroying it removes the directory. macOS hides
+the environment of the programs Apple ships, `sh` among them. There a stop
+also takes the descendants of the processes it knows, the process groups of
+the slot's execs, and orphans that hide their environment and work in the
+slot's directory. Slots are
 reused by the rules of [Slot reuse](#slot-reuse). Commands and their
 environment cross on the client's standard input, never on a command line,
 where other users of the machine would see them. Execs share master
@@ -808,7 +812,13 @@ connections, eight sessions each, so that a server's `MaxSessions` and
 Limits:
 
 - There is no isolation: an agent can read what its account on the machine
-  can, other slots included. Use an account for wi alone.
+  can: every slot of the account, whichever placement profile made it, with
+  the logins and secrets in them. Two profiles for one account are one trust
+  level. Use an account for wi alone, and one for each trust level.
+- A process that dropped its environment (`env -i`) outlives a stop on Linux.
+  On macOS, so does a program of Apple's that is an orphan, left its process
+  group and works outside of the slot.
+- Macs with an Intel processor are not supported: no build is made for them.
 - Where systemd-logind has `KillUserProcesses=yes`, it kills the slot agent
   when the last connection closes: `loginctl enable-linger USER`.
 - wi sets the slot's Git identity to the daemon user's only when the

@@ -242,7 +242,7 @@ func (x Exec) guard(refuse string) string {
 
 // script records the process ID in record.pid, so that the exec can be
 // stopped, and becomes the requested process. It first drops the records of
-// processes that have exited. The record is made before the guard and the
+// processes that have exited and left nothing in their group. The record is made before the guard and the
 // cancel mark are looked at, and a stop or a cancel marks before it reads
 // the record: an exec racing one is refused or stopped.
 //
@@ -259,7 +259,7 @@ func (x Exec) script(record, report string) string {
 for wi_p in "$wi_d"/*.pid; do
   [ -f "$wi_p" ] || continue
   wi_n=; { read -r wi_n < "$wi_p"; } 2>/dev/null
-  [ -n "$wi_n" ] && ! kill -0 "$wi_n" 2>/dev/null && rm -f "$wi_p"
+  [ -n "$wi_n" ] && ! kill -0 "$wi_n" 2>/dev/null && ! kill -0 "-$wi_n" 2>/dev/null && rm -f "$wi_p"
 done
 echo $$ > "$wi_f"
 `)

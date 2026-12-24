@@ -39,7 +39,8 @@ const Name = "ssh"
 const Version = "1"
 
 // DirVariable is set in every process of a slot to the slot's directory: it
-// is how the slot's processes are found again when it is stopped.
+// is how the slot's processes are found again when it is stopped (see
+// slotProcesses).
 const DirVariable = "WI_SLOT_DIR"
 
 const (
@@ -418,30 +419,6 @@ func (d Driver) Start(ctx context.Context, raw, rawHandle json.RawMessage) error
 rm -f "$1/stopped"`, h.Dir)
 	return err
 }
-
-// stopSlotScript marks the slot $1 stopped, so that no exec starts in it,
-// and ends every process of it: those carrying its directory in DirVariable.
-const stopSlotScript = `[ -d "$1" ] || exit 0
-: > "$1/stopped" || exit 1
-processes() {
-  if [ -d /proc/self ]; then
-    for e in /proc/[0-9]*/environ; do
-      [ -r "$e" ] && { tr '\0' '\n' < "$e"; } 2>/dev/null | grep -qxF "` + DirVariable + `=$1" && { e=${e#/proc/}; echo "${e%/environ}"; }
-    done
-  else
-    ps -axEww -o pid=,command= 2>/dev/null | grep -F " ` + DirVariable + `=$1 " | grep -v grep | awk '{print $1}'
-  fi
-  return 0
-}
-i=0
-while p=$(processes "$1") && [ -n "$p" ]; do
-  if [ $i -eq 0 ]; then kill -TERM $p 2>/dev/null; fi
-  if [ $i -ge 30 ]; then kill -KILL $p 2>/dev/null; fi
-  if [ $i -ge 60 ]; then echo "processes of the slot do not end:" $p >&2; exit 1; fi
-  i=$((i+1)); sleep 0.1
-done
-rm -rf "$1/exec"
-`
 
 func (d Driver) Stop(ctx context.Context, raw, rawHandle json.RawMessage) error {
 	config, h, err := parse(raw, rawHandle)

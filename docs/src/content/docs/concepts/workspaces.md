@@ -117,13 +117,15 @@ Slots of the other drivers stay when their machine is away, and Wi waits for the
 
 ### A placement profile is a trust level
 
-Wi isolates placement profiles from each other and from your machine. It does not isolate the items placed with the same profile from one another. Items that share a profile:
+Placement profiles whose slots are sandboxes, containers or VMs are isolated from each other and from your machine. Profiles without isolation are not: `local` works as you, and `ssh` as its account on the remote machine, so two `ssh` profiles for the same account can read each other's checkouts, logins and secrets. Give each trust level an account of its own there.
+
+Wi does not isolate the items placed with the same profile from one another. Items that share a profile:
 
 - **may use the same slot, one after another.** When an item takes a slot another one released, Wi resets and cleans the checkout and removes the previous item's conversation and processes. Everything else stays: the home directory, caches, tool configuration. What one item left there, the next one uses.
 - **use the same agent login**, which the profile's slots share.
 - **get the same profile variables and secrets.**
 
-So place work with the same profile only when you would trust each item with what the others leave behind and with the profile's credentials. Work of another trust level, such as reviewing changes from outside contributors, belongs in a profile of its own.
+So place work with the same profile only when you would trust each item with what the others leave behind and with the profile's credentials. Work of another trust level, such as reviewing changes from outside contributors, belongs in a profile of its own, with isolation or with an account of its own.
 
 Within a profile Wi still keeps each item's identity apart: an item's agent acts through the API only as that item, with that item's access. In an isolated placement (a sandbox, a container, a VM) a slot also holds only its own item's branches and conversation. In `local`, which has no isolation, it does not: a worktree shares the repository's store, so every branch is visible, and an agent can read other conversations on disk.
 
