@@ -30,13 +30,14 @@ type network struct {
 	relays map[*exec.Cmd]bool
 }
 
-func (n *network) exec(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+func (n *network) exec(ctx context.Context, args, env []string, stdin io.Reader, stdout io.Writer) error {
 	n.mu.Lock()
 	if n.down {
 		n.mu.Unlock()
 		return errors.New("no route to the slot")
 	}
 	cmd := exec.CommandContext(ctx, os.Args[0], append([]string{Command}, args...)...)
+	cmd.Env = append(os.Environ(), env...)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		n.mu.Unlock()

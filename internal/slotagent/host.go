@@ -39,9 +39,10 @@ const (
 
 // StartOptions say how the host reaches a slot agent, and which.
 type StartOptions struct {
-	// Exec runs the slot agent's command with args in the slot, over the
-	// slot's driver, until it exits. Ending ctx stops it.
-	Exec func(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error
+	// Exec runs the slot agent's command with args in the slot, with env
+	// added to its environment, over the slot's driver, until it exits.
+	// Ending ctx stops it.
+	Exec func(ctx context.Context, args, env []string, stdin io.Reader, stdout io.Writer) error
 	// Dir is the slot agent's own directory in the slot.
 	Dir string
 	// OrphanTimeout is how long it works on without the host.
@@ -162,12 +163,12 @@ func (h *hostLink) tell(state string, why error) {
 func (h *hostLink) keep(ctx context.Context, failed chan<- error) {
 	defer close(h.stopped)
 	defer h.set(ConnectionUp, nil)
-	attach := []string{"attach", "--dir", h.options.Dir, "--session", h.session}
+	attach := []string{"attach", "--dir", h.options.Dir}
 	start := append(attach[:len(attach):len(attach)], "--start", "--orphan-timeout", h.options.OrphanTimeout.String())
 	if h.options.Replace {
 		start = append(start, "--replace")
 	}
-	if carried, err := h.connect(ctx, start); !carried {
+	if carried, err := h.connect(ctx, start, SessionVariable+"="+h.session); !carried {
 		if err == nil {
 			err = h.link.Err()
 		}
@@ -203,13 +204,13 @@ func (h *hostLink) keep(ctx context.Context, failed chan<- error) {
 
 // connect carries the link over one exec until it breaks, or the link ends.
 // It reports whether the exec carried it, and why it stopped.
-func (h *hostLink) connect(ctx context.Context, args []string) (bool, error) {
+func (h *hostLink) connect(ctx context.Context, args []string, env ...string) (bool, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	toAgent, stdin := io.Pipe()
 	stdout, fromAgent := io.Pipe()
 	exited := make(chan error, 1)
 	go func() {
-		err := h.options.Exec(ctx, args, toAgent, fromAgent)
+		err := h.options.Exec(ctx, args, env, toAgent, fromAgent)
 		if err == nil {
 			err = io.EOF
 		}

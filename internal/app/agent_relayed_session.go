@@ -44,12 +44,12 @@ const (
 func slotAgentOptions(slot slotExec, binary, dir string) slotagent.StartOptions {
 	return slotagent.StartOptions{
 		Dir: dir,
-		Exec: func(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+		Exec: func(ctx context.Context, args, env []string, stdin io.Reader, stdout io.Writer) error {
 			stderr := &lockedTail{limit: 4096}
 			// Coming back to a slot agent, which knows its session, is no new
 			// use of the slot.
 			joins := !slices.Contains(args, "--start")
-			code, err := slot.Exec(ctx, workspacecore.ExecRequest{Joins: joins, Argv: append([]string{binary, slotagent.Command}, args...), Stdin: stdin, Stdout: stdout, Stderr: stderr})
+			code, err := slot.Exec(ctx, workspacecore.ExecRequest{Joins: joins, Argv: append([]string{binary, slotagent.Command}, args...), Environment: env, Stdin: stdin, Stdout: stdout, Stderr: stderr})
 			if err == nil && code != 0 {
 				err = fmt.Errorf("slot agent exited with code %d: %s", code, stderr)
 			}

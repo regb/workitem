@@ -1,12 +1,14 @@
 package claude
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // SlotIsolationVariable tells a driver the isolation of the slot it runs
@@ -157,10 +159,45 @@ func worktreeCommonDir(dir string) string {
 	return filepath.Clean(common)
 }
 
+const (
+	// staleLock is the age from which Claude takes a lock for one left by a
+	// process that died: it renews its own meanwhile.
+	staleLock = 10 * time.Second
+	// lockWait bounds waiting for a lock.
+	lockWait = 15 * time.Second
+)
+
+// lockJSON takes the lock Claude itself takes to change path, the directory
+// path.lock: agents that share an account's configuration change it at the
+// same time. A lock that does not come free in time is not waited for: the
+// agent has to start, and the file is replaced whole all the same.
+func lockJSON(path string) (unlock func()) {
+	lock := path + ".lock"
+	for deadline := time.Now().Add(lockWait); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		err := os.Mkdir(lock, 0o700)
+		if err == nil {
+			return func() { _ = os.Remove(lock) }
+		}
+		if !os.IsExist(err) {
+			break
+		}
+		if info, err := os.Stat(lock); err == nil && time.Since(info.ModTime()) > staleLock {
+			_ = os.Remove(lock)
+		}
+	}
+	return func() {}
+}
+
 // updateJSON changes a JSON object file in place, creating it when missing
-// and keeping what it does not change. The file is replaced atomically.
+// and keeping what it does not change. The file is replaced atomically, and
+// left alone when it holds the change already.
 func updateJSON(path string, change func(map[string]any)) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	defer lockJSON(path)()
 	config := map[string]any{}
+	var before []byte
 	file, err := os.Open(path)
 	if err == nil {
 		data, readErr := io.ReadAll(io.LimitReader(file, 64<<20))
@@ -172,6 +209,9 @@ func updateJSON(path string, change func(map[string]any)) error {
 			if err := json.Unmarshal(data, &config); err != nil {
 				return err
 			}
+			if before, err = json.MarshalIndent(config, "", "  "); err != nil {
+				return err
+			}
 		}
 	} else if !os.IsNotExist(err) {
 		return err
@@ -181,8 +221,8 @@ func updateJSON(path string, change func(map[string]any)) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+	if before != nil && bytes.Equal(before, data) {
+		return nil
 	}
 	temporary, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".wi-")
 	if err != nil {

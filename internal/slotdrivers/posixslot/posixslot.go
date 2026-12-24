@@ -42,10 +42,20 @@ func ParsePlatform(out string) (slotprotocol.Platform, error) {
 }
 
 // GitIdentityScript sets the Git identity $1 (name) and $2 (email) for the
-// slot's user where it has none. A slot without Git is left alone.
+// slot's user where it has none. A slot without Git is left alone. Slots made
+// at the same time may share the user, and Git fails to change a file that
+// another Git is changing: it is tried again for a while.
 const GitIdentityScript = `command -v git >/dev/null 2>&1 || exit 0
-if [ -n "$1" ] && ! git config --global --get user.name >/dev/null; then git config --global user.name "$1" || exit 1; fi
-if [ -n "$2" ] && ! git config --global --get user.email >/dev/null; then git config --global user.email "$2" || exit 1; fi`
+identity() {
+  [ -n "$2" ] || return 0
+  tries=0
+  until git config --global --get "$1" >/dev/null || said=$(git config --global "$1" "$2" 2>&1); do
+    tries=$((tries+1))
+    if [ $tries -ge 50 ]; then echo "$said" >&2; return 1; fi
+    sleep 0.1
+  done
+}
+identity user.name "$1" && identity user.email "$2" || exit 1`
 
 // HostGitIdentity is the daemon's user's Git identity: user.name and
 // user.email of the host's global configuration, each "" when unset.

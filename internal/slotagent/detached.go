@@ -218,7 +218,8 @@ func startDetached(dir, session string, orphanTimeout time.Duration) error {
 		return err
 	}
 	defer log.Close()
-	cmd := exec.Command(self, Command, "serve", "--dir", dir, "--session", session, "--orphan-timeout", orphanTimeout.String())
+	cmd := exec.Command(self, Command, "serve", "--dir", dir, "--orphan-timeout", orphanTimeout.String())
+	cmd.Env = append(os.Environ(), SessionVariable+"="+session)
 	cmd.Stdout, cmd.Stderr = log, log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
