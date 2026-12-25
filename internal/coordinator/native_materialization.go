@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/regb/workitem/internal/model"
 	"github.com/regb/workitem/internal/store"
@@ -21,6 +22,7 @@ func MaterializeNativeWrites(ctx context.Context, database *Database, native *st
 		return err
 	}
 	for _, write := range pending {
+		started := time.Now()
 		switch write.Operation {
 		case "create":
 			if err := materializeCreate(database, native, write); err != nil {
@@ -46,6 +48,13 @@ func MaterializeNativeWrites(ctx context.Context, database *Database, native *st
 		}
 		if err := database.ClearPendingNativeWrite(write.CommandID); err != nil {
 			return err
+		}
+		if took := time.Since(started); database.slow.slow(took) {
+			operation := write.Operation
+			if operation == "" {
+				operation = "store"
+			}
+			database.slow.note(took, "writing the files of a %s for %s took %s", operation, write.Manifest.ID, shownDuration(took))
 		}
 	}
 	return nil

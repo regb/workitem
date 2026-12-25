@@ -655,7 +655,7 @@ func (s *Server) RecordModelUsage(itemID, harness, provider string, records []dr
 		record.Kind, record.Key = driverprotocol.UsageInvocation, ""
 		batch.Entries = append(batch.Entries, usageEntry{UsageRecord: record, End: math.MaxInt64})
 	}
-	s.domainMu.Lock()
+	s.domainMu.LockFor("token usage")
 	defer s.domainMu.Unlock()
 	return s.database.db.Update(func(tx *bolt.Tx) error {
 		if itemID != "" {

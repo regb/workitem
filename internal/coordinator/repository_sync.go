@@ -110,7 +110,7 @@ func (s *Server) repositoryFact(repoID, eventType string, value any, updates ...
 		return err
 	}
 	now := time.Now().UTC()
-	s.domainMu.Lock()
+	s.domainMu.LockFor("repository sync")
 	defer s.domainMu.Unlock()
 	_, err = s.database.Commit(Command{ID: id, ProtocolVersion: ProtocolVersion, Type: eventType, Actor: model.OperatorUser, ReceivedAt: now, Payload: payload}, []PendingEvent{{ID: id + ":0", Type: eventType, Timestamp: now, Actor: model.OperatorUser, Payload: payload}}, updates)
 	return err

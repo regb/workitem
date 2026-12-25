@@ -44,7 +44,7 @@ type Server struct {
 	runtimeEventObserver       func(RuntimeSemanticEvent)
 	startedAt                  time.Time
 	buildIdentity              string
-	domainMu                   sync.Mutex
+	domainMu                   domainLock
 	notifyMu                   sync.Mutex
 	eventNotify                chan struct{}
 	importMu                   sync.RWMutex
@@ -146,7 +146,7 @@ func newServer(dataRoot, runtimeRoot, stateRoot, socketPath string, conversation
 		database.Close()
 		return nil, fmt.Errorf("listen on coordinator socket: %w", err)
 	}
-	server := &Server{dataRoot: dataRoot, socketPath: socketPath, database: database, observer: observer, native: nativeStore, listener: listener, startedAt: time.Now().UTC(), buildIdentity: version.BuildIdentity(), lastConversationImport: conversationReport, conversationDecoders: conversationDecoders, leases: newLeaseTable(), eventNotify: make(chan struct{}), closed: make(chan struct{}), closeDone: make(chan struct{})}
+	server := &Server{domainMu: domainLock{slow: database.slow}, dataRoot: dataRoot, socketPath: socketPath, database: database, observer: observer, native: nativeStore, listener: listener, startedAt: time.Now().UTC(), buildIdentity: version.BuildIdentity(), lastConversationImport: conversationReport, conversationDecoders: conversationDecoders, leases: newLeaseTable(), eventNotify: make(chan struct{}), closed: make(chan struct{}), closeDone: make(chan struct{})}
 	return server, nil
 }
 
@@ -302,7 +302,7 @@ func (s *Server) reconcilePi(ctx context.Context) {
 			if usageFiles {
 				lastUsageFiles = now
 			}
-			conversationReport, conversationErr := importConversations(ctx, s.database, s.dataRoot, importOptions{activeOnly: !full, usageFiles: usageFiles}, s.conversationDecoders, &s.domainMu)
+			conversationReport, conversationErr := importConversations(ctx, s.database, s.dataRoot, importOptions{activeOnly: !full, usageFiles: usageFiles}, s.conversationDecoders, s.domainMu.as("conversation import"))
 			if full && conversationErr == nil {
 				lastFull = now
 			}
@@ -331,7 +331,7 @@ func (s *Server) sweepBlockers(ctx context.Context) {
 		case <-s.closed:
 			return
 		case <-ticker.C:
-			s.domainMu.Lock()
+			s.domainMu.LockFor("blocker sweep")
 			if _, err := s.database.SweepBlockers(time.Now()); err != nil {
 				fmt.Fprintf(os.Stderr, "wi: blocker sweep: %v\n", err)
 			}
@@ -375,7 +375,7 @@ func (s *Server) reconcile(ctx context.Context, worktrees bool) {
 	if err != nil {
 		return
 	}
-	s.domainMu.Lock()
+	s.domainMu.LockFor("observation")
 	defer s.domainMu.Unlock()
 	_ = s.observer.ReconcileWith(ctx, inspection)
 }
@@ -385,7 +385,7 @@ func (s *Server) activityBarrier(ctx context.Context) (ActivityBarrierResult, er
 	if err != nil {
 		return ActivityBarrierResult{}, err
 	}
-	s.domainMu.Lock()
+	s.domainMu.LockFor("activity barrier")
 	defer s.domainMu.Unlock()
 	return s.refreshActionabilityLocked(ctx, inspection, report)
 }
@@ -400,7 +400,7 @@ func (s *Server) prepareBarrier(ctx context.Context) (*Inspection, ConversationI
 	imported := make(chan struct{})
 	go func() {
 		defer close(imported)
-		report, importErr = importConversations(ctx, s.database, s.dataRoot, importOptions{activeOnly: true}, s.conversationDecoders, &s.domainMu)
+		report, importErr = importConversations(ctx, s.database, s.dataRoot, importOptions{activeOnly: true}, s.conversationDecoders, s.domainMu.as("conversation import"))
 	}()
 	inspection, err := s.observer.Inspect(ctx, true)
 	<-imported
@@ -433,11 +433,11 @@ func (s *Server) refreshActionabilityLocked(ctx context.Context, inspection *Ins
 // background inspection (at most 2 s old for processes, 10 s for Git). It
 // imports new conversation records, so a reply just written counts.
 func (s *Server) actionabilitySnapshot(ctx context.Context, currentItemID string, options ActionabilityQueueOptions) (ActionabilitySnapshotResult, error) {
-	report, err := importConversations(ctx, s.database, s.dataRoot, importOptions{activeOnly: true}, s.conversationDecoders, &s.domainMu)
+	report, err := importConversations(ctx, s.database, s.dataRoot, importOptions{activeOnly: true}, s.conversationDecoders, s.domainMu.as("conversation import"))
 	if err != nil {
 		return ActionabilitySnapshotResult{}, err
 	}
-	s.domainMu.Lock()
+	s.domainMu.LockFor("actionability snapshot")
 	defer s.domainMu.Unlock()
 	if err := s.observer.ReconcileActionability(ctx); err != nil {
 		return ActionabilitySnapshotResult{}, err
@@ -511,6 +511,7 @@ func (s *Server) Close() error {
 			result = s.listener.Close()
 		}
 		s.wg.Wait()
+		s.database.slow.flush()
 		if err := s.database.Close(); result == nil {
 			result = err
 		}
@@ -806,7 +807,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, &ProtocolError{Code: "invalid_request", Message: "decode runtime event: " + err.Error()}
 
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		var previous model.AgentRuntime
 		if len(runtimeEvent.Settings) > 0 {
 			_, _ = s.database.ReadProjection(RuntimeOwnershipProjection, runtimeEvent.WorkItemID, &previous)
@@ -844,7 +845,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, &ProtocolError{Code: "invalid_request", Message: "decode store command: " + err.Error()}
 
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method + " " + compactIdentifier(storeRequest.Command.Operation, 64))
 		if access == AccessRuntimeHost {
 			if err := s.validateHostStoreMutation(storeRequest); err != nil {
 				s.domainMu.Unlock()
@@ -898,7 +899,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, protocolErr("invalid_request", err)
 
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		err := StageDescription(s.database, createRequest.Command.ID, createRequest.Description)
 		var createResult CreateItemResult
 		committed := false
@@ -928,7 +929,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, &ProtocolError{Code: "invalid_request", Message: "manifest queue command requires adding a blocker"}
 
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		queueResult, err := s.database.ExecuteManifestCommandWithQueue(queueRequest.Command, queueRequest.Queue)
 		if err == nil {
 			err = MaterializeNativeWrites(ctx, s.database, s.native)
@@ -974,7 +975,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 		if err := json.Unmarshal(request.Payload, &source); err != nil {
 			return nil, protocolErr("invalid_request", err)
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		err := s.database.RememberPlacementSource(source)
 		s.domainMu.Unlock()
 		if err != nil {
@@ -992,7 +993,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 		if err := json.Unmarshal(request.Payload, &command); err != nil {
 			return nil, protocolErr("invalid_request", err)
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		value, err := s.database.ChangePlacementProfile(command)
 		s.domainMu.Unlock()
 		if err != nil {
@@ -1010,7 +1011,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 		if err := json.Unmarshal(request.Payload, &command); err != nil {
 			return nil, protocolErr("invalid_request", err)
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		value, err := s.database.ChangeAccount(command)
 		s.domainMu.Unlock()
 		if err != nil {
@@ -1030,7 +1031,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, protocolErr("invalid_request", err)
 
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		value, err := s.database.ChangeAgentProfile(command)
 		s.domainMu.Unlock()
 		if err != nil {
@@ -1065,7 +1066,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 		if err := json.Unmarshal(request.Payload, &command); err != nil {
 			return nil, protocolErr("invalid_request", err)
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		value, err := s.database.PutEnvironmentSettings(command)
 		s.domainMu.Unlock()
 		if err != nil {
@@ -1077,7 +1078,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 		if err := json.Unmarshal(request.Payload, &command); err != nil {
 			return nil, protocolErr("invalid_request", err)
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		err := s.database.DeleteEnvironment(command)
 		s.domainMu.Unlock()
 		if err != nil {
@@ -1090,7 +1091,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, protocolErr("invalid_request", err)
 
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		value, err := s.database.SetRepositoryEnvironment(command)
 		s.domainMu.Unlock()
 		if err != nil {
@@ -1114,7 +1115,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 		if err := s.validateUpstreamEdit(ctx, editRequest.Command); err != nil {
 			return nil, protocolErr("invalid_request", err)
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		editResult, err := s.editItem(editRequest)
 		s.domainMu.Unlock()
 		if err != nil {
@@ -1135,7 +1136,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 		if err := s.validateUpstreamEdit(ctx, command); err != nil {
 			return nil, protocolErr("invalid_request", err)
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		commandResult, err := s.database.ExecuteManifestCommand(command)
 		if err == nil {
 			err = MaterializeNativeWrites(ctx, s.database, s.native)
@@ -1203,7 +1204,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, protocolErr("invalid_request", err)
 
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		value, err := s.database.SetRepositorySetting(command, s.repositorySettingsRegistry)
 		s.domainMu.Unlock()
 		if err != nil {
@@ -1217,7 +1218,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, protocolErr("invalid_request", err)
 
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		renamed, err := s.database.RenameRepository(command)
 		s.domainMu.Unlock()
 		if err != nil {
@@ -1231,7 +1232,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, protocolErr("invalid_request", err)
 
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		value, err := s.database.SetRepositoryArchived(command)
 		s.domainMu.Unlock()
 		if err != nil {
@@ -1295,7 +1296,7 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, protocolErr("repository_error", err)
 
 		}
-		s.domainMu.Lock()
+		s.domainMu.LockFor(request.Method)
 		registered, err := s.database.RegisterRepository(command)
 		s.domainMu.Unlock()
 		if err != nil {

@@ -77,7 +77,7 @@ func (s *Server) repositoryFile(method string, payload json.RawMessage) (any, er
 		}
 		return RepositoryFileContent{File: repofiles.File{Path: request.Path, Size: int64(len(content)), SHA256: repofiles.Digest(content)}, Content: content}, nil
 	}
-	s.domainMu.Lock()
+	s.domainMu.LockFor(method)
 	defer s.domainMu.Unlock()
 	if method == MethodRepositoryFilePut {
 		return repofiles.Put(dir, request.Path, request.Content)

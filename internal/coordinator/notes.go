@@ -86,7 +86,7 @@ func (s *Server) appendNote(ctx context.Context, itemID string, note itemnotes.N
 		return itemnotes.Note{}, err
 	}
 	note.Head = s.worktreeHead(ctx, item.Manifest)
-	s.domainMu.Lock()
+	s.domainMu.LockFor("note")
 	defer s.domainMu.Unlock()
 	// The item may have been deleted while its worktree was read.
 	if _, err := s.database.CanonicalManifest(itemID); err != nil {

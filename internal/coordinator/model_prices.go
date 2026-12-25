@@ -66,7 +66,7 @@ func (s *Server) SyncModelPrices(source string, catalog []model.ModelPrice, at t
 			return apperr.Invalidf("%s", err.Error())
 		}
 	}
-	s.domainMu.Lock()
+	s.domainMu.LockFor("model prices")
 	defer s.domainMu.Unlock()
 	var table *pricing.Table
 	if err := s.database.db.Update(func(tx *bolt.Tx) error {

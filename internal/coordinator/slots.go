@@ -53,7 +53,7 @@ func (s *Server) SetObservationSlots(ctx context.Context, resolve ObservationSlo
 	if err != nil {
 		return err
 	}
-	s.domainMu.Lock()
+	s.domainMu.LockFor("observation")
 	defer s.domainMu.Unlock()
 	return s.observer.ReconcileWith(ctx, inspection)
 }

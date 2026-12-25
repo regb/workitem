@@ -50,7 +50,9 @@ var (
 
 type Database struct {
 	path string
-	db   *bolt.DB
+	db   timedBolt
+	// slow logs the writes that took long.
+	slow *slowWrites
 	// changes wakes readers waiting for item changes (changes_wait).
 	changes *changeLog
 	// observations holds when reconciliation last confirmed each stored agent
@@ -158,7 +160,8 @@ func OpenDatabase(dataRoot string) (*Database, error) {
 		return nil, fmt.Errorf("open coordinator database: %w", err)
 	}
 	db.NoSync = os.Getenv(SyncVariable) == "off"
-	result := &Database{path: path, db: db, changes: newChangeLog()}
+	slow := newSlowWrites()
+	result := &Database{path: path, db: timedBolt{db, slow}, slow: slow, changes: newChangeLog()}
 	if err := result.backupBeforeUpgrade(); err != nil {
 		db.Close()
 		return nil, err
@@ -179,7 +182,7 @@ func OpenDatabase(dataRoot string) (*Database, error) {
 }
 
 func (d *Database) Close() error {
-	if d == nil || d.db == nil {
+	if d == nil || d.db.DB == nil {
 		return nil
 	}
 	return d.db.Close()

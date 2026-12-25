@@ -93,7 +93,7 @@ func (s *Server) setRepositoryUpstream(ctx context.Context, command SetRepositor
 			return SetRepositoryUpstreamResult{}, fmt.Errorf("Git configuration changed during upstream update; inspect it before retrying")
 		}
 	}
-	s.domainMu.Lock()
+	s.domainMu.LockFor("repository upstream")
 	defer s.domainMu.Unlock()
 	result, err := s.database.recordRepositoryUpstream(command, current)
 	if err != nil {

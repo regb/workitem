@@ -47,7 +47,7 @@ func (s *Server) StoreReview(ctx context.Context, next reviewcore.State, expecte
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	s.domainMu.Lock()
+	s.domainMu.LockFor("review")
 	defer s.domainMu.Unlock()
 	current, err := s.LoadReview(ctx, next.ItemID)
 	if err != nil {

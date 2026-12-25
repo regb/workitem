@@ -134,7 +134,7 @@ func importUsageFiles(ctx context.Context, database *Database, conversation impo
 func (s *Server) ForkTokenUsage(ctx context.Context, itemID, targetLocator string) error {
 	// What the old conversation holds and is not counted yet would be
 	// skipped in the copy.
-	if _, err := importConversations(ctx, s.database, s.dataRoot, importOptions{item: itemID, usageFiles: true}, s.conversationDecoders, &s.domainMu); err != nil {
+	if _, err := importConversations(ctx, s.database, s.dataRoot, importOptions{item: itemID, usageFiles: true}, s.conversationDecoders, s.domainMu.as("token usage")); err != nil {
 		return err
 	}
 	source := filepath.Join("items", itemID, filepath.Clean(targetLocator))
@@ -146,7 +146,7 @@ func (s *Server) ForkTokenUsage(ctx context.Context, itemID, targetLocator strin
 	if err != nil {
 		return err
 	}
-	s.domainMu.Lock()
+	s.domainMu.LockFor("token usage")
 	defer s.domainMu.Unlock()
 	return s.database.db.Update(func(tx *bolt.Tx) error {
 		return putProjectionValue(tx, UsageSourcesProjection, source, usageSource{ItemID: itemID, Start: info.Size(), Covered: info.Size()})
@@ -277,7 +277,7 @@ func (s *Server) rebuildFileUsage(ctx context.Context, from importedFile, driver
 			limit = checkpoint.Offset
 		case from.usageOnly:
 			// Importing it counts it, and lets the import go on from there.
-			if _, err := importConversationFile(ctx, s.database, from, driver, &s.domainMu); err != nil {
+			if _, err := importConversationFile(ctx, s.database, from, driver, s.domainMu.as("token usage")); err != nil {
 				return 0, err
 			}
 			return s.sourceRequests(from.source)
@@ -299,7 +299,7 @@ func (s *Server) rebuildFileUsage(ctx context.Context, from importedFile, driver
 		}
 		raced := false
 		err = func() error {
-			s.domainMu.Lock()
+			s.domainMu.LockFor("token usage")
 			defer s.domainMu.Unlock()
 			now, nowFound, err := s.database.SourceCheckpoint(from.source)
 			if err != nil {
@@ -407,7 +407,7 @@ func (s *Server) readUsage(ctx context.Context, from importedFile, decode Conver
 // Their records are gone, so a bucket is priced as a whole, by its average
 // request.
 func (s *Server) repriceInvocations(items []string) error {
-	s.domainMu.Lock()
+	s.domainMu.LockFor("token usage")
 	defer s.domainMu.Unlock()
 	return s.database.db.Update(func(tx *bolt.Tx) error {
 		sources := tx.Bucket(bucketProjections).Bucket([]byte(UsageSourcesProjection))
