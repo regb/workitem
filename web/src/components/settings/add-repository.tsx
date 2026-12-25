@@ -35,7 +35,7 @@ export function AddRepository() {
       // Adding imports the repository in a job; it is then found by name.
       const out = await repositories.addRepository({ name: shownName, source: source.trim(), branch: branch.trim() })
       await awaitJob(out.job)
-      const added = out.repository ?? (await repositories.listRepositories({})).repositories.find(repo => repo.name === shownName)
+      const added = out.repository ?? (await repositories.listRepositories({ omitUpstream: true })).repositories.find(repo => repo.name === shownName)
       void queryClient.invalidateQueries({ queryKey: keys.repositories })
       void queryClient.invalidateQueries({ queryKey: keys.projects })
       if (added) void navigate({ to: '/repositories/$repo/settings/$section', params: { repo: added.id, section: 'general' } })

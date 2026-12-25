@@ -108,6 +108,10 @@ message Repository {
 
 message ListRepositoriesRequest {
   bool include_archived = 1;
+  // omit_upstream leaves each repository's upstream unset. Reading them
+  // runs Git in every repository: a caller that only needs names or IDs,
+  // such as one resolving a selector, does without.
+  bool omit_upstream = 2;
 }
 
 message ListRepositoriesResponse {

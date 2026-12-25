@@ -40,8 +40,22 @@ func (s *Server) repo(ctx context.Context, repositoryID string) (*v1.Repository,
 	out.IntegrationCommit = source.Commit
 	return out, nil
 }
+
+// repositoryViews are the repositories a list request asks for, without
+// their upstreams when it omits them.
+func (s *Server) repositoryViews(ctx context.Context, r *v1.ListRepositoriesRequest) ([]coordinator.RepositoryView, error) {
+	if !r.OmitUpstream {
+		return s.Local.ListRepositoryViews(ctx, r.IncludeArchived)
+	}
+	repositories, err := s.Local.ListRepositories(ctx)
+	views := make([]coordinator.RepositoryView, 0, len(repositories))
+	for _, repo := range repositories {
+		views = append(views, coordinator.RepositoryView{OwnedRepository: repo})
+	}
+	return views, err
+}
 func (s *Server) ListRepositories(ctx context.Context, req *connect.Request[v1.ListRepositoriesRequest]) (*connect.Response[v1.ListRepositoriesResponse], error) {
-	values, err := s.Local.ListRepositoryViews(ctx)
+	values, err := s.repositoryViews(ctx, req.Msg)
 	out := &v1.ListRepositoriesResponse{Repositories: []*v1.Repository{}}
 	for _, value := range values {
 		if value.Archived && !req.Msg.IncludeArchived || !s.mayViewRepository(ctx, value.ID) {

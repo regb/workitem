@@ -28,11 +28,19 @@ func (d *Database) repositoryView(ctx context.Context, repo model.OwnedRepositor
 	}
 	return view, nil
 }
-func (c *Client) ListRepositoryViews(ctx context.Context) ([]RepositoryView, error) {
+
+// listRepositoriesQuery is what a list of repositories includes. Observing
+// upstreams runs Git in each repository listed.
+type listRepositoriesQuery struct {
+	ObserveUpstream bool `json:"observe_upstream"`
+	SkipArchived    bool `json:"skip_archived,omitempty"`
+}
+
+// ListRepositoryViews lists the repositories with the upstream each one's
+// Git configuration names.
+func (c *Client) ListRepositoryViews(ctx context.Context, archived bool) ([]RepositoryView, error) {
 	var result []RepositoryView
-	err := c.Call(ctx, MethodListRepositories, struct {
-		ObserveUpstream bool `json:"observe_upstream"`
-	}{true}, &result)
+	err := c.Call(ctx, MethodListRepositories, listRepositoriesQuery{ObserveUpstream: true, SkipArchived: !archived}, &result)
 	return result, err
 }
 

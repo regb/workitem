@@ -303,8 +303,12 @@ func (x *Repository) GetIntegrationCommit() string {
 type ListRepositoriesRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	IncludeArchived bool                   `protobuf:"varint,1,opt,name=include_archived,json=includeArchived,proto3" json:"include_archived,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// omit_upstream leaves each repository's upstream unset. Reading them
+	// runs Git in every repository: a caller that only needs names or IDs,
+	// such as one resolving a selector, does without.
+	OmitUpstream  bool `protobuf:"varint,2,opt,name=omit_upstream,json=omitUpstream,proto3" json:"omit_upstream,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListRepositoriesRequest) Reset() {
@@ -340,6 +344,13 @@ func (*ListRepositoriesRequest) Descriptor() ([]byte, []int) {
 func (x *ListRepositoriesRequest) GetIncludeArchived() bool {
 	if x != nil {
 		return x.IncludeArchived
+	}
+	return false
+}
+
+func (x *ListRepositoriesRequest) GetOmitUpstream() bool {
+	if x != nil {
+		return x.OmitUpstream
 	}
 	return false
 }
@@ -3638,9 +3649,10 @@ const file_wi_core_v1_repositories_proto_rawDesc = "" +
 	"\barchived\x18\x05 \x01(\bR\barchived\x129\n" +
 	"\n" +
 	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12-\n" +
-	"\x12integration_commit\x18\a \x01(\tR\x11integrationCommit\"D\n" +
+	"\x12integration_commit\x18\a \x01(\tR\x11integrationCommit\"i\n" +
 	"\x17ListRepositoriesRequest\x12)\n" +
-	"\x10include_archived\x18\x01 \x01(\bR\x0fincludeArchived\"V\n" +
+	"\x10include_archived\x18\x01 \x01(\bR\x0fincludeArchived\x12#\n" +
+	"\romit_upstream\x18\x02 \x01(\bR\fomitUpstream\"V\n" +
 	"\x18ListRepositoriesResponse\x12:\n" +
 	"\frepositories\x18\x01 \x03(\v2\x16.wi.core.v1.RepositoryR\frepositories\";\n" +
 	"\x14GetRepositoryRequest\x12#\n" +

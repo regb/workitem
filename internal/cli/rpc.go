@@ -119,7 +119,7 @@ func rpcRepository(ctx context.Context, cfg Config, selector string) (string, er
 		}
 		return value.Msg.Item.Repository.Id, nil
 	}
-	repos, err := cfg.API.Repositories.ListRepositories(ctx, rpcRequest(cfg, &v1.ListRepositoriesRequest{IncludeArchived: true}))
+	repos, err := cfg.API.Repositories.ListRepositories(ctx, rpcRequest(cfg, &v1.ListRepositoriesRequest{IncludeArchived: true, OmitUpstream: true}))
 	if err != nil {
 		return "", err
 	}

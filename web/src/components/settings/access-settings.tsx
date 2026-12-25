@@ -26,7 +26,7 @@ export function AccessSettings() {
   const { data, error } = useQuery({ queryKey: ['access'], queryFn: ({ signal }) => items.listAccess({}, { signal }), staleTime: 0 })
   const rows = useItemRows('')
   const title = (id: string) => rows.find(entry => entry.row.id === id)?.row.title ?? id
-  const { data: repos } = useQuery({ queryKey: ['access-repositories'], queryFn: ({ signal }) => repositories.listRepositories({ includeArchived: true }, { signal }), staleTime: 60_000 })
+  const { data: repos } = useQuery({ queryKey: ['access-repositories'], queryFn: ({ signal }) => repositories.listRepositories({ includeArchived: true, omitUpstream: true }, { signal }), staleTime: 60_000 })
   const repositoryName = (id: string) => repos?.repositories.find(repo => repo.id === id)?.name ?? id
   const [subject, setSubject] = useState('')
   const [on, setOn] = useState('')

@@ -175,7 +175,7 @@ func Main(ctx context.Context, args []string) int {
 		return out, nil
 	}
 	host.ListRepositories = func(ctx context.Context) ([]string, error) {
-		value, err := clients.Repositories.ListRepositories(ctx, connect.NewRequest(&v1.ListRepositoriesRequest{}))
+		value, err := clients.Repositories.ListRepositories(ctx, connect.NewRequest(&v1.ListRepositoriesRequest{OmitUpstream: true}))
 		if err != nil {
 			return nil, err
 		}

@@ -10,7 +10,7 @@ const iso = (at?: Timestamp) => (at ? timestampDate(at).toISOString() : '')
 
 // listProjects names the registered repositories new work can start in.
 export async function listProjects(): Promise<Project[]> {
-  return (await repositories.listRepositories({})).repositories.map(repo => ({ id: repo.id, name: repo.name }))
+  return (await repositories.listRepositories({ omitUpstream: true })).repositories.map(repo => ({ id: repo.id, name: repo.name }))
 }
 
 // listRepositories reads the repositories with the files each copies into

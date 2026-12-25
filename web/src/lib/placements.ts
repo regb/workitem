@@ -18,7 +18,7 @@ export async function readPlacements(signal?: AbortSignal): Promise<Placements> 
   const [listed, drivers, repos] = await Promise.all([
     placements.listPlacementProfiles({}, { signal }),
     placements.listSlotDrivers({}, { signal }),
-    repositories.listRepositories({}, { signal }),
+    repositories.listRepositories({ omitUpstream: true }, { signal }),
   ])
   const defaults: Record<string, string[]> = {}
   await Promise.all(

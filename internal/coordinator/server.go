@@ -14,6 +14,7 @@ import (
 	"github.com/regb/workitem/internal/apitransport"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -1244,12 +1245,13 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, protocolErr("database_error", err)
 
 		}
-		var query struct {
-			ObserveUpstream bool `json:"observe_upstream"`
-		}
+		var query listRepositoriesQuery
 		if err := json.Unmarshal(request.Payload, &query); err != nil {
 			return nil, protocolErr("invalid_request", err)
 
+		}
+		if query.SkipArchived {
+			repositories = slices.DeleteFunc(repositories, func(repo model.OwnedRepository) bool { return repo.Archived })
 		}
 		if query.ObserveUpstream {
 			views := make([]RepositoryView, 0, len(repositories))
