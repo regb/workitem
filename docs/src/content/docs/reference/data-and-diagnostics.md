@@ -66,7 +66,7 @@ wi daemon doctor
 wi daemon serve
 ```
 
-If the daemon is unavailable, commands fail without changing the item: no command falls back to doing the work itself. The daemon writes its log to `daemon.log` under its XDG state directory. See [Troubleshooting](../troubleshooting/) for common recovery steps.
+If the daemon is unavailable, commands fail without changing the item: no command falls back to doing the work itself. The daemon writes its log to `daemon.log` under its XDG state directory. When a write waits or runs for more than a second, the log gets a line starting `wi: slow writes at`, at most one every ten seconds. It names the operations and says how long each waited and ran. See [Troubleshooting](../troubleshooting/) for common recovery steps.
 
 ## Shut everything down
 
