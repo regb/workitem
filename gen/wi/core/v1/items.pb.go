@@ -2567,8 +2567,11 @@ type GetItemRequest struct {
 	ItemId string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
 	// include_description also returns the description text.
 	IncludeDescription bool `protobuf:"varint,2,opt,name=include_description,json=includeDescription,proto3" json:"include_description,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// include_comparison also compares the item's branch with its upstream,
+	// read from the repository's Git store for this request.
+	IncludeComparison bool `protobuf:"varint,3,opt,name=include_comparison,json=includeComparison,proto3" json:"include_comparison,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *GetItemRequest) Reset() {
@@ -2615,12 +2618,20 @@ func (x *GetItemRequest) GetIncludeDescription() bool {
 	return false
 }
 
+func (x *GetItemRequest) GetIncludeComparison() bool {
+	if x != nil {
+		return x.IncludeComparison
+	}
+	return false
+}
+
 type GetItemResponse struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Item        *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
 	Description string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
 	Observation *ItemObservation       `protobuf:"bytes,3,opt,name=observation,proto3" json:"observation,omitempty"`
-	// Branch comparison against the item's upstream, without fetching.
+	// Branch comparison against the item's upstream, without fetching. Only
+	// with include_comparison, and absent when either branch is missing.
 	ComparisonRef string  `protobuf:"bytes,4,opt,name=comparison_ref,json=comparisonRef,proto3" json:"comparison_ref,omitempty"`
 	Ahead         *uint32 `protobuf:"varint,5,opt,name=ahead,proto3,oneof" json:"ahead,omitempty"`
 	Behind        *uint32 `protobuf:"varint,6,opt,name=behind,proto3,oneof" json:"behind,omitempty"`
@@ -6178,10 +6189,11 @@ const file_wi_core_v1_items_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"V\n" +
 	"\x12CreateItemResponse\x12$\n" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12\x1a\n" +
-	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"Z\n" +
+	"\bwarnings\x18\x02 \x03(\tR\bwarnings\"\x89\x01\n" +
 	"\x0eGetItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12/\n" +
-	"\x13include_description\x18\x02 \x01(\bR\x12includeDescription\"\xbe\x02\n" +
+	"\x13include_description\x18\x02 \x01(\bR\x12includeDescription\x12-\n" +
+	"\x12include_comparison\x18\x03 \x01(\bR\x11includeComparison\"\xbe\x02\n" +
 	"\x0fGetItemResponse\x12$\n" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12=\n" +

@@ -73,7 +73,7 @@ func TestBacklogItemUpstream(t *testing.T) {
 	}
 	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: child.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
 	apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: child.Id}).Job)
-	shown := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id, IncludeDescription: true})
+	shown := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id, IncludeDescription: true, IncludeComparison: true})
 	if shown.Item.Upstream.GetItemId() != parent.Id || shown.Ahead != nil || shown.Behind != nil {
 		t.Fatalf("pending upstream status: %v", shown)
 	}
@@ -96,12 +96,12 @@ func TestBacklogItemUpstream(t *testing.T) {
 	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: explicit.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
 	apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: explicit.Id}).Job)
 	apitest.Wait(t, f.Clients, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: explicit.Id, TargetBranch: "main", Local: true}).Job)
-	if got := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: explicit.Id}).Item; got.Upstream.GetItemId() != parent.Id {
+	if got := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: explicit.Id, IncludeComparison: true}).Item; got.Upstream.GetItemId() != parent.Id {
 		t.Fatal("explicit target changed upstream")
 	}
 	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: parent.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
 	apitest.Wait(t, f.Clients, call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: parent.Id}).Job)
-	shown = call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id})
+	shown = call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id, IncludeComparison: true})
 	if shown.ComparisonRef != parent.Checkout.Branch || shown.Ahead == nil || shown.Behind == nil || shown.GetAhead() != 0 || shown.GetBehind() != 0 {
 		t.Fatalf("started upstream status: %v", shown)
 	}
@@ -161,12 +161,12 @@ func TestItemUpstreams(t *testing.T) {
 
 	// The upstream can advance after creation. Counts compare to its branch.
 	git(t, path, "commit", "--allow-empty", "-m", "parent moves")
-	shown := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id})
+	shown := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id, IncludeComparison: true})
 	// Materialize the child's branch before asking for counts.
 	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: child.Id, State: v1.ItemState_ITEM_STATE_ACTIVE})
 	ensured := call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: child.Id})
 	apitest.Wait(t, f.Clients, ensured.Job)
-	shown = call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id})
+	shown = call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id, IncludeComparison: true})
 	if shown.ComparisonRef != parent.Checkout.Branch || shown.GetAhead() != 0 || shown.GetBehind() != 1 || shown.Behind == nil {
 		t.Fatalf("status: %v", shown)
 	}
@@ -194,7 +194,7 @@ func TestItemUpstreams(t *testing.T) {
 	}
 	// An explicit target overrides only this merge, not recorded intent.
 	apitest.Wait(t, f.Clients, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: child.Id, TargetBranch: "develop", Local: true}).Job)
-	if got := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id}).Item.Upstream.GetItemId(); got != parent.Id {
+	if got := call(t, f.Clients.Items.GetItem, &v1.GetItemRequest{ItemId: child.Id, IncludeComparison: true}).Item.Upstream.GetItemId(); got != parent.Id {
 		t.Fatal("override changed upstream")
 	}
 	apitest.Wait(t, f.Clients, call(t, f.Clients.Repositories.IntegrateItem, &v1.IntegrateItemRequest{ItemId: parent.Id, Local: true}).Job)

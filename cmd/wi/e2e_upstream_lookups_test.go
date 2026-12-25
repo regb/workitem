@@ -15,26 +15,7 @@ import (
 // shows upstreams looks each up once.
 func TestCLISelectorsLookUpNoUpstreams(t *testing.T) {
 	f := newBinaryFixture(t)
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("git unavailable")
-	}
-	// Every Git process the daemon starts is logged.
-	bin, log := filepath.Join(f.root, "bin"), filepath.Join(f.root, "git.log")
-	if err := os.MkdirAll(bin, 0700); err != nil {
-		t.Fatal(err)
-	}
-	script := "#!/bin/sh\necho \"$@\" >> '" + log + "'\nexec '" + git + "' \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
-	f.run("daemon", "stop")
-	for i, entry := range f.env {
-		if strings.HasPrefix(entry, "PATH=") {
-			f.env[i] = "PATH=" + bin + string(os.PathListSeparator) + strings.TrimPrefix(entry, "PATH=")
-		}
-	}
-	f.run("daemon", "start")
+	git, log := f.recordGit()
 
 	origin := filepath.Join(f.root, "origin.git")
 	for _, args := range [][]string{{"clone", "-q", "--bare", f.source, origin}, {"-C", f.source, "remote", "add", "origin", origin}} {

@@ -498,7 +498,7 @@ func rpcShow(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	if err != nil {
 		return err
 	}
-	value, err := cfg.API.Items.GetItem(ctx, rpcRequest(cfg, &v1.GetItemRequest{ItemId: id, IncludeDescription: true}))
+	value, err := cfg.API.Items.GetItem(ctx, rpcRequest(cfg, &v1.GetItemRequest{ItemId: id, IncludeDescription: true, IncludeComparison: true}))
 	if err != nil {
 		return err
 	}
@@ -516,9 +516,8 @@ func rpcShow(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	if line := usageLine(value.Msg.Usage); line != "" {
 		fmt.Fprintln(cfg.Stdout, "Usage:", line)
 	}
-	w, err := cfg.API.Workspaces.GetWorkspace(ctx, rpcRequest(cfg, &v1.GetWorkspaceRequest{ItemId: id}))
-	if err == nil && w.Msg.Checkout != nil && w.Msg.Checkout.Claim != nil {
-		fmt.Fprintf(cfg.Stdout, "Checkout: %s\n", w.Msg.Checkout.Claim.Path)
+	if claim := v.GetCheckout().GetClaim(); claim != nil {
+		fmt.Fprintf(cfg.Stdout, "Checkout: %s\n", claim.Path)
 	}
 	if value.Msg.Ahead != nil && value.Msg.Behind != nil {
 		fmt.Fprintf(cfg.Stdout, "Compared with: %s\nAhead: %d Behind: %d\n", value.Msg.ComparisonRef, value.Msg.GetAhead(), value.Msg.GetBehind())

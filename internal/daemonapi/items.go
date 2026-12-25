@@ -471,15 +471,18 @@ func (s *Server) GetItem(ctx context.Context, req *connect.Request[v1.GetItemReq
 		return nil, rpcError(err)
 	}
 	out := &v1.GetItemResponse{Item: shownItem, Observation: s.observation(ctx, c.Manifest)}
-	if shown, showErr := s.App.ShowWorkItem(ctx, resolve(c.Manifest.ID)); showErr == nil && shown.Repository != nil {
-		out.ComparisonRef = shown.Repository.Base
-		if shown.Repository.Ahead != nil {
-			n := uint32(*shown.Repository.Ahead)
-			out.Ahead = &n
-		}
-		if shown.Repository.Behind != nil {
-			n := uint32(*shown.Repository.Behind)
-			out.Behind = &n
+	// The comparison runs Git, which most callers do not need.
+	if req.Msg.IncludeComparison {
+		if shown, showErr := s.App.ShowWorkItem(ctx, resolve(c.Manifest.ID)); showErr == nil && shown.Repository != nil {
+			out.ComparisonRef = shown.Repository.Base
+			if shown.Repository.Ahead != nil {
+				n := uint32(*shown.Repository.Ahead)
+				out.Ahead = &n
+			}
+			if shown.Repository.Behind != nil {
+				n := uint32(*shown.Repository.Behind)
+				out.Behind = &n
+			}
 		}
 	}
 	if req.Msg.IncludeDescription {

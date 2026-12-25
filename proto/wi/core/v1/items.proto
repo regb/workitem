@@ -520,13 +520,17 @@ message GetItemRequest {
   string item_id = 1;
   // include_description also returns the description text.
   bool include_description = 2;
+  // include_comparison also compares the item's branch with its upstream,
+  // read from the repository's Git store for this request.
+  bool include_comparison = 3;
 }
 
 message GetItemResponse {
   Item item = 1;
   string description = 2;
   ItemObservation observation = 3;
-  // Branch comparison against the item's upstream, without fetching.
+  // Branch comparison against the item's upstream, without fetching. Only
+  // with include_comparison, and absent when either branch is missing.
   string comparison_ref = 4;
   optional uint32 ahead = 5;
   optional uint32 behind = 6;
