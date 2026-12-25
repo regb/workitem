@@ -113,10 +113,23 @@ func TestLivePod(t *testing.T) {
 		}
 	}
 	config = s.Config(s.namespace)
-	config["cpu"] = 1000
+	config["cpus"] = 1000
 	d := Driver{waits: &waits{start: time.Minute, schedule: 2 * time.Second, retry: time.Second, silence: 5 * time.Second, delete: time.Minute, poll: 200 * time.Millisecond}}
 	if _, err := d.Create(t.Context(), encode(t, config), slotprotocol.CreateRequest{SlotID: "big", Owner: "o"}); err == nil || !strings.Contains(err.Error(), "Insufficient cpu") {
 		t.Errorf("unschedulable: %v", err)
+	}
+	config = s.Config(s.namespace)
+	config["storage"], config["storage_limit"] = "1Pi", "1Pi"
+	if _, err := d.Create(t.Context(), encode(t, config), slotprotocol.CreateRequest{SlotID: "vast", Owner: "o"}); err == nil || !strings.Contains(err.Error(), "Insufficient ephemeral-storage") {
+		t.Errorf("without the storage: %v", err)
+	}
+	config["storage"], config["storage_limit"] = "10Mi", "1Gi"
+	fits, err := d.Create(t.Context(), encode(t, config), slotprotocol.CreateRequest{SlotID: "fits", Owner: "o"})
+	if err != nil {
+		t.Fatalf("with the storage: %v", err)
+	}
+	if err := d.Destroy(t.Context(), encode(t, config), fits.Handle); err != nil {
+		t.Fatal(err)
 	}
 	s.Kubectl(t, "--namespace", s.namespace, "create", "quota", "small", "--hard=pods=1")
 	s.until(t, "the quota", func() bool {

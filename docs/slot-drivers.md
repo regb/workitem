@@ -837,7 +837,7 @@ describes kind `remote` and isolation `container`, takes checkout mode
 ```
 wi placement profile add cluster --driver kubernetes --checkout-mode clone \
   --isolation container \
-  --set image=registry.example.com/wi-slot:1 context=work namespace=agents cpu=2 memory=4Gi
+  --set image=registry.example.com/wi-slot:1 context=work namespace=agents cpus=2 memory=4Gi storage=20Gi
 wi placement doctor cluster
 ```
 
@@ -850,8 +850,8 @@ wi placement doctor cluster
 | `image_pull_secrets` | A list of the namespace's secrets for the registry. |
 | `pull` | `missing`, `always` or `never`; Kubernetes' own rule unless set. |
 | `node_selector`, `tolerations` | As in a pod's specification: an object of labels, a list of `{"key", "operator", "value", "effect"}`. |
-| `cpu`, `memory` | What a slot requests, such as `500m` and `2Gi`. |
-| `cpu_limit`, `memory_limit` | What it may use at most. |
+| `cpus`, `memory`, `storage` | What a slot requests, such as `500m`, `4Gi` and `20Gi`. `storage` is the node's disk, which holds the checkout. |
+| `cpus_limit`, `memory_limit`, `storage_limit` | What it may use at most. A pod over its storage limit is evicted. |
 | `runtime_class` | The pods' runtime class, such as one of gVisor or Kata. |
 | `kubectl` | The client, on the daemon's PATH unless set. |
 
@@ -866,7 +866,9 @@ was made in, whatever becomes current later.
 The pod, `wi-SLOT`, only idles; everything runs in it with `kubectl exec`.
 It is never restarted, runs as the image's user without Linux capabilities
 or privilege escalation, and has one volume, an `emptyDir` at `/wi`, which
-holds the checkout. Its label `wi/owner`, a hash, finds the pods of an
+holds the checkout. Its containers share their process namespace, so that
+the pod's own process 1 reaps what ended agents leave: the slot sees the
+processes of any container an admission webhook adds. Its label `wi/owner`, a hash, finds the pods of an
 installation; wi's own labels are in its annotations. The driver deletes
 only pods that carry its installation's marks.
 
@@ -889,7 +891,10 @@ The account of the context needs, in the namespace:
 Limits:
 
 - A pod may be evicted, preempted or deleted at any time, with the work that
-  was not exported: see [Lost slots](#lost-slots).
+  was not exported: see [Lost slots](#lost-slots). Request the `storage` a
+  checkout needs: on a node short of disk, pods that use more than they
+  requested are evicted first. A `storage_limit` protects the node, not the
+  slot.
 - Set `context` and `namespace`. `wi placement collect` looks for orphaned
   pods only where the profile points now.
 - A namespace that enforces the `restricted` Pod Security level refuses the

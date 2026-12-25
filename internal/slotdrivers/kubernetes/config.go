@@ -33,12 +33,14 @@ type Config struct {
 	Pull         string            `json:"pull,omitempty"`
 	NodeSelector map[string]string `json:"node_selector,omitempty"`
 	Tolerations  []Toleration      `json:"tolerations,omitempty"`
-	// CPU and Memory are what a slot requests, CPULimit and MemoryLimit
-	// what it may use.
-	CPU         Quantity `json:"cpu,omitempty"`
-	Memory      Quantity `json:"memory,omitempty"`
-	CPULimit    Quantity `json:"cpu_limit,omitempty"`
-	MemoryLimit Quantity `json:"memory_limit,omitempty"`
+	// CPUs, Memory and Storage are what a slot requests, the limits what it
+	// may use. Storage is the node's disk, where the checkout is.
+	CPUs         Quantity `json:"cpus,omitempty"`
+	Memory       Quantity `json:"memory,omitempty"`
+	Storage      Quantity `json:"storage,omitempty"`
+	CPUsLimit    Quantity `json:"cpus_limit,omitempty"`
+	MemoryLimit  Quantity `json:"memory_limit,omitempty"`
+	StorageLimit Quantity `json:"storage_limit,omitempty"`
 	// RuntimeClass selects the pods' container runtime.
 	RuntimeClass string `json:"runtime_class,omitempty"`
 	// Kubectl is the client; empty means kubectl on PATH.
@@ -135,7 +137,7 @@ func parseConfig(raw json.RawMessage) (Config, error) {
 			return fail("a toleration's effect is NoSchedule, PreferNoSchedule or NoExecute, not %q", t.Effect)
 		}
 	}
-	for name, value := range map[string]Quantity{"cpu": config.CPU, "memory": config.Memory, "cpu_limit": config.CPULimit, "memory_limit": config.MemoryLimit} {
+	for name, value := range map[string]Quantity{"cpus": config.CPUs, "memory": config.Memory, "storage": config.Storage, "cpus_limit": config.CPUsLimit, "memory_limit": config.MemoryLimit, "storage_limit": config.StorageLimit} {
 		if value != "" && !quantityPattern.MatchString(string(value)) {
 			return fail("invalid %s %q; give an amount such as 500m or 2Gi", name, value)
 		}

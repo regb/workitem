@@ -68,9 +68,9 @@ func manifest(config Config, name string, labels map[string]string) ([]byte, err
 		slot["imagePullPolicy"] = policy
 	}
 	resources := object{}
-	for kind, amounts := range map[string][2]Quantity{"requests": {config.CPU, config.Memory}, "limits": {config.CPULimit, config.MemoryLimit}} {
+	for kind, amounts := range map[string][3]Quantity{"requests": {config.CPUs, config.Memory, config.Storage}, "limits": {config.CPUsLimit, config.MemoryLimit, config.StorageLimit}} {
 		amount := object{}
-		for i, resource := range []string{"cpu", "memory"} {
+		for i, resource := range []string{"cpu", "memory", "ephemeral-storage"} {
 			if amounts[i] != "" {
 				amount[resource] = string(amounts[i])
 			}

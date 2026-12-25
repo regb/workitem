@@ -60,22 +60,23 @@ func create(t *testing.T, d Driver, config json.RawMessage, id string) slotproto
 func TestConfig(t *testing.T) {
 	for config, ok := range map[string]bool{
 		`{"image":"box"}`: true,
-		`{"image":"r.example/box@sha256:00","kubeconfig":"/k/config","context":"a b/c","namespace":"team-a","service_account":"agent","image_pull_secrets":["pull"],"pull":"missing","node_selector":{"kubernetes.io/arch":"arm64"},"tolerations":[{"key":"k","value":"v","effect":"NoSchedule"},{"operator":"Exists"}],"cpu":2,"memory":"2Gi","cpu_limit":"1500m","memory_limit":"4Gi","runtime_class":"gvisor","kubectl":"/bin/kubectl"}`: true,
-		`{"image":"box","cpu":0.5}`:                     true,
-		`{}`:                                            false,
-		``:                                              false,
-		`{"image":"-box"}`:                              false,
-		`{"image":"box","unknown":1}`:                   false,
-		`{"image":"box","kubeconfig":"config"}`:         false,
-		`{"image":"box","context":"--server=x"}`:        false,
-		`{"image":"box","namespace":"Team"}`:            false,
-		`{"image":"box","pull":"sometimes"}`:            false,
-		`{"image":"box","cpu":"lots"}`:                  false,
-		`{"image":"box","memory":-1}`:                   false,
-		`{"image":"box","service_account":"a b"}`:       false,
-		`{"image":"box","image_pull_secrets":[""]}`:     false,
-		`{"image":"box","node_selector":{"a b":"c"}}`:   false,
-		`{"image":"box","tolerations":[{"value":"v"}]}`: false,
+		`{"image":"r.example/box@sha256:00","kubeconfig":"/k/config","context":"a b/c","namespace":"team-a","service_account":"agent","image_pull_secrets":["pull"],"pull":"missing","node_selector":{"kubernetes.io/arch":"arm64"},"tolerations":[{"key":"k","value":"v","effect":"NoSchedule"},{"operator":"Exists"}],"cpus":2,"memory":"2Gi","storage":"20Gi","cpus_limit":"1500m","memory_limit":"4Gi","storage_limit":"40Gi","runtime_class":"gvisor","kubectl":"/bin/kubectl"}`: true,
+		`{"image":"box","cpus":0.5}`:                                        true,
+		`{}`:                                                                false,
+		``:                                                                  false,
+		`{"image":"-box"}`:                                                  false,
+		`{"image":"box","unknown":1}`:                                       false,
+		`{"image":"box","kubeconfig":"config"}`:                             false,
+		`{"image":"box","context":"--server=x"}`:                            false,
+		`{"image":"box","namespace":"Team"}`:                                false,
+		`{"image":"box","pull":"sometimes"}`:                                false,
+		`{"image":"box","cpus":"lots"}`:                                     false,
+		`{"image":"box","storage":"big"}`:                                   false,
+		`{"image":"box","memory":-1}`:                                       false,
+		`{"image":"box","service_account":"a b"}`:                           false,
+		`{"image":"box","image_pull_secrets":[""]}`:                         false,
+		`{"image":"box","node_selector":{"a b":"c"}}`:                       false,
+		`{"image":"box","tolerations":[{"value":"v"}]}`:                     false,
 		`{"image":"box","tolerations":[{"key":"k","effect":"Never"}]}`:      false,
 		`{"image":"box","tolerations":[{"key":"k","seconds":3}]}`:           false,
 		`{"image":"box","tolerations":[{"operator":"Exists","value":"v"}]}`: false,
@@ -102,7 +103,7 @@ func TestManifest(t *testing.T) {
 	f, d, config := newFake(t)
 	for key, value := range map[string]any{
 		"image_pull_secrets": []string{"pull"}, "pull": "never", "node_selector": map[string]string{"disk": "ssd"},
-		"tolerations": []object{{"key": "agents", "operator": "Exists"}}, "cpu": 1, "memory": "1Gi", "memory_limit": "2Gi", "runtime_class": "gvisor",
+		"tolerations": []object{{"key": "agents", "operator": "Exists"}}, "cpus": 1, "memory": "1Gi", "storage": "10Gi", "memory_limit": "2Gi", "storage_limit": "20Gi", "runtime_class": "gvisor",
 	} {
 		config[key] = value
 	}
@@ -131,7 +132,7 @@ func TestManifest(t *testing.T) {
 		c.ImagePullPolicy != "Never" || len(c.Env) != 0 || c.SecurityContext.AllowPrivilegeEscalation == nil || *c.SecurityContext.AllowPrivilegeEscalation {
 		t.Errorf("manifest: %s", f.read("manifest"))
 	}
-	if got, _ := json.Marshal(c.Resources); string(got) != `{"limits":{"memory":"2Gi"},"requests":{"cpu":"1","memory":"1Gi"}}` {
+	if got, _ := json.Marshal(c.Resources); string(got) != `{"limits":{"ephemeral-storage":"20Gi","memory":"2Gi"},"requests":{"cpu":"1","ephemeral-storage":"10Gi","memory":"1Gi"}}` {
 		t.Errorf("resources: %s", got)
 	}
 	// The labels, which Kubernetes would refuse, are an annotation.

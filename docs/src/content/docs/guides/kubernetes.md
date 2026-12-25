@@ -33,7 +33,7 @@ Wi uploads its Linux build from the directory it is installed in, where every wa
 ```sh
 wi placement profile add cluster --driver kubernetes --checkout-mode clone \
   --isolation container \
-  --set image=registry.example.com/wi-slot:1 context=work namespace=agents cpu=2 memory=4Gi
+  --set image=registry.example.com/wi-slot:1 context=work namespace=agents cpus=2 memory=4Gi storage=20Gi
 wi placement doctor cluster --command claude
 ```
 
@@ -70,4 +70,4 @@ A cluster may end a pod at any time, for example when a node is drained or runs 
 wi send ITEM 'Go on where you stopped.'
 ```
 
-It gets a new pod with the item's branch and its conversation, and is told that its checkout is new. **What had not reached Wi is lost.** Wi takes commits and changes at the end of each turn, so ask for commits during long work, and give the pods the memory they need: a pod that requests less than it uses is among the first to be evicted.
+It gets a new pod with the item's branch and its conversation, and is told that its checkout is new. **What had not reached Wi is lost.** Wi takes commits and changes at the end of each turn, so ask for commits during long work, and give the pods the `memory` and `storage` they need: a pod that uses more than it requests is among the first to be evicted.
