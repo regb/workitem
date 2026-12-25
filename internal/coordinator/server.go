@@ -347,7 +347,9 @@ func (s *Server) reconcileExternal(ctx context.Context) {
 	runtimeTicker := time.NewTicker(2 * time.Second)
 	// Inspection runs outside the domain lock, so it can keep observations
 	// fresh for readers that do not inspect themselves (wi next, the web
-	// dashboard).
+	// dashboard). It is the only periodic one: Git status of every active
+	// checkout is most of what an idle daemon costs, and what it finds
+	// changed reaches watchers through the change log.
 	worktreeTicker := time.NewTicker(10 * time.Second)
 	defer runtimeTicker.Stop()
 	defer worktreeTicker.Stop()

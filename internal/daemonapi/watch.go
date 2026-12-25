@@ -15,13 +15,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Watch timing: a heartbeat when nothing else was sent for heartbeatInterval
-// (a server's heartbeat overrides it); the observation beat while anyone
-// watches.
-var (
-	heartbeatInterval   = 15 * time.Second
-	observationInterval = 10 * time.Second
-)
+// heartbeatInterval is how long a Watch stream is silent before it sends a
+// heartbeat; a server's heartbeat overrides it.
+const heartbeatInterval = 15 * time.Second
 
 // Watch multiplexes what one client view follows onto one stream: changes,
 // jobs, an item's live content and heartbeats. Each part runs on its own;
@@ -37,7 +33,6 @@ func (s *Server) Watch(ctx context.Context, req *connect.Request[v1.WatchRequest
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	defer s.watching()()
 	// The parts send from their own goroutines, which may still be sending
 	// when the first to end ends the stream. Once the handler returns, the
 	// stream's response is gone and a send would crash the daemon: closing
@@ -98,7 +93,6 @@ func (s *Server) Watch(ctx context.Context, req *connect.Request[v1.WatchRequest
 }
 
 func (s *Server) WatchChanges(ctx context.Context, req *connect.Request[v1.WatchChangesRequest], stream *connect.ServerStream[v1.WatchChangesResponse]) error {
-	defer s.watching()()
 	return s.followChanges(ctx, req.Msg.After, stream.Send)
 }
 
@@ -175,52 +169,6 @@ func (s *Server) followJobs(ctx context.Context, send func(*v1.WatchResponse) er
 		}
 		if err := send(&v1.WatchResponse{Event: &v1.WatchResponse_Jobs{Jobs: &v1.JobsChanged{Jobs: changed}}}); err != nil {
 			return err
-		}
-	}
-}
-
-// watching counts a watcher; while there are any, the daemon re-observes
-// agents and worktrees on the observation beat, and records changes for the
-// items whose observation changed. The returned function ends the watch.
-func (s *Server) watching() func() {
-	s.watchMu.Lock()
-	defer s.watchMu.Unlock()
-	s.watchers++
-	if s.watchers == 1 {
-		ctx, cancel := context.WithCancel(s.ctx)
-		s.stopBeat = cancel
-		s.callbackMu.Lock()
-		if !s.callbacksClosed {
-			s.callbacks.Add(1)
-			go s.observationBeat(ctx)
-		}
-		s.callbackMu.Unlock()
-	}
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			s.watchMu.Lock()
-			defer s.watchMu.Unlock()
-			s.watchers--
-			if s.watchers == 0 {
-				s.stopBeat()
-			}
-		})
-	}
-}
-
-func (s *Server) observationBeat(ctx context.Context) {
-	defer s.callbacks.Done()
-	ticker := time.NewTicker(observationInterval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			// A failed observation is retried on the next beat; readers keep
-			// what they have meanwhile.
-			_, _ = s.Local.ActivityBarrier(ctx)
 		}
 	}
 }

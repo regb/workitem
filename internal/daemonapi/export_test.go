@@ -103,13 +103,6 @@ func (s *Server) RunDueSchedules(now time.Time) { s.runDueSchedules(now) }
 // SetHeartbeatInterval sets how often the server's Watch streams beat.
 func (s *Server) SetHeartbeatInterval(interval time.Duration) { s.heartbeat.Store(int64(interval)) }
 
-// Watchers counts open watch streams.
-func (s *Server) Watchers() int {
-	s.watchMu.Lock()
-	defer s.watchMu.Unlock()
-	return s.watchers
-}
-
 // Usage.
 
 const (

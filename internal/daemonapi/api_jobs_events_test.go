@@ -105,8 +105,7 @@ func TestEventsChangeFeedResumesFromItsCursor(t *testing.T) {
 }
 
 // One Watch stream carries what a view follows: changes, jobs as they move,
-// an item's live content and heartbeats; it keeps the observation beat
-// running only while open.
+// an item's live content and heartbeats.
 func TestEventsWatchMultiplexes(t *testing.T) {
 	t.Parallel()
 	f := apitest.New(t)
@@ -169,10 +168,6 @@ func TestEventsWatchMultiplexes(t *testing.T) {
 		}
 		return len(opened) == 3
 	})
-	// White-box: the observation beat has no API of its own.
-	if watchers := f.API().Watchers(); watchers != 1 {
-		t.Fatalf("watchers = %d", watchers)
-	}
 	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: id, State: v1.ItemState_ITEM_STATE_ACTIVE})
 	job := call(t, f.Clients.Workspaces.EnsureWorkspace, &v1.EnsureWorkspaceRequest{ItemId: id}).Job
 	until("the job finished", func(e *v1.WatchResponse) bool {
@@ -189,7 +184,6 @@ func TestEventsWatchMultiplexes(t *testing.T) {
 	stop()
 	for range events {
 	}
-	eventually(t, "the watch to close", func() bool { return f.API().Watchers() == 0 })
 }
 
 // Watches end while their parts are still sending: when the first part
@@ -230,5 +224,4 @@ func TestEventsWatchSurvivesEndingWhileChangesArrive(t *testing.T) {
 	cancel()
 	<-churned
 	call(t, f.Clients.System.GetInfo, &v1.GetInfoRequest{})
-	eventually(t, "the watches to close", func() bool { return f.API().Watchers() == 0 })
 }
