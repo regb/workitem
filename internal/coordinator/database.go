@@ -1,6 +1,7 @@
 package coordinator
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -64,6 +65,8 @@ type Database struct {
 	manifests manifestCache
 	// contents is what filled the database when last measured.
 	contents atomic.Pointer[DatabaseUsage]
+	// prunedEvents is the sequence PruneRuntimeEvents resumes from.
+	prunedEvents atomic.Uint64
 }
 
 type DatabaseStatus struct {
@@ -547,6 +550,10 @@ func (d *Database) ListItemEvents(itemID string) ([]DomainEvent, error) {
 	events := []DomainEvent{}
 	err := d.db.View(func(tx *bolt.Tx) error {
 		return tx.Bucket(bucketEvents).ForEach(func(_, value []byte) error {
+			// Most events are other items'; decoding costs more than reading.
+			if !bytes.Contains(value, []byte(itemID)) {
+				return nil
+			}
 			var event DomainEvent
 			if err := json.Unmarshal(value, &event); err != nil {
 				return err

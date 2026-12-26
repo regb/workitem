@@ -1,6 +1,7 @@
 package coordinator
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -18,25 +19,22 @@ func (d *Database) RecoverClosedSlugs(now time.Time) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	missing := map[string]bool{}
+	for _, manifest := range manifests {
+		if manifest.State == model.StateClosed && manifest.ClosedSlug == "" {
+			missing[manifest.ID] = true
+		}
+	}
+	if len(missing) == 0 {
+		return 0, nil
+	}
+	slugs, err := d.slugsAtClose(missing)
+	if err != nil {
+		return 0, err
+	}
 	recovered := 0
 	for _, manifest := range manifests {
-		if manifest.State != model.StateClosed || manifest.ClosedSlug != "" {
-			continue
-		}
-		events, err := d.ListItemEvents(manifest.ID)
-		if err != nil {
-			return recovered, err
-		}
-		slug := ""
-		for _, event := range events {
-			var payload struct {
-				NewState     string `json:"new_state"`
-				PreviousSlug string `json:"previous_slug"`
-			}
-			if json.Unmarshal(event.Payload, &payload) == nil && payload.NewState == model.StateClosed && payload.PreviousSlug != "" {
-				slug = payload.PreviousSlug
-			}
-		}
+		slug := slugs[manifest.ID]
 		if _, valid := model.NormalizeSlugSelector(slug); !valid {
 			continue
 		}
@@ -66,4 +64,33 @@ func (d *Database) RecoverClosedSlugs(now time.Time) (int, error) {
 		d.changes.recordAll()
 	}
 	return recovered, nil
+}
+
+// slugsAtClose reads, in one pass over the history, the slug each of the
+// items had when it was last closed.
+func (d *Database) slugsAtClose(items map[string]bool) (map[string]string, error) {
+	slugs := map[string]string{}
+	err := d.db.View(func(tx *bolt.Tx) error {
+		return tx.Bucket(bucketEvents).ForEach(func(_, value []byte) error {
+			if !bytes.Contains(value, []byte(`"previous_slug"`)) {
+				return nil
+			}
+			var event DomainEvent
+			if err := json.Unmarshal(value, &event); err != nil {
+				return err
+			}
+			if !items[event.ItemID] {
+				return nil
+			}
+			var payload struct {
+				NewState     string `json:"new_state"`
+				PreviousSlug string `json:"previous_slug"`
+			}
+			if json.Unmarshal(event.Payload, &payload) == nil && payload.NewState == model.StateClosed && payload.PreviousSlug != "" {
+				slugs[event.ItemID] = payload.PreviousSlug
+			}
+			return nil
+		})
+	})
+	return slugs, err
 }

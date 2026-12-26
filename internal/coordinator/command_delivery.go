@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"time"
 )
 
@@ -60,32 +59,4 @@ func advanceCommandDelivery(old CommandDelivery, event RuntimeSemanticEvent) (Co
 		return old, false
 	}
 	return CommandDelivery{State: event.DeliveryState, Reason: event.ReasonCode, ObservedAt: event.Timestamp}, true
-}
-
-// LegacyCommandDelivery recovers facts retained before the delivery projection
-// existed. Only legacy receipts need this scan; normal ingestion and delivery
-// continue to use the indexed projection.
-func (d *Database) LegacyCommandDelivery(itemID, runtimeID, commandID string) (CommandDelivery, error) {
-	events, err := d.ListItemEvents(itemID)
-	if err != nil {
-		return CommandDelivery{}, err
-	}
-	var value CommandDelivery
-	for _, event := range events {
-		switch event.Type {
-		case "queue.changed", "command.accepted", "command.rejected":
-		default:
-			continue
-		}
-		var facts RuntimeSemanticEvent
-		if err := json.Unmarshal(event.Payload, &facts); err != nil {
-			return CommandDelivery{}, fmt.Errorf("read legacy command delivery: %w", err)
-		}
-		if facts.RuntimeID != runtimeID || facts.CommandID != commandID || facts.DeliveryState == "" {
-			continue
-		}
-		facts.Timestamp = event.Timestamp
-		value, _ = advanceCommandDelivery(value, facts)
-	}
-	return value, nil
 }

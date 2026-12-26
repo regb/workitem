@@ -32,12 +32,6 @@ func (s *Server) messageReceiptResult(receipt coordinator.APIMessageReceipt) (bo
 	if err != nil {
 		return false, err
 	}
-	if receipt.Delivered && value.State == "" {
-		value, err = s.Core.Database().LegacyCommandDelivery(receipt.ItemID, receipt.RuntimeID, messageCommandID(receipt.ItemID, receipt.MessageID))
-		if err != nil {
-			return false, err
-		}
-	}
 	done, err := deliveryResult(value)
 	if done || err != nil {
 		return done, err

@@ -773,6 +773,14 @@ func (s *Server) dispatch(ctx context.Context, request Request, access string) (
 			return nil, &ProtocolError{Code: "invalid_request", Message: "valid item_id, limit, and wait_millis are required"}
 
 		}
+		if eventsRequest.Latest {
+			sequence, err := s.database.LatestSequence()
+			if err != nil {
+				return nil, protocolErr("database_error", err)
+			}
+			result = RuntimeEventsResult{Events: []DomainEvent{}, LastSequence: sequence}
+			break
+		}
 		// Take the waiter before reading, so an event committed after the read
 		// still wakes this poll.
 		waiter := s.runtimeEventWaiter()

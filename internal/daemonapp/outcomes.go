@@ -12,7 +12,7 @@ import (
 type coordinatorControlOutcomes struct{ client *coordinator.Client }
 
 func (o coordinatorControlOutcomes) Cursor(ctx context.Context, itemID string) (uint64, error) {
-	result, err := o.client.RuntimeEvents(ctx, coordinator.RuntimeEventsRequest{ItemID: itemID, Limit: 1})
+	result, err := o.client.RuntimeEvents(ctx, coordinator.RuntimeEventsRequest{ItemID: itemID, Latest: true})
 	return result.LastSequence, err
 }
 

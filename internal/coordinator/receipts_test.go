@@ -298,3 +298,66 @@ func TestMeasureContents(t *testing.T) {
 		t.Fatalf("contents: %+v", usage.Contents)
 	}
 }
+
+// Old runtime events and their IDs go; everything else in the history, and
+// recent runtime events, stay.
+func TestPruneRuntimeEventsKeepsTheRestOfTheHistory(t *testing.T) {
+	now := time.Now().UTC()
+	db, _ := itemDatabase(t, testManifest(importTestID, "history", "History", now.Add(-30*24*time.Hour)))
+	kept, err := db.ListItemEvents(importTestID)
+	if err != nil || len(kept) == 0 {
+		t.Fatalf("history before: %v %v", kept, err)
+	}
+	const old = 2*pruneBatch + 3
+	legacyRuntimeReceipts(t, db, old, now.Add(-testRetention-time.Hour))
+	seedRuntimeOwner(t, db, importTestID, "runtime-1")
+	recent := RuntimeSemanticEvent{ID: "runtime-1:recent", RuntimeID: "runtime-1", WorkItemID: importTestID, Type: "tool.started", Timestamp: now}
+	if _, err := IngestRuntimeEvent(t.Context(), db, recent); err != nil {
+		t.Fatal(err)
+	}
+	pruneEvents := func(at time.Time, retention time.Duration, want int) {
+		t.Helper()
+		if removed, err := db.PruneRuntimeEvents(t.Context(), at, retention); err != nil || removed != want {
+			t.Fatalf("pruned %d events (%v), want %d", removed, err, want)
+		}
+	}
+	pruneEvents(now, 0, 0)
+	pruneEvents(now, testRetention, old)
+	pruneEvents(now, testRetention, 0)
+	if db.EventExists("runtime-1:event-00000") || !db.EventExists(recent.ID) {
+		t.Fatal("the IDs of pruned events do not follow the events")
+	}
+	events, err := db.ListItemEvents(importTestID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := map[string]bool{}
+	for _, event := range events {
+		left[event.ID] = true
+	}
+	for _, event := range kept {
+		if !left[event.ID] {
+			t.Fatalf("pruning removed %s", event.Type)
+		}
+	}
+	// The next run, resuming where this one stopped, removes the one that
+	// was recent.
+	pruneEvents(now.Add(testRetention+time.Hour), testRetention, 1)
+	if latest, err := db.LatestSequence(); err != nil || latest < events[len(events)-1].Sequence {
+		t.Fatalf("latest sequence %d: %v", latest, err)
+	}
+}
+
+func TestPruneRuntimeEventsInterruptedContinues(t *testing.T) {
+	now := time.Now().UTC()
+	db, _ := itemDatabase(t, testManifest(importTestID, "restart", "Restart", now))
+	const total = 3*pruneBatch + 1
+	legacyRuntimeReceipts(t, db, total, now.Add(-testRetention-time.Hour))
+	removed, err := db.PruneRuntimeEvents(&endingContext{Context: t.Context(), left: 2}, now, testRetention)
+	if !errors.Is(err, context.Canceled) || removed == 0 {
+		t.Fatalf("interrupted run removed %d: %v", removed, err)
+	}
+	if rest, err := db.PruneRuntimeEvents(t.Context(), now, testRetention); err != nil || removed+rest != total {
+		t.Fatalf("removed %d, then %d of %d: %v", removed, rest, total, err)
+	}
+}

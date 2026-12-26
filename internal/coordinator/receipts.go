@@ -15,16 +15,25 @@ import (
 // A command receipt, in the commands and domain_commands buckets, holds the
 // first result of a command, so that a retry returns it instead of running
 // the command again. Receipts are pruned after a retention. What outlives
-// them is the event history and its IDs, which are never pruned: an event's
-// ID derives from its command's, so a retry past the retention is refused
-// (receiptExpiredTx) rather than run again. A command that changed nothing
-// left no event; its retry is judged afresh, against its expected revision.
+// them is the event history and its IDs: an event's ID derives from its
+// command's, so a retry past the retention is refused (receiptExpiredTx)
+// rather than run again. A command that changed nothing left no event; its
+// retry is judged afresh, against its expected revision.
+//
+// Of the history, only what runtimes reported (turns, tools, messages) is
+// pruned, after the same retention: it is most of the history, and the
+// native conversations keep its substance. The projections keep its latest
+// state. One reported again after that is recorded again; a runtime repeats
+// only what it reported last, so that changes no state.
 
 const (
 	// runtimeReceiptPrefix names the receipts earlier builds stored for each
 	// runtime event. A runtime event is now its own receipt, found by its ID
 	// (commitEvent), so these are read by nothing and pruned at any age.
 	runtimeReceiptPrefix = "runtime-event:"
+
+	// runtimeActor is the actor of the events runtimes report.
+	runtimeActor = "runtime"
 
 	maintenanceInterval = time.Hour
 	// A pruning batch looks at up to pruneScan receipts and deletes up to
@@ -35,6 +44,9 @@ const (
 	prunePause    = 4
 	prunePauseMin = 10 * time.Millisecond
 )
+
+// runtimeActorField is how an encoded event says so.
+var runtimeActorField = []byte(`"actor":"runtime"`)
 
 // receiptExpiredTx refuses a command that has no receipt but left an event:
 // it ran, and its receipt was pruned.
@@ -147,7 +159,84 @@ func (d *Database) expiredReceipts(bucket, after []byte, now time.Time, retentio
 	return expired, next, err
 }
 
-// maintainDatabase prunes receipts and measures what fills the database,
+// PruneRuntimeEvents deletes the events runtimes reported longer than
+// retention before now, or none when retention is zero. It works in batches
+// as PruneReceipts does, and starts where the last run found nothing older.
+func (d *Database) PruneRuntimeEvents(ctx context.Context, now time.Time, retention time.Duration) (int, error) {
+	if retention <= 0 {
+		return 0, nil
+	}
+	removed, next := 0, d.prunedEvents.Load()
+	// The first event that stays only because it is recent: the next run
+	// starts there.
+	recent := uint64(0)
+	for {
+		if err := ctx.Err(); err != nil {
+			return removed, err
+		}
+		type expiredEvent struct{ sequence, id []byte }
+		var expired []expiredEvent
+		done := false
+		err := d.db.View(func(tx *bolt.Tx) error {
+			cursor := tx.Bucket(bucketEvents).Cursor()
+			key, value := cursor.Seek(encodeUint64(next))
+			for scanned := 0; key != nil && scanned < pruneScan && len(expired) < pruneBatch; key, value = cursor.Next() {
+				scanned++
+				sequence := decodeUint64(key)
+				next = sequence + 1
+				if !bytes.Contains(value, runtimeActorField) {
+					continue
+				}
+				var event DomainEvent
+				if err := json.Unmarshal(value, &event); err != nil {
+					return fmt.Errorf("read event %d: %w", sequence, err)
+				}
+				switch {
+				case event.Actor != runtimeActor:
+				case now.Sub(event.Timestamp) > retention:
+					expired = append(expired, expiredEvent{bytes.Clone(key), []byte(event.ID)})
+				case recent == 0:
+					recent = sequence
+				}
+			}
+			done = key == nil
+			return nil
+		})
+		if err != nil {
+			return removed, err
+		}
+		if len(expired) > 0 {
+			started := time.Now()
+			if err := d.db.Update(func(tx *bolt.Tx) error {
+				for _, event := range expired {
+					if err := tx.Bucket(bucketEvents).Delete(event.sequence); err != nil {
+						return err
+					}
+					if err := tx.Bucket(bucketEventIDs).Delete(event.id); err != nil {
+						return err
+					}
+				}
+				return nil
+			}); err != nil {
+				return removed, err
+			}
+			removed += len(expired)
+			select {
+			case <-ctx.Done():
+			case <-time.After(max(prunePauseMin, prunePause*time.Since(started))):
+			}
+		}
+		if done {
+			if recent == 0 {
+				recent = next
+			}
+			d.prunedEvents.Store(recent)
+			return removed, nil
+		}
+	}
+}
+
+// maintainDatabase prunes receipts and old runtime events, and measures what fills the database,
 // when the daemon starts and every maintenanceInterval.
 func (s *Server) maintainDatabase(ctx context.Context) {
 	defer s.wg.Done()
@@ -171,8 +260,15 @@ func (s *Server) maintainDatabase(ctx context.Context) {
 		report("measure database", s.database.MeasureContents(ctx))
 		removed, err := s.database.PruneReceipts(ctx, time.Now(), s.receiptRetention)
 		report("prune command receipts", err)
+		events, err := s.database.PruneRuntimeEvents(ctx, time.Now(), s.receiptRetention)
+		report("prune agent events", err)
 		if removed > 0 {
 			fmt.Fprintf(os.Stderr, "wi: pruned %d command receipts\n", removed)
+		}
+		if events > 0 {
+			fmt.Fprintf(os.Stderr, "wi: pruned %d agent events\n", events)
+		}
+		if removed+events > 0 {
 			report("measure database", s.database.MeasureContents(ctx))
 		}
 		select {
