@@ -51,7 +51,7 @@ func (s *Server) startItem(ctx context.Context, itemID string, options *v1.Start
 	}
 	if options.PlacementProfile != "" {
 		if current.Manifest.Checkout.EverMaterialized() {
-			return nil, precondition("placement can only be selected before the first workspace claim")
+			return nil, precondition("placement can only be selected before the first workspace claim; move the item instead (wi move)")
 		}
 		profile, err := s.resolvePlacementProfile(ctx, options.PlacementProfile, current.Manifest.Repository.ID)
 		if err != nil {

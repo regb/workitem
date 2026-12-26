@@ -132,6 +132,7 @@ var procedures = map[string]procedure{
 	// as a creation does.
 	c.LifecycleServiceCreateAndStartItemProcedure: {repository: createdRepository, optionalRepository: true, lock: lockRepository},
 	c.LifecycleServiceStartItemProcedure:          changeItem,
+	c.LifecycleServiceMoveItemProcedure:           changeItem,
 	c.LifecycleServiceShelveItemProcedure:         changeItem,
 	c.LifecycleServicePlanCloseProcedure:          readItem,
 	c.LifecycleServiceCloseItemProcedure:          changeItem,

@@ -62,7 +62,7 @@ A failed call answers with an HTTP error status and a JSON body such as `{"code"
 | Service | Covers |
 | --- | --- |
 | `ItemService` | Items: creation, selector resolution, lists in the requested order, search, edits, lifecycle record, attention state, blockers, notes, attachments, history |
-| `LifecycleService` | Porcelain: create and start, start, shelve, close, reopen |
+| `LifecycleService` | Porcelain: create and start, start, move, shelve, close, reopen |
 | `WorkspaceService` | Checkout claims: claim and set up, set up again, commit, release, uncommitted files, file search, reading and saving checkout files |
 | `AgentService` | The agent: state, start, stop, restart, messages, abort, settings and profile, title suggestions, history, live content |
 | `ControlService` | Control leases: who may send input, what taking control would do, acquire, renew, release |
@@ -87,6 +87,7 @@ Like Git, the API has two levels. Plumbing is the domain services' small operati
 | --- | --- |
 | `StartItem` | `SetItemState(ACTIVE)`, `EnsureWorkspace` (unless `skip_setup`), then `SendMessage` with the prompt or the startup message, or `StartAgent` with `send_nothing`. The message is held in `Agent.queued` until the agent has it |
 | `CreateAndStartItem` | `CreateItem`, then `StartItem` |
+| `MoveItem` | `StopAgent` (with `force`), `ReleaseWorkspace`, `EnsureWorkspace` on the new placement, then `StartAgent` if the agent ran; uncommitted changes go along |
 | `ShelveItem` | `StopAgent`, `ReleaseWorkspace`, `SetItemState(BACKLOG)` |
 | `CloseItem` | `StopAgent` (with `force`), `CommitWorkspace` (with `commit_changes`), `ReleaseWorkspace`, `SetItemState(CLOSED)` |
 | `ReopenItem` | `SetItemState(BACKLOG)`, then `StartItem` with `send_nothing` when `start` is set |
@@ -107,7 +108,7 @@ The daemon enforces lifecycle invariants in the plumbing itself, so no order of 
 
 **Pages.** Lists that grow take `page_size` and `page_token` and return `next_page_token`, empty on the last page. Items and item events return all remaining matches when `page_size` is zero. `ListItems` keeps the `closed_limit` most recently updated closed items (50 by default), whatever the order, before pagination; `wi list` lifts that cap when closed items are requested. Notes, jobs, review revisions and review threads return at most 500 entries a page whatever is asked. Tokens are offsets: under concurrent changes a later page may shift. What rides along with a list, such as an item's current attachments with its notes, comes on every page.
 
-**Jobs.** Operations that can outlive the request, such as setting up a checkout, starting an agent or an item, restarting an agent, shelving, closing, reopening, integrating an item and synchronizing a repository, return a `Job`. A job keeps running when its client disconnects; `JobService.WatchJob` streams its state, phase, log tail and outcome, starting with its current state. A job that succeeded carries its `result` when its kind produces one: an integration's commit and target branch, a sync's new commits, the agent a start started (its generation and mode), or the title a title job chose. Other state is read from the domain services, such as `ItemService.GetItem`. Job summaries are saved in the daemon's database: a job still running when the daemon stops ends as failed with "interrupted by a daemon restart", keeping its last progress and partial outcome, and stays readable. The daemon keeps the latest 500 finished jobs; older IDs return `NOT_FOUND`. `CreateItem` stays synchronous.
+**Jobs.** Operations that can outlive the request, such as setting up a checkout, starting an agent or an item, restarting an agent, moving an item, shelving, closing, reopening, integrating an item and synchronizing a repository, return a `Job`. A job keeps running when its client disconnects; `JobService.WatchJob` streams its state, phase, log tail and outcome, starting with its current state. A job that succeeded carries its `result` when its kind produces one: an integration's commit and target branch, a sync's new commits, the agent a start started (its generation and mode), or the title a title job chose. Other state is read from the domain services, such as `ItemService.GetItem`. Job summaries are saved in the daemon's database: a job still running when the daemon stops ends as failed with "interrupted by a daemon restart", keeping its last progress and partial outcome, and stays readable. The daemon keeps the latest 500 finished jobs; older IDs return `NOT_FOUND`. `CreateItem` stays synchronous.
 
 **Partial outcomes.** When a durable step succeeded before a later one failed, such as an item created whose agent did not start, the error carries a `PartialOutcome` detail naming the item and what was kept. A job reports the same in its `partial` field. Clients show it rather than assume nothing happened.
 

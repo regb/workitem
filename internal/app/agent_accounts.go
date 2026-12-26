@@ -256,6 +256,20 @@ func (a *App) CheckAccountPlacement(ctx context.Context, opts ResolveOptions) er
 	if err != nil || m.Checkout.EverMaterialized() {
 		return err
 	}
+	return a.checkAccountOn(ctx, m, m.PlacementProfileName())
+}
+
+// CheckAccountOn refuses moving an item to a placement its agent's account
+// has no credential on.
+func (a *App) CheckAccountOn(ctx context.Context, opts ResolveOptions, placement string) error {
+	m, err := a.ResolveItem(ctx, opts)
+	if err != nil {
+		return err
+	}
+	return a.checkAccountOn(ctx, m, placement)
+}
+
+func (a *App) checkAccountOn(ctx context.Context, m model.Manifest, placement string) error {
 	profile, id := a.itemAccount(m)
 	if id == "" {
 		return nil
@@ -273,8 +287,8 @@ func (a *App) CheckAccountPlacement(ctx context.Context, opts ResolveOptions) er
 	if !ok {
 		return nil
 	}
-	if _, ok := account.CredentialFor(m.PlacementProfileName(), profile.Driver); !ok {
-		return noCredential(account, m.PlacementProfileName(), provider, profile.Driver)
+	if _, ok := account.CredentialFor(placement, profile.Driver); !ok {
+		return noCredential(account, placement, provider, profile.Driver)
 	}
 	return nil
 }

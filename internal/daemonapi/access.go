@@ -82,6 +82,7 @@ var itemLevels = map[string]model.AccessLevel{
 	corev1connect.ControlServiceReleaseControlProcedure:      model.AccessControl,
 	corev1connect.ItemServiceSetItemStateProcedure:           model.AccessControl,
 	corev1connect.ItemServiceUpdateItemProcedure:             model.AccessControl,
+	corev1connect.LifecycleServiceMoveItemProcedure:          model.AccessControl,
 	corev1connect.LifecycleServiceShelveItemProcedure:        model.AccessControl,
 	corev1connect.LifecycleServiceStartItemProcedure:         model.AccessControl,
 	corev1connect.WorkspaceServiceEnsureWorkspaceProcedure:   model.AccessControl,

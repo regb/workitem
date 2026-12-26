@@ -378,7 +378,13 @@ func (a *App) MarkReviewNotified(ctx context.Context, opts ResolveOptions, round
 	return a.ReviewRecords.StoreReview(ctx, state, state.Version, operation, "notified", map[string]string{"round_id": round, "command_id": command})
 }
 func (a *App) DeleteReviewSnapshots(ctx context.Context, m model.Manifest) error {
-	return gitpkg.New("git").DeleteItemReviewRefs(ctx, m.Repository.OperationalRoot(), m.ID)
+	git, store := gitpkg.New("git"), m.Repository.OperationalRoot()
+	if m.Checkout.MovedWork != "" {
+		if err := git.DeleteStoreRef(ctx, store, gitpkg.MovedRef(m.ID)); err != nil {
+			return err
+		}
+	}
+	return git.DeleteItemReviewRefs(ctx, store, m.ID)
 }
 func (a *App) ReviewThread(ctx context.Context, opts ResolveOptions, id string) (reviewcore.Thread, error) {
 	state, err := a.ReviewRecordsFor(ctx, opts)

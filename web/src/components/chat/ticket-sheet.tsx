@@ -9,11 +9,13 @@ import { useWaitMenu } from '@/components/wait-menu'
 import { useWait } from '@/hooks/use-move-on'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AgentAccess } from './mention-access'
-import { clearBlocker, setItemEnvironment, setItemProfile, takeOwnership } from '@/lib/actions'
-import { EnvironmentPicker, ProfilePicker } from '@/components/create/pickers'
+import { clearBlocker, moveItem, setItemEnvironment, setItemProfile, takeOwnership } from '@/lib/actions'
+import { useConfirm } from '@/components/confirm'
+import { EnvironmentPicker, MachinePicker, ProfilePicker } from '@/components/create/pickers'
+import { loginMachines, machineName } from '@/lib/placements'
 import { items } from '@/lib/rpc'
 import { Markdown } from './markdown'
-import { useAgents, useItemTitle, useNamedEnvironments } from '@/lib/queries'
+import { useAccounts, useAgentProfiles, useAgents, useDefaultMachine, useItemTitle, useMachines, useNamedEnvironments } from '@/lib/queries'
 import { placementText } from '@/lib/chat-view'
 import { delegationState } from './open-delegations'
 import { ItemState } from '@/gen/wi/core/v1/common_pb'
@@ -38,7 +40,7 @@ export function TicketSheet({ open, onOpenChange, chat }: { open: boolean; onOpe
     ['Slug', m.slug, true],
     ['Branch', m.checkout.specification.branch, true],
     ['Upstream (merges into)', m.upstream ? 'item' in m.upstream ? <UpstreamItem id={m.upstream.item} /> : `${m.upstream.branch} (branch)` : 'The integration branch'],
-    ['Placement', placementText(m)],
+    ['Placement', <ItemPlacement chat={chat} />],
     ['Environment', <ItemEnvironment chat={chat} />],
     ['Checkout', m.checkout.specification.kind],
     ['Workspace', m.checkout.claim?.path || 'Not materialized', true],
@@ -236,6 +238,30 @@ function ItemProfile({ chat }: { chat: Chat }) {
     <span className="flex flex-col items-start gap-1">
       <ProfilePicker profiles={choices} value={m.agent ?? ''} onChange={name => void setItemProfile(m.id, name)} disabled={!!blocked} />
       {blocked && <span className="text-xs text-muted-foreground">{blocked}</span>}
+    </span>
+  )
+}
+
+// ItemPlacement shows where the item runs and, on an open item when there
+// are other machines, lets it move to one while its agent is idle.
+function ItemPlacement({ chat }: { chat: Chat }) {
+  const m = chat.item
+  const confirm = useConfirm()
+  const { data: machines = [] } = useMachines()
+  const { data: fallback = '' } = useDefaultMachine(chat.project.id)
+  const { data: profiles } = useAgentProfiles()
+  const { data: accounts } = useAccounts()
+  const current = m.checkout.specification.executor || 'local'
+  if (m.state === 'closed' || !machines.some(machine => machine.name !== current)) return <>{placementText(m)}</>
+  const choose = (name: string) => {
+    const machine = machines.find(machine => machine.name === name)
+    if (machine && name !== current) void moveItem(confirm, m.id, m.title, { name, label: machineName(machine) })
+  }
+  const agent = profiles?.profiles.find(p => p.name === m.agent)
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <MachinePicker machines={machines} value={current} fallback={fallback} logins={loginMachines(agent, accounts?.accounts)} onChange={choose} disabled={chat.status === 'busy'} />
+      <span className="text-xs text-muted-foreground">{chat.status === 'busy' ? 'Moves once the agent is idle.' : placementText(m)}</span>
     </span>
   )
 }

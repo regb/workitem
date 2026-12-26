@@ -1112,7 +1112,6 @@ operator's plugin executable stays trusted code.
 
 - Reuse is for items trusted alike: a warm slot's home directory and caches
   carry over (see [Slot reuse](#slot-reuse)).
-- An item cannot move to another profile once it has held a claim.
 - An enclosed slot (sandbox, container or VM) cannot share a worktree; it
   holds a clone.
 - `bwrap` is unverified on Linux. It cannot filter ports, and binds a

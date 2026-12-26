@@ -108,6 +108,23 @@ A sandboxed, container or VM slot holds a clone with no remote; Wi exchanges com
 
 The sandbox protects your machine from the agent, not what you put inside it: repository files such as a `.env` are copied into the slot, and with `https` anything the agent can read can leave. `bwrap` is not yet verified on Linux. `wi placement doctor` checks a profile in a throwaway slot. See [Placements and slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md) for settings, the driver protocol and the full list of limits.
 
+### Moving to another placement
+
+`wi move ITEM --place PROFILE` (**Placement** in the web client's item details) moves an item, for example from a worktree on your machine to a container, or back:
+
+```bash
+wi move add-pagination --place box
+```
+
+The idle agent stops, its slot is released, a slot on the new placement is claimed and set up, and the agent resumes the same conversation there, in the terminal or headless as it ran before. You, or an agent with control of the item and use of the profile, may do it; an agent cannot move an item to a weaker isolation. The agent's account needs a login on the new placement.
+
+- The branch goes along, and so do uncommitted changes, new files included. What was staged comes back unstaged.
+- Ignored files, such as installed dependencies and build outputs, stay behind; setup runs again.
+- A busy agent refuses the move. `--force` aborts its turn. It also leaves a container, VM or remote slot that cannot be reached: the item then takes along its work as of that slot's last export.
+- A checkout on another branch than the item's refuses the move: switch back first.
+
+A move that fails once the item left its slot loses nothing. The item is on the new placement without a slot: start it to try again, or move it back. Its uncommitted changes wait in the store for its next checkout. If they no longer apply because the branch changed meanwhile, they stay in the store and a warning names their commit.
+
 ### When a slot is lost
 
 A Kubernetes cluster may evict a pod at any time. The item then shows its agent as stopped, with the cluster's reason. Send the agent a message, or start it again: it gets a new pod with the item's branch and its conversation, and is told what happened.

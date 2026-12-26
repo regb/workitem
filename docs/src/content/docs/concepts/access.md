@@ -57,7 +57,7 @@ Each level includes those below it:
 | view | Read the record, conversation, workspace and branch |
 | message | Send messages; add notes, attachments and blockers; capture revisions, comment and give review verdicts |
 | write | Save workspace files, run setup, commit and merge branches |
-| control | Edit the record; start, stop and configure the agent; shelve |
+| control | Edit the record; start, stop and configure the agent; shelve; move to a placement profile it may also use |
 | manage | Close, reopen and grant access |
 
 A level is held on a target: an item, a repository, a branch or a named environment of a repository, an agent profile, a placement profile, or every item (optionally within one repository).

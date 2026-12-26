@@ -264,6 +264,8 @@ func Run(ctx context.Context, args []string, cfg Config) int {
 		err = rpcAgent(ctx, args[1:], cfg, jsonOut)
 	case "start", "resume", "shelve", "close", "reopen":
 		err = rpcLifecycle(ctx, args[0], args[1:], cfg, jsonOut)
+	case "move":
+		err = rpcMove(ctx, args[1:], cfg, jsonOut)
 	case "wait", "blocker":
 		err = rpcBlockers(ctx, args[0], args[1:], cfg, jsonOut)
 	case "attention":

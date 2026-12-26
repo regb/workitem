@@ -236,6 +236,7 @@ See [Placements](../../concepts/workspaces/#placements).
 | `wi wait` | Wait for a time, another item, or something external; `--then` sends the agent a message once the item no longer waits; `--clear` stops waiting |
 | `wi blocker` | Add, list, or clear individual typed blockers with metadata and follow-ups, including usage blockers |
 | `wi plugin` | List configured plugins or run one once |
+| `wi move --place PROFILE` | Move an item to another placement with its branch, uncommitted changes and conversation; `--force` aborts a busy turn, and leaves a slot that cannot be reached |
 | `wi shelve [--destroy]` | Clean up safely and return work to backlog; `--destroy` commits uncommitted changes, then destroys the slot |
 | `wi close [--destroy]` | Clean up safely and retain history with a resolution; `--destroy` commits uncommitted changes, then destroys the slot |
 | `wi reopen` | Return a closed item to work and start it; `--backlog` only returns it to the backlog |

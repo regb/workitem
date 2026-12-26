@@ -31,6 +31,16 @@ service LifecycleService {
   // (refused while busy), WorkspaceService.ReleaseWorkspace (refused while the
   // checkout has uncommitted changes), then ItemService.SetItemState(BACKLOG).
   rpc ShelveItem(ShelveItemRequest) returns (ShelveItemResponse);
+  // MoveItem gives an item another placement: AgentService.StopAgent
+  // (refused while busy unless force), WorkspaceService.ReleaseWorkspace,
+  // WorkspaceService.EnsureWorkspace (claim and setup) on the new placement,
+  // then AgentService.StartAgent if the agent ran, in the mode it had. The
+  // branch, the conversation and the uncommitted changes go with the item;
+  // ignored files do not. An item that has not started only takes the placement.
+  // It needs write on the placement profile. An item's agent cannot move
+  // another item to a weaker isolation than it has. A move that fails once
+  // the item left its slot is finished by the item's next start.
+  rpc MoveItem(MoveItemRequest) returns (MoveItemResponse);
   // CloseItem ends an item: AgentService.StopAgent (force aborts a busy
   // turn), WorkspaceService.CommitWorkspace when commit_changes is set,
   // WorkspaceService.ReleaseWorkspace, then ItemService.SetItemState(CLOSED)
@@ -124,6 +134,27 @@ message ShelveItemResponse {
   repeated string warnings = 2;
   // job is set while shelving continues; read final state through GetItem.
   Job job = 3;
+}
+
+message MoveItemRequest {
+  string item_id = 1;
+  string placement_profile = 2;
+  // force aborts a busy agent's turn so it can be stopped. A clone slot that
+  // cannot be reached is left for collection, and the item takes along its
+  // work as of the slot's last export.
+  bool force = 3;
+  // confirm_attached_terminal acknowledges disconnecting clients attached
+  // to the agent's terminal.
+  bool confirm_attached_terminal = 4;
+  // expected_revision, when set, refuses the call with ABORTED if the item
+  // changed since the client read it.
+  uint32 expected_revision = 5;
+}
+
+message MoveItemResponse {
+  Item item = 1;
+  // job runs the move; read final state through GetItem.
+  Job job = 2;
 }
 
 message CloseItemRequest {

@@ -42,6 +42,9 @@ const (
 	// LifecycleServiceShelveItemProcedure is the fully-qualified name of the LifecycleService's
 	// ShelveItem RPC.
 	LifecycleServiceShelveItemProcedure = "/wi.core.v1.LifecycleService/ShelveItem"
+	// LifecycleServiceMoveItemProcedure is the fully-qualified name of the LifecycleService's MoveItem
+	// RPC.
+	LifecycleServiceMoveItemProcedure = "/wi.core.v1.LifecycleService/MoveItem"
 	// LifecycleServiceCloseItemProcedure is the fully-qualified name of the LifecycleService's
 	// CloseItem RPC.
 	LifecycleServiceCloseItemProcedure = "/wi.core.v1.LifecycleService/CloseItem"
@@ -69,6 +72,16 @@ type LifecycleServiceClient interface {
 	// (refused while busy), WorkspaceService.ReleaseWorkspace (refused while the
 	// checkout has uncommitted changes), then ItemService.SetItemState(BACKLOG).
 	ShelveItem(context.Context, *connect.Request[v1.ShelveItemRequest]) (*connect.Response[v1.ShelveItemResponse], error)
+	// MoveItem gives an item another placement: AgentService.StopAgent
+	// (refused while busy unless force), WorkspaceService.ReleaseWorkspace,
+	// WorkspaceService.EnsureWorkspace (claim and setup) on the new placement,
+	// then AgentService.StartAgent if the agent ran, in the mode it had. The
+	// branch, the conversation and the uncommitted changes go with the item;
+	// ignored files do not. An item that has not started only takes the placement.
+	// It needs write on the placement profile. An item's agent cannot move
+	// another item to a weaker isolation than it has. A move that fails once
+	// the item left its slot is finished by the item's next start.
+	MoveItem(context.Context, *connect.Request[v1.MoveItemRequest]) (*connect.Response[v1.MoveItemResponse], error)
 	// CloseItem ends an item: AgentService.StopAgent (force aborts a busy
 	// turn), WorkspaceService.CommitWorkspace when commit_changes is set,
 	// WorkspaceService.ReleaseWorkspace, then ItemService.SetItemState(CLOSED)
@@ -115,6 +128,12 @@ func NewLifecycleServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(lifecycleServiceMethods.ByName("ShelveItem")),
 			connect.WithClientOptions(opts...),
 		),
+		moveItem: connect.NewClient[v1.MoveItemRequest, v1.MoveItemResponse](
+			httpClient,
+			baseURL+LifecycleServiceMoveItemProcedure,
+			connect.WithSchema(lifecycleServiceMethods.ByName("MoveItem")),
+			connect.WithClientOptions(opts...),
+		),
 		closeItem: connect.NewClient[v1.CloseItemRequest, v1.CloseItemResponse](
 			httpClient,
 			baseURL+LifecycleServiceCloseItemProcedure,
@@ -142,6 +161,7 @@ type lifecycleServiceClient struct {
 	createAndStartItem *connect.Client[v1.CreateAndStartItemRequest, v1.CreateAndStartItemResponse]
 	startItem          *connect.Client[v1.StartItemRequest, v1.StartItemResponse]
 	shelveItem         *connect.Client[v1.ShelveItemRequest, v1.ShelveItemResponse]
+	moveItem           *connect.Client[v1.MoveItemRequest, v1.MoveItemResponse]
 	closeItem          *connect.Client[v1.CloseItemRequest, v1.CloseItemResponse]
 	planClose          *connect.Client[v1.PlanCloseRequest, v1.PlanCloseResponse]
 	reopenItem         *connect.Client[v1.ReopenItemRequest, v1.ReopenItemResponse]
@@ -160,6 +180,11 @@ func (c *lifecycleServiceClient) StartItem(ctx context.Context, req *connect.Req
 // ShelveItem calls wi.core.v1.LifecycleService.ShelveItem.
 func (c *lifecycleServiceClient) ShelveItem(ctx context.Context, req *connect.Request[v1.ShelveItemRequest]) (*connect.Response[v1.ShelveItemResponse], error) {
 	return c.shelveItem.CallUnary(ctx, req)
+}
+
+// MoveItem calls wi.core.v1.LifecycleService.MoveItem.
+func (c *lifecycleServiceClient) MoveItem(ctx context.Context, req *connect.Request[v1.MoveItemRequest]) (*connect.Response[v1.MoveItemResponse], error) {
+	return c.moveItem.CallUnary(ctx, req)
 }
 
 // CloseItem calls wi.core.v1.LifecycleService.CloseItem.
@@ -193,6 +218,16 @@ type LifecycleServiceHandler interface {
 	// (refused while busy), WorkspaceService.ReleaseWorkspace (refused while the
 	// checkout has uncommitted changes), then ItemService.SetItemState(BACKLOG).
 	ShelveItem(context.Context, *connect.Request[v1.ShelveItemRequest]) (*connect.Response[v1.ShelveItemResponse], error)
+	// MoveItem gives an item another placement: AgentService.StopAgent
+	// (refused while busy unless force), WorkspaceService.ReleaseWorkspace,
+	// WorkspaceService.EnsureWorkspace (claim and setup) on the new placement,
+	// then AgentService.StartAgent if the agent ran, in the mode it had. The
+	// branch, the conversation and the uncommitted changes go with the item;
+	// ignored files do not. An item that has not started only takes the placement.
+	// It needs write on the placement profile. An item's agent cannot move
+	// another item to a weaker isolation than it has. A move that fails once
+	// the item left its slot is finished by the item's next start.
+	MoveItem(context.Context, *connect.Request[v1.MoveItemRequest]) (*connect.Response[v1.MoveItemResponse], error)
 	// CloseItem ends an item: AgentService.StopAgent (force aborts a busy
 	// turn), WorkspaceService.CommitWorkspace when commit_changes is set,
 	// WorkspaceService.ReleaseWorkspace, then ItemService.SetItemState(CLOSED)
@@ -235,6 +270,12 @@ func NewLifecycleServiceHandler(svc LifecycleServiceHandler, opts ...connect.Han
 		connect.WithSchema(lifecycleServiceMethods.ByName("ShelveItem")),
 		connect.WithHandlerOptions(opts...),
 	)
+	lifecycleServiceMoveItemHandler := connect.NewUnaryHandler(
+		LifecycleServiceMoveItemProcedure,
+		svc.MoveItem,
+		connect.WithSchema(lifecycleServiceMethods.ByName("MoveItem")),
+		connect.WithHandlerOptions(opts...),
+	)
 	lifecycleServiceCloseItemHandler := connect.NewUnaryHandler(
 		LifecycleServiceCloseItemProcedure,
 		svc.CloseItem,
@@ -262,6 +303,8 @@ func NewLifecycleServiceHandler(svc LifecycleServiceHandler, opts ...connect.Han
 			lifecycleServiceStartItemHandler.ServeHTTP(w, r)
 		case LifecycleServiceShelveItemProcedure:
 			lifecycleServiceShelveItemHandler.ServeHTTP(w, r)
+		case LifecycleServiceMoveItemProcedure:
+			lifecycleServiceMoveItemHandler.ServeHTTP(w, r)
 		case LifecycleServiceCloseItemProcedure:
 			lifecycleServiceCloseItemHandler.ServeHTTP(w, r)
 		case LifecycleServicePlanCloseProcedure:
@@ -287,6 +330,10 @@ func (UnimplementedLifecycleServiceHandler) StartItem(context.Context, *connect.
 
 func (UnimplementedLifecycleServiceHandler) ShelveItem(context.Context, *connect.Request[v1.ShelveItemRequest]) (*connect.Response[v1.ShelveItemResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.LifecycleService.ShelveItem is not implemented"))
+}
+
+func (UnimplementedLifecycleServiceHandler) MoveItem(context.Context, *connect.Request[v1.MoveItemRequest]) (*connect.Response[v1.MoveItemResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.LifecycleService.MoveItem is not implemented"))
 }
 
 func (UnimplementedLifecycleServiceHandler) CloseItem(context.Context, *connect.Request[v1.CloseItemRequest]) (*connect.Response[v1.CloseItemResponse], error) {

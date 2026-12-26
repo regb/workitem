@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file wi/core/v1/lifecycle.proto.
  */
 export const file_wi_core_v1_lifecycle: GenFile = /*@__PURE__*/
-  fileDesc("Chp3aS9jb3JlL3YxL2xpZmVjeWNsZS5wcm90bxIKd2kuY29yZS52MSKqAgoMU3RhcnRPcHRpb25zEg4KBnByb21wdBgBIAEoCRIUCgxzZW5kX25vdGhpbmcYAiABKAgSIwoEbW9kZRgDIAEoDjIVLndpLmNvcmUudjEuQWdlbnRNb2RlEhIKCnNraXBfc2V0dXAYBCABKAgSGQoRY2xpZW50X21lc3NhZ2VfaWQYBSABKAkSGQoRb3ZlcnJpZGVfY2FwYWNpdHkYBiABKAgSIQoGaW1hZ2VzGAcgAygLMhEud2kuY29yZS52MS5JbWFnZRIPCgdyZWZyZXNoGAggASgIEjYKD3Byb21wdF90ZW1wbGF0ZRgJIAEoCzIdLndpLmNvcmUudjEuUHJvbXB0VGVtcGxhdGVVc2USGQoRcGxhY2VtZW50X3Byb2ZpbGUYCiABKAkicQoZQ3JlYXRlQW5kU3RhcnRJdGVtUmVxdWVzdBIrCgRpdGVtGAEgASgLMh0ud2kuY29yZS52MS5DcmVhdGVJdGVtUmVxdWVzdBInCgVzdGFydBgCIAEoCzIYLndpLmNvcmUudjEuU3RhcnRPcHRpb25zIqMBChpDcmVhdGVBbmRTdGFydEl0ZW1SZXNwb25zZRIeCgRpdGVtGAEgASgLMhAud2kuY29yZS52MS5JdGVtEhwKA2pvYhgCIAEoCzIPLndpLmNvcmUudjEuSm9iEjUKDXJlbmRlcl9yZWNvcmQYAyABKAsyHi53aS5jb3JlLnYxLlByb21wdFJlbmRlclJlY29yZBIQCgh3YXJuaW5ncxgEIAMoCSJnChBTdGFydEl0ZW1SZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkSJwoFc3RhcnQYAiABKAsyGC53aS5jb3JlLnYxLlN0YXJ0T3B0aW9ucxIZChFleHBlY3RlZF9yZXZpc2lvbhgDIAEoDSKaAQoRU3RhcnRJdGVtUmVzcG9uc2USHgoEaXRlbRgBIAEoCzIQLndpLmNvcmUudjEuSXRlbRIcCgNqb2IYAiABKAsyDy53aS5jb3JlLnYxLkpvYhI1Cg1yZW5kZXJfcmVjb3JkGAMgASgLMh4ud2kuY29yZS52MS5Qcm9tcHRSZW5kZXJSZWNvcmQSEAoId2FybmluZ3MYBCADKAkicwoRU2hlbHZlSXRlbVJlcXVlc3QSDwoHaXRlbV9pZBgBIAEoCRIhChljb25maXJtX2F0dGFjaGVkX3Rlcm1pbmFsGAIgASgIEhkKEWV4cGVjdGVkX3JldmlzaW9uGAMgASgNEg8KB2Rlc3Ryb3kYBCABKAgiZAoSU2hlbHZlSXRlbVJlc3BvbnNlEh4KBGl0ZW0YASABKAsyEC53aS5jb3JlLnYxLkl0ZW0SEAoId2FybmluZ3MYAiADKAkSHAoDam9iGAMgASgLMg8ud2kuY29yZS52MS5Kb2IixQEKEENsb3NlSXRlbVJlcXVlc3QSDwoHaXRlbV9pZBgBIAEoCRIqCgpyZXNvbHV0aW9uGAIgASgOMhYud2kuY29yZS52MS5SZXNvbHV0aW9uEg0KBWZvcmNlGAMgASgIEhYKDmNvbW1pdF9jaGFuZ2VzGAQgASgIEiEKGWNvbmZpcm1fYXR0YWNoZWRfdGVybWluYWwYBSABKAgSGQoRZXhwZWN0ZWRfcmV2aXNpb24YBiABKA0SDwoHZGVzdHJveRgHIAEoCCIjChBQbGFuQ2xvc2VSZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkilwEKEVBsYW5DbG9zZVJlc3BvbnNlEhMKC2Fib3J0c190dXJuGAEgASgIEg8KB2NvbW1pdHMYAiADKAkSHwoXcmVtb3Zlc19hdHRhY2hlZF9jb3BpZXMYAyADKAkSIQoZYXR0YWNoZWRfdGVybWluYWxfY2xpZW50cxgEIAEoDRIYChBjaGVja291dF9wcm9ibGVtGAUgASgJInMKEUNsb3NlSXRlbVJlc3BvbnNlEh4KBGl0ZW0YASABKAsyEC53aS5jb3JlLnYxLkl0ZW0SDgoGY29tbWl0GAIgASgJEhAKCHdhcm5pbmdzGAMgAygJEhwKA2pvYhgEIAEoCzIPLndpLmNvcmUudjEuSm9iInMKEVJlb3Blbkl0ZW1SZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkSDQoFc3RhcnQYAiABKAgSIwoEbW9kZRgDIAEoDjIVLndpLmNvcmUudjEuQWdlbnRNb2RlEhkKEWV4cGVjdGVkX3JldmlzaW9uGAQgASgNIlIKElJlb3Blbkl0ZW1SZXNwb25zZRIeCgRpdGVtGAEgASgLMhAud2kuY29yZS52MS5JdGVtEhwKA2pvYhgCIAEoCzIPLndpLmNvcmUudjEuSm9iMvQDChBMaWZlY3ljbGVTZXJ2aWNlEmMKEkNyZWF0ZUFuZFN0YXJ0SXRlbRIlLndpLmNvcmUudjEuQ3JlYXRlQW5kU3RhcnRJdGVtUmVxdWVzdBomLndpLmNvcmUudjEuQ3JlYXRlQW5kU3RhcnRJdGVtUmVzcG9uc2USSAoJU3RhcnRJdGVtEhwud2kuY29yZS52MS5TdGFydEl0ZW1SZXF1ZXN0Gh0ud2kuY29yZS52MS5TdGFydEl0ZW1SZXNwb25zZRJLCgpTaGVsdmVJdGVtEh0ud2kuY29yZS52MS5TaGVsdmVJdGVtUmVxdWVzdBoeLndpLmNvcmUudjEuU2hlbHZlSXRlbVJlc3BvbnNlEkgKCUNsb3NlSXRlbRIcLndpLmNvcmUudjEuQ2xvc2VJdGVtUmVxdWVzdBodLndpLmNvcmUudjEuQ2xvc2VJdGVtUmVzcG9uc2USTQoJUGxhbkNsb3NlEhwud2kuY29yZS52MS5QbGFuQ2xvc2VSZXF1ZXN0Gh0ud2kuY29yZS52MS5QbGFuQ2xvc2VSZXNwb25zZSIDkAIBEksKClJlb3Blbkl0ZW0SHS53aS5jb3JlLnYxLlJlb3Blbkl0ZW1SZXF1ZXN0Gh4ud2kuY29yZS52MS5SZW9wZW5JdGVtUmVzcG9uc2VCMFouZ2l0aHViLmNvbS9yZWdiL3dvcmtpdGVtL2dlbi93aS9jb3JlL3YxO2NvcmV2MWIGcHJvdG8z", [file_wi_core_v1_prompt_templates, file_wi_core_v1_common, file_wi_core_v1_items, file_wi_core_v1_jobs]);
+  fileDesc("Chp3aS9jb3JlL3YxL2xpZmVjeWNsZS5wcm90bxIKd2kuY29yZS52MSKqAgoMU3RhcnRPcHRpb25zEg4KBnByb21wdBgBIAEoCRIUCgxzZW5kX25vdGhpbmcYAiABKAgSIwoEbW9kZRgDIAEoDjIVLndpLmNvcmUudjEuQWdlbnRNb2RlEhIKCnNraXBfc2V0dXAYBCABKAgSGQoRY2xpZW50X21lc3NhZ2VfaWQYBSABKAkSGQoRb3ZlcnJpZGVfY2FwYWNpdHkYBiABKAgSIQoGaW1hZ2VzGAcgAygLMhEud2kuY29yZS52MS5JbWFnZRIPCgdyZWZyZXNoGAggASgIEjYKD3Byb21wdF90ZW1wbGF0ZRgJIAEoCzIdLndpLmNvcmUudjEuUHJvbXB0VGVtcGxhdGVVc2USGQoRcGxhY2VtZW50X3Byb2ZpbGUYCiABKAkicQoZQ3JlYXRlQW5kU3RhcnRJdGVtUmVxdWVzdBIrCgRpdGVtGAEgASgLMh0ud2kuY29yZS52MS5DcmVhdGVJdGVtUmVxdWVzdBInCgVzdGFydBgCIAEoCzIYLndpLmNvcmUudjEuU3RhcnRPcHRpb25zIqMBChpDcmVhdGVBbmRTdGFydEl0ZW1SZXNwb25zZRIeCgRpdGVtGAEgASgLMhAud2kuY29yZS52MS5JdGVtEhwKA2pvYhgCIAEoCzIPLndpLmNvcmUudjEuSm9iEjUKDXJlbmRlcl9yZWNvcmQYAyABKAsyHi53aS5jb3JlLnYxLlByb21wdFJlbmRlclJlY29yZBIQCgh3YXJuaW5ncxgEIAMoCSJnChBTdGFydEl0ZW1SZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkSJwoFc3RhcnQYAiABKAsyGC53aS5jb3JlLnYxLlN0YXJ0T3B0aW9ucxIZChFleHBlY3RlZF9yZXZpc2lvbhgDIAEoDSKaAQoRU3RhcnRJdGVtUmVzcG9uc2USHgoEaXRlbRgBIAEoCzIQLndpLmNvcmUudjEuSXRlbRIcCgNqb2IYAiABKAsyDy53aS5jb3JlLnYxLkpvYhI1Cg1yZW5kZXJfcmVjb3JkGAMgASgLMh4ud2kuY29yZS52MS5Qcm9tcHRSZW5kZXJSZWNvcmQSEAoId2FybmluZ3MYBCADKAkicwoRU2hlbHZlSXRlbVJlcXVlc3QSDwoHaXRlbV9pZBgBIAEoCRIhChljb25maXJtX2F0dGFjaGVkX3Rlcm1pbmFsGAIgASgIEhkKEWV4cGVjdGVkX3JldmlzaW9uGAMgASgNEg8KB2Rlc3Ryb3kYBCABKAgiZAoSU2hlbHZlSXRlbVJlc3BvbnNlEh4KBGl0ZW0YASABKAsyEC53aS5jb3JlLnYxLkl0ZW0SEAoId2FybmluZ3MYAiADKAkSHAoDam9iGAMgASgLMg8ud2kuY29yZS52MS5Kb2IiigEKD01vdmVJdGVtUmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJEhkKEXBsYWNlbWVudF9wcm9maWxlGAIgASgJEg0KBWZvcmNlGAMgASgIEiEKGWNvbmZpcm1fYXR0YWNoZWRfdGVybWluYWwYBCABKAgSGQoRZXhwZWN0ZWRfcmV2aXNpb24YBSABKA0iUAoQTW92ZUl0ZW1SZXNwb25zZRIeCgRpdGVtGAEgASgLMhAud2kuY29yZS52MS5JdGVtEhwKA2pvYhgCIAEoCzIPLndpLmNvcmUudjEuSm9iIsUBChBDbG9zZUl0ZW1SZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkSKgoKcmVzb2x1dGlvbhgCIAEoDjIWLndpLmNvcmUudjEuUmVzb2x1dGlvbhINCgVmb3JjZRgDIAEoCBIWCg5jb21taXRfY2hhbmdlcxgEIAEoCBIhChljb25maXJtX2F0dGFjaGVkX3Rlcm1pbmFsGAUgASgIEhkKEWV4cGVjdGVkX3JldmlzaW9uGAYgASgNEg8KB2Rlc3Ryb3kYByABKAgiIwoQUGxhbkNsb3NlUmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJIpcBChFQbGFuQ2xvc2VSZXNwb25zZRITCgthYm9ydHNfdHVybhgBIAEoCBIPCgdjb21taXRzGAIgAygJEh8KF3JlbW92ZXNfYXR0YWNoZWRfY29waWVzGAMgAygJEiEKGWF0dGFjaGVkX3Rlcm1pbmFsX2NsaWVudHMYBCABKA0SGAoQY2hlY2tvdXRfcHJvYmxlbRgFIAEoCSJzChFDbG9zZUl0ZW1SZXNwb25zZRIeCgRpdGVtGAEgASgLMhAud2kuY29yZS52MS5JdGVtEg4KBmNvbW1pdBgCIAEoCRIQCgh3YXJuaW5ncxgDIAMoCRIcCgNqb2IYBCABKAsyDy53aS5jb3JlLnYxLkpvYiJzChFSZW9wZW5JdGVtUmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJEg0KBXN0YXJ0GAIgASgIEiMKBG1vZGUYAyABKA4yFS53aS5jb3JlLnYxLkFnZW50TW9kZRIZChFleHBlY3RlZF9yZXZpc2lvbhgEIAEoDSJSChJSZW9wZW5JdGVtUmVzcG9uc2USHgoEaXRlbRgBIAEoCzIQLndpLmNvcmUudjEuSXRlbRIcCgNqb2IYAiABKAsyDy53aS5jb3JlLnYxLkpvYjK7BAoQTGlmZWN5Y2xlU2VydmljZRJjChJDcmVhdGVBbmRTdGFydEl0ZW0SJS53aS5jb3JlLnYxLkNyZWF0ZUFuZFN0YXJ0SXRlbVJlcXVlc3QaJi53aS5jb3JlLnYxLkNyZWF0ZUFuZFN0YXJ0SXRlbVJlc3BvbnNlEkgKCVN0YXJ0SXRlbRIcLndpLmNvcmUudjEuU3RhcnRJdGVtUmVxdWVzdBodLndpLmNvcmUudjEuU3RhcnRJdGVtUmVzcG9uc2USSwoKU2hlbHZlSXRlbRIdLndpLmNvcmUudjEuU2hlbHZlSXRlbVJlcXVlc3QaHi53aS5jb3JlLnYxLlNoZWx2ZUl0ZW1SZXNwb25zZRJFCghNb3ZlSXRlbRIbLndpLmNvcmUudjEuTW92ZUl0ZW1SZXF1ZXN0Ghwud2kuY29yZS52MS5Nb3ZlSXRlbVJlc3BvbnNlEkgKCUNsb3NlSXRlbRIcLndpLmNvcmUudjEuQ2xvc2VJdGVtUmVxdWVzdBodLndpLmNvcmUudjEuQ2xvc2VJdGVtUmVzcG9uc2USTQoJUGxhbkNsb3NlEhwud2kuY29yZS52MS5QbGFuQ2xvc2VSZXF1ZXN0Gh0ud2kuY29yZS52MS5QbGFuQ2xvc2VSZXNwb25zZSIDkAIBEksKClJlb3Blbkl0ZW0SHS53aS5jb3JlLnYxLlJlb3Blbkl0ZW1SZXF1ZXN0Gh4ud2kuY29yZS52MS5SZW9wZW5JdGVtUmVzcG9uc2VCMFouZ2l0aHViLmNvbS9yZWdiL3dvcmtpdGVtL2dlbi93aS9jb3JlL3YxO2NvcmV2MWIGcHJvdG8z", [file_wi_core_v1_prompt_templates, file_wi_core_v1_common, file_wi_core_v1_items, file_wi_core_v1_jobs]);
 
 /**
  * StartOptions says how to start an item's agent.
@@ -293,6 +293,77 @@ export const ShelveItemResponseSchema: GenMessage<ShelveItemResponse> = /*@__PUR
   messageDesc(file_wi_core_v1_lifecycle, 6);
 
 /**
+ * @generated from message wi.core.v1.MoveItemRequest
+ */
+export type MoveItemRequest = Message<"wi.core.v1.MoveItemRequest"> & {
+  /**
+   * @generated from field: string item_id = 1;
+   */
+  itemId: string;
+
+  /**
+   * @generated from field: string placement_profile = 2;
+   */
+  placementProfile: string;
+
+  /**
+   * force aborts a busy agent's turn so it can be stopped. A clone slot that
+   * cannot be reached is left for collection, and the item takes along its
+   * work as of the slot's last export.
+   *
+   * @generated from field: bool force = 3;
+   */
+  force: boolean;
+
+  /**
+   * confirm_attached_terminal acknowledges disconnecting clients attached
+   * to the agent's terminal.
+   *
+   * @generated from field: bool confirm_attached_terminal = 4;
+   */
+  confirmAttachedTerminal: boolean;
+
+  /**
+   * expected_revision, when set, refuses the call with ABORTED if the item
+   * changed since the client read it.
+   *
+   * @generated from field: uint32 expected_revision = 5;
+   */
+  expectedRevision: number;
+};
+
+/**
+ * Describes the message wi.core.v1.MoveItemRequest.
+ * Use `create(MoveItemRequestSchema)` to create a new message.
+ */
+export const MoveItemRequestSchema: GenMessage<MoveItemRequest> = /*@__PURE__*/
+  messageDesc(file_wi_core_v1_lifecycle, 7);
+
+/**
+ * @generated from message wi.core.v1.MoveItemResponse
+ */
+export type MoveItemResponse = Message<"wi.core.v1.MoveItemResponse"> & {
+  /**
+   * @generated from field: wi.core.v1.Item item = 1;
+   */
+  item?: Item | undefined;
+
+  /**
+   * job runs the move; read final state through GetItem.
+   *
+   * @generated from field: wi.core.v1.Job job = 2;
+   */
+  job?: Job | undefined;
+};
+
+/**
+ * Describes the message wi.core.v1.MoveItemResponse.
+ * Use `create(MoveItemResponseSchema)` to create a new message.
+ */
+export const MoveItemResponseSchema: GenMessage<MoveItemResponse> = /*@__PURE__*/
+  messageDesc(file_wi_core_v1_lifecycle, 8);
+
+/**
  * @generated from message wi.core.v1.CloseItemRequest
  */
 export type CloseItemRequest = Message<"wi.core.v1.CloseItemRequest"> & {
@@ -354,7 +425,7 @@ export type CloseItemRequest = Message<"wi.core.v1.CloseItemRequest"> & {
  * Use `create(CloseItemRequestSchema)` to create a new message.
  */
 export const CloseItemRequestSchema: GenMessage<CloseItemRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_lifecycle, 7);
+  messageDesc(file_wi_core_v1_lifecycle, 9);
 
 /**
  * @generated from message wi.core.v1.PlanCloseRequest
@@ -371,7 +442,7 @@ export type PlanCloseRequest = Message<"wi.core.v1.PlanCloseRequest"> & {
  * Use `create(PlanCloseRequestSchema)` to create a new message.
  */
 export const PlanCloseRequestSchema: GenMessage<PlanCloseRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_lifecycle, 8);
+  messageDesc(file_wi_core_v1_lifecycle, 10);
 
 /**
  * @generated from message wi.core.v1.PlanCloseResponse
@@ -421,7 +492,7 @@ export type PlanCloseResponse = Message<"wi.core.v1.PlanCloseResponse"> & {
  * Use `create(PlanCloseResponseSchema)` to create a new message.
  */
 export const PlanCloseResponseSchema: GenMessage<PlanCloseResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_lifecycle, 9);
+  messageDesc(file_wi_core_v1_lifecycle, 11);
 
 /**
  * @generated from message wi.core.v1.CloseItemResponse
@@ -457,7 +528,7 @@ export type CloseItemResponse = Message<"wi.core.v1.CloseItemResponse"> & {
  * Use `create(CloseItemResponseSchema)` to create a new message.
  */
 export const CloseItemResponseSchema: GenMessage<CloseItemResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_lifecycle, 10);
+  messageDesc(file_wi_core_v1_lifecycle, 12);
 
 /**
  * @generated from message wi.core.v1.ReopenItemRequest
@@ -494,7 +565,7 @@ export type ReopenItemRequest = Message<"wi.core.v1.ReopenItemRequest"> & {
  * Use `create(ReopenItemRequestSchema)` to create a new message.
  */
 export const ReopenItemRequestSchema: GenMessage<ReopenItemRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_lifecycle, 11);
+  messageDesc(file_wi_core_v1_lifecycle, 13);
 
 /**
  * @generated from message wi.core.v1.ReopenItemResponse
@@ -518,7 +589,7 @@ export type ReopenItemResponse = Message<"wi.core.v1.ReopenItemResponse"> & {
  * Use `create(ReopenItemResponseSchema)` to create a new message.
  */
 export const ReopenItemResponseSchema: GenMessage<ReopenItemResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_lifecycle, 12);
+  messageDesc(file_wi_core_v1_lifecycle, 14);
 
 /**
  * LifecycleService is the porcelain for an item's lifecycle: each operation
@@ -568,6 +639,24 @@ export const LifecycleService: GenService<{
     methodKind: "unary";
     input: typeof ShelveItemRequestSchema;
     output: typeof ShelveItemResponseSchema;
+  },
+  /**
+   * MoveItem gives an item another placement: AgentService.StopAgent
+   * (refused while busy unless force), WorkspaceService.ReleaseWorkspace,
+   * WorkspaceService.EnsureWorkspace (claim and setup) on the new placement,
+   * then AgentService.StartAgent if the agent ran, in the mode it had. The
+   * branch, the conversation and the uncommitted changes go with the item;
+   * ignored files do not. An item that has not started only takes the placement.
+   * It needs write on the placement profile. An item's agent cannot move
+   * another item to a weaker isolation than it has. A move that fails once
+   * the item left its slot is finished by the item's next start.
+   *
+   * @generated from rpc wi.core.v1.LifecycleService.MoveItem
+   */
+  moveItem: {
+    methodKind: "unary";
+    input: typeof MoveItemRequestSchema;
+    output: typeof MoveItemResponseSchema;
   },
   /**
    * CloseItem ends an item: AgentService.StopAgent (force aborts a busy

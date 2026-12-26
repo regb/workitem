@@ -165,7 +165,7 @@ func reserved(name string) bool {
 		return true
 	}
 	switch name {
-	case "repo", "new", "list", "show", "events", "merge", "state", "attention", "workspace", "terminal", "start", "resume", "shelve", "close", "wait", "pick", "blocker", "plugin", "delete", "shutdown", "agent", "switch", "next", "config", "init", "info", "daemon", "help", "version", "internal-driver":
+	case "repo", "new", "list", "show", "events", "merge", "state", "attention", "workspace", "terminal", "start", "resume", "move", "shelve", "close", "wait", "pick", "blocker", "plugin", "delete", "shutdown", "agent", "switch", "next", "config", "init", "info", "daemon", "help", "version", "internal-driver":
 		return true
 	}
 	return false

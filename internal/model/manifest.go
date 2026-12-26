@@ -191,6 +191,9 @@ type Checkout struct {
 	Specification   CheckoutSpecification `json:"specification"`
 	ClaimGeneration uint64                `json:"claim_generation"`
 	Claim           *WorkspaceClaim       `json:"claim"`
+	// MovedWork is the commit that holds the uncommitted changes of an item
+	// moving to another placement, until its next checkout has them.
+	MovedWork string `json:"moved_work,omitempty"`
 }
 
 type CheckoutSpecification struct {

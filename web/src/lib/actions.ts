@@ -206,6 +206,21 @@ export async function shelveItem(confirm: Confirm, id: string, title: string) {
   return ok && run(id, shelve, 'Shelving…', 'Shelved.')
 }
 
+// moveItem moves an item to another machine, with its branch, uncommitted
+// changes and conversation, like wi move.
+export async function moveItem(confirm: Confirm, id: string, title: string, machine: { name: string; label: string }) {
+  const terminalClients = await readTerminalClients(id)
+  if (terminalClients === undefined) return false
+  const ok = await confirm({
+    title: `Move ${title} to ${machine.label}?`,
+    description: 'An idle agent stops and resumes the same conversation there. The branch and uncommitted changes go along; ignored files, such as installed dependencies, do not.',
+    points: terminalClients > 0 ? [attachedTerminalWarning] : [],
+    action: 'Move',
+  })
+  const move = async () => awaitJob((await lifecycle.moveItem({ itemId: id, placementProfile: machine.name, confirmAttachedTerminal: terminalClients > 0 })).job)
+  return ok && run(id, move, `Moving to ${machine.label}…`, `Moved to ${machine.label}.`)
+}
+
 // reopenItem returns a closed item to work, like wi reopen: reopening is
 // for going back to it, so its agent starts again on the same conversation
 // and branch, sent nothing, waiting for the operator's message. onReopened

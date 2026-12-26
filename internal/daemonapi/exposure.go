@@ -101,6 +101,7 @@ var webProcedures = map[string]bool{
 	corev1connect.LifecycleServicePlanCloseProcedure:              true,
 	corev1connect.LifecycleServiceCreateAndStartItemProcedure:     true,
 	corev1connect.LifecycleServiceReopenItemProcedure:             true,
+	corev1connect.LifecycleServiceMoveItemProcedure:               true,
 	corev1connect.LifecycleServiceShelveItemProcedure:             true,
 	corev1connect.LifecycleServiceStartItemProcedure:              true,
 	corev1connect.RepositoryServiceAddRepositoryProcedure:         true,

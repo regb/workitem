@@ -73,6 +73,12 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 			if err := s.ensureCheckoutBranch(ctx, m); err != nil {
 				warnings = append(warnings, err.Error())
 			}
+			var restored []string
+			m, restored, err = s.RestoreMoved(ctx, m)
+			warnings = append(warnings, restored...)
+			if err != nil {
+				return CheckoutCreateResult{}, err
+			}
 			return CheckoutCreateResult{WorkItemID: m.ID, Checkout: m.Checkout, Source: "already present", Manifest: m, Warnings: warnings}, nil
 		} else if !os.IsNotExist(err) {
 			return CheckoutCreateResult{}, fmt.Errorf("inspect checkout path: %w", err)
@@ -160,6 +166,11 @@ func (s *Service) CheckoutCreate(ctx context.Context, opts contract.ResolveOptio
 	if err := s.store.AppendEvent(ctx, m.ID, model.NewEvent(now, "checkout.assigned", "wi", assignedEvent)); err != nil {
 		warnings = append(warnings, "could not append checkout.assigned event: "+err.Error())
 	}
+	m, restored, err := s.RestoreMoved(ctx, m)
+	warnings = append(warnings, restored...)
+	if err != nil {
+		return CheckoutCreateResult{}, err
+	}
 	return CheckoutCreateResult{WorkItemID: m.ID, Checkout: m.Checkout, Source: assigned.Source, Manifest: m, Warnings: warnings}, nil
 }
 
@@ -231,7 +242,8 @@ func (s *Service) EnsureCheckout(ctx context.Context, opts contract.ResolveOptio
 	if err := s.ensureCheckoutBranch(ctx, m); err != nil {
 		warnings = append(warnings, err.Error())
 	}
-	return m, warnings, nil
+	m, restored, err := s.RestoreMoved(ctx, m)
+	return m, append(warnings, restored...), err
 }
 
 // Release releases the item's claim when its checkout is clean. With
@@ -393,6 +405,12 @@ func (s *Service) ReleaseCheckout(ctx context.Context, m model.Manifest, destroy
 			capped = fmt.Sprintf("destroyed slot %s; the next claim gets a new one", m.Checkout.Claim.Slot)
 		}
 		released.Warnings = append(released.Warnings, capped)
+	} else if released.Slot {
+		// A warm worktree does not stay on the item's branch, which may
+		// advance without it: in a clone slot the item moves to, say.
+		if _, _, err := runMoveScript(ctx, s.moveSlot(m), detachScript); err != nil {
+			released.Warnings = append(released.Warnings, "the released worktree is still on the item's branch: "+err.Error())
+		}
 	}
 	return released, nil
 }

@@ -13,7 +13,7 @@ vi.mock('sonner', () => ({
   },
 }))
 
-import { closeItem, shelveItem, type ClosePlan } from './actions'
+import { closeItem, moveItem, shelveItem, type ClosePlan } from './actions'
 
 // planned answers the daemon's close plan; attached, the agent's attached
 // terminal clients, which shelving reads.
@@ -67,6 +67,13 @@ describe('attached terminal confirmation', () => {
     await shelveItem(confirm, 'i', 'Item')
     expect(closes()).toEqual([expect.objectContaining({ confirmAttachedTerminal: true })])
     expect(shelves()).toEqual([{ itemId: 'i', confirmAttachedTerminal: true }])
+  })
+  it('moves to the chosen machine once confirmed', async () => {
+    const confirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
+    expect(await moveItem(confirm, 'i', 'Item', { name: 'box', label: 'Box' })).toBe(false)
+    expect(calls('lifecycle.moveItem')).toEqual([])
+    expect(await moveItem(confirm, 'i', 'Item', { name: 'box', label: 'Box' })).toBe(true)
+    expect(calls('lifecycle.moveItem')).toEqual([{ itemId: 'i', placementProfile: 'box', confirmAttachedTerminal: true }])
   })
   it('does not shelve when terminal inspection fails', async () => {
     rpcReplies.set('agents.getAgent', () => {

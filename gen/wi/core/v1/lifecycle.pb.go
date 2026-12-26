@@ -538,6 +538,142 @@ func (x *ShelveItemResponse) GetJob() *Job {
 	return nil
 }
 
+type MoveItemRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	ItemId           string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	PlacementProfile string                 `protobuf:"bytes,2,opt,name=placement_profile,json=placementProfile,proto3" json:"placement_profile,omitempty"`
+	// force aborts a busy agent's turn so it can be stopped. A clone slot that
+	// cannot be reached is left for collection, and the item takes along its
+	// work as of the slot's last export.
+	Force bool `protobuf:"varint,3,opt,name=force,proto3" json:"force,omitempty"`
+	// confirm_attached_terminal acknowledges disconnecting clients attached
+	// to the agent's terminal.
+	ConfirmAttachedTerminal bool `protobuf:"varint,4,opt,name=confirm_attached_terminal,json=confirmAttachedTerminal,proto3" json:"confirm_attached_terminal,omitempty"`
+	// expected_revision, when set, refuses the call with ABORTED if the item
+	// changed since the client read it.
+	ExpectedRevision uint32 `protobuf:"varint,5,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *MoveItemRequest) Reset() {
+	*x = MoveItemRequest{}
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MoveItemRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MoveItemRequest) ProtoMessage() {}
+
+func (x *MoveItemRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MoveItemRequest.ProtoReflect.Descriptor instead.
+func (*MoveItemRequest) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *MoveItemRequest) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *MoveItemRequest) GetPlacementProfile() string {
+	if x != nil {
+		return x.PlacementProfile
+	}
+	return ""
+}
+
+func (x *MoveItemRequest) GetForce() bool {
+	if x != nil {
+		return x.Force
+	}
+	return false
+}
+
+func (x *MoveItemRequest) GetConfirmAttachedTerminal() bool {
+	if x != nil {
+		return x.ConfirmAttachedTerminal
+	}
+	return false
+}
+
+func (x *MoveItemRequest) GetExpectedRevision() uint32 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+type MoveItemResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Item  *Item                  `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
+	// job runs the move; read final state through GetItem.
+	Job           *Job `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MoveItemResponse) Reset() {
+	*x = MoveItemResponse{}
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MoveItemResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MoveItemResponse) ProtoMessage() {}
+
+func (x *MoveItemResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MoveItemResponse.ProtoReflect.Descriptor instead.
+func (*MoveItemResponse) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *MoveItemResponse) GetItem() *Item {
+	if x != nil {
+		return x.Item
+	}
+	return nil
+}
+
+func (x *MoveItemResponse) GetJob() *Job {
+	if x != nil {
+		return x.Job
+	}
+	return nil
+}
+
 type CloseItemRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	ItemId     string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
@@ -566,7 +702,7 @@ type CloseItemRequest struct {
 
 func (x *CloseItemRequest) Reset() {
 	*x = CloseItemRequest{}
-	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[7]
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -578,7 +714,7 @@ func (x *CloseItemRequest) String() string {
 func (*CloseItemRequest) ProtoMessage() {}
 
 func (x *CloseItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[7]
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -591,7 +727,7 @@ func (x *CloseItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseItemRequest.ProtoReflect.Descriptor instead.
 func (*CloseItemRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{7}
+	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CloseItemRequest) GetItemId() string {
@@ -652,7 +788,7 @@ type PlanCloseRequest struct {
 
 func (x *PlanCloseRequest) Reset() {
 	*x = PlanCloseRequest{}
-	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[8]
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -664,7 +800,7 @@ func (x *PlanCloseRequest) String() string {
 func (*PlanCloseRequest) ProtoMessage() {}
 
 func (x *PlanCloseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[8]
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -677,7 +813,7 @@ func (x *PlanCloseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanCloseRequest.ProtoReflect.Descriptor instead.
 func (*PlanCloseRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{8}
+	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PlanCloseRequest) GetItemId() string {
@@ -708,7 +844,7 @@ type PlanCloseResponse struct {
 
 func (x *PlanCloseResponse) Reset() {
 	*x = PlanCloseResponse{}
-	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[9]
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -720,7 +856,7 @@ func (x *PlanCloseResponse) String() string {
 func (*PlanCloseResponse) ProtoMessage() {}
 
 func (x *PlanCloseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[9]
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -733,7 +869,7 @@ func (x *PlanCloseResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanCloseResponse.ProtoReflect.Descriptor instead.
 func (*PlanCloseResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{9}
+	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *PlanCloseResponse) GetAbortsTurn() bool {
@@ -785,7 +921,7 @@ type CloseItemResponse struct {
 
 func (x *CloseItemResponse) Reset() {
 	*x = CloseItemResponse{}
-	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[10]
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -797,7 +933,7 @@ func (x *CloseItemResponse) String() string {
 func (*CloseItemResponse) ProtoMessage() {}
 
 func (x *CloseItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[10]
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -810,7 +946,7 @@ func (x *CloseItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseItemResponse.ProtoReflect.Descriptor instead.
 func (*CloseItemResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{10}
+	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CloseItemResponse) GetItem() *Item {
@@ -856,7 +992,7 @@ type ReopenItemRequest struct {
 
 func (x *ReopenItemRequest) Reset() {
 	*x = ReopenItemRequest{}
-	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[11]
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -868,7 +1004,7 @@ func (x *ReopenItemRequest) String() string {
 func (*ReopenItemRequest) ProtoMessage() {}
 
 func (x *ReopenItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[11]
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -881,7 +1017,7 @@ func (x *ReopenItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReopenItemRequest.ProtoReflect.Descriptor instead.
 func (*ReopenItemRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{11}
+	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ReopenItemRequest) GetItemId() string {
@@ -923,7 +1059,7 @@ type ReopenItemResponse struct {
 
 func (x *ReopenItemResponse) Reset() {
 	*x = ReopenItemResponse{}
-	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[12]
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -935,7 +1071,7 @@ func (x *ReopenItemResponse) String() string {
 func (*ReopenItemResponse) ProtoMessage() {}
 
 func (x *ReopenItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[12]
+	mi := &file_wi_core_v1_lifecycle_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -948,7 +1084,7 @@ func (x *ReopenItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReopenItemResponse.ProtoReflect.Descriptor instead.
 func (*ReopenItemResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{12}
+	return file_wi_core_v1_lifecycle_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ReopenItemResponse) GetItem() *Item {
@@ -1009,7 +1145,16 @@ const file_wi_core_v1_lifecycle_proto_rawDesc = "" +
 	"\x12ShelveItemResponse\x12$\n" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12\x1a\n" +
 	"\bwarnings\x18\x02 \x03(\tR\bwarnings\x12!\n" +
-	"\x03job\x18\x03 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"\xa3\x02\n" +
+	"\x03job\x18\x03 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"\xd6\x01\n" +
+	"\x0fMoveItemRequest\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12+\n" +
+	"\x11placement_profile\x18\x02 \x01(\tR\x10placementProfile\x12\x14\n" +
+	"\x05force\x18\x03 \x01(\bR\x05force\x12:\n" +
+	"\x19confirm_attached_terminal\x18\x04 \x01(\bR\x17confirmAttachedTerminal\x12+\n" +
+	"\x11expected_revision\x18\x05 \x01(\rR\x10expectedRevision\"[\n" +
+	"\x10MoveItemResponse\x12$\n" +
+	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12!\n" +
+	"\x03job\x18\x02 \x01(\v2\x0f.wi.core.v1.JobR\x03job\"\xa3\x02\n" +
 	"\x10CloseItemRequest\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x126\n" +
 	"\n" +
@@ -1041,12 +1186,13 @@ const file_wi_core_v1_lifecycle_proto_rawDesc = "" +
 	"\x11expected_revision\x18\x04 \x01(\rR\x10expectedRevision\"]\n" +
 	"\x12ReopenItemResponse\x12$\n" +
 	"\x04item\x18\x01 \x01(\v2\x10.wi.core.v1.ItemR\x04item\x12!\n" +
-	"\x03job\x18\x02 \x01(\v2\x0f.wi.core.v1.JobR\x03job2\xf4\x03\n" +
+	"\x03job\x18\x02 \x01(\v2\x0f.wi.core.v1.JobR\x03job2\xbb\x04\n" +
 	"\x10LifecycleService\x12c\n" +
 	"\x12CreateAndStartItem\x12%.wi.core.v1.CreateAndStartItemRequest\x1a&.wi.core.v1.CreateAndStartItemResponse\x12H\n" +
 	"\tStartItem\x12\x1c.wi.core.v1.StartItemRequest\x1a\x1d.wi.core.v1.StartItemResponse\x12K\n" +
 	"\n" +
-	"ShelveItem\x12\x1d.wi.core.v1.ShelveItemRequest\x1a\x1e.wi.core.v1.ShelveItemResponse\x12H\n" +
+	"ShelveItem\x12\x1d.wi.core.v1.ShelveItemRequest\x1a\x1e.wi.core.v1.ShelveItemResponse\x12E\n" +
+	"\bMoveItem\x12\x1b.wi.core.v1.MoveItemRequest\x1a\x1c.wi.core.v1.MoveItemResponse\x12H\n" +
 	"\tCloseItem\x12\x1c.wi.core.v1.CloseItemRequest\x1a\x1d.wi.core.v1.CloseItemResponse\x12M\n" +
 	"\tPlanClose\x12\x1c.wi.core.v1.PlanCloseRequest\x1a\x1d.wi.core.v1.PlanCloseResponse\"\x03\x90\x02\x01\x12K\n" +
 	"\n" +
@@ -1064,7 +1210,7 @@ func file_wi_core_v1_lifecycle_proto_rawDescGZIP() []byte {
 	return file_wi_core_v1_lifecycle_proto_rawDescData
 }
 
-var file_wi_core_v1_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_wi_core_v1_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_wi_core_v1_lifecycle_proto_goTypes = []any{
 	(*StartOptions)(nil),               // 0: wi.core.v1.StartOptions
 	(*CreateAndStartItemRequest)(nil),  // 1: wi.core.v1.CreateAndStartItemRequest
@@ -1073,59 +1219,65 @@ var file_wi_core_v1_lifecycle_proto_goTypes = []any{
 	(*StartItemResponse)(nil),          // 4: wi.core.v1.StartItemResponse
 	(*ShelveItemRequest)(nil),          // 5: wi.core.v1.ShelveItemRequest
 	(*ShelveItemResponse)(nil),         // 6: wi.core.v1.ShelveItemResponse
-	(*CloseItemRequest)(nil),           // 7: wi.core.v1.CloseItemRequest
-	(*PlanCloseRequest)(nil),           // 8: wi.core.v1.PlanCloseRequest
-	(*PlanCloseResponse)(nil),          // 9: wi.core.v1.PlanCloseResponse
-	(*CloseItemResponse)(nil),          // 10: wi.core.v1.CloseItemResponse
-	(*ReopenItemRequest)(nil),          // 11: wi.core.v1.ReopenItemRequest
-	(*ReopenItemResponse)(nil),         // 12: wi.core.v1.ReopenItemResponse
-	(AgentMode)(0),                     // 13: wi.core.v1.AgentMode
-	(*Image)(nil),                      // 14: wi.core.v1.Image
-	(*PromptTemplateUse)(nil),          // 15: wi.core.v1.PromptTemplateUse
-	(*CreateItemRequest)(nil),          // 16: wi.core.v1.CreateItemRequest
-	(*Item)(nil),                       // 17: wi.core.v1.Item
-	(*Job)(nil),                        // 18: wi.core.v1.Job
-	(*PromptRenderRecord)(nil),         // 19: wi.core.v1.PromptRenderRecord
-	(Resolution)(0),                    // 20: wi.core.v1.Resolution
+	(*MoveItemRequest)(nil),            // 7: wi.core.v1.MoveItemRequest
+	(*MoveItemResponse)(nil),           // 8: wi.core.v1.MoveItemResponse
+	(*CloseItemRequest)(nil),           // 9: wi.core.v1.CloseItemRequest
+	(*PlanCloseRequest)(nil),           // 10: wi.core.v1.PlanCloseRequest
+	(*PlanCloseResponse)(nil),          // 11: wi.core.v1.PlanCloseResponse
+	(*CloseItemResponse)(nil),          // 12: wi.core.v1.CloseItemResponse
+	(*ReopenItemRequest)(nil),          // 13: wi.core.v1.ReopenItemRequest
+	(*ReopenItemResponse)(nil),         // 14: wi.core.v1.ReopenItemResponse
+	(AgentMode)(0),                     // 15: wi.core.v1.AgentMode
+	(*Image)(nil),                      // 16: wi.core.v1.Image
+	(*PromptTemplateUse)(nil),          // 17: wi.core.v1.PromptTemplateUse
+	(*CreateItemRequest)(nil),          // 18: wi.core.v1.CreateItemRequest
+	(*Item)(nil),                       // 19: wi.core.v1.Item
+	(*Job)(nil),                        // 20: wi.core.v1.Job
+	(*PromptRenderRecord)(nil),         // 21: wi.core.v1.PromptRenderRecord
+	(Resolution)(0),                    // 22: wi.core.v1.Resolution
 }
 var file_wi_core_v1_lifecycle_proto_depIdxs = []int32{
-	13, // 0: wi.core.v1.StartOptions.mode:type_name -> wi.core.v1.AgentMode
-	14, // 1: wi.core.v1.StartOptions.images:type_name -> wi.core.v1.Image
-	15, // 2: wi.core.v1.StartOptions.prompt_template:type_name -> wi.core.v1.PromptTemplateUse
-	16, // 3: wi.core.v1.CreateAndStartItemRequest.item:type_name -> wi.core.v1.CreateItemRequest
+	15, // 0: wi.core.v1.StartOptions.mode:type_name -> wi.core.v1.AgentMode
+	16, // 1: wi.core.v1.StartOptions.images:type_name -> wi.core.v1.Image
+	17, // 2: wi.core.v1.StartOptions.prompt_template:type_name -> wi.core.v1.PromptTemplateUse
+	18, // 3: wi.core.v1.CreateAndStartItemRequest.item:type_name -> wi.core.v1.CreateItemRequest
 	0,  // 4: wi.core.v1.CreateAndStartItemRequest.start:type_name -> wi.core.v1.StartOptions
-	17, // 5: wi.core.v1.CreateAndStartItemResponse.item:type_name -> wi.core.v1.Item
-	18, // 6: wi.core.v1.CreateAndStartItemResponse.job:type_name -> wi.core.v1.Job
-	19, // 7: wi.core.v1.CreateAndStartItemResponse.render_record:type_name -> wi.core.v1.PromptRenderRecord
+	19, // 5: wi.core.v1.CreateAndStartItemResponse.item:type_name -> wi.core.v1.Item
+	20, // 6: wi.core.v1.CreateAndStartItemResponse.job:type_name -> wi.core.v1.Job
+	21, // 7: wi.core.v1.CreateAndStartItemResponse.render_record:type_name -> wi.core.v1.PromptRenderRecord
 	0,  // 8: wi.core.v1.StartItemRequest.start:type_name -> wi.core.v1.StartOptions
-	17, // 9: wi.core.v1.StartItemResponse.item:type_name -> wi.core.v1.Item
-	18, // 10: wi.core.v1.StartItemResponse.job:type_name -> wi.core.v1.Job
-	19, // 11: wi.core.v1.StartItemResponse.render_record:type_name -> wi.core.v1.PromptRenderRecord
-	17, // 12: wi.core.v1.ShelveItemResponse.item:type_name -> wi.core.v1.Item
-	18, // 13: wi.core.v1.ShelveItemResponse.job:type_name -> wi.core.v1.Job
-	20, // 14: wi.core.v1.CloseItemRequest.resolution:type_name -> wi.core.v1.Resolution
-	17, // 15: wi.core.v1.CloseItemResponse.item:type_name -> wi.core.v1.Item
-	18, // 16: wi.core.v1.CloseItemResponse.job:type_name -> wi.core.v1.Job
-	13, // 17: wi.core.v1.ReopenItemRequest.mode:type_name -> wi.core.v1.AgentMode
-	17, // 18: wi.core.v1.ReopenItemResponse.item:type_name -> wi.core.v1.Item
-	18, // 19: wi.core.v1.ReopenItemResponse.job:type_name -> wi.core.v1.Job
-	1,  // 20: wi.core.v1.LifecycleService.CreateAndStartItem:input_type -> wi.core.v1.CreateAndStartItemRequest
-	3,  // 21: wi.core.v1.LifecycleService.StartItem:input_type -> wi.core.v1.StartItemRequest
-	5,  // 22: wi.core.v1.LifecycleService.ShelveItem:input_type -> wi.core.v1.ShelveItemRequest
-	7,  // 23: wi.core.v1.LifecycleService.CloseItem:input_type -> wi.core.v1.CloseItemRequest
-	8,  // 24: wi.core.v1.LifecycleService.PlanClose:input_type -> wi.core.v1.PlanCloseRequest
-	11, // 25: wi.core.v1.LifecycleService.ReopenItem:input_type -> wi.core.v1.ReopenItemRequest
-	2,  // 26: wi.core.v1.LifecycleService.CreateAndStartItem:output_type -> wi.core.v1.CreateAndStartItemResponse
-	4,  // 27: wi.core.v1.LifecycleService.StartItem:output_type -> wi.core.v1.StartItemResponse
-	6,  // 28: wi.core.v1.LifecycleService.ShelveItem:output_type -> wi.core.v1.ShelveItemResponse
-	10, // 29: wi.core.v1.LifecycleService.CloseItem:output_type -> wi.core.v1.CloseItemResponse
-	9,  // 30: wi.core.v1.LifecycleService.PlanClose:output_type -> wi.core.v1.PlanCloseResponse
-	12, // 31: wi.core.v1.LifecycleService.ReopenItem:output_type -> wi.core.v1.ReopenItemResponse
-	26, // [26:32] is the sub-list for method output_type
-	20, // [20:26] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	19, // 9: wi.core.v1.StartItemResponse.item:type_name -> wi.core.v1.Item
+	20, // 10: wi.core.v1.StartItemResponse.job:type_name -> wi.core.v1.Job
+	21, // 11: wi.core.v1.StartItemResponse.render_record:type_name -> wi.core.v1.PromptRenderRecord
+	19, // 12: wi.core.v1.ShelveItemResponse.item:type_name -> wi.core.v1.Item
+	20, // 13: wi.core.v1.ShelveItemResponse.job:type_name -> wi.core.v1.Job
+	19, // 14: wi.core.v1.MoveItemResponse.item:type_name -> wi.core.v1.Item
+	20, // 15: wi.core.v1.MoveItemResponse.job:type_name -> wi.core.v1.Job
+	22, // 16: wi.core.v1.CloseItemRequest.resolution:type_name -> wi.core.v1.Resolution
+	19, // 17: wi.core.v1.CloseItemResponse.item:type_name -> wi.core.v1.Item
+	20, // 18: wi.core.v1.CloseItemResponse.job:type_name -> wi.core.v1.Job
+	15, // 19: wi.core.v1.ReopenItemRequest.mode:type_name -> wi.core.v1.AgentMode
+	19, // 20: wi.core.v1.ReopenItemResponse.item:type_name -> wi.core.v1.Item
+	20, // 21: wi.core.v1.ReopenItemResponse.job:type_name -> wi.core.v1.Job
+	1,  // 22: wi.core.v1.LifecycleService.CreateAndStartItem:input_type -> wi.core.v1.CreateAndStartItemRequest
+	3,  // 23: wi.core.v1.LifecycleService.StartItem:input_type -> wi.core.v1.StartItemRequest
+	5,  // 24: wi.core.v1.LifecycleService.ShelveItem:input_type -> wi.core.v1.ShelveItemRequest
+	7,  // 25: wi.core.v1.LifecycleService.MoveItem:input_type -> wi.core.v1.MoveItemRequest
+	9,  // 26: wi.core.v1.LifecycleService.CloseItem:input_type -> wi.core.v1.CloseItemRequest
+	10, // 27: wi.core.v1.LifecycleService.PlanClose:input_type -> wi.core.v1.PlanCloseRequest
+	13, // 28: wi.core.v1.LifecycleService.ReopenItem:input_type -> wi.core.v1.ReopenItemRequest
+	2,  // 29: wi.core.v1.LifecycleService.CreateAndStartItem:output_type -> wi.core.v1.CreateAndStartItemResponse
+	4,  // 30: wi.core.v1.LifecycleService.StartItem:output_type -> wi.core.v1.StartItemResponse
+	6,  // 31: wi.core.v1.LifecycleService.ShelveItem:output_type -> wi.core.v1.ShelveItemResponse
+	8,  // 32: wi.core.v1.LifecycleService.MoveItem:output_type -> wi.core.v1.MoveItemResponse
+	12, // 33: wi.core.v1.LifecycleService.CloseItem:output_type -> wi.core.v1.CloseItemResponse
+	11, // 34: wi.core.v1.LifecycleService.PlanClose:output_type -> wi.core.v1.PlanCloseResponse
+	14, // 35: wi.core.v1.LifecycleService.ReopenItem:output_type -> wi.core.v1.ReopenItemResponse
+	29, // [29:36] is the sub-list for method output_type
+	22, // [22:29] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_lifecycle_proto_init() }
@@ -1143,7 +1295,7 @@ func file_wi_core_v1_lifecycle_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_lifecycle_proto_rawDesc), len(file_wi_core_v1_lifecycle_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

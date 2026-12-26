@@ -524,9 +524,13 @@ func (c Client) SnapshotChanges(ctx context.Context, store, head, snapshot strin
 	return paths, nil
 }
 
-// DeleteStoreRef removes one ref of a slot namespace.
+// MovedRef keeps the uncommitted changes of an item that moves between
+// placements, until its next checkout has them.
+func MovedRef(item string) string { return "refs/wi/moved/" + item }
+
+// DeleteStoreRef removes one ref of a slot namespace, or a moved ref.
 func (c Client) DeleteStoreRef(ctx context.Context, store, ref string) error {
-	if !strings.HasPrefix(ref, "refs/wi/slot/") {
+	if !strings.HasPrefix(ref, "refs/wi/slot/") && !strings.HasPrefix(ref, "refs/wi/moved/") {
 		return fmt.Errorf("refusing to delete a ref outside a slot namespace")
 	}
 	return c.storeCommand(ctx, store, nil, io.Discard, "update-ref", "-d", ref)

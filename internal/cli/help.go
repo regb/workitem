@@ -835,6 +835,22 @@ var helpDocs = map[string]helpDoc{
 		},
 		Examples: []string{`wi reopen 01M5VPF`, `wi reopen --agent-mode headless 01M5VPF`, `wi reopen --backlog 01M5VPF`},
 	},
+	"move": {
+		Summary: "Move an item to another placement",
+		Usage:   []string{"wi move --place <profile> [--item <selector>] [--force] [item]"},
+		Description: []string{
+			"Moves an item, started or not, to another placement profile: from a worktree on this machine to a container or a remote machine, or back. Its idle agent stops, its slot is released, a slot on the new placement is claimed and set up, and the agent resumes the same conversation there, in the mode it had. The item's branch and its uncommitted changes go along; ignored files, such as build outputs and dependencies, do not, and what was staged comes back unstaged.",
+			"The account of the item's agent needs a login on the new placement (wi account login). A move that fails once the item left its slot loses nothing: wi resume tries the new placement again, and wi move goes back. If the uncommitted changes no longer apply to the branch, they are kept in the store and a warning names the commit.",
+		},
+		Options: []helpOption{
+			{"--place <profile>", "The placement profile to move to; see wi placement."},
+			{"--item <selector>", "Select an item explicitly."},
+			{"--force", "Abort a busy agent's turn. A container, VM or remote slot that cannot be reached is left for collection, and the item takes along its work as of the slot's last export."},
+			{"--confirm-attached-terminal", "Acknowledge disconnecting clients attached to the agent's terminal."},
+		},
+		Examples: []string{"wi move --place box add-api-retries", "wi move --place local add-api-retries"},
+		SeeAlso:  []string{"placement", "start", "workspace"},
+	},
 	"shelve": {
 		Summary:     "Return active work to backlog",
 		Usage:       []string{"wi shelve [--item <selector>] [--force] [--destroy] [item]"},
@@ -1004,7 +1020,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  wi help [command [subcommand]]")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Work:")
-	printCommandRows(w, [][2]string{{"new", "Create a work item"}, {"list", "List work"}, {"web", "Open local browser access"}, {"show", "Show an item"}, {"search", "Find items by text"}, {"start", "Start backlog work"}, {"switch", "Open active work"}, {"next", "Open the next item needing attention"}, {"resume", "Ensure an active item's agent"}, {"wait", "Make an item wait"}, {"pick", "Choose an item and print its ID"}, {"blocker", "Edit an item's blockers"}, {"shelve", "Return active work to backlog"}, {"close", "Close work with a resolution"}, {"reopen", "Reopen closed work"}})
+	printCommandRows(w, [][2]string{{"new", "Create a work item"}, {"list", "List work"}, {"web", "Open local browser access"}, {"show", "Show an item"}, {"search", "Find items by text"}, {"start", "Start backlog work"}, {"switch", "Open active work"}, {"next", "Open the next item needing attention"}, {"resume", "Ensure an active item's agent"}, {"wait", "Make an item wait"}, {"pick", "Choose an item and print its ID"}, {"blocker", "Edit an item's blockers"}, {"move", "Move an item to another placement"}, {"shelve", "Return active work to backlog"}, {"close", "Close work with a resolution"}, {"reopen", "Reopen closed work"}})
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Metadata and history:")
 	printCommandRows(w, [][2]string{{"state", "Inspect or set lifecycle state"}, {"edit", "Edit title, description, labels, and deep work"}, {"events", "Show item history"}, {"send", "Say something to an item's agent"}, {"auth", "Replace the operator's and wi web's credentials"}, {"access", "Say what items' agents may do to other items"}, {"note", "Add a note to an item's log"}, {"notes", "Show an item's notes"}, {"attach", "Attach a file to an item"}, {"attachments", "List an item's attachments"}, {"attention", "Inspect, defer, or mark attention read"}})
