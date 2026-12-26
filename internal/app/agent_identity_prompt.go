@@ -13,10 +13,49 @@ import (
 // agents send it.
 func appendSystemPrompt(configured string, item model.Manifest) string {
 	paragraph := identityPrompt(item)
+	if sandbox := sandboxPrompt(item); sandbox != "" {
+		paragraph += "\n\n" + sandbox
+	}
 	if strings.TrimSpace(configured) == "" {
 		return paragraph
 	}
 	return strings.TrimRight(configured, "\n") + "\n\n" + paragraph
+}
+
+// sandboxPrompt tells an agent whose slot is a process sandbox what the
+// sandbox refuses and who can allow it, which the refusal itself does not
+// say. Containers and machines have nothing of the host's to refuse.
+func sandboxPrompt(item model.Manifest) string {
+	if !sandboxed(item) {
+		return ""
+	}
+	return fmt.Sprintf(`You and what you run work in a process sandbox, placement profile %q. It allows this checkout, your home and temporary directories ($HOME and $TMPDIR, not the user's home nor /tmp), the machine's installed programs, and the network its profile allows. It refuses the rest of this machine, mostly with "Operation not permitted" (EPERM): the user's other files, and, unless the profile allows them, local servers' ports and the sockets of services such as Nix's or Docker's daemon. When your work needs something it refuses, do not look for a way around: tell your user what was refused, and that they can %s`, item.PlacementProfileName(), sandboxRemedy(item))
+}
+
+// sandboxRemedy is what a person can do about a sandbox's refusal.
+func sandboxRemedy(item model.Manifest) string {
+	return fmt.Sprintf("allow it in the profile's settings (wi placement drivers %s lists them; a change applies to slots claimed after it, so the item is shelved and started again), or move the item out of the sandbox with: wi move --place %s --item %s", item.Checkout.Claim.Placement.Driver, model.ExecutorLocal, item.ID)
+}
+
+// sandboxed reports an item whose slot runs its processes on the daemon's
+// host, under a sandbox.
+func sandboxed(item model.Manifest) bool {
+	claim := item.Checkout.Claim
+	return claim != nil && claim.Placement != nil && claim.Enclosed() && !claim.Placement.Relayed() && claim.Placement.Isolation == "process"
+}
+
+// SandboxRefusal explains a failed command's output that a sandbox's
+// refusal may account for; it is empty for any other.
+func SandboxRefusal(item model.Manifest, output string) string {
+	if !sandboxed(item) {
+		return ""
+	}
+	for _, sign := range []string{"not permitted", "EPERM", "ermission denied", "ead-only file system"} {
+		if strings.Contains(output, sign) {
+			return fmt.Sprintf("The sandbox of placement profile %q may have refused this. You can %s", item.PlacementProfileName(), sandboxRemedy(item))
+		}
+	}
+	return ""
 }
 
 func identityPrompt(item model.Manifest) string {

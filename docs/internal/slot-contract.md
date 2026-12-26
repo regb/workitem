@@ -44,7 +44,7 @@ which must tolerate an empty one.
 | --- | --- | --- |
 | `app.RunCommand` | `Path` | `WI_WORKTREE` for the executed command. `Exec` supplies the working directory. |
 | Workspace setup log, environment and slot-name derivatives | `Path` | `WI_WORKTREE`, `WI_SLOT` and the setup request's slot name describe where setup executes. |
-| Workspace setup plugin subject | `HostPath` | `CheckoutPath` and `BoundaryPath` are host paths: direnv reads host files, and does nothing for an empty one. |
+| Workspace setup plugin subject | `HostPath` | `CheckoutPath` and `BoundaryPath` are host paths: direnv reads host files. For an empty one, in a slot that encloses its processes, it runs the slot's direnv through the request's `Exec`. |
 | Agent working directory, conversation directory and checkout snapshot | `Path` | The checkout as the agent sees it. |
 | Tmux sessions, pane checks, the supervising `wi agent exec`, direnv | `HostPath` | Host processes; with no host path they run in `/` and pane checks are skipped. |
 | Project trust | `Path` | Pre-approval applies to host worktree slots, where both paths are equal; enclosed slots are trusted without it. |

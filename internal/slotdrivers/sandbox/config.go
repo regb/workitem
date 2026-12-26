@@ -88,9 +88,19 @@ type Config struct {
 	Environment map[string]string `json:"environment,omitempty"`
 	// Network is none, https (the default) or outbound.
 	Network string `json:"network,omitempty"`
+	// Localhost lets processes serve and connect to ports of this machine,
+	// as tests with a local server do. The ports are the host's: every
+	// server on it is reachable, one that trusts local callers among them,
+	// such as wi web on a port. Off by default.
+	Localhost bool `json:"localhost,omitempty"`
+	// Connect are the host's Unix sockets a slot may connect to, such as
+	// Nix's daemon. What serves one acts outside the sandbox.
+	Connect []string `json:"connect,omitempty"`
 	// ExecSlot lets processes run executables from the slot's own
-	// directory: built tests, scripts in the checkout. Off by default.
-	ExecSlot bool `json:"exec_slot,omitempty"`
+	// directory: built tests, scripts in the checkout, a package manager's
+	// tools. They run under the same policy as any other program. On by
+	// default, except with executables_default listed.
+	ExecSlot *bool `json:"exec_slot,omitempty"`
 	// Terminals lets a TUI agent's private tmux create pseudo-terminals;
 	// no other exec ever may. On by default; false refuses TUI agents in
 	// the slot. While allowed, that tmux may open terminal devices created
@@ -109,7 +119,9 @@ var settings = []slotprotocol.Setting{
 	{Name: "home", Type: slotprotocol.TypeMap, Description: "Paths in the slot's home, each linked to a host file"},
 	{Name: "environment", Type: slotprotocol.TypeMap, Description: "Variables of every process in the slot; not for secrets"},
 	{Name: "network", Type: slotprotocol.TypeString, Description: "What the slot may connect to (default https)", Values: []string{NetworkNone, NetworkHTTPS, NetworkOutbound}},
-	{Name: "exec_slot", Type: slotprotocol.TypeBoolean, Description: "Lets processes run programs from the slot itself, such as built tests"},
+	{Name: "localhost", Type: slotprotocol.TypeBoolean, Description: "Lets processes serve and reach ports of this machine, other local servers included (default false)"},
+	{Name: "connect", Type: slotprotocol.TypeList, Description: "Unix sockets of the host the slot may connect to, such as Nix's daemon"},
+	{Name: "exec_slot", Type: slotprotocol.TypeBoolean, Description: "Lets processes run programs from the slot itself, such as built tests (default true, false with listed)"},
 	{Name: "terminals", Type: slotprotocol.TypeBoolean, Description: "Lets agents run in a terminal (default true)"},
 }
 
@@ -119,6 +131,15 @@ var homeName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 // SystemExecutables reports whether a slot may run the system's and package
 // managers' programs, the default.
 func (c Config) SystemExecutables() bool { return c.ExecutablesDefault != ExecutablesListed }
+
+// ExecSlotAllowed reports whether a slot may run programs from its own
+// directory: by default, where it may run the system's.
+func (c Config) ExecSlotAllowed() bool {
+	if c.ExecSlot == nil {
+		return c.SystemExecutables()
+	}
+	return *c.ExecSlot
+}
 
 // TerminalsAllowed reports whether a TUI agent's private tmux may create
 // pseudo-terminals, on by default.
@@ -152,7 +173,7 @@ func (c Config) Validate() error {
 	if !absolute(c.Dir) {
 		return fmt.Errorf("sandbox config: dir must be an absolute path")
 	}
-	if len(c.Executables) > 64 || len(c.Read) > 64 || len(c.Write) > 64 || len(c.Home) > 64 || len(c.Environment) > 64 {
+	if len(c.Executables) > 64 || len(c.Read) > 64 || len(c.Write) > 64 || len(c.Connect) > 64 || len(c.Home) > 64 || len(c.Environment) > 64 {
 		return fmt.Errorf("sandbox config: at most 64 entries per setting")
 	}
 	switch c.ExecutablesDefault {
@@ -165,7 +186,7 @@ func (c Config) Validate() error {
 			return fmt.Errorf("sandbox config: executable %q must be a name or an absolute path", name)
 		}
 	}
-	for _, list := range [][]string{c.Read, c.Write} {
+	for _, list := range [][]string{c.Read, c.Write, c.Connect} {
 		for _, path := range list {
 			if err := grantablePath(path); err != nil {
 				return err

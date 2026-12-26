@@ -95,7 +95,7 @@ An agent that comes up after its start gave up on it gets the message too. A mes
 
 ## An `.envrc` is not loaded
 
-Wi loads a worktree's `.envrc` when an agent starts, without asking, unless the repository turns loading off: check `wi repo settings show NAME` for `plugins.direnv.load`. Existing agent environments are not changed in place; restart the agent to pick up a changed `.envrc`. A start reports a warning when direnv cannot evaluate the file. See [Configuration](../configuration/#direnv).
+Wi loads a worktree's `.envrc` when an agent starts, without asking, unless the repository turns loading off: check `wi repo settings show NAME` for `plugins.direnv.load`. Existing agent environments are not changed in place; restart the agent to pick up a changed `.envrc`. On your machine a failing `.envrc` stops the start. In a sandbox, container or VM it is loaded with that slot's own direnv, and one that fails is a warning: run `wi workspace setup` and read its warnings. A sandbox refuses Nix, for one, until its profile [allows its socket](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md#what-a-repositorys-tools-need). See [Configuration](../configuration/#direnv).
 
 ## `wi next` says nothing needs attention
 

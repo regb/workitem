@@ -24,10 +24,11 @@ type Protected struct {
 // be granted.
 var homeSecrets = []string{".ssh", ".gnupg", ".aws", ".kube", ".docker", "Library/Keychains"}
 
-// Check refuses a setting that grants a protected path in read, write or
-// home.
+// Check refuses a setting that grants a protected path in read, write,
+// connect or home.
 func (p Protected) Check(c Config) error {
 	paths := append(append([]string(nil), c.Read...), c.Write...)
+	paths = append(paths, c.Connect...)
 	for _, name := range sortedKeys(c.Home) {
 		paths = append(paths, c.Home[name])
 	}

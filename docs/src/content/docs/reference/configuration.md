@@ -180,6 +180,7 @@ WI_LIST_LABELS="!,+personal" wi list --json
 Direnv is a bundled plugin that runs inside the daemon. Its one option is `plugins.direnv.load`.
 
 - `load = true`, the default, loads the worktree's `.envrc` before an agent starts, in TUI or headless mode. Wi allows the file with direnv itself, only for an `.envrc` inside its own verified worktree: registering a repository lets its agents run its code, and its `.envrc` is part of that. Nothing asks, so starts that nobody watches, such as scheduled ones, never wait.
+- In a sandbox, a container, a VM or on a remote machine, the `.envrc` is loaded inside the slot, with the slot's own direnv: your machine never evaluates it. Commands you run in the item get it too. When it cannot be loaded there, because the slot has no direnv or lacks something the file uses, work goes on without it: setup, the command or the runtime's log says why.
 - `load = false` skips evaluation, but still removes inherited direnv state.
 
 The former `plugins.direnv.trust` option no longer exists; a setting that still names it is ignored with a warning. To keep a repository's `.envrc` from running, turn loading off for it through the daemon, using a name or ID:

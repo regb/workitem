@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -308,7 +309,7 @@ func TestSeatbeltEnclosesTheSlot(t *testing.T) {
 	if out, code := execIn(t, listed, listedRaw, listedHandle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `/usr/bin/osascript -e 1`}}); code == 0 {
 		t.Fatalf("ran an executable that was not granted: %q", out)
 	}
-	if out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `printf '#!/bin/sh\necho "$@"\n' > "$HOME/e" && chmod +x "$HOME/e" && "$HOME/e" ran`}}); code == 0 {
+	if out, code := execIn(t, listed, listedRaw, listedHandle, slotprotocol.ExecRequest{Argv: []string{"/bin/sh", "-c", `printf '#!/bin/sh\necho "$@"\n' > "$HOME/e" && chmod +x "$HOME/e" && "$HOME/e" ran`}}); code == 0 {
 		t.Fatalf("ran an executable from the slot: %q", out)
 	}
 	// The environment is the slot's and the request's only.
@@ -322,7 +323,7 @@ func TestSeatbeltGrantsSocketsAndExecutables(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("Seatbelt is macOS only")
 	}
-	d, raw, handle, _ := seatbeltSlot(t, Config{Network: NetworkNone, ExecSlot: true})
+	d, raw, handle, _ := seatbeltSlot(t, Config{Network: NetworkNone})
 	outside := shortDir(t)
 	tool := filepath.Join(outside, "tool")
 	if err := os.WriteFile(tool, []byte("#!/bin/sh\necho granted tool\n"), 0o755); err != nil {
@@ -385,6 +386,43 @@ func TestSeatbeltRefusesLinksInGrantedPaths(t *testing.T) {
 	for _, path := range []string{logFile, filepath.Join(conversation, "session.jsonl"), filepath.Join(conversation, "sub", "y"), filepath.Join(sockets, "control.sock"), filepath.Join(conversation, "hard")} {
 		if info, err := os.Lstat(path); err == nil && (info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular()) {
 			t.Errorf("%s is a link", path)
+		}
+	}
+}
+
+// A test's local server works where the profile allows this machine's
+// ports, which then reach every server on it; a host socket is reached only
+// when named.
+func TestSeatbeltLocalhostAndConnect(t *testing.T) {
+	requireSeatbelt(t)
+	host, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	socketPath := filepath.Join(shortDir(t), "host.sock")
+	service, err := net.Listen("unix", socketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	_, port, _ := net.SplitHostPort(host.Addr().String())
+	const serve = `use IO::Socket::INET; my $s = IO::Socket::INET->new(Listen => 1, LocalAddr => shift, LocalPort => 0) or die "listen: $!"; IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $s->sockport) or die "connect: $!"; $s->accept or die; print "served"`
+	const reach = `use IO::Socket::INET; IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => shift) or die "connect: $!"; print "reached"`
+	const unix = `use IO::Socket::UNIX; IO::Socket::UNIX->new(Peer => shift) or die "connect: $!"; print "reached"`
+	for _, network := range []string{NetworkNone, NetworkHTTPS} {
+		for _, open := range []bool{false, true} {
+			config := Config{Network: network, Localhost: open}
+			if open {
+				config.Connect = []string{socketPath, filepath.Join(filepath.Dir(socketPath), "absent.sock")}
+			}
+			d, raw, handle, _ := seatbeltSlot(t, config)
+			for _, c := range [][]string{{serve, "127.0.0.1"}, {serve, "0.0.0.0"}, {reach, port}, {unix, socketPath}} {
+				out, code := execIn(t, d, raw, handle, slotprotocol.ExecRequest{Argv: append([]string{"/usr/bin/perl", "-e"}, c...)})
+				if (code == 0) != open {
+					t.Errorf("network %s, open %v: %v: %d %q", network, open, c[1], code, out)
+				}
+			}
 		}
 	}
 }

@@ -35,6 +35,8 @@ type Policy struct {
 	Listen []string
 	// Network is none, https or outbound.
 	Network string
+	// Localhost allows serving and reaching ports of this machine.
+	Localhost bool
 	// Terminals allows creating pseudo-terminals.
 	Terminals bool
 	// DenyTerminals are terminal devices that existed when the policy was
@@ -116,7 +118,7 @@ func resolveGrant(path string) (Path, error) {
 // Pseudo-terminals are allowed only to an exec that asks for them (a TUI
 // agent's private tmux) where the profile allows them.
 func buildPolicy(config Config, root, bin string, executables []Executable, grants []slotprotocol.Grant, terminals bool) (Policy, error) {
-	p := Policy{Root: root, Bin: bin, ExecRoot: config.ExecSlot, Executables: executables, Network: config.NetworkRule(), Terminals: terminals && config.TerminalsAllowed()}
+	p := Policy{Root: root, Bin: bin, ExecRoot: config.ExecSlotAllowed(), Localhost: config.Localhost, Executables: executables, Network: config.NetworkRule(), Terminals: terminals && config.TerminalsAllowed()}
 	resolveGrant := func(path string) (Path, error) {
 		g, err := resolveGrant(path)
 		if err != nil {
@@ -187,6 +189,20 @@ func buildPolicy(config Config, root, bin string, executables []Executable, gran
 			return p, err
 		}
 		p.Write = append(p.Write, g)
+	}
+	for _, path := range config.Connect {
+		// A socket's server may not run now: then there is nothing to reach.
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		g, err := resolveGrant(path)
+		if err != nil {
+			return p, err
+		}
+		if g.Dir {
+			return p, fmt.Errorf("connect %s is a directory, not a socket", path)
+		}
+		p.Connect = append(p.Connect, g.Path)
 	}
 	for _, grant := range grants {
 		if err := grant.Validate(); err != nil {

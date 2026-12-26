@@ -113,6 +113,12 @@ func SeatbeltProfile(p Policy) string {
 		}
 		rule("(deny network-outbound (remote ip \"localhost:*\"))")
 	}
+	if p.Localhost {
+		rule("; This machine's ports.")
+		rule("(allow system-socket)")
+		rule("(allow network-bind network-inbound (local ip \"localhost:*\"))")
+		rule("(allow network-outbound (remote ip \"localhost:*\"))")
+	}
 	if p.Terminals {
 		rule("(allow pseudo-tty)")
 		rule("(allow file-read* file-write* file-ioctl (literal \"/dev/ptmx\") (regex #\"^/dev/ttys[0-9]+$\"))")

@@ -90,6 +90,9 @@ func contained(root, path string) bool {
 }
 func (d *implementation) runtime(ctx context.Context, r plugin.EnvironmentRequest, settings map[string]any) (plugin.Patch, error) {
 	patch := plugin.Patch{}
+	if enabled(settings) && r.Subject.CheckoutPath == "" && r.Exec != nil {
+		return slotEnvironment(ctx, r)
+	}
 	if d.client == nil || !enabled(settings) || r.Subject.CheckoutPath == "" {
 		return patch, nil
 	}

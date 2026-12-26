@@ -311,6 +311,44 @@ func (a *App) explicitVariableNames(ctx context.Context, m model.Manifest) ([]st
 	return vars.Names(), nil
 }
 
+// slotCheckoutEnvironment is what the checkout's own environment (its
+// .envrc) sets for a process in a slot that encloses its processes, where
+// it is loaded: the host never evaluates such a checkout's files, and the
+// result is for the slot only, its PATH among it. What wi was configured to
+// set is not in it, so it wins. A slot on the host has none: its plugins
+// ran on the host.
+func (a *App) slotCheckoutEnvironment(ctx context.Context, m model.Manifest, slot workspacecore.Slot) (map[string]string, error) {
+	claim := m.Checkout.Claim
+	if claim == nil || !workspacecore.Enclosing(*claim) {
+		return nil, nil
+	}
+	vars, err := a.resolveItemVariables(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	given := maps.Clone(vars.Values)
+	given["WI_ID"], given["WI_WORKTREE"] = m.ID, slot.Path()
+	subject := plugin.Subject{ItemID: m.ID, RepositoryID: m.Repository.ID, ClaimID: claim.ID, Generation: claim.Generation}
+	values, _, _, err := a.Preparation.Environment(ctx, "runtime", plugin.EnvironmentRequest{Subject: subject, Values: given, Exec: slot.Exec})
+	if err != nil {
+		return nil, err
+	}
+	for key := range given {
+		delete(values, key)
+	}
+	for key := range vars.Secrets {
+		delete(values, key)
+	}
+	return values, nil
+}
+
+// checkoutEnvironmentWarning says that a process runs without its
+// checkout's environment. It does not keep the process from running: a slot
+// often lacks what an .envrc written for the host uses.
+func checkoutEnvironmentWarning(err error) string {
+	return "running without the checkout's own environment: " + err.Error()
+}
+
 // recordEnvironmentDelivery records, on an item that holds an environment,
 // that an agent start delivers it: the environment, its revision, who chose
 // it and the names of the secret variables it sets, never their values.

@@ -237,7 +237,21 @@ func (a *App) runSetupHooks(ctx context.Context, m model.Manifest, claim model.W
 	for _, warning := range hookWarnings {
 		fmt.Fprintf(log, "warning: %s\n", warning)
 	}
-	return append(warnings, hookWarnings...), err
+	warnings = append(warnings, hookWarnings...)
+	if err != nil {
+		return warnings, err
+	}
+	// Loading the checkout's environment now shows what is wrong with it
+	// before an agent starts, and fills its caches.
+	if _, err := a.slotCheckoutEnvironment(ctx, m, slot); err != nil {
+		if ctx.Err() != nil {
+			return warnings, ctx.Err()
+		}
+		warning := checkoutEnvironmentWarning(err)
+		fmt.Fprintf(log, "warning: %s\n", warning)
+		warnings = append(warnings, warning)
+	}
+	return warnings, nil
 }
 
 // defaultBranch is the repository's integration branch, or its store's HEAD.

@@ -127,6 +127,20 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 			<-relayDone
 			return err
 		}
+		// The checkout's own environment, under everything wi sets: loaded in
+		// the slot, for the slot.
+		checkoutEnv, err := a.slotCheckoutEnvironment(ctx, manifest, slot)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "warning: %s\n", checkoutEnvironmentWarning(err))
+		}
+		for key := range logins.Variables {
+			delete(checkoutEnv, key)
+		}
+		for key := range logins.Secrets {
+			delete(checkoutEnv, key)
+		}
+		driverEnv = withVariables(driverEnv, checkoutEnv)
+		checkoutNames := slices.Collect(maps.Keys(checkoutEnv))
 		onReady := func(ready driverprotocol.Ready) error {
 			runtime, err := a.Store.LoadAgentRuntime(spec.WorkItemID)
 			if err != nil {
@@ -145,7 +159,7 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 			environment["WI_SLOT_ISOLATION"] = slot.Isolation()
 			request.Environment = environment
 			explicit, err := a.explicitVariableNames(ctx, manifest)
-			explicit = append(explicit, secretNames...)
+			explicit = append(append(explicit, secretNames...), checkoutNames...)
 			if err == nil {
 				err = a.execRelayed(ctx, manifest, slot, spec, explicit, func(driverCtx context.Context, relayReady func(driverprotocol.Ready)) error {
 					return a.RunAgentDriver(driverCtx, driverPath, driverArgs, request, driverEnv, func(ready driverprotocol.Ready) error {
@@ -192,7 +206,7 @@ func (a *App) AgentExec(ctx context.Context, itemID, conversationID, runtimeID s
 				<-relayDone
 				return err
 			}
-			explicit = append(explicit, secretNames...)
+			explicit = append(append(explicit, secretNames...), checkoutNames...)
 		}
 		driverCtx := agentdriver.WithExecutor(ctx, func(ctx context.Context, path string, args, env []string) error {
 			argv := append([]string{path}, args...)

@@ -235,8 +235,8 @@ Commits wi makes in the slot (a workspace commit through the API, or
 exchange with the store runs none. A clone on a non-enclosing driver is not
 a trusted project for its agent; a sandbox's is, since what the project's
 resources run has only the slot's powers. Clone slots have no host path
-(host processes start in `/`, direnv does nothing, plugins get an empty
-checkout path). Like every slot whose driver keeps it, they are kept warm between items; see
+(host processes start in `/`, plugins get an empty checkout path); direnv
+loads an enclosed one's `.envrc` inside the slot. Like every slot whose driver keeps it, they are kept warm between items; see
 [Slot reuse](#slot-reuse).
 
 ## Slot reuse
@@ -470,8 +470,10 @@ denies by default. It allows:
   way the profile's `executables` and what wi grants per exec (its own
   executable, an agent driver) are added, each with what it loads (its
   dynamic libraries, its script interpreter, its whole Nix closure), and
-  linked into a read-only `bin` first on the slot's PATH. Programs the slot
-  writes itself run only with `exec_slot`. Running a program grants it
+  linked into a read-only `bin` first on the slot's PATH. Programs of the
+  slot itself (the checkout's scripts, installed packages' tools, built
+  tests) run too, unless the profile is `listed` or sets `exec_slot` to
+  false: an interpreter the slot may run could run them anyway. Running a program grants it
   nothing more: it runs under the same policy, so `osascript`, `open` or
   `security` reach no other application, nor the Keychain;
 - what wi grants each exec, by exact path: for an agent, its runtime socket
@@ -481,6 +483,8 @@ denies by default. It allows:
 - the network rule: `https` (the default: name resolution and outbound TCP
   443), `outbound`, or `none`. bwrap cannot filter ports: anything but
   `none` shares the host's network;
+- with `localhost`, serving and connecting to ports of this machine;
+- connecting to the host's Unix sockets named in `connect`;
 - pseudo-terminals, only for the private tmux a TUI agent runs in
   (`terminals`, on by default). Headless agents, commands and the slot's
   shell get none.
@@ -504,6 +508,30 @@ The daemon's certificate bundle variables (`SSL_CERT_FILE`,
 `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`) cross too, each naming a file
 outside protected paths, which the slot may read: Nix's programs find no
 certificates without them.
+
+### What a repository's tools need
+
+Tried with real toolchains on macOS. With the default settings, a slot runs
+the checkout's scripts, Git commits, `npm install` and package scripts, Go
+builds and tests, C compilers, `make`, Python virtual environments, `gh` and
+HTTPS downloads. The checkout's `.envrc` is loaded with the slot's direnv. The
+rest needs a setting, or another placement:
+
+| Refused by default | To allow it |
+| --- | --- |
+| Tests and tools that serve or reach a local port (`listen`: `EPERM`) | `--set localhost=true`. The ports are the machine's: the slot then reaches every local server, databases without a password and `wi web` on a port among them, and `wi web` does what it is asked as you. Serve it on a socket (`wi web --socket`) when you allow this. A server the slot binds to every address may be reached from the network, as one you run yourself. |
+| Nix (`/nix/var/nix/daemon-socket/socket`: not permitted) | `--set connect=/nix/var/nix/daemon-socket/socket`. Builds run in Nix's daemon, outside the sandbox; a user in Nix's `trusted-users` can make it do anything as root. A flake with its lock file works; resolving a new input can fail (`opening directory '/Users'`), as Nix opens each directory above its cache: lock it on the host. |
+| Docker | Its socket gives control of the machine. Use a [container placement](#containers-and-vms), or `connect` for work you trust that much. |
+| Files in `/tmp` | Nothing: tools that honour `TMPDIR` use the slot's own. |
+| `ps` and other set-user-ID programs | Nothing: macOS runs none in a sandbox. |
+| Other files of the machine | `read` and `write`. |
+
+An agent in a sandbox is told what the sandbox refuses, and to ask you rather
+than look for a way around it. A command you run that fails with what looks
+like a refusal says the same. A profile's settings are pinned on a claim: a
+change applies once the item's slot is claimed again (`wi shelve`, then
+`wi start`). `wi move --place local ITEM` takes the item out of the sandbox
+with its work.
 
 Limits of `process` isolation, by design:
 
@@ -557,7 +585,9 @@ Settings:
 | `home` | Paths in the slot's home linked to host files when the slot is created, such as an agent's login. Their targets are readable, under the same refusals as `read`; list them in `write` too when the agent updates them. |
 | `environment` | Variables for every process; `{root}`, `{home}` and `{tmp}` expand. Not for secrets. |
 | `network` | `https`, `outbound` or `none`. |
-| `exec_slot` | Allow running files from the slot. |
+| `localhost` | Serve and reach ports of this machine (default false). No effect with `bwrap`, which shares the host's ports unless `network` is `none`, and then has its own. |
+| `connect` | Unix sockets of the host the slot may connect to, under the same refusals as `read`. One that does not exist is skipped. |
+| `exec_slot` | Run files from the slot (default true; false with `executables_default` `listed`). `bwrap` always allows it. |
 | `terminals` | Allow pseudo-terminals to a TUI agent's private tmux (default true); false refuses TUI agents. |
 
 An agent's login is the user's choice to share. For Claude on macOS:

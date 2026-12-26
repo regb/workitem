@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	v1 "github.com/regb/workitem/gen/wi/core/v1"
+	"github.com/regb/workitem/internal/app"
 	"github.com/regb/workitem/internal/model"
 )
 
@@ -84,7 +85,12 @@ func (s *Server) runCommand(ctx context.Context, r *v1.RunCommandRequest, asMe b
 		if ctx.Err() == context.Canceled {
 			return ctx.Err()
 		}
-		if !asMe && (err != nil || code != 0) {
+		if c := item.Checkout.Claim; !asMe && c != nil && c.Enclosed() {
+			// Nothing runs as the operator in such a slot.
+			if note := app.SandboxRefusal(item, out.text()); note != "" && (err != nil || code != 0) {
+				out.note(note)
+			}
+		} else if !asMe && (err != nil || code != 0) {
 			out.note("If this command needs operator access, use Run as me and confirm the command. It was not retried.")
 		}
 		if err != nil {

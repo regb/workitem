@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 
 	"github.com/regb/workitem/internal/agent"
 	workspacecore "github.com/regb/workitem/internal/app/core/workspace"
@@ -40,6 +42,11 @@ func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command strin
 	if err != nil {
 		return 0, err
 	}
+	checkout, err := a.slotCheckoutEnvironment(ctx, m, slot)
+	if err != nil {
+		fmt.Fprintf(out, "warning: %s\n", checkoutEnvironmentWarning(err))
+	}
+	maps.Copy(env, checkout)
 	env["WI_ID"], env["WI_DIR"], env["WI_WORKTREE"] = m.ID, a.Store.ItemDir(m.ID), slot.Path()
 	env[leftovers.Variable] = claim.ID
 	delete(env, credential.FileVariable)
@@ -51,6 +58,7 @@ func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command strin
 		if err != nil {
 			return 0, err
 		}
+		explicit = append(explicit, slices.Collect(maps.Keys(checkout))...)
 		return a.runRelayedCommand(ctx, slot, claim.Placement, command, env, explicit, out, credentialFile)
 	}
 	req := workspacecore.ExecRequest{Argv: []string{"/bin/sh", "-c", command}, Environment: exactRuntimeEnvironment(env), Stdout: out, Stderr: out, StopProcessGroup: true}
@@ -66,6 +74,7 @@ func (a *App) RunCommand(ctx context.Context, opts ResolveOptions, command strin
 		if req.Explicit, err = a.explicitVariableNames(ctx, m); err != nil {
 			return 0, err
 		}
+		req.Explicit = append(req.Explicit, slices.Collect(maps.Keys(checkout))...)
 	}
 	return slot.Exec(ctx, req)
 }

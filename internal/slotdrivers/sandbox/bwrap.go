@@ -14,6 +14,8 @@ var bwrapSystem = []string{"/usr", "/bin", "/sbin", "/lib", "/lib64", "/lib32", 
 // Differences from Seatbelt, which these arguments cannot express:
 //   - network is all or nothing: https and outbound share the host's
 //     network namespace, the host's own addresses included;
+//   - localhost has no effect: with a network, the host's ports are
+//     reachable; with none, the slot has a loopback of its own;
 //   - pseudo-terminals come from a private devpts instance (--dev), so a
 //     slot never sees the user's terminals and DenyTerminals is not needed;
 //   - executables are bound, not filtered: a bound file may be run.

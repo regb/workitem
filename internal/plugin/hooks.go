@@ -17,8 +17,8 @@ import (
 
 // Subject names what a hook acts for. CheckoutPath and BoundaryPath are host
 // paths: plugins given them, such as direnv, read the checkout's files on the
-// daemon's host. They are empty when the slot has no host-visible checkout,
-// and such plugins then do nothing.
+// daemon's host. They are empty when the slot has no host-visible checkout:
+// a plugin then works through the request's Exec, if it has one.
 type Subject struct {
 	ItemID, RepositoryID, CheckoutPath, BoundaryPath, ClaimID, Mode string
 	Generation                                                      uint64
@@ -28,6 +28,10 @@ type EnvironmentRequest struct {
 	Subject        Subject
 	Values, Source map[string]string
 	AllowedKeys    []string
+	// Exec runs a process in the checkout of a slot that encloses its
+	// processes, in the runtime phase only. Values are then the variables
+	// wi sets there, and a process gets those Explicit names.
+	Exec func(context.Context, contract.ExecRequest) (int, error)
 }
 type Patch struct {
 	Set      map[string]string
