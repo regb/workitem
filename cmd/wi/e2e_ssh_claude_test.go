@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -82,5 +83,65 @@ func TestCLISSHRealClaude(t *testing.T) {
 	}
 	if got := f.exported(item, "claude.txt"); strings.TrimSpace(got) != "Linux" {
 		t.Fatalf("exported %q", got)
+	}
+}
+
+// TestCLISSHClaudeMoves moves an item whose agent is Claude's own program
+// between placements and back: headless from this machine, in a terminal
+// between two slots elsewhere, since on this machine Claude first asks its
+// user whether to trust the repository. As in TestCLISSHClaudeStarts it
+// has no login and reaches no API: what is shown is that Claude resumes the
+// same conversation in each checkout and takes a prompt there. It needs
+// claude on this machine and in the image.
+func TestCLISSHClaudeMoves(t *testing.T) {
+	if os.Getenv(sshtest.ImageVariable) == "" {
+		t.Skipf("set %s to an image with claude in it", sshtest.ImageVariable)
+	}
+	for _, mode := range []string{"headless", "tui"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newRemoteFixture(t)
+			f.run("env", "set", "--repo", f.repo, "ANTHROPIC_BASE_URL=http://127.0.0.1:9", "ANTHROPIC_AUTH_TOKEN=none", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
+			home := "local"
+			if mode == "tui" {
+				home = "elsewhere"
+				args := []string{"placement", "profile", "add", home, "--driver", "ssh", "--checkout-mode", "clone", "--set"}
+				for key, value := range f.machine.Config() {
+					args = append(args, fmt.Sprintf("%s=%v", key, value))
+				}
+				f.run(args...)
+			}
+			var started v1.CreateAndStartItemResponse
+			f.json(&started, "new", "--repo", f.repo, "--title", "Claude moves", "--agent", "claude", "--place", home, "--start", "--agent-mode", mode, "--prompt", "First at home.")
+			item := started.Item.Id
+			said := []string{"First at home."}
+			check := func(where string) {
+				t.Helper()
+				f.until("the conversation "+where, func() bool {
+					var all strings.Builder
+					for _, message := range f.history(item) {
+						if message.Role == v1.MessageRole_MESSAGE_ROLE_USER {
+							all.WriteString(historyText(message) + "\n")
+						}
+					}
+					for _, text := range said {
+						if !strings.Contains(all.String(), text) {
+							return false
+						}
+					}
+					return true
+				})
+			}
+			check("at home")
+			for _, place := range []string{"remote", home} {
+				// Claude still tries to reach its API.
+				f.run("move", item, "--place", place, "--force")
+				if agent := f.agent(started.Item); !agent.Online || agent.Mode != v1.AgentMode(v1.AgentMode_value["AGENT_MODE_"+strings.ToUpper(mode)]) {
+					t.Fatalf("on %s, the agent: %v", place, agent)
+				}
+				f.run("send", item, "Then on "+place+".")
+				said = append(said, "Then on "+place+".")
+				check("on " + place)
+			}
+		})
 	}
 }

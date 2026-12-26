@@ -31,10 +31,14 @@ func TestCLISSHMove(t *testing.T) {
 
 // TestCLIDockerMove does the same with a container.
 func TestCLIDockerMove(t *testing.T) {
-	t.Parallel()
-	image := sshtest.Image(t, "docker")
-	f := newPlacedFixture(t, "docker", map[string]any{"image": image, "user": "box", "cli": sshtest.DockerCLI(t, "wi-dockertest-")})
-	f.moveThereAndBack(t, f.repo, "remote", "headless")
+	for _, mode := range []string{"headless", "tui"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			image := sshtest.Image(t, "docker")
+			f := newPlacedFixture(t, "docker", map[string]any{"image": image, "user": "box", "cli": sshtest.DockerCLI(t, "wi-dockertest-")})
+			f.moveThereAndBack(t, f.repo, "remote", mode)
+		})
+	}
 }
 
 func testCLIMove(t *testing.T, mode string) {

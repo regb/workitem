@@ -119,7 +119,8 @@ wi move add-pagination --place box
 The idle agent stops, its slot is released, a slot on the new placement is claimed and set up, and the agent resumes the same conversation there, in the terminal or headless as it ran before. You, or an agent with control of the item and use of the profile, may do it; an agent cannot move an item to a weaker isolation. The agent's account needs a login on the new placement.
 
 - The branch goes along, and so do uncommitted changes, new files included. What was staged comes back unstaged.
-- Ignored files, such as installed dependencies and build outputs, stay behind; setup runs again.
+- Ignored files, such as installed dependencies and build outputs, stay behind, even those the repository lists under `[workspace] keep`: that list is for reusing a slot, not for moving out of one. Setup runs again.
+- Moving out of a sandbox or container to a placement without isolation, such as `local`, brings the files made there to your machine, where setup and the agent then run with your user's access. Look at the changes first if you do not trust what ran in the slot.
 - A busy agent refuses the move. `--force` aborts its turn. It also leaves a container, VM or remote slot that cannot be reached: the item then takes along its work as of that slot's last export.
 - A checkout on another branch than the item's refuses the move: switch back first.
 
