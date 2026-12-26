@@ -590,12 +590,18 @@ func run(ctx context.Context, argv, env []string, dir string, request slotprotoc
 	select {
 	case err = <-done:
 	case <-ctx.Done():
+		below := descendants(cmd.Process.Pid)
 		signal(syscall.SIGTERM)
 		select {
 		case <-done:
 		case <-time.After(time.Second):
 			signal(syscall.SIGKILL)
 			<-done
+		}
+		// What bwrap and pasta run is in sessions and namespaces of its own,
+		// which their end does not always end.
+		for _, pid := range below {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
 		if group {
 			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)

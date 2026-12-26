@@ -432,9 +432,9 @@ on its own platform. They declare isolation `process`,
 and accept only checkout mode `clone`. wi's CI runs the
 same isolation tests on both.
 
-`bwrap` needs bubblewrap, `unshare` (util-linux) and, unless the profile's
-network is `none`, `pasta` (the passt package) on the daemon's PATH: Debian
-and Ubuntu name them `bubblewrap`, `util-linux` and `passt`. It also needs
+`bwrap` needs bubblewrap on the daemon's PATH and, unless the profile's
+network is `none`, `pasta`, `ip` and `unshare`: Debian's and Ubuntu's packages
+`bubblewrap`, `passt`, `iproute2` and `util-linux`. It also needs
 user namespaces, which Ubuntu 23.10 and later keep from unprivileged programs:
 saving a profile then fails and says so. Give bwrap an AppArmor profile that
 allows `userns`, or allow them for every program:
@@ -491,7 +491,8 @@ denies by default. It allows:
 - the network rule: `https` (the default: name resolution and outbound TCP
   443), `outbound`, or `none`. bwrap cannot filter
   ports: `https` there is `outbound`. Its slots have a network of their own,
-  which reaches others but not this machine;
+  which reaches others but none of the addresses this machine has when a
+  process starts;
 - with `localhost`, serving and connecting to ports of this machine. A bwrap
   slot has a loopback of its own without it;
 - connecting to the host's Unix sockets named in `connect`;

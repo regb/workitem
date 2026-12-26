@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -109,11 +110,41 @@ func (p Policy) ownNetwork() bool { return p.Network != NetworkNone && !p.Localh
 
 // pastaCommand runs a command in a network namespace of its own, connected
 // to the outside by pasta (of passt). Nothing in it reaches this host: its
-// loopback is its own, and neither the host's ports nor its gateway address
-// are mapped. pasta starts its command with the /proc of the host's process
-// namespace, so unshare mounts the command's.
-func pastaCommand(pasta, unshare string) []string {
-	return []string{pasta, "--config-net", "--no-map-gw", "--dns-forward", slotNameServer, "-t", "none", "-u", "none", "-T", "none", "-U", "none", "--quiet", "--log-file", "/dev/null", "--", unshare, "--mount-proc"}
+// loopback is its own, the host's ports are not mapped, and there is no
+// route to the host's addresses, which pasta, itself on the host, would
+// connect to as to any other. A command whose network cannot be closed this
+// way does not start, and cannot open it: it holds no capability.
+//
+// pasta starts its command with the /proc of the host's process namespace,
+// so unshare mounts the command's.
+func pastaCommand(pasta, unshare, shell, ip string, host []string) []string {
+	const close = `ip=$1; shift
+while [ "$1" != -- ]; do
+	case $1 in
+	*:*) [ ! -s /proc/net/if_inet6 ] || "$ip" -6 route add unreachable "$1/128" || exit 126 ;;
+	*) "$ip" route add unreachable "$1/32" || exit 126 ;;
+	esac
+	shift
+done
+shift
+exec "$@"`
+	command := []string{pasta, "--config-net", "--no-map-gw", "--dns-forward", slotNameServer, "-t", "none", "-u", "none", "-T", "none", "-U", "none", "--quiet", "--log-file", "/dev/null", "--", unshare, "--mount-proc", shell, "-c", close, "network", ip}
+	return append(append(command, host...), "--")
+}
+
+// hostAddresses are this machine's own addresses but its loopback's.
+func hostAddresses() ([]string, error) {
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil, fmt.Errorf("list this machine's addresses: %w", err)
+	}
+	out := []string{}
+	for _, address := range addresses {
+		if ip, ok := address.(*net.IPNet); ok && !ip.IP.IsLoopback() && !slices.Contains(out, ip.IP.String()) {
+			out = append(out, ip.IP.String())
+		}
+	}
+	return out, nil
 }
 
 // networkCommand is what bwrap runs under for a policy: pasta, for a slot
@@ -130,7 +161,15 @@ func (d Driver) networkCommand(p Policy) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("a bwrap slot reaches the network through unshare (util-linux): %w", err)
 	}
-	return pastaCommand(pasta, unshare), nil
+	ip, err := d.find("ip")
+	if err != nil {
+		return nil, fmt.Errorf("a bwrap slot is kept from this machine's addresses with ip (iproute2): %w", err)
+	}
+	host, err := hostAddresses()
+	if err != nil {
+		return nil, err
+	}
+	return pastaCommand(pasta, unshare, "/bin/sh", ip, host), nil
 }
 
 // nameServers writes the resolver configuration of a slot with a network of

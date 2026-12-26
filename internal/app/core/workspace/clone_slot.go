@@ -853,7 +853,14 @@ func (s *cloneSlot) Export(ctx context.Context, excluded ...string) (ExportResul
 		}
 	}
 	if err != nil {
-		return result, fmt.Errorf("move item branch: %w", err)
+		// Another export of the same commit, such as the one at the end of
+		// a turn, may have been first: the branch is where it belongs.
+		head, headErr := g.StoreRef(ctx, store, "refs/heads/"+branch)
+		known, baseErr := g.StoreRef(ctx, store, refs.Base())
+		if headErr != nil || baseErr != nil || head != fetched.Head || known != fetched.Head {
+			return result, fmt.Errorf("move item branch: %w", err)
+		}
+		result.Moved = storeHead != fetched.Head
 	}
 	if result.Moved {
 		result.StoreHead = fetched.Head
