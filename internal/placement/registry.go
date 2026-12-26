@@ -38,8 +38,6 @@ type Registry struct {
 	// Secrets reads the values of the daemon's secrets, by the variables to
 	// set from them.
 	Secrets func(map[string]string) (map[string]string, error)
-	// VerifyFirst names further drivers that are Unverified, for tests.
-	VerifyFirst map[string]bool
 }
 
 // builtIns are the names of wi's own drivers, but host.
@@ -88,17 +86,6 @@ func (r *Registry) native(name string) slotprotocol.Driver {
 // wi's word. Any other driver's is that of the executable the operator
 // configured.
 func (r *Registry) BuiltIn(name string) bool { return name == "host" || r.native(name) != nil }
-
-// Unverified reports a driver whose isolation has not been verified on a
-// real host by wi's own tests: bwrap, written and unit-tested but never run
-// on Linux by its author. A profile on it claims isolation only once the
-// placement doctor's checks pass on this host, when the profile is saved.
-func (r *Registry) Unverified(name string) bool {
-	if r.VerifyFirst[name] {
-		return true
-	}
-	return name == sandbox.Bwrap && r.Sandbox(name)
-}
 
 // Sandbox reports a built-in driver that encloses its processes on this
 // host: it shares the host's sockets and isolates.

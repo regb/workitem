@@ -29,6 +29,8 @@ import (
 const (
 	// NetworkNone allows no network beyond the Unix sockets an exec grants.
 	NetworkNone = "none"
+	// The rules that name ports are Seatbelt's; bwrap filters none.
+	//
 	// NetworkHTTPS allows name resolution and outbound TCP to port 443 of
 	// remote hosts. It is the default: agents reach their providers over
 	// HTTPS, and a slot's clone has no remote to fetch from.
@@ -91,7 +93,8 @@ type Config struct {
 	// Localhost lets processes serve and connect to ports of this machine,
 	// as tests with a local server do. The ports are the host's: every
 	// server on it is reachable, one that trusts local callers among them,
-	// such as wi web on a port. Off by default.
+	// such as wi web on a port. Off by default. A bwrap slot has a loopback
+	// of its own without it, and shares the host's network with it.
 	Localhost bool `json:"localhost,omitempty"`
 	// Connect are the host's Unix sockets a slot may connect to, such as
 	// Nix's daemon. What serves one acts outside the sandbox.

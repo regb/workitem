@@ -36,6 +36,9 @@ type Suite struct {
 	// MountDir is an empty host directory the slot can see, for drivers that
 	// declare the mount capability. Empty skips the mount checks.
 	MountDir string
+	// ExecEndsProcesses says that what a command leaves in the background
+	// ends with it, as in a slot whose execs each have a process namespace.
+	ExecEndsProcesses bool
 	// Owner and SlotID name the slot the suite creates; defaults are unique.
 	Owner, SlotID string
 	// Timeout bounds each operation; zero means five minutes.
@@ -192,11 +195,12 @@ func sameSlot(suite Suite, ctx context.Context, root string, a, b json.RawMessag
 }
 
 // checkCancel starts a long process, sends SIGTERM to the driver's process
-// group as wi does, and checks the process in the slot ended.
+// group as wi does, and checks the process in the slot ended: it stops writing to a file. Its
+// process ID would say nothing in a slot whose execs each have their own.
 func (s Suite) checkCancel(t TestingT, ctx context.Context, handle json.RawMessage, root string) {
 	t.Helper()
-	pidFile := root + "/cancel.pid"
-	encoded, _ := json.Marshal(slotprotocol.Request{ProtocolVersion: slotprotocol.Version, Operation: slotprotocol.OperationExec, Config: s.Config, Handle: handle, Exec: &slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `echo $$ > "$1"; exec sleep 600`, "sh", pidFile}}})
+	beats := root + "/cancel.beats"
+	encoded, _ := json.Marshal(slotprotocol.Request{ProtocolVersion: slotprotocol.Version, Operation: slotprotocol.OperationExec, Config: s.Config, Handle: handle, Exec: &slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `while :; do echo >> "$1"; sleep 0.2; done`, "sh", beats}}})
 	cmd := s.command(context.Background(), slotprotocol.OperationExec)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	wait, err := slotprotocol.StartExec(cmd, encoded)
@@ -205,14 +209,12 @@ func (s Suite) checkCancel(t TestingT, ctx context.Context, handle json.RawMessa
 	}
 	done := make(chan error, 1)
 	go func() { done <- wait() }()
-	var pid string
-	for deadline := time.Now().Add(s.Timeout); pid == "" && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-		out, _, code, _ := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"cat", pidFile}}, "")
-		if code == 0 {
-			pid = strings.TrimSpace(out)
-		}
+	started := false
+	for deadline := time.Now().Add(s.Timeout); !started && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		_, _, code, err := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"test", "-s", beats}}, "")
+		started = err == nil && code == 0
 	}
-	if pid == "" {
+	if !started {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		t.Fatalf("the process to cancel never started")
 	}
@@ -223,16 +225,12 @@ func (s Suite) checkCancel(t TestingT, ctx context.Context, handle json.RawMessa
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		t.Fatalf("the driver did not exit within 30s of SIGTERM")
 	}
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(100 * time.Millisecond) {
-		_, _, code, err := s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"sh", "-c", `kill -0 "$1" 2>/dev/null`, "sh", pid}}, "")
-		if err == nil && code != 0 {
-			break
-		}
+	for deadline := time.Now().Add(10 * time.Second); s.beating(t, ctx, handle, beats); {
 		if time.Now().After(deadline) {
-			t.Fatalf("process %s still runs in the slot after its exec was cancelled", pid)
+			t.Fatalf("the process still runs in the slot after its exec was cancelled")
 		}
 	}
-	_, _, _, _ = s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"rm", "-f", pidFile}}, "")
+	_, _, _, _ = s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"rm", "-f", beats}}, "")
 }
 
 // checkVersions sends requests of a protocol version nobody speaks yet: a
@@ -280,7 +278,7 @@ func (s Suite) checkStop(t TestingT, ctx context.Context, handle json.RawMessage
 	t.Helper()
 	beats := root + "/stop.beats"
 	s.startBackground(t, ctx, handle, beats, false)
-	if !s.beating(t, ctx, handle, beats) {
+	if !s.ExecEndsProcesses && !s.beating(t, ctx, handle, beats) {
 		t.Fatalf("a background process did not outlive its command")
 	}
 	s.must(t, ctx, slotprotocol.Request{Operation: slotprotocol.OperationStop, Handle: handle})

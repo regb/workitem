@@ -29,7 +29,7 @@ func sandboxPrompt(item model.Manifest) string {
 	if !sandboxed(item) {
 		return ""
 	}
-	return fmt.Sprintf(`You and what you run work in a process sandbox, placement profile %q. It allows this checkout, your home and temporary directories ($HOME and $TMPDIR, not the user's home nor /tmp), the machine's installed programs, and the network its profile allows. It refuses the rest of this machine, mostly with "Operation not permitted" (EPERM): the user's other files, and, unless the profile allows them, local servers' ports and the sockets of services such as Nix's or Docker's daemon. When your work needs something it refuses, do not look for a way around: tell your user what was refused, and that they can %s`, item.PlacementProfileName(), sandboxRemedy(item))
+	return fmt.Sprintf(`You and what you run work in a process sandbox, placement profile %q. It allows this checkout, your home and temporary directories ($HOME and $TMPDIR, not the user's home nor /tmp), the machine's installed programs, and the network its profile allows. It refuses the rest of this machine, mostly with "Operation not permitted" (EPERM) or as if it did not exist: the user's other files, and, unless the profile allows them, local servers' ports and the sockets of services such as Nix's or Docker's daemon. When your work needs something it refuses, do not look for a way around: tell your user what was refused, and that they can %s`, item.PlacementProfileName(), sandboxRemedy(item))
 }
 
 // sandboxRemedy is what a person can do about a sandbox's refusal.

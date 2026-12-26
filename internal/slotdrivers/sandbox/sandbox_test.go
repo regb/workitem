@@ -23,7 +23,11 @@ const serveVariable = "WI_TEST_SANDBOX_SERVE"
 
 func TestMain(m *testing.M) {
 	if dir := os.Getenv(serveVariable); dir != "" {
-		slotprotocol.Main(context.Background(), NewSeatbelt(dir), os.Args[len(os.Args)-1:])
+		d := NewSeatbelt(dir)
+		if runtime.GOOS == "linux" {
+			d = NewBwrap(dir)
+		}
+		slotprotocol.Main(context.Background(), d, os.Args[len(os.Args)-1:])
 	}
 	os.Exit(testutil.RunIsolatedTests(m.Run))
 }

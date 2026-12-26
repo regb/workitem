@@ -106,7 +106,7 @@ An item takes its placement from `--place`, else from the agent delegating it, e
 
 A sandboxed, container or VM slot holds a clone with no remote; Wi exchanges commits with the store as checked bundles. Its agent reaches that clone, a private home, its own credential and the daemon's socket, the files and executables the profile grants, and the network the profile allows (`https` by default, `outbound` or `none`). It does not reach the rest of your home directory, Wi's data, or other items' checkouts and credentials. This is what turns [access levels](../access/#access-is-not-isolation) into a boundary.
 
-The sandbox protects your machine from the agent, not what you put inside it: repository files such as a `.env` are copied into the slot, and with `https` anything the agent can read can leave. `bwrap` is not yet verified on Linux. `wi placement doctor` checks a profile in a throwaway slot. See [Placements and slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md) for settings, the driver protocol and the full list of limits.
+The sandbox protects your machine from the agent, not what you put inside it: repository files such as a `.env` are copied into the slot, and with `https` anything the agent can read can leave. `wi placement doctor` checks a profile in a throwaway slot. See [Placements and slot drivers](https://github.com/regb/workitem/blob/main/docs/slot-drivers.md) for settings, the driver protocol and the full list of limits.
 
 ### Moving to another placement
 

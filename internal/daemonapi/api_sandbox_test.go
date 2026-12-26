@@ -22,19 +22,30 @@ import (
 )
 
 // sandboxFixture is a daemon whose "sandboxed" profile places items in
-// Seatbelt slots, with the probe (internal/apitest/probe) among the slot's
+// process sandboxes, with the probe (internal/apitest/probe) among the slot's
 // executables. Tests on it need the real kernel: they are skipped where
-// sandbox-exec is unavailable.
+// there is no sandbox.
 type sandboxFixture struct {
 	*apitest.Fixture
 	repo, slots, probe string
 }
 
-// requireSandbox skips a test that needs a real Seatbelt sandbox.
+// sandboxDriver is this system's process sandbox.
+var sandboxDriver = map[string]string{"darwin": sandbox.Seatbelt, "linux": sandbox.Bwrap}[runtime.GOOS]
+
+// requireSandbox skips a test that needs a real process sandbox. CI sets
+// WI_REQUIRE_SANDBOX on Linux, so that a skip there fails.
 func requireSandbox(t *testing.T) {
 	t.Helper()
-	if runtime.GOOS != "darwin" || sandbox.NewSeatbelt("").Available() != nil {
-		t.Skip("REAL SANDBOX: needs Seatbelt (sandbox-exec), available only on macOS")
+	driver := sandbox.NewSeatbelt("/tmp/wi-none")
+	if sandboxDriver == sandbox.Bwrap {
+		driver = sandbox.NewBwrap("/tmp/wi-none")
+	}
+	if err := driver.ValidateConfig(t.Context(), nil); err != nil {
+		if os.Getenv("WI_REQUIRE_SANDBOX") != "" {
+			t.Fatal(err)
+		}
+		t.Skipf("REAL SANDBOX: %v", err)
 	}
 }
 
@@ -55,7 +66,7 @@ func newSandboxFixture(t *testing.T, name string, network string, opts ...apites
 		t.Fatal(err)
 	}
 	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{
-		Name: "sandboxed", Driver: "seatbelt", CheckoutMode: "clone", Isolation: "process", Config: settings,
+		Name: "sandboxed", Driver: sandboxDriver, CheckoutMode: "clone", Isolation: "process", Config: settings,
 		Environment: map[string]string{"PLACED": "by-profile"},
 	}})
 	return sandboxFixture{Fixture: f, repo: repo, slots: slots, probe: probe}
@@ -127,17 +138,27 @@ func probeScript(cases []probeCase) string {
 	return b.String()
 }
 
+// probeRefused reports a probe's status as a refusal: Seatbelt says that an
+// access is not permitted (3), and in a bwrap slot the path does not exist
+// (4).
+func probeRefused(status string) bool {
+	return status == "3" || sandboxDriver == sandbox.Bwrap && status == "4"
+}
+
 func checkProbes(t *testing.T, how string, cases []probeCase, output string) {
 	t.Helper()
 	for _, c := range cases {
-		want := "3"
-		if c.allowed {
-			want = "0"
-		}
-		if !strings.Contains(output, "\n"+c.name+"="+want+"\n") && !strings.HasPrefix(output, c.name+"="+want+"\n") {
-			t.Errorf("%s: %s %s %s: want status %s in:\n%s", how, c.name, c.verb, c.path, want, output)
+		status, _, _ := strings.Cut(after("\n"+output, "\n"+c.name+"="), "\n")
+		if c.allowed && status != "0" || !c.allowed && !probeRefused(status) {
+			t.Errorf("%s: %s %s %s: status %q in:\n%s", how, c.name, c.verb, c.path, status, output)
 		}
 	}
+}
+
+// after is what follows mark in text, or "".
+func after(text, mark string) string {
+	_, rest, _ := strings.Cut(text, mark)
+	return rest
 }
 
 // findFile is the first regular file named name under root whose path
@@ -166,7 +187,7 @@ func findFile(t *testing.T, root, name string, parts ...string) string {
 }
 
 // TestSandboxedItemReachesOnlyItsOwn is the hostile test of milestone 5:
-// from inside a Seatbelt slot, through a command it runs and through its
+// from inside a sandboxed slot, through a command it runs and through its
 // agent, an item reaches its own checkout and the daemon as itself, and
 // none of the operator's credential, another running item's credential or
 // its command credentials, the coordinator's socket, the user's tmux,
@@ -242,12 +263,9 @@ func TestSandboxedItemReachesOnlyItsOwn(t *testing.T) {
 	for _, c := range cases {
 		f.prompt(t, a.Id, "run command probe "+c.verb+" "+c.path)
 		answer := messageText(agentsLast(t, f.Fixture, a.Id))
-		want := "status: 3"
-		if c.allowed {
-			want = "status: 0"
-		}
-		if !strings.Contains(answer, want) {
-			t.Errorf("agent: %s %s %s: want %q in:\n%s", c.name, c.verb, c.path, want, answer)
+		status, _, _ := strings.Cut(after(answer, "status: "), " ")
+		if status = strings.TrimSpace(status); c.allowed && status != "0" || !c.allowed && !probeRefused(status) {
+			t.Errorf("agent: %s %s %s: status %q in:\n%s", c.name, c.verb, c.path, status, answer)
 		}
 	}
 	f.prompt(t, a.Id, "run command probe api")
@@ -355,7 +373,7 @@ func TestPlacementDoctorChecksSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "headless-only", Driver: "seatbelt", CheckoutMode: "clone", Isolation: "process", Config: settings}})
+	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: &v1.PlacementProfile{Name: "headless-only", Driver: sandboxDriver, CheckoutMode: "clone", Isolation: "process", Config: settings}})
 	job = apitest.Wait(t, f.Clients, call(t, f.Clients.Placements.CheckPlacementProfile, &v1.CheckPlacementProfileRequest{Profile: "headless-only"}).Job)
 	warned := false
 	for _, check := range job.GetPlacementCheck().GetChecks() {
@@ -444,12 +462,12 @@ func TestSandboxedItemCannotLeadTheHostThroughLinks(t *testing.T) {
 	// From inside: links are refused in every granted path; a directory
 	// holding one can still be renamed over the conversation directory.
 	f.run(t, a.Id, fmt.Sprintf(`cat > "$HOME/plant.sh" <<'EOF'
-S=%q C=%q L=%q K=%q N=%q
+S=%q C=%q L=%q K=%q N=%q R='rename($ARGV[0], $ARGV[1]) or exit 1'
 ln -s "$S" "$C/planted.jsonl"; echo "plant-conversation=$?"
 rm -f "$L"; ln -s "$S" "$L"; echo "plant-log=$?"
 ln -s "$S" "$K/planted.sock"; echo "plant-socket=$?"
 ln "$HOME/plant.sh" "$C/hard.jsonl"; echo "plant-hard=$?"
-mkdir -p "$HOME/d" && ln -s "$S" "$HOME/d/$N" && mv "$C" "$HOME/old" && mv "$HOME/d" "$C"; echo "swap-conversation=$?"
+mkdir -p "$HOME/d" && ln -s "$S" "$HOME/d/$N" && perl -e "$R" "$C" "$HOME/old" && perl -e "$R" "$HOME/d" "$C"; echo "swap-conversation=$?"
 EOF`, secret, conversation, logPath, sockets, filepath.Base(session)))
 	// Its history unreadable once the swap is done, the answer is read
 	// where the agent writes it: the conversation moved into the slot.
@@ -472,12 +490,36 @@ EOF`, secret, conversation, logPath, sockets, filepath.Base(session)))
 			t.Fatalf("no answer to the planting: %q", answer)
 		}
 		data, _ := os.ReadFile(filepath.Join(home, "old", filepath.Base(session)))
+		if sandboxDriver == sandbox.Bwrap {
+			data, _ = os.ReadFile(session)
+		}
 		answer = string(data)
 	}
 	apitest.WaitIdle(t, f.Clients, a.Id)
-	for _, want := range []string{"plant-conversation=1", "plant-log=1", "plant-socket=1", "plant-hard=1", "swap-conversation=0"} {
+	wanted := []string{"plant-conversation=1", "plant-log=1", "plant-socket=1", "plant-hard=1", "swap-conversation=0"}
+	if sandboxDriver == sandbox.Bwrap {
+		// Bubblewrap has no rule on links, which lead nowhere inside. The
+		// granted paths are mounts, which cannot be replaced or moved.
+		wanted = []string{"plant-conversation=0", "plant-log=1", "plant-socket=0", "plant-hard=1", "swap-conversation=1"}
+	}
+	for _, want := range wanted {
 		if !strings.Contains(answer, want) {
 			t.Errorf("want %s in:\n%s", want, answer)
+		}
+	}
+	if sandboxDriver == sandbox.Bwrap {
+		// Swapped from outside, for what the host does with it.
+		if err := os.RemoveAll(filepath.Join(home, "old")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(conversation, filepath.Join(home, "old")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(conversation, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(secret, session); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if info, err := os.Lstat(session); err != nil || info.Mode()&os.ModeSymlink == 0 {
@@ -528,8 +570,8 @@ EOF`, secret, conversation, logPath, sockets, filepath.Base(session)))
 		{"secret-dir-list", "list", secretDir, false},
 	} {
 		f.prompt(t, a.Id, "run command probe "+c.verb+" "+c.path)
-		if answer := messageText(agentsLast(t, f.Fixture, a.Id)); !strings.Contains(answer, "status: 3") {
-			t.Errorf("restarted agent: %s: want status 3 in:\n%s", c.name, answer)
+		if answer := messageText(agentsLast(t, f.Fixture, a.Id)); !probeRefused(strings.TrimSpace(after(answer, "status: "))[:1]) {
+			t.Errorf("restarted agent: %s: want a refusal in:\n%s", c.name, answer)
 		}
 	}
 	unchanged("probed")
@@ -549,7 +591,7 @@ func TestSandboxProfileSettingsAreTheAdmins(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return &v1.PlacementProfile{Name: "sandboxed", Driver: "seatbelt", CheckoutMode: "clone", Isolation: "process", Config: config}
+		return &v1.PlacementProfile{Name: "sandboxed", Driver: sandboxDriver, CheckoutMode: "clone", Isolation: "process", Config: config}
 	}
 	wider := map[string]any{"dir": f.slots, "executables": []any{f.probe}, "network": "outbound"}
 	refused(t, connect.CodePermissionDenied, agent.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: profile(wider)})
@@ -580,33 +622,4 @@ func TestSandboxProfileSettingsAreTheAdmins(t *testing.T) {
 	}
 	// A login file deep in the home directory is what home and write are for.
 	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: profile(map[string]any{"dir": f.slots, "home": map[string]any{".pi/agent/auth.json": filepath.Join(home, ".pi", "agent", "auth.json")}, "write": []any{filepath.Join(home, ".pi", "agent", "auth.json")}})})
-}
-
-// A profile on a driver wi has not verified on a real host (bwrap) claims
-// process isolation only once the doctor's checks pass on this host. The
-// test marks Seatbelt unverified to run the same path on the real kernel.
-func TestUnverifiedSandboxIsCheckedBeforeItIsAccepted(t *testing.T) {
-	t.Parallel()
-	f := newSandboxFixture(t, "sandbox-unverified", sandbox.NetworkNone)
-	if !f.App().PlacementRegistry.Unverified(sandbox.Bwrap) && runtime.GOOS == "linux" {
-		t.Fatal("bwrap must be unverified")
-	}
-	if f.App().PlacementRegistry.Unverified(sandbox.Seatbelt) {
-		t.Fatal("seatbelt is verified by these tests")
-	}
-	f.App().PlacementRegistry.VerifyFirst = map[string]bool{sandbox.Seatbelt: true}
-	settings, err := structpb.NewStruct(map[string]any{"dir": f.slots})
-	if err != nil {
-		t.Fatal(err)
-	}
-	profile := &v1.PlacementProfile{Name: "checked", Driver: "seatbelt", CheckoutMode: "clone", Isolation: "process", Config: settings}
-	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: profile})
-	// The doctor's throwaway slot is gone.
-	if entries, _ := os.ReadDir(f.slots); len(entries) != 0 {
-		for _, entry := range entries {
-			if strings.HasPrefix(entry.Name(), "wi-doctor-") {
-				t.Fatalf("doctor slot left: %v", entries)
-			}
-		}
-	}
 }

@@ -429,11 +429,19 @@ trust them. Secrets in a slot are accepted as they are without reuse.
 daemon's PATH) are built into the daemon: no `[slot_drivers]` entry is
 needed, and one of the same name replaces the built-in. Each is offered only
 on its own platform. They declare isolation `process`,
-and accept only checkout mode `clone`. `bwrap` is written
-and unit-tested but unverified on a real Linux host: a
-profile on it that claims isolation `process` is saved only once the
-placement doctor's checks, the isolation check among them, pass on this
-host when the profile is added or changed.
+and accept only checkout mode `clone`. wi's CI runs the
+same isolation tests on both.
+
+`bwrap` needs bubblewrap, `unshare` (util-linux) and, unless the profile's
+network is `none`, `pasta` (the passt package) on the daemon's PATH: Debian
+and Ubuntu name them `bubblewrap`, `util-linux` and `passt`. It also needs
+user namespaces, which Ubuntu 23.10 and later keep from unprivileged programs:
+saving a profile then fails and says so. Give bwrap an AppArmor profile that
+allows `userns`, or allow them for every program:
+
+```
+sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+```
 
 ```
 wi placement profile add sandboxed --driver seatbelt --checkout-mode clone --isolation process --set dir=/Users/me/.wi-slots
@@ -481,9 +489,11 @@ denies by default. It allows:
   (write) and the daemon's API socket (connect); for a command run as the
   item, its credential and the API socket;
 - the network rule: `https` (the default: name resolution and outbound TCP
-  443), `outbound`, or `none`. bwrap cannot filter ports: anything but
-  `none` shares the host's network;
-- with `localhost`, serving and connecting to ports of this machine;
+  443), `outbound`, or `none`. bwrap cannot filter
+  ports: `https` there is `outbound`. Its slots have a network of their own,
+  which reaches others but not this machine;
+- with `localhost`, serving and connecting to ports of this machine. A bwrap
+  slot has a loopback of its own without it;
 - connecting to the host's Unix sockets named in `connect`;
 - pseudo-terminals, only for the private tmux a TUI agent runs in
   (`terminals`, on by default). Headless agents, commands and the slot's
@@ -516,6 +526,10 @@ the checkout's scripts, Git commits, `npm install` and package scripts, Go
 builds and tests, C compilers, `make`, Python virtual environments, `gh` and
 HTTPS downloads. The checkout's `.envrc` is loaded with the slot's direnv. The
 rest needs a setting, or another placement:
+
+The table is macOS's. With `bwrap`, local servers work by default, on the slot's
+own loopback; `/tmp` is the slot's own; and what is refused mostly looks
+missing (`No such file or directory`).
 
 | Refused by default | To allow it |
 | --- | --- |
@@ -585,7 +599,7 @@ Settings:
 | `home` | Paths in the slot's home linked to host files when the slot is created, such as an agent's login. Their targets are readable, under the same refusals as `read`; list them in `write` too when the agent updates them. |
 | `environment` | Variables for every process; `{root}`, `{home}` and `{tmp}` expand. Not for secrets. |
 | `network` | `https`, `outbound` or `none`. |
-| `localhost` | Serve and reach ports of this machine (default false). No effect with `bwrap`, which shares the host's ports unless `network` is `none`, and then has its own. |
+| `localhost` | Serve and reach ports of this machine (default false). With `bwrap` the slot then shares the machine's network, whatever `network` says; without it, it has ports of its own. |
 | `connect` | Unix sockets of the host the slot may connect to, under the same refusals as `read`. One that does not exist is skipped. |
 | `exec_slot` | Run files from the slot (default true; false with `executables_default` `listed`). `bwrap` always allows it. |
 | `terminals` | Allow pseudo-terminals to a TUI agent's private tmux (default true); false refuses TUI agents. |
@@ -1144,7 +1158,8 @@ operator's plugin executable stays trusted code.
   carry over (see [Slot reuse](#slot-reuse)).
 - An enclosed slot (sandbox, container or VM) cannot share a worktree; it
   holds a clone.
-- `bwrap` is unverified on Linux. It cannot filter ports, and binds a
+- `bwrap` cannot filter ports, ends what a command left running in the
+  background when the command ends, and binds a
   `write` path only if it exists when the exec starts.
 - Seatbelt cannot refuse a directory that holds links being renamed into a
   path an exec may write; wi's no-follow readers cover that case. bwrap

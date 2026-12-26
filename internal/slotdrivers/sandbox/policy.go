@@ -37,6 +37,8 @@ type Policy struct {
 	Network string
 	// Localhost allows serving and reaching ports of this machine.
 	Localhost bool
+	// Names is the resolver configuration of a bwrap slot.
+	Names NameServers
 	// Terminals allows creating pseudo-terminals.
 	Terminals bool
 	// DenyTerminals are terminal devices that existed when the policy was

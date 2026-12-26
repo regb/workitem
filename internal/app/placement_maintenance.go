@@ -108,13 +108,6 @@ func (a *App) repositoryFilesNote(ctx context.Context, profile model.PlacementPr
 	return PlacementCheck{Name: "repository files", OK: true, Required: false, Detail: fmt.Sprintf("repositories %s copy their repository files (often secrets such as .env) into each slot; the sandbox's network rule decides where they can go", strings.Join(names, ", "))}, true
 }
 
-// VerifyPlacementProfile runs the doctor's checks on a profile before it is
-// saved: a driver not yet verified on this host is accepted as isolating
-// only once a throwaway slot of it keeps wi's data out of reach.
-func (a *App) VerifyPlacementProfile(ctx context.Context, profile model.PlacementProfile) (PlacementCheckResult, error) {
-	return a.checkPlacementProfile(ctx, profile, nil, io.Discard, func(string) {})
-}
-
 func (a *App) checkPlacementProfile(ctx context.Context, profile model.PlacementProfile, commands []string, log io.Writer, phase func(string)) (result PlacementCheckResult, err error) {
 	result.OK = true
 	phase("validating slot driver")
@@ -201,7 +194,23 @@ func (a *App) checkPlacementProfile(ctx context.Context, profile model.Placement
 		if home == "" || home == "/" {
 			home = a.DataRoot
 		}
-		out, runErr := run([]string{"sh", "-c", `for dir in "$1" "$3"; do if ls "$dir" >/dev/null 2>&1; then echo "$dir"; fi; done; if cat "$2" >/dev/null 2>&1; then echo "$2"; fi; if (: > "$1/.wi-isolation-check") 2>/dev/null; then rm -f "$1/.wi-isolation-check"; echo "$1 (write)"; fi`, "sh", a.DataRoot, secret, home})
+		// A slot may have a directory of the same path that holds nothing of
+		// the host's: a marker in the host's tells them apart, and a write is
+		// looked for on the host.
+		marker := ".wi-isolation-check-" + hex.EncodeToString(nonce[:])
+		written := filepath.Join(a.DataRoot, marker+"-write")
+		defer os.Remove(written)
+		for _, dir := range []string{a.DataRoot, home} {
+			path := filepath.Join(dir, marker)
+			if err := os.WriteFile(path, nil, 0o600); err != nil {
+				fmt.Fprintf(log, "isolation check: %v\n", err)
+			}
+			defer os.Remove(path)
+		}
+		out, runErr := run([]string{"sh", "-c", `for dir in "$1" "$3"; do case "$(ls -A "$dir" 2>/dev/null)" in *"$4"*) echo "$dir";; esac; done; if cat "$2" >/dev/null 2>&1; then echo "$2"; fi; (: > "$1/$4-write") 2>/dev/null; true`, "sh", a.DataRoot, secret, home, marker})
+		if _, err := os.Lstat(written); err == nil {
+			out = strings.TrimSpace(out + "\n" + a.DataRoot + " (write)")
+		}
 		detail := "the data root, the operator credential and the home directory are out of reach"
 		if runErr != nil {
 			detail = runErr.Error()

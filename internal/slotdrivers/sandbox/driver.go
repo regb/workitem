@@ -92,19 +92,22 @@ func (d Driver) tool() (string, error) {
 		}
 		return SandboxExec, nil
 	}
-	path := ""
-	for _, dir := range filepath.SplitList(d.searchPath()) {
-		candidate := filepath.Join(dir, "bwrap")
-		if info, err := os.Stat(candidate); err == nil && filepath.IsAbs(candidate) && info.Mode()&0o111 != 0 {
-			path = candidate
-			break
-		}
-	}
-	if path == "" {
-		err := exec.ErrNotFound
+	path, err := d.find("bwrap")
+	if err != nil {
 		return "", fmt.Errorf("bwrap needs bubblewrap on PATH: %w", err)
 	}
 	return path, nil
+}
+
+// find looks a program up on SearchPath.
+func (d Driver) find(name string) (string, error) {
+	for _, dir := range filepath.SplitList(d.searchPath()) {
+		candidate := filepath.Join(dir, name)
+		if info, err := os.Stat(candidate); err == nil && filepath.IsAbs(candidate) && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("%s: %w", name, exec.ErrNotFound)
 }
 
 func (d Driver) Describe() slotprotocol.Description {
@@ -129,7 +132,14 @@ func (d Driver) ValidateConfig(ctx context.Context, raw json.RawMessage) error {
 	if err := d.Protected.Check(c); err != nil {
 		return err
 	}
-	return d.Available()
+	if err := d.Available(); err != nil || d.Name != Bwrap {
+		return err
+	}
+	tool, err := d.tool()
+	if err != nil {
+		return err
+	}
+	return d.tryBwrap(ctx, tool, Policy{Network: c.NetworkRule(), Localhost: c.Localhost})
 }
 
 // meta is the driver's state for one slot, in DIR/SLOT/sandbox: what was
@@ -398,6 +408,10 @@ func (d Driver) Exec(ctx context.Context, raw, h json.RawMessage, request slotpr
 	if err != nil {
 		return 0, err
 	}
+	if d.Name == Bwrap && request.Terminals && !c.TerminalsAllowed() {
+		// Seatbelt refuses the devices; here every slot has its own.
+		return 0, fmt.Errorf("the profile's terminals setting is off: agents in a terminal cannot run in its slots")
+	}
 	policy, env, err := d.prepareExec(ctx, c, p, request)
 	if err != nil {
 		return 0, err
@@ -412,7 +426,13 @@ func (d Driver) Exec(ctx context.Context, raw, h json.RawMessage, request slotpr
 	case Seatbelt:
 		argv = seatbeltCommand(policy, request.Argv, request.Argv0, firstShell(policy))
 	case Bwrap:
-		argv = append(append([]string{tool}, BwrapArgs(policy, dir, request.Argv0, request.TTY)...), request.Argv...)
+		if policy.Names, err = nameServers(policy, p.state); err != nil {
+			return 0, err
+		}
+		if argv, err = d.networkCommand(policy); err != nil {
+			return 0, err
+		}
+		argv = append(append(append(argv, tool), BwrapArgs(policy, dir, request.Argv0, request.TTY)...), request.Argv...)
 	default:
 		return 0, fmt.Errorf("unknown sandbox driver %q", d.Name)
 	}

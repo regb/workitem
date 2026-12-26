@@ -65,7 +65,7 @@ func TestSandboxedItemLoadsItsEnvrc(t *testing.T) {
 	item, _ := f.start(t, "with an envrc")
 	checkSlotEnvrc(t, f, item.Id, f.slots)
 	// What the sandbox refuses is explained, with what to do.
-	if out := f.run(t, item.Id, "echo x > /tmp/wi-sandbox-refusal"); !strings.Contains(out, "wi move --place local --item "+item.Id) || strings.Contains(out, "Run as me") {
+	if out := f.run(t, item.Id, "echo x > /etc/wi-sandbox-refusal"); !strings.Contains(out, "wi move --place local --item "+item.Id) || strings.Contains(out, "Run as me") {
 		t.Fatalf("a refusal: %s", out)
 	}
 	if out := f.run(t, item.Id, "exit 3"); strings.Contains(out, "sandbox") || strings.Contains(out, "Run as me") {
