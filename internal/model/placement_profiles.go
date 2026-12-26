@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -70,7 +71,10 @@ func (p PlacementProfile) WarmSlots() int {
 }
 
 type PlacementProfiles struct {
-	Owner              string             `json:"owner,omitempty"`
+	Owner string `json:"owner,omitempty"`
+	// Default is the profile of new items in a repository without a default
+	// of its own; empty is local.
+	Default            string             `json:"default,omitempty"`
 	RepositoryDefaults map[string]string  `json:"repository_defaults,omitempty"`
 	Revision           uint64             `json:"revision"`
 	Profiles           []PlacementProfile `json:"profiles"`
@@ -101,6 +105,12 @@ func (p PlacementProfiles) Find(name string) (PlacementProfile, bool) {
 		return PlacementProfile{}, false
 	}
 	return p.Profiles[at], true
+}
+
+// DefaultFor names the profile of a repository's new items: its own default,
+// else the installation's, else local.
+func (p PlacementProfiles) DefaultFor(repository string) string {
+	return cmp.Or(p.RepositoryDefaults[repository], p.Default, ExecutorLocal)
 }
 func IsolationRank(isolation string) int {
 	switch isolation {

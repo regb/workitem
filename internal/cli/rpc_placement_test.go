@@ -32,12 +32,13 @@ func TestPlacementAccessTarget(t *testing.T) {
 
 type placementClient struct {
 	corev1connect.PlacementProfileServiceClient
-	profiles  []*v1.PlacementProfile
-	put       *v1.PutPlacementProfileRequest
-	deleted   *v1.DeletePlacementProfileRequest
-	set       *v1.SetRepositoryPlacementRequest
-	doctor    *v1.CheckPlacementProfileRequest
-	collected bool
+	profiles   []*v1.PlacementProfile
+	put        *v1.PutPlacementProfileRequest
+	deleted    *v1.DeletePlacementProfileRequest
+	set        *v1.SetRepositoryPlacementRequest
+	setDefault *v1.SetDefaultPlacementRequest
+	doctor     *v1.CheckPlacementProfileRequest
+	collected  bool
 }
 
 func (c *placementClient) ListPlacementProfiles(context.Context, *connect.Request[v1.ListPlacementProfilesRequest]) (*connect.Response[v1.ListPlacementProfilesResponse], error) {
@@ -170,6 +171,11 @@ func TestPlacementProfileCLI(t *testing.T) {
 	}
 }
 
+func (c *placementClient) SetDefaultPlacement(_ context.Context, r *connect.Request[v1.SetDefaultPlacementRequest]) (*connect.Response[v1.SetDefaultPlacementResponse], error) {
+	c.setDefault = r.Msg
+	return connect.NewResponse(&v1.SetDefaultPlacementResponse{Profile: r.Msg.Profile, Revision: 10}), nil
+}
+
 func TestPlacementDefaultCLI(t *testing.T) {
 	f := newClientFixture(t)
 	c := &placementClient{}
@@ -184,6 +190,13 @@ func TestPlacementDefaultCLI(t *testing.T) {
 		if c.set.RepositoryId != f.repo || c.set.Profile != profile || c.set.GetExpectedRevision() != 9 {
 			t.Fatal(c.set)
 		}
+	}
+	f.run(t, "placement", "default", "box", "--installation")
+	if c.setDefault.GetProfile() != "box" || c.setDefault.ExpectedRevision == nil {
+		t.Fatal(c.setDefault)
+	}
+	if code := Run(t.Context(), []string{"placement", "default", "box", "--installation", "--repo", f.repo}, f.cfg); code != ExitUsage {
+		t.Fatal(code)
 	}
 }
 

@@ -102,7 +102,7 @@ wi new --place sandboxed --title "Try the untrusted patch" --start
 wi placement default sandboxed --repo project
 ```
 
-An item takes its placement from `--place`, else from the agent delegating it, else from its repository's default, else `local`. After the item's first checkout, only `wi move` changes it. An agent cannot place work in less isolation than its own.
+An item takes its placement from `--place`, else from the agent delegating it, else from its repository's default, else from the installation's (`wi placement default PROFILE --installation`), else `local`. After the item's first checkout, only `wi move` changes it. An agent cannot place work in less isolation than its own.
 
 A sandboxed, container or VM slot holds a clone with no remote; Wi exchanges commits with the store as checked bundles. Its agent reaches that clone, a private home, its own credential and the daemon's socket, the files and executables the profile grants, and the network the profile allows (`https` by default, `outbound` or `none`). It does not reach the rest of your home directory, Wi's data, or other items' checkouts and credentials. This is what turns [access levels](../access/#access-is-not-isolation) into a boundary.
 

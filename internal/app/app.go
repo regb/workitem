@@ -110,6 +110,7 @@ type Store interface {
 	ItemDir(id string) string
 	WorktreesDir() string
 	RepositoryFilesDir(id string) string
+	RepositoriesWithFiles() []string
 }
 
 type AgentDriverRunner func(context.Context, string, []string, driverprotocol.LaunchRequest, []string, func(driverprotocol.Ready) error) error

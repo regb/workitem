@@ -36,6 +36,7 @@ var webProcedures = map[string]bool{
 	corev1connect.PlacementProfileServiceListSlotDriversProcedure:        true,
 	corev1connect.PlacementProfileServiceGetRepositoryPlacementProcedure: true,
 	corev1connect.PlacementProfileServiceSetRepositoryPlacementProcedure: true,
+	corev1connect.PlacementProfileServiceSetDefaultPlacementProcedure:    true,
 	corev1connect.PromptTemplateServiceListPromptTemplatesProcedure:      true,
 	corev1connect.PromptTemplateServiceGetPromptTemplateProcedure:        true,
 	corev1connect.PromptTemplateServicePutPromptTemplateProcedure:        true,

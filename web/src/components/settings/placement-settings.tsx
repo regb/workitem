@@ -22,7 +22,7 @@ export function PlacementSettings() {
         <h2 className="text-sm font-medium">Profiles</h2>
         <ul className="divide-y rounded-lg border">
           {data.profiles.map(profile => (
-            <ProfileRow key={profile.name} profile={profile} defaults={data.defaults[profile.name] ?? []} />
+            <ProfileRow key={profile.name} profile={profile} defaults={data.defaults[profile.name] ?? []} installation={profile.name === data.installationDefault} />
           ))}
         </ul>
       </section>
@@ -42,7 +42,7 @@ export function PlacementSettings() {
   )
 }
 
-function ProfileRow({ profile, defaults }: { profile: PlacementProfile; defaults: string[] }) {
+function ProfileRow({ profile, defaults, installation }: { profile: PlacementProfile; defaults: string[]; installation: boolean }) {
   const settings = Object.entries(profile.config ?? {})
   const environment = Object.entries(profile.environment).sort(([a], [b]) => a.localeCompare(b))
   return (
@@ -51,6 +51,7 @@ function ProfileRow({ profile, defaults }: { profile: PlacementProfile; defaults
         <span className="font-medium">{profile.label || profile.name}</span>
         <span className="font-mono text-xs text-muted-foreground">{profile.name}</span>
         <Badge variant="outline">{profile.driver}</Badge>
+        {installation && <Badge variant="outline">default</Badge>}
         {profile.isolation !== 'none' && <Badge className="bg-emerald-500/15 text-emerald-300">{profile.isolation} isolation</Badge>}
       </span>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs">

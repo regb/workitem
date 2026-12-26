@@ -53,12 +53,13 @@ wi access grant --item ITEM --on-placement-profile development --level write
 are fenced by the profile list's revision. `remove` refuses `local`, a
 repository's default, and a profile that open items without a claim name
 (the refusal lists them). `wi placement default '' --repo REPO` clears a
-repository's default.
+repository's default, whose new items then get the installation's:
+`local`, unless `wi placement default PROFILE --installation` chose another.
 
 An item's profile is the one named at creation or start (`--place`), else
 the creating agent's own profile for a delegation, else the repository's
-default, else `local`. `wi start --place` is accepted only before the item's
-first claim.
+default, else the installation's, else `local`. `wi start --place` is accepted
+only before the item's first claim.
 
 Access to a profile is its own target (`--on-placement-profile`), separate
 from agent profiles. Listing shows the profiles the caller may view; placing

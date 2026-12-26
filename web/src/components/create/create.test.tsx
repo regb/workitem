@@ -134,7 +134,7 @@ describe('QuickCreate machine', () => {
   }
   beforeEach(() => {
     rpcReplies.set('placements.listPlacementProfiles', () => ({ profiles: [{ name: 'local', label: '', driver: 'host' }, { name: 'macbook', label: 'MacBook', driver: 'ssh' }] }))
-    rpcReplies.set('placements.getRepositoryPlacement', () => ({ profile: '' }))
+    rpcReplies.set('placements.getRepositoryPlacement', () => ({ profile: '', effectiveProfile: 'local' }))
     rpcReplies.set('accounts.listAccounts', () => ({ accounts: [{ name: 'claude/mac', credentials: [{ placement: 'macbook', driver: '' }] }] }))
   })
 

@@ -54,6 +54,18 @@ func (s *Store) RepositoryFilesDir(id string) string {
 	return filepath.Join(s.Root, "repository-files", id)
 }
 
+// RepositoriesWithFiles are the IDs of the repositories that have files.
+func (s *Store) RepositoriesWithFiles() []string {
+	out := []string{}
+	repositories, _ := os.ReadDir(filepath.Join(s.Root, "repository-files"))
+	for _, repository := range repositories {
+		if files, err := os.ReadDir(s.RepositoryFilesDir(repository.Name())); err == nil && len(files) > 0 {
+			out = append(out, repository.Name())
+		}
+	}
+	return out
+}
+
 func (s *Store) LocksDir() string { return filepath.Join(s.Root, "locks") }
 
 func (s *Store) CreationLockPath() string { return filepath.Join(s.LocksDir(), "create.lock") }

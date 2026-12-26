@@ -93,13 +93,11 @@ func (a *App) repositoryFilesNote(ctx context.Context, profile model.PlacementPr
 		return PlacementCheck{}, false
 	}
 	names := []string{}
-	for repository, name := range profiles.RepositoryDefaults {
-		if name != profile.Name {
+	for _, repository := range a.Store.RepositoriesWithFiles() {
+		if profiles.DefaultFor(repository) != profile.Name {
 			continue
 		}
-		if entries, err := os.ReadDir(a.Store.RepositoryFilesDir(repository)); err == nil && len(entries) > 0 {
-			names = append(names, repository)
-		}
+		names = append(names, repository)
 	}
 	if len(names) == 0 {
 		return PlacementCheck{}, false

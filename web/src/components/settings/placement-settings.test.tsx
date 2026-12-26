@@ -23,7 +23,7 @@ vi.mock('@/lib/rpc', async original => ({
     listSlotDrivers: async () => ({ drivers: [{ name: 'seatbelt', isolation: 'process', version: '', mount: false, sockets: true, stop: true, persistent: false, tty: true, builtIn: true, settings: [], error: '' }, { name: 'hosted', isolation: 'vm', version: '', mount: false, sockets: false, stop: false, persistent: false, tty: true, builtIn: false, settings: [{ name: 'api_key', type: 'string', description: 'The provider key', required: true, values: [], secret: true }], error: '' }, { name: 'broken', error: 'executable not found', settings: [] }] }),
     getRepositoryPlacement: async ({ repositoryId }: { repositoryId: string }) => {
       if (repositoryId === 'hidden') throw new Error('permission denied')
-      return { profile: repositoryId === 'r2' ? 'sandboxed' : '', revision: 3 }
+      return { profile: repositoryId === 'r2' ? 'sandboxed' : '', effectiveProfile: repositoryId === 'r2' ? 'sandboxed' : 'local', revision: 3 }
     },
   },
   repositories: {
@@ -47,6 +47,8 @@ describe('PlacementSettings', () => {
     expect(row('nfcr')).toContain('GH_CONFIG_DIR=/bot/gh')
     expect(row('nfcr')).toContain('Default for no repository')
     expect(row('local')).toContain('Default for workitem')
+    expect(row('local')).toContain('hostdefault')
+    expect(row('sandboxed')).not.toContain('seatbeltdefault')
     expect(row('sandboxed')).toContain('process isolation')
     expect(row('sandboxed')).toContain('claude, tmux')
     expect(row('sandboxed')).toContain('.claude/.credentials.json → /home/.claude/.credentials.json')

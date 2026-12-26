@@ -25,10 +25,12 @@ const (
 // ChangePlacementProfileCommand adds or replaces one placement profile (Put) or removes
 // one (Remove). Placementes already created keep the settings they were made with.
 type ChangePlacementProfileCommand struct {
-	InitializeOwner  bool                    `json:"initialize_owner,omitempty"`
-	Actor            string                  `json:"actor"`
-	RepositoryID     string                  `json:"repository_id,omitempty"`
-	DefaultProfile   string                  `json:"default_profile,omitempty"`
+	InitializeOwner bool   `json:"initialize_owner,omitempty"`
+	Actor           string `json:"actor"`
+	RepositoryID    string `json:"repository_id,omitempty"`
+	DefaultProfile  string `json:"default_profile,omitempty"`
+	// SetDefault makes DefaultProfile the installation's default.
+	SetDefault       bool                    `json:"set_default,omitempty"`
 	ExpectedRevision *uint64                 `json:"expected_revision,omitempty"`
 	Put              *model.PlacementProfile `json:"put,omitempty"`
 	Remove           string                  `json:"remove,omitempty"`
@@ -80,6 +82,11 @@ func readPlacementProfilesTx(tx *bolt.Tx) (model.PlacementProfiles, error) {
 		}
 		seen[p.Name] = true
 	}
+	if record.Default != "" {
+		if _, ok := record.Find(record.Default); !ok {
+			return record, fmt.Errorf("invalid installation default placement profile")
+		}
+	}
 	for repo, name := range record.RepositoryDefaults {
 		if !model.ValidID(repo) {
 			return record, fmt.Errorf("invalid placement default repository")
@@ -108,7 +115,7 @@ func (d *Database) PlacementProfiles() (model.PlacementProfiles, error) {
 // ChangePlacementProfile applies one change and records which profile changed.
 func (d *Database) ChangePlacementProfile(command ChangePlacementProfileCommand) (model.PlacementProfiles, error) {
 	changes := 0
-	for _, set := range []bool{command.Put != nil, command.Remove != "", command.RepositoryID != "", command.InitializeOwner} {
+	for _, set := range []bool{command.Put != nil, command.Remove != "", command.RepositoryID != "", command.SetDefault, command.InitializeOwner} {
 		if set {
 			changes++
 		}
@@ -148,6 +155,14 @@ func (d *Database) ChangePlacementProfile(command ChangePlacementProfileCommand)
 			}
 			profiles.Owner = "wi-" + strings.ToLower(owner)
 			name, action = profiles.Owner, "owner"
+		} else if command.SetDefault {
+			if command.DefaultProfile != "" {
+				if _, ok := profiles.Find(command.DefaultProfile); !ok {
+					return fmt.Errorf("no placement profile %s", command.DefaultProfile)
+				}
+			}
+			profiles.Default = command.DefaultProfile
+			name, action = profiles.DefaultFor(""), "installation_default"
 		} else if command.RepositoryID != "" {
 			if !model.ValidID(command.RepositoryID) {
 				return fmt.Errorf("invalid repository ID")
@@ -175,6 +190,9 @@ func (d *Database) ChangePlacementProfile(command ChangePlacementProfileCommand)
 			}
 		} else {
 			name, action = command.Remove, "remove"
+			if profiles.Default == name {
+				return fmt.Errorf("placement profile is the installation's default")
+			}
 			for _, p := range profiles.RepositoryDefaults {
 				if p == name {
 					return fmt.Errorf("placement profile is a repository default")

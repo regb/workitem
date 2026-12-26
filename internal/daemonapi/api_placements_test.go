@@ -68,6 +68,23 @@ func TestPlacementProfilesAndClaims(t *testing.T) {
 	if claim.Placement.GetProfile() != p.Name || claim.Placement.GetDriver() != "host" || claim.Placement.GetIsolation() != "none" || claim.HostPath != claim.Path || claim.Placement.GetSlotId() != claim.Slot {
 		t.Fatal(claim)
 	}
+	// The installation's default is for repositories without their own.
+	call(t, f.Clients.Placements.SetRepositoryPlacement, &v1.SetRepositoryPlacementRequest{RepositoryId: repo})
+	call(t, f.Clients.Placements.SetDefaultPlacement, &v1.SetDefaultPlacementRequest{Profile: p.Name})
+	defaulted := newItem(t, f, repo, "installation default")
+	if defaulted.Checkout.Executor != p.Name {
+		t.Fatal(defaulted)
+	}
+	call(t, f.Clients.Items.SetItemState, &v1.SetItemStateRequest{ItemId: defaulted.Id, State: v1.ItemState_ITEM_STATE_CLOSED, Resolution: v1.Resolution_RESOLUTION_ABANDONED})
+	if got := call(t, f.Clients.Placements.GetRepositoryPlacement, &v1.GetRepositoryPlacementRequest{RepositoryId: repo}); got.Profile != "" || got.EffectiveProfile != p.Name {
+		t.Fatal(got)
+	}
+	call(t, f.Clients.Placements.SetRepositoryPlacement, &v1.SetRepositoryPlacementRequest{RepositoryId: repo, Profile: "local"})
+	if got := newItem(t, f, repo, "repository says local"); got.Checkout.Executor != "local" {
+		t.Fatal(got)
+	}
+	refused(t, connect.CodeNotFound, f.Clients.Placements.SetDefaultPlacement, &v1.SetDefaultPlacementRequest{Profile: "missing"})
+	call(t, f.Clients.Placements.SetDefaultPlacement, &v1.SetDefaultPlacementRequest{})
 	// Editing or deleting the profile does not mutate an existing placement.
 	p.Label = "changed"
 	call(t, f.Clients.Placements.PutPlacementProfile, &v1.PutPlacementProfileRequest{Profile: p})

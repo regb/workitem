@@ -86,6 +86,27 @@ func TestPlacementProfileRecords(t *testing.T) {
 	if _, err := db.ChangePlacementProfile(ChangePlacementProfileCommand{Remove: "local"}); err == nil {
 		t.Fatal("removed built-in")
 	}
+	if _, err := db.ChangePlacementProfile(ChangePlacementProfileCommand{SetDefault: true, DefaultProfile: p.Name}); err == nil {
+		t.Fatal("a missing profile became the installation's default")
+	}
+	if _, err := db.ChangePlacementProfile(ChangePlacementProfileCommand{Put: &p}); err != nil {
+		t.Fatal(err)
+	}
+	record, err = db.ChangePlacementProfile(ChangePlacementProfileCommand{SetDefault: true, DefaultProfile: p.Name})
+	if err != nil || record.DefaultFor(repo) != p.Name {
+		t.Fatal(record, err)
+	}
+	if _, err := db.ChangePlacementProfile(ChangePlacementProfileCommand{Remove: p.Name}); err == nil {
+		t.Fatal("removed the installation's default")
+	}
+	record, err = db.ChangePlacementProfile(ChangePlacementProfileCommand{RepositoryID: repo, DefaultProfile: "local"})
+	if err != nil || record.DefaultFor(repo) != "local" || record.DefaultFor("") != p.Name {
+		t.Fatal(record, err)
+	}
+	record, err = db.ChangePlacementProfile(ChangePlacementProfileCommand{SetDefault: true})
+	if err != nil || record.DefaultFor("") != "local" {
+		t.Fatal(record, err)
+	}
 	p.Name = "local"
 	if _, err := db.ChangePlacementProfile(ChangePlacementProfileCommand{Put: &p}); err == nil {
 		t.Fatal("replaced built-in")

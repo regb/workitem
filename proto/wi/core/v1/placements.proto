@@ -13,6 +13,9 @@ service PlacementProfileService {
   rpc ListSlotDrivers(ListSlotDriversRequest) returns (ListSlotDriversResponse) { option idempotency_level = NO_SIDE_EFFECTS; }
   rpc GetRepositoryPlacement(GetRepositoryPlacementRequest) returns (GetRepositoryPlacementResponse) { option idempotency_level = NO_SIDE_EFFECTS; }
   rpc SetRepositoryPlacement(SetRepositoryPlacementRequest) returns (SetRepositoryPlacementResponse);
+  // SetDefaultPlacement sets the profile new items get in every repository
+  // that has no default of its own. It is the installation admin's.
+  rpc SetDefaultPlacement(SetDefaultPlacementRequest) returns (SetDefaultPlacementResponse);
   // CheckPlacementProfile checks a profile in a throwaway slot as a daemon job.
   rpc CheckPlacementProfile(CheckPlacementProfileRequest) returns (CheckPlacementProfileResponse);
   // CollectSlots destroys, as an administrator job, this installation's
@@ -118,7 +121,13 @@ message SlotDriverSetting {
   bool secret = 6;
 }
 message ListPlacementProfilesRequest {}
-message ListPlacementProfilesResponse { repeated PlacementProfile profiles = 1; uint64 revision = 2; }
+message ListPlacementProfilesResponse {
+  repeated PlacementProfile profiles = 1;
+  uint64 revision = 2;
+  // default_profile is what new items get in a repository without a default
+  // of its own: "local" unless SetDefaultPlacement chose another.
+  string default_profile = 3;
+}
 message PutPlacementProfileRequest { PlacementProfile profile = 1; optional uint64 expected_revision = 2; }
 message PutPlacementProfileResponse { repeated PlacementProfile profiles = 1; uint64 revision = 2; }
 message DeletePlacementProfileRequest { string name = 1; optional uint64 expected_revision = 2; }
@@ -126,9 +135,22 @@ message DeletePlacementProfileResponse { repeated PlacementProfile profiles = 1;
 message ListSlotDriversRequest {}
 message ListSlotDriversResponse { repeated SlotDriver drivers = 1; }
 message GetRepositoryPlacementRequest { string repository_id = 1; }
-message GetRepositoryPlacementResponse { string profile = 1; uint64 revision = 2; }
+message GetRepositoryPlacementResponse {
+  // profile is the repository's own default, empty when it has none.
+  string profile = 1;
+  uint64 revision = 2;
+  // effective_profile is what the repository's new items get: its own
+  // default, or the installation's.
+  string effective_profile = 3;
+}
 message SetRepositoryPlacementRequest { string repository_id = 1; string profile = 2; optional uint64 expected_revision = 3; }
 message SetRepositoryPlacementResponse { string profile = 1; uint64 revision = 2; }
+message SetDefaultPlacementRequest {
+  // profile is a placement profile's name; empty is "local".
+  string profile = 1;
+  optional uint64 expected_revision = 2;
+}
+message SetDefaultPlacementResponse { string profile = 1; uint64 revision = 2; }
 message CheckPlacementProfileRequest { string profile = 1; repeated string commands = 2; }
 message CheckPlacementProfileResponse { Job job = 1; }
 message CollectSlotsRequest {

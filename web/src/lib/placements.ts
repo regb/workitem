@@ -10,8 +10,10 @@ export type Placements = {
   profiles: PlacementProfile[]
   drivers: SlotDriver[]
   // defaults maps a profile's name to the repositories that use it by
-  // default; local holds the repositories that name none.
+  // default: their own, or the installation's.
   defaults: Record<string, string[]>
+  // installationDefault is the profile of repositories without their own.
+  installationDefault: string
 }
 
 export async function readPlacements(signal?: AbortSignal): Promise<Placements> {
@@ -26,12 +28,12 @@ export async function readPlacements(signal?: AbortSignal): Promise<Placements> 
       // A repository whose default the caller may not read is left out.
       const placement = await placements.getRepositoryPlacement({ repositoryId: repo.id }, { signal }).catch(() => undefined)
       if (!placement) return
-      const name = placement.profile || 'local'
+      const name = placement.effectiveProfile || 'local'
       ;(defaults[name] ??= []).push(repo.name)
     }),
   )
   for (const names of Object.values(defaults)) names.sort()
-  return { profiles: listed.profiles, drivers: drivers.drivers, defaults }
+  return { profiles: listed.profiles, drivers: drivers.drivers, defaults, installationDefault: listed.defaultProfile || 'local' }
 }
 
 // settingText shows a driver setting's value on one line.

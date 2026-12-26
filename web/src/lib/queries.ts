@@ -60,7 +60,7 @@ export const usePlacements = () => useQuery({ queryKey: keys.placements, queryFn
 export const useMachines = () => useQuery({ queryKey: ['machines'], queryFn: async () => (await placements.listPlacementProfiles({})).profiles, staleTime: 0 })
 // The machine a repository's items run on unless they name another.
 export const useDefaultMachine = (project: string) =>
-  useQuery({ queryKey: ['default-machine', project], queryFn: async () => (await placements.getRepositoryPlacement({ repositoryId: project })).profile || 'local', enabled: !!project, staleTime: 0 })
+  useQuery({ queryKey: ['default-machine', project], queryFn: async () => (await placements.getRepositoryPlacement({ repositoryId: project })).effectiveProfile || 'local', enabled: !!project, staleTime: 0 })
 export const useAccounts = (enabled = true) => useQuery({ queryKey: ['accounts'], queryFn: ({ signal }) => accounts.listAccounts({}, { signal }), enabled, staleTime: 0 })
 export const useAgentProfiles = () => useQuery({ queryKey: keys.agentProfiles, queryFn: () => profiles.listAgentProfiles({}), staleTime: 0 })
 // Next and last runs change as schedules fire, so the list refreshes.

@@ -40,7 +40,7 @@ func (s *Server) visiblePlacementProfiles(ctx context.Context, record model.Plac
 }
 func (s *Server) ListPlacementProfiles(ctx context.Context, req *connect.Request[v1.ListPlacementProfilesRequest]) (*connect.Response[v1.ListPlacementProfilesResponse], error) {
 	record, err := s.Local.PlacementProfiles(ctx)
-	return response(&v1.ListPlacementProfilesResponse{Profiles: s.visiblePlacementProfiles(ctx, record), Revision: record.Revision}, err)
+	return response(&v1.ListPlacementProfilesResponse{Profiles: s.visiblePlacementProfiles(ctx, record), Revision: record.Revision, DefaultProfile: record.DefaultFor("")}, err)
 }
 func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v1.PutPlacementProfileRequest]) (*connect.Response[v1.PutPlacementProfileResponse], error) {
 	p := req.Msg.Profile
@@ -167,7 +167,20 @@ func (s *Server) GetRepositoryPlacement(ctx context.Context, req *connect.Reques
 		return nil, err
 	}
 	record, err := s.Local.PlacementProfiles(ctx)
-	return response(&v1.GetRepositoryPlacementResponse{Profile: record.RepositoryDefaults[req.Msg.RepositoryId], Revision: record.Revision}, err)
+	return response(&v1.GetRepositoryPlacementResponse{Profile: record.RepositoryDefaults[req.Msg.RepositoryId], Revision: record.Revision, EffectiveProfile: record.DefaultFor(req.Msg.RepositoryId)}, err)
+}
+
+func (s *Server) SetDefaultPlacement(ctx context.Context, req *connect.Request[v1.SetDefaultPlacementRequest]) (*connect.Response[v1.SetDefaultPlacementResponse], error) {
+	if !s.installationAdmin(caller(ctx).principal) {
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("the installation's default placement requires installation admin"))
+	}
+	if req.Msg.Profile != "" {
+		if _, err := s.resolvePlacementProfile(ctx, req.Msg.Profile, ""); err != nil {
+			return nil, err
+		}
+	}
+	record, err := s.Local.ChangePlacementProfile(ctx, coordinator.ChangePlacementProfileCommand{Actor: model.ActorFrom(ctx), ExpectedRevision: req.Msg.ExpectedRevision, SetDefault: true, DefaultProfile: req.Msg.Profile})
+	return response(&v1.SetDefaultPlacementResponse{Profile: record.DefaultFor(""), Revision: record.Revision}, err)
 }
 func (s *Server) SetRepositoryPlacement(ctx context.Context, req *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error) {
 	if _, err := s.repo(ctx, req.Msg.RepositoryId); err != nil {
@@ -198,10 +211,7 @@ func (s *Server) resolvePlacementProfile(ctx context.Context, name, repository s
 		name = own.Manifest.PlacementProfileName()
 	}
 	if name == "" {
-		name = record.RepositoryDefaults[repository]
-	}
-	if name == "" {
-		name = model.ExecutorLocal
+		name = record.DefaultFor(repository)
 	}
 	p, ok := record.Find(name)
 	if !ok {

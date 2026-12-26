@@ -51,6 +51,9 @@ const (
 	// PlacementProfileServiceSetRepositoryPlacementProcedure is the fully-qualified name of the
 	// PlacementProfileService's SetRepositoryPlacement RPC.
 	PlacementProfileServiceSetRepositoryPlacementProcedure = "/wi.core.v1.PlacementProfileService/SetRepositoryPlacement"
+	// PlacementProfileServiceSetDefaultPlacementProcedure is the fully-qualified name of the
+	// PlacementProfileService's SetDefaultPlacement RPC.
+	PlacementProfileServiceSetDefaultPlacementProcedure = "/wi.core.v1.PlacementProfileService/SetDefaultPlacement"
 	// PlacementProfileServiceCheckPlacementProfileProcedure is the fully-qualified name of the
 	// PlacementProfileService's CheckPlacementProfile RPC.
 	PlacementProfileServiceCheckPlacementProfileProcedure = "/wi.core.v1.PlacementProfileService/CheckPlacementProfile"
@@ -67,6 +70,9 @@ type PlacementProfileServiceClient interface {
 	ListSlotDrivers(context.Context, *connect.Request[v1.ListSlotDriversRequest]) (*connect.Response[v1.ListSlotDriversResponse], error)
 	GetRepositoryPlacement(context.Context, *connect.Request[v1.GetRepositoryPlacementRequest]) (*connect.Response[v1.GetRepositoryPlacementResponse], error)
 	SetRepositoryPlacement(context.Context, *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error)
+	// SetDefaultPlacement sets the profile new items get in every repository
+	// that has no default of its own. It is the installation admin's.
+	SetDefaultPlacement(context.Context, *connect.Request[v1.SetDefaultPlacementRequest]) (*connect.Response[v1.SetDefaultPlacementResponse], error)
 	// CheckPlacementProfile checks a profile in a throwaway slot as a daemon job.
 	CheckPlacementProfile(context.Context, *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error)
 	// CollectSlots destroys, as an administrator job, this installation's
@@ -127,6 +133,12 @@ func NewPlacementProfileServiceClient(httpClient connect.HTTPClient, baseURL str
 			connect.WithSchema(placementProfileServiceMethods.ByName("SetRepositoryPlacement")),
 			connect.WithClientOptions(opts...),
 		),
+		setDefaultPlacement: connect.NewClient[v1.SetDefaultPlacementRequest, v1.SetDefaultPlacementResponse](
+			httpClient,
+			baseURL+PlacementProfileServiceSetDefaultPlacementProcedure,
+			connect.WithSchema(placementProfileServiceMethods.ByName("SetDefaultPlacement")),
+			connect.WithClientOptions(opts...),
+		),
 		checkPlacementProfile: connect.NewClient[v1.CheckPlacementProfileRequest, v1.CheckPlacementProfileResponse](
 			httpClient,
 			baseURL+PlacementProfileServiceCheckPlacementProfileProcedure,
@@ -150,6 +162,7 @@ type placementProfileServiceClient struct {
 	listSlotDrivers        *connect.Client[v1.ListSlotDriversRequest, v1.ListSlotDriversResponse]
 	getRepositoryPlacement *connect.Client[v1.GetRepositoryPlacementRequest, v1.GetRepositoryPlacementResponse]
 	setRepositoryPlacement *connect.Client[v1.SetRepositoryPlacementRequest, v1.SetRepositoryPlacementResponse]
+	setDefaultPlacement    *connect.Client[v1.SetDefaultPlacementRequest, v1.SetDefaultPlacementResponse]
 	checkPlacementProfile  *connect.Client[v1.CheckPlacementProfileRequest, v1.CheckPlacementProfileResponse]
 	collectSlots           *connect.Client[v1.CollectSlotsRequest, v1.CollectSlotsResponse]
 }
@@ -184,6 +197,11 @@ func (c *placementProfileServiceClient) SetRepositoryPlacement(ctx context.Conte
 	return c.setRepositoryPlacement.CallUnary(ctx, req)
 }
 
+// SetDefaultPlacement calls wi.core.v1.PlacementProfileService.SetDefaultPlacement.
+func (c *placementProfileServiceClient) SetDefaultPlacement(ctx context.Context, req *connect.Request[v1.SetDefaultPlacementRequest]) (*connect.Response[v1.SetDefaultPlacementResponse], error) {
+	return c.setDefaultPlacement.CallUnary(ctx, req)
+}
+
 // CheckPlacementProfile calls wi.core.v1.PlacementProfileService.CheckPlacementProfile.
 func (c *placementProfileServiceClient) CheckPlacementProfile(ctx context.Context, req *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error) {
 	return c.checkPlacementProfile.CallUnary(ctx, req)
@@ -203,6 +221,9 @@ type PlacementProfileServiceHandler interface {
 	ListSlotDrivers(context.Context, *connect.Request[v1.ListSlotDriversRequest]) (*connect.Response[v1.ListSlotDriversResponse], error)
 	GetRepositoryPlacement(context.Context, *connect.Request[v1.GetRepositoryPlacementRequest]) (*connect.Response[v1.GetRepositoryPlacementResponse], error)
 	SetRepositoryPlacement(context.Context, *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error)
+	// SetDefaultPlacement sets the profile new items get in every repository
+	// that has no default of its own. It is the installation admin's.
+	SetDefaultPlacement(context.Context, *connect.Request[v1.SetDefaultPlacementRequest]) (*connect.Response[v1.SetDefaultPlacementResponse], error)
 	// CheckPlacementProfile checks a profile in a throwaway slot as a daemon job.
 	CheckPlacementProfile(context.Context, *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error)
 	// CollectSlots destroys, as an administrator job, this installation's
@@ -259,6 +280,12 @@ func NewPlacementProfileServiceHandler(svc PlacementProfileServiceHandler, opts 
 		connect.WithSchema(placementProfileServiceMethods.ByName("SetRepositoryPlacement")),
 		connect.WithHandlerOptions(opts...),
 	)
+	placementProfileServiceSetDefaultPlacementHandler := connect.NewUnaryHandler(
+		PlacementProfileServiceSetDefaultPlacementProcedure,
+		svc.SetDefaultPlacement,
+		connect.WithSchema(placementProfileServiceMethods.ByName("SetDefaultPlacement")),
+		connect.WithHandlerOptions(opts...),
+	)
 	placementProfileServiceCheckPlacementProfileHandler := connect.NewUnaryHandler(
 		PlacementProfileServiceCheckPlacementProfileProcedure,
 		svc.CheckPlacementProfile,
@@ -285,6 +312,8 @@ func NewPlacementProfileServiceHandler(svc PlacementProfileServiceHandler, opts 
 			placementProfileServiceGetRepositoryPlacementHandler.ServeHTTP(w, r)
 		case PlacementProfileServiceSetRepositoryPlacementProcedure:
 			placementProfileServiceSetRepositoryPlacementHandler.ServeHTTP(w, r)
+		case PlacementProfileServiceSetDefaultPlacementProcedure:
+			placementProfileServiceSetDefaultPlacementHandler.ServeHTTP(w, r)
 		case PlacementProfileServiceCheckPlacementProfileProcedure:
 			placementProfileServiceCheckPlacementProfileHandler.ServeHTTP(w, r)
 		case PlacementProfileServiceCollectSlotsProcedure:
@@ -320,6 +349,10 @@ func (UnimplementedPlacementProfileServiceHandler) GetRepositoryPlacement(contex
 
 func (UnimplementedPlacementProfileServiceHandler) SetRepositoryPlacement(context.Context, *connect.Request[v1.SetRepositoryPlacementRequest]) (*connect.Response[v1.SetRepositoryPlacementResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.PlacementProfileService.SetRepositoryPlacement is not implemented"))
+}
+
+func (UnimplementedPlacementProfileServiceHandler) SetDefaultPlacement(context.Context, *connect.Request[v1.SetDefaultPlacementRequest]) (*connect.Response[v1.SetDefaultPlacementResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wi.core.v1.PlacementProfileService.SetDefaultPlacement is not implemented"))
 }
 
 func (UnimplementedPlacementProfileServiceHandler) CheckPlacementProfile(context.Context, *connect.Request[v1.CheckPlacementProfileRequest]) (*connect.Response[v1.CheckPlacementProfileResponse], error) {

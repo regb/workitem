@@ -13,7 +13,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file wi/core/v1/placements.proto.
  */
 export const file_wi_core_v1_placements: GenFile = /*@__PURE__*/
-  fileDesc("Cht3aS9jb3JlL3YxL3BsYWNlbWVudHMucHJvdG8SCndpLmNvcmUudjEiuwQKEFBsYWNlbWVudFByb2ZpbGUSDAoEbmFtZRgBIAEoCRIOCgZkcml2ZXIYAiABKAkSDQoFbGFiZWwYAyABKAkSJwoGY29uZmlnGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIYChBwYXNzX2Vudmlyb25tZW50GAUgAygJEhUKDWNoZWNrb3V0X21vZGUYBiABKAkSEQoJaXNvbGF0aW9uGAcgASgJEkIKC2Vudmlyb25tZW50GAkgAygLMi0ud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlLkVudmlyb25tZW50RW50cnkSEgoKcG9vbF9saW1pdBgKIAEoDRJRChNlbnZpcm9ubWVudF9zZWNyZXRzGAsgAygLMjQud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlLkVudmlyb25tZW50U2VjcmV0c0VudHJ5EhcKCndhcm1fbGltaXQYDCABKA1IAIgBARIjChZvcnBoYW5fdGltZW91dF9zZWNvbmRzGA0gASgNSAGIAQEaMgoQRW52aXJvbm1lbnRFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGjkKF0Vudmlyb25tZW50U2VjcmV0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCDQoLX3dhcm1fbGltaXRCGQoXX29ycGhhbl90aW1lb3V0X3NlY29uZHNKBAgIEAlSBXJldXNlIsABCglQbGFjZW1lbnQSDwoHcHJvZmlsZRgBIAEoCRIOCgZkcml2ZXIYAiABKAkSEQoJaXNvbGF0aW9uGAQgASgJEhUKDWNoZWNrb3V0X21vZGUYBSABKAkSDwoHc2xvdF9pZBgGIAEoCRINCgVzdGF0ZRgHIAEoCRIKCgJvcxgIIAEoCRIMCgRhcmNoGAkgASgJEhEKCXRyYW5zcG9ydBgKIAEoCRIPCgdhZGRyZXNzGAsgASgJSgQIAxAEUgRraW5kIusBCgpTbG90RHJpdmVyEgwKBG5hbWUYASABKAkSEQoJaXNvbGF0aW9uGAMgASgJEg8KB3ZlcnNpb24YBCABKAkSDQoFbW91bnQYBSABKAgSDwoHc29ja2V0cxgGIAEoCBIMCgRzdG9wGAcgASgIEhIKCnBlcnNpc3RlbnQYCCABKAgSCwoDdHR5GAkgASgIEhAKCGJ1aWx0X2luGAogASgIEi8KCHNldHRpbmdzGAsgAygLMh0ud2kuY29yZS52MS5TbG90RHJpdmVyU2V0dGluZxINCgVlcnJvchgMIAEoCUoECAIQA1IEa2luZCJ2ChFTbG90RHJpdmVyU2V0dGluZxIMCgRuYW1lGAEgASgJEgwKBHR5cGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSEAoIcmVxdWlyZWQYBCABKAgSDgoGdmFsdWVzGAUgAygJEg4KBnNlY3JldBgGIAEoCCIeChxMaXN0UGxhY2VtZW50UHJvZmlsZXNSZXF1ZXN0ImEKHUxpc3RQbGFjZW1lbnRQcm9maWxlc1Jlc3BvbnNlEi4KCHByb2ZpbGVzGAEgAygLMhwud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlEhAKCHJldmlzaW9uGAIgASgEIoEBChpQdXRQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBItCgdwcm9maWxlGAEgASgLMhwud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlEh4KEWV4cGVjdGVkX3JldmlzaW9uGAIgASgESACIAQFCFAoSX2V4cGVjdGVkX3JldmlzaW9uIl8KG1B1dFBsYWNlbWVudFByb2ZpbGVSZXNwb25zZRIuCghwcm9maWxlcxgBIAMoCzIcLndpLmNvcmUudjEuUGxhY2VtZW50UHJvZmlsZRIQCghyZXZpc2lvbhgCIAEoBCJjCh1EZWxldGVQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBIMCgRuYW1lGAEgASgJEh4KEWV4cGVjdGVkX3JldmlzaW9uGAIgASgESACIAQFCFAoSX2V4cGVjdGVkX3JldmlzaW9uImIKHkRlbGV0ZVBsYWNlbWVudFByb2ZpbGVSZXNwb25zZRIuCghwcm9maWxlcxgBIAMoCzIcLndpLmNvcmUudjEuUGxhY2VtZW50UHJvZmlsZRIQCghyZXZpc2lvbhgCIAEoBCIYChZMaXN0U2xvdERyaXZlcnNSZXF1ZXN0IkIKF0xpc3RTbG90RHJpdmVyc1Jlc3BvbnNlEicKB2RyaXZlcnMYASADKAsyFi53aS5jb3JlLnYxLlNsb3REcml2ZXIiNgodR2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlcXVlc3QSFQoNcmVwb3NpdG9yeV9pZBgBIAEoCSJDCh5HZXRSZXBvc2l0b3J5UGxhY2VtZW50UmVzcG9uc2USDwoHcHJvZmlsZRgBIAEoCRIQCghyZXZpc2lvbhgCIAEoBCJ9Ch1TZXRSZXBvc2l0b3J5UGxhY2VtZW50UmVxdWVzdBIVCg1yZXBvc2l0b3J5X2lkGAEgASgJEg8KB3Byb2ZpbGUYAiABKAkSHgoRZXhwZWN0ZWRfcmV2aXNpb24YAyABKARIAIgBAUIUChJfZXhwZWN0ZWRfcmV2aXNpb24iQwoeU2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlc3BvbnNlEg8KB3Byb2ZpbGUYASABKAkSEAoIcmV2aXNpb24YAiABKAQiQQocQ2hlY2tQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBIPCgdwcm9maWxlGAEgASgJEhAKCGNvbW1hbmRzGAIgAygJIj0KHUNoZWNrUGxhY2VtZW50UHJvZmlsZVJlc3BvbnNlEhwKA2pvYhgBIAEoCzIPLndpLmNvcmUudjEuSm9iIj0KE0NvbGxlY3RTbG90c1JlcXVlc3QSDwoHcHJvZmlsZRgBIAEoCRIVCg1yZXBvc2l0b3J5X2lkGAIgASgJIjQKFENvbGxlY3RTbG90c1Jlc3BvbnNlEhwKA2pvYhgBIAEoCzIPLndpLmNvcmUudjEuSm9iMu4GChdQbGFjZW1lbnRQcm9maWxlU2VydmljZRJxChVMaXN0UGxhY2VtZW50UHJvZmlsZXMSKC53aS5jb3JlLnYxLkxpc3RQbGFjZW1lbnRQcm9maWxlc1JlcXVlc3QaKS53aS5jb3JlLnYxLkxpc3RQbGFjZW1lbnRQcm9maWxlc1Jlc3BvbnNlIgOQAgESZgoTUHV0UGxhY2VtZW50UHJvZmlsZRImLndpLmNvcmUudjEuUHV0UGxhY2VtZW50UHJvZmlsZVJlcXVlc3QaJy53aS5jb3JlLnYxLlB1dFBsYWNlbWVudFByb2ZpbGVSZXNwb25zZRJvChZEZWxldGVQbGFjZW1lbnRQcm9maWxlEikud2kuY29yZS52MS5EZWxldGVQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBoqLndpLmNvcmUudjEuRGVsZXRlUGxhY2VtZW50UHJvZmlsZVJlc3BvbnNlEl8KD0xpc3RTbG90RHJpdmVycxIiLndpLmNvcmUudjEuTGlzdFNsb3REcml2ZXJzUmVxdWVzdBojLndpLmNvcmUudjEuTGlzdFNsb3REcml2ZXJzUmVzcG9uc2UiA5ACARJ0ChZHZXRSZXBvc2l0b3J5UGxhY2VtZW50Eikud2kuY29yZS52MS5HZXRSZXBvc2l0b3J5UGxhY2VtZW50UmVxdWVzdBoqLndpLmNvcmUudjEuR2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlc3BvbnNlIgOQAgESbwoWU2V0UmVwb3NpdG9yeVBsYWNlbWVudBIpLndpLmNvcmUudjEuU2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlcXVlc3QaKi53aS5jb3JlLnYxLlNldFJlcG9zaXRvcnlQbGFjZW1lbnRSZXNwb25zZRJsChVDaGVja1BsYWNlbWVudFByb2ZpbGUSKC53aS5jb3JlLnYxLkNoZWNrUGxhY2VtZW50UHJvZmlsZVJlcXVlc3QaKS53aS5jb3JlLnYxLkNoZWNrUGxhY2VtZW50UHJvZmlsZVJlc3BvbnNlElEKDENvbGxlY3RTbG90cxIfLndpLmNvcmUudjEuQ29sbGVjdFNsb3RzUmVxdWVzdBogLndpLmNvcmUudjEuQ29sbGVjdFNsb3RzUmVzcG9uc2VCMFouZ2l0aHViLmNvbS9yZWdiL3dvcmtpdGVtL2dlbi93aS9jb3JlL3YxO2NvcmV2MWIGcHJvdG8z", [file_google_protobuf_struct, file_wi_core_v1_jobs]);
+  fileDesc("Cht3aS9jb3JlL3YxL3BsYWNlbWVudHMucHJvdG8SCndpLmNvcmUudjEiuwQKEFBsYWNlbWVudFByb2ZpbGUSDAoEbmFtZRgBIAEoCRIOCgZkcml2ZXIYAiABKAkSDQoFbGFiZWwYAyABKAkSJwoGY29uZmlnGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIYChBwYXNzX2Vudmlyb25tZW50GAUgAygJEhUKDWNoZWNrb3V0X21vZGUYBiABKAkSEQoJaXNvbGF0aW9uGAcgASgJEkIKC2Vudmlyb25tZW50GAkgAygLMi0ud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlLkVudmlyb25tZW50RW50cnkSEgoKcG9vbF9saW1pdBgKIAEoDRJRChNlbnZpcm9ubWVudF9zZWNyZXRzGAsgAygLMjQud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlLkVudmlyb25tZW50U2VjcmV0c0VudHJ5EhcKCndhcm1fbGltaXQYDCABKA1IAIgBARIjChZvcnBoYW5fdGltZW91dF9zZWNvbmRzGA0gASgNSAGIAQEaMgoQRW52aXJvbm1lbnRFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGjkKF0Vudmlyb25tZW50U2VjcmV0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCDQoLX3dhcm1fbGltaXRCGQoXX29ycGhhbl90aW1lb3V0X3NlY29uZHNKBAgIEAlSBXJldXNlIsABCglQbGFjZW1lbnQSDwoHcHJvZmlsZRgBIAEoCRIOCgZkcml2ZXIYAiABKAkSEQoJaXNvbGF0aW9uGAQgASgJEhUKDWNoZWNrb3V0X21vZGUYBSABKAkSDwoHc2xvdF9pZBgGIAEoCRINCgVzdGF0ZRgHIAEoCRIKCgJvcxgIIAEoCRIMCgRhcmNoGAkgASgJEhEKCXRyYW5zcG9ydBgKIAEoCRIPCgdhZGRyZXNzGAsgASgJSgQIAxAEUgRraW5kIusBCgpTbG90RHJpdmVyEgwKBG5hbWUYASABKAkSEQoJaXNvbGF0aW9uGAMgASgJEg8KB3ZlcnNpb24YBCABKAkSDQoFbW91bnQYBSABKAgSDwoHc29ja2V0cxgGIAEoCBIMCgRzdG9wGAcgASgIEhIKCnBlcnNpc3RlbnQYCCABKAgSCwoDdHR5GAkgASgIEhAKCGJ1aWx0X2luGAogASgIEi8KCHNldHRpbmdzGAsgAygLMh0ud2kuY29yZS52MS5TbG90RHJpdmVyU2V0dGluZxINCgVlcnJvchgMIAEoCUoECAIQA1IEa2luZCJ2ChFTbG90RHJpdmVyU2V0dGluZxIMCgRuYW1lGAEgASgJEgwKBHR5cGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSEAoIcmVxdWlyZWQYBCABKAgSDgoGdmFsdWVzGAUgAygJEg4KBnNlY3JldBgGIAEoCCIeChxMaXN0UGxhY2VtZW50UHJvZmlsZXNSZXF1ZXN0InoKHUxpc3RQbGFjZW1lbnRQcm9maWxlc1Jlc3BvbnNlEi4KCHByb2ZpbGVzGAEgAygLMhwud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlEhAKCHJldmlzaW9uGAIgASgEEhcKD2RlZmF1bHRfcHJvZmlsZRgDIAEoCSKBAQoaUHV0UGxhY2VtZW50UHJvZmlsZVJlcXVlc3QSLQoHcHJvZmlsZRgBIAEoCzIcLndpLmNvcmUudjEuUGxhY2VtZW50UHJvZmlsZRIeChFleHBlY3RlZF9yZXZpc2lvbhgCIAEoBEgAiAEBQhQKEl9leHBlY3RlZF9yZXZpc2lvbiJfChtQdXRQbGFjZW1lbnRQcm9maWxlUmVzcG9uc2USLgoIcHJvZmlsZXMYASADKAsyHC53aS5jb3JlLnYxLlBsYWNlbWVudFByb2ZpbGUSEAoIcmV2aXNpb24YAiABKAQiYwodRGVsZXRlUGxhY2VtZW50UHJvZmlsZVJlcXVlc3QSDAoEbmFtZRgBIAEoCRIeChFleHBlY3RlZF9yZXZpc2lvbhgCIAEoBEgAiAEBQhQKEl9leHBlY3RlZF9yZXZpc2lvbiJiCh5EZWxldGVQbGFjZW1lbnRQcm9maWxlUmVzcG9uc2USLgoIcHJvZmlsZXMYASADKAsyHC53aS5jb3JlLnYxLlBsYWNlbWVudFByb2ZpbGUSEAoIcmV2aXNpb24YAiABKAQiGAoWTGlzdFNsb3REcml2ZXJzUmVxdWVzdCJCChdMaXN0U2xvdERyaXZlcnNSZXNwb25zZRInCgdkcml2ZXJzGAEgAygLMhYud2kuY29yZS52MS5TbG90RHJpdmVyIjYKHUdldFJlcG9zaXRvcnlQbGFjZW1lbnRSZXF1ZXN0EhUKDXJlcG9zaXRvcnlfaWQYASABKAkiXgoeR2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlc3BvbnNlEg8KB3Byb2ZpbGUYASABKAkSEAoIcmV2aXNpb24YAiABKAQSGQoRZWZmZWN0aXZlX3Byb2ZpbGUYAyABKAkifQodU2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlcXVlc3QSFQoNcmVwb3NpdG9yeV9pZBgBIAEoCRIPCgdwcm9maWxlGAIgASgJEh4KEWV4cGVjdGVkX3JldmlzaW9uGAMgASgESACIAQFCFAoSX2V4cGVjdGVkX3JldmlzaW9uIkMKHlNldFJlcG9zaXRvcnlQbGFjZW1lbnRSZXNwb25zZRIPCgdwcm9maWxlGAEgASgJEhAKCHJldmlzaW9uGAIgASgEImMKGlNldERlZmF1bHRQbGFjZW1lbnRSZXF1ZXN0Eg8KB3Byb2ZpbGUYASABKAkSHgoRZXhwZWN0ZWRfcmV2aXNpb24YAiABKARIAIgBAUIUChJfZXhwZWN0ZWRfcmV2aXNpb24iQAobU2V0RGVmYXVsdFBsYWNlbWVudFJlc3BvbnNlEg8KB3Byb2ZpbGUYASABKAkSEAoIcmV2aXNpb24YAiABKAQiQQocQ2hlY2tQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBIPCgdwcm9maWxlGAEgASgJEhAKCGNvbW1hbmRzGAIgAygJIj0KHUNoZWNrUGxhY2VtZW50UHJvZmlsZVJlc3BvbnNlEhwKA2pvYhgBIAEoCzIPLndpLmNvcmUudjEuSm9iIj0KE0NvbGxlY3RTbG90c1JlcXVlc3QSDwoHcHJvZmlsZRgBIAEoCRIVCg1yZXBvc2l0b3J5X2lkGAIgASgJIjQKFENvbGxlY3RTbG90c1Jlc3BvbnNlEhwKA2pvYhgBIAEoCzIPLndpLmNvcmUudjEuSm9iMtYHChdQbGFjZW1lbnRQcm9maWxlU2VydmljZRJxChVMaXN0UGxhY2VtZW50UHJvZmlsZXMSKC53aS5jb3JlLnYxLkxpc3RQbGFjZW1lbnRQcm9maWxlc1JlcXVlc3QaKS53aS5jb3JlLnYxLkxpc3RQbGFjZW1lbnRQcm9maWxlc1Jlc3BvbnNlIgOQAgESZgoTUHV0UGxhY2VtZW50UHJvZmlsZRImLndpLmNvcmUudjEuUHV0UGxhY2VtZW50UHJvZmlsZVJlcXVlc3QaJy53aS5jb3JlLnYxLlB1dFBsYWNlbWVudFByb2ZpbGVSZXNwb25zZRJvChZEZWxldGVQbGFjZW1lbnRQcm9maWxlEikud2kuY29yZS52MS5EZWxldGVQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBoqLndpLmNvcmUudjEuRGVsZXRlUGxhY2VtZW50UHJvZmlsZVJlc3BvbnNlEl8KD0xpc3RTbG90RHJpdmVycxIiLndpLmNvcmUudjEuTGlzdFNsb3REcml2ZXJzUmVxdWVzdBojLndpLmNvcmUudjEuTGlzdFNsb3REcml2ZXJzUmVzcG9uc2UiA5ACARJ0ChZHZXRSZXBvc2l0b3J5UGxhY2VtZW50Eikud2kuY29yZS52MS5HZXRSZXBvc2l0b3J5UGxhY2VtZW50UmVxdWVzdBoqLndpLmNvcmUudjEuR2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlc3BvbnNlIgOQAgESbwoWU2V0UmVwb3NpdG9yeVBsYWNlbWVudBIpLndpLmNvcmUudjEuU2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlcXVlc3QaKi53aS5jb3JlLnYxLlNldFJlcG9zaXRvcnlQbGFjZW1lbnRSZXNwb25zZRJmChNTZXREZWZhdWx0UGxhY2VtZW50EiYud2kuY29yZS52MS5TZXREZWZhdWx0UGxhY2VtZW50UmVxdWVzdBonLndpLmNvcmUudjEuU2V0RGVmYXVsdFBsYWNlbWVudFJlc3BvbnNlEmwKFUNoZWNrUGxhY2VtZW50UHJvZmlsZRIoLndpLmNvcmUudjEuQ2hlY2tQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBopLndpLmNvcmUudjEuQ2hlY2tQbGFjZW1lbnRQcm9maWxlUmVzcG9uc2USUQoMQ29sbGVjdFNsb3RzEh8ud2kuY29yZS52MS5Db2xsZWN0U2xvdHNSZXF1ZXN0GiAud2kuY29yZS52MS5Db2xsZWN0U2xvdHNSZXNwb25zZUIwWi5naXRodWIuY29tL3JlZ2Ivd29ya2l0ZW0vZ2VuL3dpL2NvcmUvdjE7Y29yZXYxYgZwcm90bzM", [file_google_protobuf_struct, file_wi_core_v1_jobs]);
 
 /**
  * @generated from message wi.core.v1.PlacementProfile
@@ -337,6 +337,14 @@ export type ListPlacementProfilesResponse = Message<"wi.core.v1.ListPlacementPro
    * @generated from field: uint64 revision = 2;
    */
   revision: bigint;
+
+  /**
+   * default_profile is what new items get in a repository without a default
+   * of its own: "local" unless SetDefaultPlacement chose another.
+   *
+   * @generated from field: string default_profile = 3;
+   */
+  defaultProfile: string;
 };
 
 /**
@@ -486,6 +494,8 @@ export const GetRepositoryPlacementRequestSchema: GenMessage<GetRepositoryPlacem
  */
 export type GetRepositoryPlacementResponse = Message<"wi.core.v1.GetRepositoryPlacementResponse"> & {
   /**
+   * profile is the repository's own default, empty when it has none.
+   *
    * @generated from field: string profile = 1;
    */
   profile: string;
@@ -494,6 +504,14 @@ export type GetRepositoryPlacementResponse = Message<"wi.core.v1.GetRepositoryPl
    * @generated from field: uint64 revision = 2;
    */
   revision: bigint;
+
+  /**
+   * effective_profile is what the repository's new items get: its own
+   * default, or the installation's.
+   *
+   * @generated from field: string effective_profile = 3;
+   */
+  effectiveProfile: string;
 };
 
 /**
@@ -553,6 +571,52 @@ export const SetRepositoryPlacementResponseSchema: GenMessage<SetRepositoryPlace
   messageDesc(file_wi_core_v1_placements, 15);
 
 /**
+ * @generated from message wi.core.v1.SetDefaultPlacementRequest
+ */
+export type SetDefaultPlacementRequest = Message<"wi.core.v1.SetDefaultPlacementRequest"> & {
+  /**
+   * profile is a placement profile's name; empty is "local".
+   *
+   * @generated from field: string profile = 1;
+   */
+  profile: string;
+
+  /**
+   * @generated from field: optional uint64 expected_revision = 2;
+   */
+  expectedRevision?: bigint | undefined;
+};
+
+/**
+ * Describes the message wi.core.v1.SetDefaultPlacementRequest.
+ * Use `create(SetDefaultPlacementRequestSchema)` to create a new message.
+ */
+export const SetDefaultPlacementRequestSchema: GenMessage<SetDefaultPlacementRequest> = /*@__PURE__*/
+  messageDesc(file_wi_core_v1_placements, 16);
+
+/**
+ * @generated from message wi.core.v1.SetDefaultPlacementResponse
+ */
+export type SetDefaultPlacementResponse = Message<"wi.core.v1.SetDefaultPlacementResponse"> & {
+  /**
+   * @generated from field: string profile = 1;
+   */
+  profile: string;
+
+  /**
+   * @generated from field: uint64 revision = 2;
+   */
+  revision: bigint;
+};
+
+/**
+ * Describes the message wi.core.v1.SetDefaultPlacementResponse.
+ * Use `create(SetDefaultPlacementResponseSchema)` to create a new message.
+ */
+export const SetDefaultPlacementResponseSchema: GenMessage<SetDefaultPlacementResponse> = /*@__PURE__*/
+  messageDesc(file_wi_core_v1_placements, 17);
+
+/**
  * @generated from message wi.core.v1.CheckPlacementProfileRequest
  */
 export type CheckPlacementProfileRequest = Message<"wi.core.v1.CheckPlacementProfileRequest"> & {
@@ -572,7 +636,7 @@ export type CheckPlacementProfileRequest = Message<"wi.core.v1.CheckPlacementPro
  * Use `create(CheckPlacementProfileRequestSchema)` to create a new message.
  */
 export const CheckPlacementProfileRequestSchema: GenMessage<CheckPlacementProfileRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 16);
+  messageDesc(file_wi_core_v1_placements, 18);
 
 /**
  * @generated from message wi.core.v1.CheckPlacementProfileResponse
@@ -589,7 +653,7 @@ export type CheckPlacementProfileResponse = Message<"wi.core.v1.CheckPlacementPr
  * Use `create(CheckPlacementProfileResponseSchema)` to create a new message.
  */
 export const CheckPlacementProfileResponseSchema: GenMessage<CheckPlacementProfileResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 17);
+  messageDesc(file_wi_core_v1_placements, 19);
 
 /**
  * @generated from message wi.core.v1.CollectSlotsRequest
@@ -617,7 +681,7 @@ export type CollectSlotsRequest = Message<"wi.core.v1.CollectSlotsRequest"> & {
  * Use `create(CollectSlotsRequestSchema)` to create a new message.
  */
 export const CollectSlotsRequestSchema: GenMessage<CollectSlotsRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 18);
+  messageDesc(file_wi_core_v1_placements, 20);
 
 /**
  * @generated from message wi.core.v1.CollectSlotsResponse
@@ -634,7 +698,7 @@ export type CollectSlotsResponse = Message<"wi.core.v1.CollectSlotsResponse"> & 
  * Use `create(CollectSlotsResponseSchema)` to create a new message.
  */
 export const CollectSlotsResponseSchema: GenMessage<CollectSlotsResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 19);
+  messageDesc(file_wi_core_v1_placements, 21);
 
 /**
  * PlacementProfileService manages named slot environments. A shared worktree
@@ -690,6 +754,17 @@ export const PlacementProfileService: GenService<{
     methodKind: "unary";
     input: typeof SetRepositoryPlacementRequestSchema;
     output: typeof SetRepositoryPlacementResponseSchema;
+  },
+  /**
+   * SetDefaultPlacement sets the profile new items get in every repository
+   * that has no default of its own. It is the installation admin's.
+   *
+   * @generated from rpc wi.core.v1.PlacementProfileService.SetDefaultPlacement
+   */
+  setDefaultPlacement: {
+    methodKind: "unary";
+    input: typeof SetDefaultPlacementRequestSchema;
+    output: typeof SetDefaultPlacementResponseSchema;
   },
   /**
    * CheckPlacementProfile checks a profile in a throwaway slot as a daemon job.
