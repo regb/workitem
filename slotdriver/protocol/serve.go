@@ -92,11 +92,17 @@ func Serve(ctx context.Context, driver Driver, args []string, execRequest io.Rea
 	if err := request.Validate(); err != nil {
 		return reply(stdio, Response{ProtocolVersion: Version, Error: err.Error()})
 	}
-	response := Response{ProtocolVersion: Version}
+	// A request is answered in its own version; describe, in one we speak.
+	version := request.ProtocolVersion
+	if !Speaks(version) {
+		version = Version
+	}
+	response := Response{ProtocolVersion: version}
 	err = nil
 	switch operation {
 	case OperationDescribe:
 		description := driver.Describe()
+		description.Protocols = Versions
 		response.Description = &description
 	case OperationConfigValidate:
 		err = driver.ValidateConfig(ctx, request.Config)
@@ -121,7 +127,7 @@ func Serve(ctx context.Context, driver Driver, args []string, execRequest io.Rea
 		}
 	}
 	if err != nil {
-		response = Response{ProtocolVersion: Version, Error: err.Error()}
+		response = Response{ProtocolVersion: version, Error: err.Error()}
 	}
 	return reply(stdio, response)
 }

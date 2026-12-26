@@ -12,7 +12,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -54,23 +56,63 @@ func (e *ExecError) Error() string {
 }
 
 func (c Client) Describe(ctx context.Context) (slotprotocol.Description, error) {
-	response, err := c.call(ctx, shortTimeout, slotprotocol.Request{Operation: slotprotocol.OperationDescribe})
+	d, _, err := c.describe(ctx)
+	return d, err
+}
+
+// describe also returns the protocol version to speak with the driver.
+func (c Client) describe(ctx context.Context) (slotprotocol.Description, int, error) {
+	versions := slotprotocol.Versions
+	newest := versions[len(versions)-1]
+	response, err := c.send(ctx, shortTimeout, newest, slotprotocol.Request{Operation: slotprotocol.OperationDescribe})
+	if err != nil && response.Error != "" && response.ProtocolVersion != newest && slices.Contains(versions, response.ProtocolVersion) {
+		// A driver from before describe was answered in any version.
+		response, err = c.send(ctx, shortTimeout, response.ProtocolVersion, slotprotocol.Request{Operation: slotprotocol.OperationDescribe})
+	}
 	if err != nil {
-		return slotprotocol.Description{}, err
+		return slotprotocol.Description{}, 0, err
 	}
 	if response.Description == nil {
-		return slotprotocol.Description{}, c.errorf("omitted its description")
+		return slotprotocol.Description{}, 0, c.errorf("omitted its description")
 	}
 	d := *response.Description
-	if d.Name == "" {
-		return d, c.errorf("omitted its name")
+	if err := d.Validate(); err != nil {
+		return d, 0, c.errorf("%v", err)
 	}
-	switch d.Capabilities.Isolation {
-	case "none", "process", "container", "vm":
-	default:
-		return d, c.errorf("reported unknown isolation %q", d.Capabilities.Isolation)
+	theirs := d.Protocols
+	if len(theirs) == 0 {
+		theirs = []int{response.ProtocolVersion}
 	}
-	return d, nil
+	for _, version := range slices.Backward(versions) {
+		if slices.Contains(theirs, version) {
+			return d, version, nil
+		}
+	}
+	return d, 0, c.errorf("speaks protocol %v, wi speaks %v", theirs, versions)
+}
+
+// agreed remembers the protocol version of each driver command, for as long
+// as the daemon runs.
+var agreed sync.Map
+
+func (c Client) key() string { return strings.Join(append([]string{c.Path}, c.Args...), "\x00") }
+
+// protocol is the newest version both wi and the driver speak. While wi
+// speaks one, there is nothing to ask.
+func (c Client) protocol(ctx context.Context) (int, error) {
+	versions := slotprotocol.Versions
+	if len(versions) == 1 {
+		return versions[0], nil
+	}
+	if version, ok := agreed.Load(c.key()); ok {
+		return version.(int), nil
+	}
+	_, version, err := c.describe(ctx)
+	if err != nil {
+		return 0, err
+	}
+	agreed.Store(c.key(), version)
+	return version, nil
 }
 
 func (c Client) ValidateConfig(ctx context.Context) error {
@@ -176,11 +218,15 @@ func (e *ExecCommand) Run() error {
 // wires its stdio and runs it; an exit status of ExitDriverFailure is the
 // driver's own failure.
 func (c Client) Command(ctx context.Context, handle json.RawMessage, request slotprotocol.ExecRequest) (*ExecCommand, error) {
-	encoded, err := json.Marshal(slotprotocol.Request{ProtocolVersion: slotprotocol.Version, Operation: slotprotocol.OperationExec, Config: c.config(), Handle: handle, Exec: &request})
+	version, err := c.protocol(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := (slotprotocol.Request{ProtocolVersion: slotprotocol.Version, Operation: slotprotocol.OperationExec, Handle: handle, Exec: &request}).Validate(); err != nil {
+	encoded, err := json.Marshal(slotprotocol.Request{ProtocolVersion: version, Operation: slotprotocol.OperationExec, Config: c.config(), Handle: handle, Exec: &request})
+	if err != nil {
+		return nil, err
+	}
+	if err := (slotprotocol.Request{ProtocolVersion: version, Operation: slotprotocol.OperationExec, Handle: handle, Exec: &request}).Validate(); err != nil {
 		return nil, err
 	}
 	if len(encoded) > slotprotocol.MaxRequest {
@@ -334,12 +380,27 @@ func (c Client) command(ctx context.Context, operation string) (*exec.Cmd, error
 }
 
 func (c Client) call(ctx context.Context, timeout time.Duration, request slotprotocol.Request) (slotprotocol.Response, error) {
+	version, err := c.protocol(ctx)
+	if err != nil {
+		return slotprotocol.Response{}, err
+	}
+	response, err := c.send(ctx, timeout, version, request)
+	if response.ProtocolVersion != version {
+		// The driver was replaced by another build: ask again next time.
+		agreed.Delete(c.key())
+	}
+	return response, err
+}
+
+// send sends one request of the given protocol version. A response of
+// another version is returned with an error.
+func (c Client) send(ctx context.Context, timeout time.Duration, version int, request slotprotocol.Request) (slotprotocol.Response, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	request.ProtocolVersion = slotprotocol.Version
+	request.ProtocolVersion = version
 	request.Config = c.config()
 	if err := request.Validate(); err != nil {
 		return slotprotocol.Response{}, err
@@ -372,8 +433,8 @@ func (c Client) call(ctx context.Context, timeout time.Duration, request slotpro
 		}
 		return slotprotocol.Response{}, fmt.Errorf("slot driver %q %s: invalid response: %v", c.Driver, request.Operation, err)
 	}
-	if response.ProtocolVersion != slotprotocol.Version {
-		return slotprotocol.Response{}, fmt.Errorf("slot driver %q speaks protocol %d, wi speaks %d", c.Driver, response.ProtocolVersion, slotprotocol.Version)
+	if response.ProtocolVersion != version && request.Operation != slotprotocol.OperationDescribe {
+		return response, fmt.Errorf("slot driver %q answered in protocol %d, not %d: %s", c.Driver, response.ProtocolVersion, version, response.Error)
 	}
 	if response.Error != "" {
 		return response, fmt.Errorf("slot driver %q %s: %s", c.Driver, request.Operation, response.Error)

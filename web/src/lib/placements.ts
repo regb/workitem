@@ -38,6 +38,8 @@ export async function readPlacements(signal?: AbortSignal): Promise<Placements> 
 export function settingText(value: unknown): string {
   if (Array.isArray(value)) return value.map(settingText).join(', ')
   if (value !== null && typeof value === 'object') {
+    const secret = (value as Record<string, unknown>).$secret
+    if (typeof secret === 'string') return `secret ${secret}`
     return Object.entries(value as Record<string, unknown>)
       .map(([key, entry]) => `${key} → ${settingText(entry)}`)
       .join(', ')

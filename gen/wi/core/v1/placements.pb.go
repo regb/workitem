@@ -298,15 +298,24 @@ func (x *Placement) GetAddress() string {
 }
 
 type SlotDriver struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Isolation     string                 `protobuf:"bytes,3,opt,name=isolation,proto3" json:"isolation,omitempty"`
-	Version       string                 `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
-	Mount         bool                   `protobuf:"varint,5,opt,name=mount,proto3" json:"mount,omitempty"`
-	Sockets       bool                   `protobuf:"varint,6,opt,name=sockets,proto3" json:"sockets,omitempty"`
-	Stop          bool                   `protobuf:"varint,7,opt,name=stop,proto3" json:"stop,omitempty"`
-	Persistent    bool                   `protobuf:"varint,8,opt,name=persistent,proto3" json:"persistent,omitempty"`
-	Tty           bool                   `protobuf:"varint,9,opt,name=tty,proto3" json:"tty,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Name       string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Isolation  string                 `protobuf:"bytes,3,opt,name=isolation,proto3" json:"isolation,omitempty"`
+	Version    string                 `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
+	Mount      bool                   `protobuf:"varint,5,opt,name=mount,proto3" json:"mount,omitempty"`
+	Sockets    bool                   `protobuf:"varint,6,opt,name=sockets,proto3" json:"sockets,omitempty"`
+	Stop       bool                   `protobuf:"varint,7,opt,name=stop,proto3" json:"stop,omitempty"`
+	Persistent bool                   `protobuf:"varint,8,opt,name=persistent,proto3" json:"persistent,omitempty"`
+	Tty        bool                   `protobuf:"varint,9,opt,name=tty,proto3" json:"tty,omitempty"`
+	// built_in: one of wi's own drivers, whose isolation wi vouches for. The
+	// isolation of any other is what the executable the operator configured
+	// says of itself.
+	BuiltIn bool `protobuf:"varint,10,opt,name=built_in,json=builtIn,proto3" json:"built_in,omitempty"`
+	// settings are the keys of a profile's config the driver describes.
+	Settings []*SlotDriverSetting `protobuf:"bytes,11,rep,name=settings,proto3" json:"settings,omitempty"`
+	// error says why a configured driver could not be described; its other
+	// fields are then empty.
+	Error         string `protobuf:"bytes,12,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -397,6 +406,117 @@ func (x *SlotDriver) GetTty() bool {
 	return false
 }
 
+func (x *SlotDriver) GetBuiltIn() bool {
+	if x != nil {
+		return x.BuiltIn
+	}
+	return false
+}
+
+func (x *SlotDriver) GetSettings() []*SlotDriverSetting {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+func (x *SlotDriver) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// SlotDriverSetting is a key of PlacementProfile.config.
+type SlotDriverSetting struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// type is string, integer, boolean, list or map.
+	Type        string `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	Required    bool   `protobuf:"varint,4,opt,name=required,proto3" json:"required,omitempty"`
+	// values are the only ones allowed, when the driver lists them.
+	Values []string `protobuf:"bytes,5,rep,name=values,proto3" json:"values,omitempty"`
+	// secret: the profile names a secret the daemon stores (SecretService), as
+	// {"$secret": "NAME"}. The daemon gives its value to the driver alone, on
+	// each call. A plain value is refused.
+	Secret        bool `protobuf:"varint,6,opt,name=secret,proto3" json:"secret,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SlotDriverSetting) Reset() {
+	*x = SlotDriverSetting{}
+	mi := &file_wi_core_v1_placements_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SlotDriverSetting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SlotDriverSetting) ProtoMessage() {}
+
+func (x *SlotDriverSetting) ProtoReflect() protoreflect.Message {
+	mi := &file_wi_core_v1_placements_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SlotDriverSetting.ProtoReflect.Descriptor instead.
+func (*SlotDriverSetting) Descriptor() ([]byte, []int) {
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *SlotDriverSetting) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SlotDriverSetting) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *SlotDriverSetting) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *SlotDriverSetting) GetRequired() bool {
+	if x != nil {
+		return x.Required
+	}
+	return false
+}
+
+func (x *SlotDriverSetting) GetValues() []string {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+func (x *SlotDriverSetting) GetSecret() bool {
+	if x != nil {
+		return x.Secret
+	}
+	return false
+}
+
 type ListPlacementProfilesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -405,7 +525,7 @@ type ListPlacementProfilesRequest struct {
 
 func (x *ListPlacementProfilesRequest) Reset() {
 	*x = ListPlacementProfilesRequest{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[3]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -417,7 +537,7 @@ func (x *ListPlacementProfilesRequest) String() string {
 func (*ListPlacementProfilesRequest) ProtoMessage() {}
 
 func (x *ListPlacementProfilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[3]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -430,7 +550,7 @@ func (x *ListPlacementProfilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPlacementProfilesRequest.ProtoReflect.Descriptor instead.
 func (*ListPlacementProfilesRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{3}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{4}
 }
 
 type ListPlacementProfilesResponse struct {
@@ -443,7 +563,7 @@ type ListPlacementProfilesResponse struct {
 
 func (x *ListPlacementProfilesResponse) Reset() {
 	*x = ListPlacementProfilesResponse{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[4]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -455,7 +575,7 @@ func (x *ListPlacementProfilesResponse) String() string {
 func (*ListPlacementProfilesResponse) ProtoMessage() {}
 
 func (x *ListPlacementProfilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[4]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -468,7 +588,7 @@ func (x *ListPlacementProfilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPlacementProfilesResponse.ProtoReflect.Descriptor instead.
 func (*ListPlacementProfilesResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{4}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListPlacementProfilesResponse) GetProfiles() []*PlacementProfile {
@@ -495,7 +615,7 @@ type PutPlacementProfileRequest struct {
 
 func (x *PutPlacementProfileRequest) Reset() {
 	*x = PutPlacementProfileRequest{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[5]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -507,7 +627,7 @@ func (x *PutPlacementProfileRequest) String() string {
 func (*PutPlacementProfileRequest) ProtoMessage() {}
 
 func (x *PutPlacementProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[5]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -520,7 +640,7 @@ func (x *PutPlacementProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutPlacementProfileRequest.ProtoReflect.Descriptor instead.
 func (*PutPlacementProfileRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{5}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PutPlacementProfileRequest) GetProfile() *PlacementProfile {
@@ -547,7 +667,7 @@ type PutPlacementProfileResponse struct {
 
 func (x *PutPlacementProfileResponse) Reset() {
 	*x = PutPlacementProfileResponse{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[6]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -559,7 +679,7 @@ func (x *PutPlacementProfileResponse) String() string {
 func (*PutPlacementProfileResponse) ProtoMessage() {}
 
 func (x *PutPlacementProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[6]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -572,7 +692,7 @@ func (x *PutPlacementProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutPlacementProfileResponse.ProtoReflect.Descriptor instead.
 func (*PutPlacementProfileResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{6}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PutPlacementProfileResponse) GetProfiles() []*PlacementProfile {
@@ -599,7 +719,7 @@ type DeletePlacementProfileRequest struct {
 
 func (x *DeletePlacementProfileRequest) Reset() {
 	*x = DeletePlacementProfileRequest{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[7]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -611,7 +731,7 @@ func (x *DeletePlacementProfileRequest) String() string {
 func (*DeletePlacementProfileRequest) ProtoMessage() {}
 
 func (x *DeletePlacementProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[7]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -624,7 +744,7 @@ func (x *DeletePlacementProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePlacementProfileRequest.ProtoReflect.Descriptor instead.
 func (*DeletePlacementProfileRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{7}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DeletePlacementProfileRequest) GetName() string {
@@ -651,7 +771,7 @@ type DeletePlacementProfileResponse struct {
 
 func (x *DeletePlacementProfileResponse) Reset() {
 	*x = DeletePlacementProfileResponse{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[8]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -663,7 +783,7 @@ func (x *DeletePlacementProfileResponse) String() string {
 func (*DeletePlacementProfileResponse) ProtoMessage() {}
 
 func (x *DeletePlacementProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[8]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -676,7 +796,7 @@ func (x *DeletePlacementProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePlacementProfileResponse.ProtoReflect.Descriptor instead.
 func (*DeletePlacementProfileResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{8}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DeletePlacementProfileResponse) GetProfiles() []*PlacementProfile {
@@ -701,7 +821,7 @@ type ListSlotDriversRequest struct {
 
 func (x *ListSlotDriversRequest) Reset() {
 	*x = ListSlotDriversRequest{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[9]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -713,7 +833,7 @@ func (x *ListSlotDriversRequest) String() string {
 func (*ListSlotDriversRequest) ProtoMessage() {}
 
 func (x *ListSlotDriversRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[9]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -726,7 +846,7 @@ func (x *ListSlotDriversRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSlotDriversRequest.ProtoReflect.Descriptor instead.
 func (*ListSlotDriversRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{9}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{10}
 }
 
 type ListSlotDriversResponse struct {
@@ -738,7 +858,7 @@ type ListSlotDriversResponse struct {
 
 func (x *ListSlotDriversResponse) Reset() {
 	*x = ListSlotDriversResponse{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[10]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -750,7 +870,7 @@ func (x *ListSlotDriversResponse) String() string {
 func (*ListSlotDriversResponse) ProtoMessage() {}
 
 func (x *ListSlotDriversResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[10]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -763,7 +883,7 @@ func (x *ListSlotDriversResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSlotDriversResponse.ProtoReflect.Descriptor instead.
 func (*ListSlotDriversResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{10}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListSlotDriversResponse) GetDrivers() []*SlotDriver {
@@ -782,7 +902,7 @@ type GetRepositoryPlacementRequest struct {
 
 func (x *GetRepositoryPlacementRequest) Reset() {
 	*x = GetRepositoryPlacementRequest{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[11]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -794,7 +914,7 @@ func (x *GetRepositoryPlacementRequest) String() string {
 func (*GetRepositoryPlacementRequest) ProtoMessage() {}
 
 func (x *GetRepositoryPlacementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[11]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -807,7 +927,7 @@ func (x *GetRepositoryPlacementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRepositoryPlacementRequest.ProtoReflect.Descriptor instead.
 func (*GetRepositoryPlacementRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{11}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetRepositoryPlacementRequest) GetRepositoryId() string {
@@ -827,7 +947,7 @@ type GetRepositoryPlacementResponse struct {
 
 func (x *GetRepositoryPlacementResponse) Reset() {
 	*x = GetRepositoryPlacementResponse{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[12]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -839,7 +959,7 @@ func (x *GetRepositoryPlacementResponse) String() string {
 func (*GetRepositoryPlacementResponse) ProtoMessage() {}
 
 func (x *GetRepositoryPlacementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[12]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -852,7 +972,7 @@ func (x *GetRepositoryPlacementResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRepositoryPlacementResponse.ProtoReflect.Descriptor instead.
 func (*GetRepositoryPlacementResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{12}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetRepositoryPlacementResponse) GetProfile() string {
@@ -880,7 +1000,7 @@ type SetRepositoryPlacementRequest struct {
 
 func (x *SetRepositoryPlacementRequest) Reset() {
 	*x = SetRepositoryPlacementRequest{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[13]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -892,7 +1012,7 @@ func (x *SetRepositoryPlacementRequest) String() string {
 func (*SetRepositoryPlacementRequest) ProtoMessage() {}
 
 func (x *SetRepositoryPlacementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[13]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -905,7 +1025,7 @@ func (x *SetRepositoryPlacementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRepositoryPlacementRequest.ProtoReflect.Descriptor instead.
 func (*SetRepositoryPlacementRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{13}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SetRepositoryPlacementRequest) GetRepositoryId() string {
@@ -939,7 +1059,7 @@ type SetRepositoryPlacementResponse struct {
 
 func (x *SetRepositoryPlacementResponse) Reset() {
 	*x = SetRepositoryPlacementResponse{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[14]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -951,7 +1071,7 @@ func (x *SetRepositoryPlacementResponse) String() string {
 func (*SetRepositoryPlacementResponse) ProtoMessage() {}
 
 func (x *SetRepositoryPlacementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[14]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -964,7 +1084,7 @@ func (x *SetRepositoryPlacementResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRepositoryPlacementResponse.ProtoReflect.Descriptor instead.
 func (*SetRepositoryPlacementResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{14}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SetRepositoryPlacementResponse) GetProfile() string {
@@ -991,7 +1111,7 @@ type CheckPlacementProfileRequest struct {
 
 func (x *CheckPlacementProfileRequest) Reset() {
 	*x = CheckPlacementProfileRequest{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[15]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1003,7 +1123,7 @@ func (x *CheckPlacementProfileRequest) String() string {
 func (*CheckPlacementProfileRequest) ProtoMessage() {}
 
 func (x *CheckPlacementProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[15]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1016,7 +1136,7 @@ func (x *CheckPlacementProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckPlacementProfileRequest.ProtoReflect.Descriptor instead.
 func (*CheckPlacementProfileRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{15}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CheckPlacementProfileRequest) GetProfile() string {
@@ -1042,7 +1162,7 @@ type CheckPlacementProfileResponse struct {
 
 func (x *CheckPlacementProfileResponse) Reset() {
 	*x = CheckPlacementProfileResponse{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[16]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1054,7 +1174,7 @@ func (x *CheckPlacementProfileResponse) String() string {
 func (*CheckPlacementProfileResponse) ProtoMessage() {}
 
 func (x *CheckPlacementProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[16]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1067,7 +1187,7 @@ func (x *CheckPlacementProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckPlacementProfileResponse.ProtoReflect.Descriptor instead.
 func (*CheckPlacementProfileResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{16}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CheckPlacementProfileResponse) GetJob() *Job {
@@ -1091,7 +1211,7 @@ type CollectSlotsRequest struct {
 
 func (x *CollectSlotsRequest) Reset() {
 	*x = CollectSlotsRequest{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[17]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1103,7 +1223,7 @@ func (x *CollectSlotsRequest) String() string {
 func (*CollectSlotsRequest) ProtoMessage() {}
 
 func (x *CollectSlotsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[17]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1116,7 +1236,7 @@ func (x *CollectSlotsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CollectSlotsRequest.ProtoReflect.Descriptor instead.
 func (*CollectSlotsRequest) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{17}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CollectSlotsRequest) GetProfile() string {
@@ -1142,7 +1262,7 @@ type CollectSlotsResponse struct {
 
 func (x *CollectSlotsResponse) Reset() {
 	*x = CollectSlotsResponse{}
-	mi := &file_wi_core_v1_placements_proto_msgTypes[18]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1154,7 +1274,7 @@ func (x *CollectSlotsResponse) String() string {
 func (*CollectSlotsResponse) ProtoMessage() {}
 
 func (x *CollectSlotsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wi_core_v1_placements_proto_msgTypes[18]
+	mi := &file_wi_core_v1_placements_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1167,7 +1287,7 @@ func (x *CollectSlotsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CollectSlotsResponse.ProtoReflect.Descriptor instead.
 func (*CollectSlotsResponse) Descriptor() ([]byte, []int) {
-	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{18}
+	return file_wi_core_v1_placements_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CollectSlotsResponse) GetJob() *Job {
@@ -1218,7 +1338,7 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\x04arch\x18\t \x01(\tR\x04arch\x12\x1c\n" +
 	"\ttransport\x18\n" +
 	" \x01(\tR\ttransport\x12\x18\n" +
-	"\aaddress\x18\v \x01(\tR\aaddressJ\x04\b\x03\x10\x04R\x04kind\"\xda\x01\n" +
+	"\aaddress\x18\v \x01(\tR\aaddressJ\x04\b\x03\x10\x04R\x04kind\"\xc6\x02\n" +
 	"\n" +
 	"SlotDriver\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
@@ -1230,7 +1350,18 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\n" +
 	"persistent\x18\b \x01(\bR\n" +
 	"persistent\x12\x10\n" +
-	"\x03tty\x18\t \x01(\bR\x03ttyJ\x04\b\x02\x10\x03R\x04kind\"\x1e\n" +
+	"\x03tty\x18\t \x01(\bR\x03tty\x12\x19\n" +
+	"\bbuilt_in\x18\n" +
+	" \x01(\bR\abuiltIn\x129\n" +
+	"\bsettings\x18\v \x03(\v2\x1d.wi.core.v1.SlotDriverSettingR\bsettings\x12\x14\n" +
+	"\x05error\x18\f \x01(\tR\x05errorJ\x04\b\x02\x10\x03R\x04kind\"\xa9\x01\n" +
+	"\x11SlotDriverSetting\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04type\x18\x02 \x01(\tR\x04type\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x1a\n" +
+	"\brequired\x18\x04 \x01(\bR\brequired\x12\x16\n" +
+	"\x06values\x18\x05 \x03(\tR\x06values\x12\x16\n" +
+	"\x06secret\x18\x06 \x01(\bR\x06secret\"\x1e\n" +
 	"\x1cListPlacementProfilesRequest\"u\n" +
 	"\x1dListPlacementProfilesResponse\x128\n" +
 	"\bprofiles\x18\x01 \x03(\v2\x1c.wi.core.v1.PlacementProfileR\bprofiles\x12\x1a\n" +
@@ -1297,64 +1428,66 @@ func file_wi_core_v1_placements_proto_rawDescGZIP() []byte {
 	return file_wi_core_v1_placements_proto_rawDescData
 }
 
-var file_wi_core_v1_placements_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_wi_core_v1_placements_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_wi_core_v1_placements_proto_goTypes = []any{
 	(*PlacementProfile)(nil),               // 0: wi.core.v1.PlacementProfile
 	(*Placement)(nil),                      // 1: wi.core.v1.Placement
 	(*SlotDriver)(nil),                     // 2: wi.core.v1.SlotDriver
-	(*ListPlacementProfilesRequest)(nil),   // 3: wi.core.v1.ListPlacementProfilesRequest
-	(*ListPlacementProfilesResponse)(nil),  // 4: wi.core.v1.ListPlacementProfilesResponse
-	(*PutPlacementProfileRequest)(nil),     // 5: wi.core.v1.PutPlacementProfileRequest
-	(*PutPlacementProfileResponse)(nil),    // 6: wi.core.v1.PutPlacementProfileResponse
-	(*DeletePlacementProfileRequest)(nil),  // 7: wi.core.v1.DeletePlacementProfileRequest
-	(*DeletePlacementProfileResponse)(nil), // 8: wi.core.v1.DeletePlacementProfileResponse
-	(*ListSlotDriversRequest)(nil),         // 9: wi.core.v1.ListSlotDriversRequest
-	(*ListSlotDriversResponse)(nil),        // 10: wi.core.v1.ListSlotDriversResponse
-	(*GetRepositoryPlacementRequest)(nil),  // 11: wi.core.v1.GetRepositoryPlacementRequest
-	(*GetRepositoryPlacementResponse)(nil), // 12: wi.core.v1.GetRepositoryPlacementResponse
-	(*SetRepositoryPlacementRequest)(nil),  // 13: wi.core.v1.SetRepositoryPlacementRequest
-	(*SetRepositoryPlacementResponse)(nil), // 14: wi.core.v1.SetRepositoryPlacementResponse
-	(*CheckPlacementProfileRequest)(nil),   // 15: wi.core.v1.CheckPlacementProfileRequest
-	(*CheckPlacementProfileResponse)(nil),  // 16: wi.core.v1.CheckPlacementProfileResponse
-	(*CollectSlotsRequest)(nil),            // 17: wi.core.v1.CollectSlotsRequest
-	(*CollectSlotsResponse)(nil),           // 18: wi.core.v1.CollectSlotsResponse
-	nil,                                    // 19: wi.core.v1.PlacementProfile.EnvironmentEntry
-	nil,                                    // 20: wi.core.v1.PlacementProfile.EnvironmentSecretsEntry
-	(*structpb.Struct)(nil),                // 21: google.protobuf.Struct
-	(*Job)(nil),                            // 22: wi.core.v1.Job
+	(*SlotDriverSetting)(nil),              // 3: wi.core.v1.SlotDriverSetting
+	(*ListPlacementProfilesRequest)(nil),   // 4: wi.core.v1.ListPlacementProfilesRequest
+	(*ListPlacementProfilesResponse)(nil),  // 5: wi.core.v1.ListPlacementProfilesResponse
+	(*PutPlacementProfileRequest)(nil),     // 6: wi.core.v1.PutPlacementProfileRequest
+	(*PutPlacementProfileResponse)(nil),    // 7: wi.core.v1.PutPlacementProfileResponse
+	(*DeletePlacementProfileRequest)(nil),  // 8: wi.core.v1.DeletePlacementProfileRequest
+	(*DeletePlacementProfileResponse)(nil), // 9: wi.core.v1.DeletePlacementProfileResponse
+	(*ListSlotDriversRequest)(nil),         // 10: wi.core.v1.ListSlotDriversRequest
+	(*ListSlotDriversResponse)(nil),        // 11: wi.core.v1.ListSlotDriversResponse
+	(*GetRepositoryPlacementRequest)(nil),  // 12: wi.core.v1.GetRepositoryPlacementRequest
+	(*GetRepositoryPlacementResponse)(nil), // 13: wi.core.v1.GetRepositoryPlacementResponse
+	(*SetRepositoryPlacementRequest)(nil),  // 14: wi.core.v1.SetRepositoryPlacementRequest
+	(*SetRepositoryPlacementResponse)(nil), // 15: wi.core.v1.SetRepositoryPlacementResponse
+	(*CheckPlacementProfileRequest)(nil),   // 16: wi.core.v1.CheckPlacementProfileRequest
+	(*CheckPlacementProfileResponse)(nil),  // 17: wi.core.v1.CheckPlacementProfileResponse
+	(*CollectSlotsRequest)(nil),            // 18: wi.core.v1.CollectSlotsRequest
+	(*CollectSlotsResponse)(nil),           // 19: wi.core.v1.CollectSlotsResponse
+	nil,                                    // 20: wi.core.v1.PlacementProfile.EnvironmentEntry
+	nil,                                    // 21: wi.core.v1.PlacementProfile.EnvironmentSecretsEntry
+	(*structpb.Struct)(nil),                // 22: google.protobuf.Struct
+	(*Job)(nil),                            // 23: wi.core.v1.Job
 }
 var file_wi_core_v1_placements_proto_depIdxs = []int32{
-	21, // 0: wi.core.v1.PlacementProfile.config:type_name -> google.protobuf.Struct
-	19, // 1: wi.core.v1.PlacementProfile.environment:type_name -> wi.core.v1.PlacementProfile.EnvironmentEntry
-	20, // 2: wi.core.v1.PlacementProfile.environment_secrets:type_name -> wi.core.v1.PlacementProfile.EnvironmentSecretsEntry
-	0,  // 3: wi.core.v1.ListPlacementProfilesResponse.profiles:type_name -> wi.core.v1.PlacementProfile
-	0,  // 4: wi.core.v1.PutPlacementProfileRequest.profile:type_name -> wi.core.v1.PlacementProfile
-	0,  // 5: wi.core.v1.PutPlacementProfileResponse.profiles:type_name -> wi.core.v1.PlacementProfile
-	0,  // 6: wi.core.v1.DeletePlacementProfileResponse.profiles:type_name -> wi.core.v1.PlacementProfile
-	2,  // 7: wi.core.v1.ListSlotDriversResponse.drivers:type_name -> wi.core.v1.SlotDriver
-	22, // 8: wi.core.v1.CheckPlacementProfileResponse.job:type_name -> wi.core.v1.Job
-	22, // 9: wi.core.v1.CollectSlotsResponse.job:type_name -> wi.core.v1.Job
-	3,  // 10: wi.core.v1.PlacementProfileService.ListPlacementProfiles:input_type -> wi.core.v1.ListPlacementProfilesRequest
-	5,  // 11: wi.core.v1.PlacementProfileService.PutPlacementProfile:input_type -> wi.core.v1.PutPlacementProfileRequest
-	7,  // 12: wi.core.v1.PlacementProfileService.DeletePlacementProfile:input_type -> wi.core.v1.DeletePlacementProfileRequest
-	9,  // 13: wi.core.v1.PlacementProfileService.ListSlotDrivers:input_type -> wi.core.v1.ListSlotDriversRequest
-	11, // 14: wi.core.v1.PlacementProfileService.GetRepositoryPlacement:input_type -> wi.core.v1.GetRepositoryPlacementRequest
-	13, // 15: wi.core.v1.PlacementProfileService.SetRepositoryPlacement:input_type -> wi.core.v1.SetRepositoryPlacementRequest
-	15, // 16: wi.core.v1.PlacementProfileService.CheckPlacementProfile:input_type -> wi.core.v1.CheckPlacementProfileRequest
-	17, // 17: wi.core.v1.PlacementProfileService.CollectSlots:input_type -> wi.core.v1.CollectSlotsRequest
-	4,  // 18: wi.core.v1.PlacementProfileService.ListPlacementProfiles:output_type -> wi.core.v1.ListPlacementProfilesResponse
-	6,  // 19: wi.core.v1.PlacementProfileService.PutPlacementProfile:output_type -> wi.core.v1.PutPlacementProfileResponse
-	8,  // 20: wi.core.v1.PlacementProfileService.DeletePlacementProfile:output_type -> wi.core.v1.DeletePlacementProfileResponse
-	10, // 21: wi.core.v1.PlacementProfileService.ListSlotDrivers:output_type -> wi.core.v1.ListSlotDriversResponse
-	12, // 22: wi.core.v1.PlacementProfileService.GetRepositoryPlacement:output_type -> wi.core.v1.GetRepositoryPlacementResponse
-	14, // 23: wi.core.v1.PlacementProfileService.SetRepositoryPlacement:output_type -> wi.core.v1.SetRepositoryPlacementResponse
-	16, // 24: wi.core.v1.PlacementProfileService.CheckPlacementProfile:output_type -> wi.core.v1.CheckPlacementProfileResponse
-	18, // 25: wi.core.v1.PlacementProfileService.CollectSlots:output_type -> wi.core.v1.CollectSlotsResponse
-	18, // [18:26] is the sub-list for method output_type
-	10, // [10:18] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	22, // 0: wi.core.v1.PlacementProfile.config:type_name -> google.protobuf.Struct
+	20, // 1: wi.core.v1.PlacementProfile.environment:type_name -> wi.core.v1.PlacementProfile.EnvironmentEntry
+	21, // 2: wi.core.v1.PlacementProfile.environment_secrets:type_name -> wi.core.v1.PlacementProfile.EnvironmentSecretsEntry
+	3,  // 3: wi.core.v1.SlotDriver.settings:type_name -> wi.core.v1.SlotDriverSetting
+	0,  // 4: wi.core.v1.ListPlacementProfilesResponse.profiles:type_name -> wi.core.v1.PlacementProfile
+	0,  // 5: wi.core.v1.PutPlacementProfileRequest.profile:type_name -> wi.core.v1.PlacementProfile
+	0,  // 6: wi.core.v1.PutPlacementProfileResponse.profiles:type_name -> wi.core.v1.PlacementProfile
+	0,  // 7: wi.core.v1.DeletePlacementProfileResponse.profiles:type_name -> wi.core.v1.PlacementProfile
+	2,  // 8: wi.core.v1.ListSlotDriversResponse.drivers:type_name -> wi.core.v1.SlotDriver
+	23, // 9: wi.core.v1.CheckPlacementProfileResponse.job:type_name -> wi.core.v1.Job
+	23, // 10: wi.core.v1.CollectSlotsResponse.job:type_name -> wi.core.v1.Job
+	4,  // 11: wi.core.v1.PlacementProfileService.ListPlacementProfiles:input_type -> wi.core.v1.ListPlacementProfilesRequest
+	6,  // 12: wi.core.v1.PlacementProfileService.PutPlacementProfile:input_type -> wi.core.v1.PutPlacementProfileRequest
+	8,  // 13: wi.core.v1.PlacementProfileService.DeletePlacementProfile:input_type -> wi.core.v1.DeletePlacementProfileRequest
+	10, // 14: wi.core.v1.PlacementProfileService.ListSlotDrivers:input_type -> wi.core.v1.ListSlotDriversRequest
+	12, // 15: wi.core.v1.PlacementProfileService.GetRepositoryPlacement:input_type -> wi.core.v1.GetRepositoryPlacementRequest
+	14, // 16: wi.core.v1.PlacementProfileService.SetRepositoryPlacement:input_type -> wi.core.v1.SetRepositoryPlacementRequest
+	16, // 17: wi.core.v1.PlacementProfileService.CheckPlacementProfile:input_type -> wi.core.v1.CheckPlacementProfileRequest
+	18, // 18: wi.core.v1.PlacementProfileService.CollectSlots:input_type -> wi.core.v1.CollectSlotsRequest
+	5,  // 19: wi.core.v1.PlacementProfileService.ListPlacementProfiles:output_type -> wi.core.v1.ListPlacementProfilesResponse
+	7,  // 20: wi.core.v1.PlacementProfileService.PutPlacementProfile:output_type -> wi.core.v1.PutPlacementProfileResponse
+	9,  // 21: wi.core.v1.PlacementProfileService.DeletePlacementProfile:output_type -> wi.core.v1.DeletePlacementProfileResponse
+	11, // 22: wi.core.v1.PlacementProfileService.ListSlotDrivers:output_type -> wi.core.v1.ListSlotDriversResponse
+	13, // 23: wi.core.v1.PlacementProfileService.GetRepositoryPlacement:output_type -> wi.core.v1.GetRepositoryPlacementResponse
+	15, // 24: wi.core.v1.PlacementProfileService.SetRepositoryPlacement:output_type -> wi.core.v1.SetRepositoryPlacementResponse
+	17, // 25: wi.core.v1.PlacementProfileService.CheckPlacementProfile:output_type -> wi.core.v1.CheckPlacementProfileResponse
+	19, // 26: wi.core.v1.PlacementProfileService.CollectSlots:output_type -> wi.core.v1.CollectSlotsResponse
+	19, // [19:27] is the sub-list for method output_type
+	11, // [11:19] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_wi_core_v1_placements_proto_init() }
@@ -1364,16 +1497,16 @@ func file_wi_core_v1_placements_proto_init() {
 	}
 	file_wi_core_v1_jobs_proto_init()
 	file_wi_core_v1_placements_proto_msgTypes[0].OneofWrappers = []any{}
-	file_wi_core_v1_placements_proto_msgTypes[5].OneofWrappers = []any{}
-	file_wi_core_v1_placements_proto_msgTypes[7].OneofWrappers = []any{}
-	file_wi_core_v1_placements_proto_msgTypes[13].OneofWrappers = []any{}
+	file_wi_core_v1_placements_proto_msgTypes[6].OneofWrappers = []any{}
+	file_wi_core_v1_placements_proto_msgTypes[8].OneofWrappers = []any{}
+	file_wi_core_v1_placements_proto_msgTypes[14].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wi_core_v1_placements_proto_rawDesc), len(file_wi_core_v1_placements_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

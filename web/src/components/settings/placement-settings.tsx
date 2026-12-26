@@ -77,15 +77,39 @@ function ProfileRow({ profile, defaults }: { profile: PlacementProfile; defaults
 }
 
 function DriverRow({ driver }: { driver: SlotDriver }) {
+  if (driver.error)
+    return (
+      <li className="flex flex-col gap-1 px-4 py-3" data-driver={driver.name}>
+        <span className="font-medium">{driver.name}</span>
+        <span className="text-xs text-destructive">{driver.error}</span>
+      </li>
+    )
   const features = [driver.mount && 'mounts', driver.sockets && 'sockets', driver.tty && 'terminals', driver.stop && 'stop', driver.persistent && 'persistent'].filter(Boolean)
   return (
     <li className="flex flex-col gap-1 px-4 py-3" data-driver={driver.name}>
       <span className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{driver.name}</span>
-        <span className="text-xs text-muted-foreground">isolation up to {driver.isolation}</span>
+        <span className="text-xs text-muted-foreground">
+          isolation up to {driver.isolation}
+          {!driver.builtIn && ', says its executable'}
+        </span>
         {driver.version && <span className="font-mono text-xs text-muted-foreground">{driver.version}</span>}
       </span>
       {features.length > 0 && <span className="text-xs text-muted-foreground">{features.join(' · ')}</span>}
+      {driver.settings.length > 0 && (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-muted-foreground">Settings</summary>
+          <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
+            {driver.settings.map(setting => (
+              <Entry key={setting.name} name={setting.name}>
+                {setting.description}
+                {setting.values.length > 0 && `: ${setting.values.join(', ')}`}
+                <span className="text-muted-foreground"> ({[setting.secret ? 'secret' : setting.type, setting.required && 'required'].filter(Boolean).join(', ')})</span>
+              </Entry>
+            ))}
+          </dl>
+        </details>
+      )}
     </li>
   )
 }

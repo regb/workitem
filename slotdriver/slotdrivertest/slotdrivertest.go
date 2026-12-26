@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -59,17 +60,18 @@ func Run(t TestingT, suite Suite) {
 	ctx := context.Background()
 
 	description := suite.must(t, ctx, slotprotocol.Request{Operation: slotprotocol.OperationDescribe}).Description
-	if description == nil || description.Name == "" {
-		t.Fatalf("describe returned no name")
+	if description == nil {
+		t.Fatalf("describe returned no description")
+	}
+	if err := description.Validate(); err != nil {
+		t.Fatalf("the driver %v", err)
+	}
+	if len(description.Protocols) > 0 && !slices.Contains(description.Protocols, slotprotocol.Version) {
+		t.Fatalf("the driver speaks protocols %v, this kit checks %d", description.Protocols, slotprotocol.Version)
 	}
 	capabilities := description.Capabilities
-	switch capabilities.Isolation {
-	case "none", "process", "container", "vm":
-	default:
-		t.Fatalf("unknown isolation %q", capabilities.Isolation)
-	}
 	suite.must(t, ctx, slotprotocol.Request{Operation: slotprotocol.OperationConfigValidate})
-	suite.checkVersionRefused(t, ctx)
+	suite.checkVersions(t, ctx)
 	if _, err := suite.call(ctx, slotprotocol.Request{Operation: "no.such.operation"}); err == nil {
 		t.Fatalf("an unknown operation succeeded")
 	}
@@ -233,18 +235,27 @@ func (s Suite) checkCancel(t TestingT, ctx context.Context, handle json.RawMessa
 	_, _, _, _ = s.exec(ctx, handle, slotprotocol.ExecRequest{Argv: []string{"rm", "-f", pidFile}}, "")
 }
 
-// checkVersionRefused sends a request of another protocol version, which a
-// driver must refuse rather than misread.
-func (s Suite) checkVersionRefused(t TestingT, ctx context.Context) {
+// checkVersions sends requests of a protocol version nobody speaks yet: a
+// driver describes itself all the same, which is how a newer wi learns what
+// it speaks, and refuses anything else rather than misread it.
+func (s Suite) checkVersions(t TestingT, ctx context.Context) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
-	input, _ := json.Marshal(slotprotocol.Request{ProtocolVersion: slotprotocol.Version + 1, Operation: slotprotocol.OperationDescribe, Config: s.Config})
-	cmd := s.command(ctx, slotprotocol.OperationDescribe)
-	var stdout bytes.Buffer
-	cmd.Stdin, cmd.Stdout = bytes.NewReader(input), &stdout
-	if err := cmd.Run(); err == nil {
-		t.Fatalf("a request of protocol %d succeeded: %s", slotprotocol.Version+1, stdout.String())
+	const unknown = 1 << 20
+	send := func(operation string) (string, error) {
+		input, _ := json.Marshal(slotprotocol.Request{ProtocolVersion: unknown, Operation: operation, Config: s.Config})
+		cmd := s.command(ctx, operation)
+		var stdout bytes.Buffer
+		cmd.Stdin, cmd.Stdout = bytes.NewReader(input), &stdout
+		err := cmd.Run()
+		return stdout.String(), err
+	}
+	if out, err := send(slotprotocol.OperationDescribe); err != nil {
+		t.Fatalf("describe with protocol %d failed (%v): %s", unknown, err, out)
+	}
+	if out, err := send(slotprotocol.OperationConfigValidate); err == nil {
+		t.Fatalf("a request of protocol %d succeeded: %s", unknown, out)
 	}
 }
 

@@ -91,10 +91,11 @@ A **placement profile** says where an item's checkout and agent run. The built-i
 | `ssh` | The item's own clone, on another machine reached over SSH | none |
 | `docker`, `apple` (macOS) | The item's own clone, inside a container or a lightweight VM | container, vm |
 | `kubernetes` | The item's own clone, in a pod of a Kubernetes cluster | container |
-| A configured executable | Wherever the operator's driver puts it | none |
+| A configured executable | Wherever the operator's driver puts it | what it declares |
 
 ```bash
 wi placement drivers
+wi placement drivers seatbelt
 wi placement profile add sandboxed --driver seatbelt --checkout-mode clone --isolation process --set dir=/Users/me/.wi-slots
 wi placement doctor sandboxed
 wi new --place sandboxed --title "Try the untrusted patch" --start

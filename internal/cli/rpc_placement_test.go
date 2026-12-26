@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -52,7 +53,50 @@ func (c *placementClient) DeletePlacementProfile(_ context.Context, r *connect.R
 	return connect.NewResponse(&v1.DeletePlacementProfileResponse{Revision: 8}), nil
 }
 func (c *placementClient) ListSlotDrivers(context.Context, *connect.Request[v1.ListSlotDriversRequest]) (*connect.Response[v1.ListSlotDriversResponse], error) {
-	return connect.NewResponse(&v1.ListSlotDriversResponse{}), nil
+	return connect.NewResponse(&v1.ListSlotDriversResponse{Drivers: []*v1.SlotDriver{
+		{Name: "docker", BuiltIn: true, Isolation: "container", Tty: true, Stop: true, Persistent: true},
+		{Name: "hosted", Isolation: "vm", Settings: []*v1.SlotDriverSetting{
+			{Name: "api_key", Type: "string", Description: "The provider's key", Required: true, Secret: true},
+			{Name: "cpus", Type: "string"}, {Name: "disk", Type: "integer"}, {Name: "gpu", Type: "boolean"},
+			{Name: "regions", Type: "list", Values: []string{"eu", "us"}}, {Name: "tags", Type: "map"},
+		}},
+		{Name: "broken", Error: "not found"},
+	}}), nil
+}
+
+func TestPlacementDriverSettingsCLI(t *testing.T) {
+	f := newClientFixture(t)
+	c := &placementClient{}
+	f.cfg.API.Placements = c
+	f.run(t, "placement", "profile", "add", "far", "--driver", "hosted", "--set-secret", "api_key=hosted-key", "cpus=2", "disk=20", "gpu=true", "regions=eu, us", "tags=team=a,tier=b")
+	want := map[string]any{
+		"api_key": map[string]any{"$secret": "hosted-key"}, "cpus": "2", "disk": 20.0, "gpu": true,
+		"regions": []any{"eu", "us"}, "tags": map[string]any{"team": "a", "tier": "b"},
+	}
+	if got := c.put.Profile.Config.AsMap(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("sent %v, want %v", got, want)
+	}
+	f.run(t, "placement", "profile", "put", "far", "--driver", "hosted", `regions=["eu"]`, `tags={"a":"b"}`)
+	if got := c.put.Profile.Config.AsMap(); !reflect.DeepEqual(got, map[string]any{"regions": []any{"eu"}, "tags": map[string]any{"a": "b"}}) {
+		t.Fatalf("sent %v", got)
+	}
+	for _, setting := range [][]string{{"disk=big"}, {"disk=1.5"}, {"gpu=2"}, {"tags=loose"}, {"--set-secret", "api_key=Not/A/Name"}, {"--set-secret", "api_key"}} {
+		if code := Run(t.Context(), append([]string{"placement", "profile", "put", "far", "--driver", "hosted"}, setting...), f.cfg); code != ExitUsage {
+			t.Errorf("%v: %d", setting, code)
+		}
+	}
+	list := f.run(t, "placement", "drivers")
+	for _, line := range []string{"vm, says its executable", "headless, terminal", "not found"} {
+		if !strings.Contains(list, line) {
+			t.Errorf("%q is not in\n%s", line, list)
+		}
+	}
+	if one := f.run(t, "placement", "drivers", "hosted"); !strings.Contains(one, "secret, required") || !strings.Contains(one, "eu, us") || strings.Contains(one, "docker") {
+		t.Fatal(one)
+	}
+	if code := Run(t.Context(), []string{"placement", "drivers", "none"}, f.cfg); code == 0 {
+		t.Fatal("an unknown driver was described")
+	}
 }
 func (c *placementClient) GetRepositoryPlacement(context.Context, *connect.Request[v1.GetRepositoryPlacementRequest]) (*connect.Response[v1.GetRepositoryPlacementResponse], error) {
 	return connect.NewResponse(&v1.GetRepositoryPlacementResponse{Profile: "local", Revision: 9}), nil
@@ -119,7 +163,7 @@ func TestPlacementProfileCLI(t *testing.T) {
 		t.Fatal(c.deleted)
 	}
 	f.run(t, "placement", "drivers", "--json")
-	for _, args := range [][]string{{"drivers", "extra"}, {"profile", "list", "extra"}, {"profile", "unknown"}, {"profile", "add"}, {"profile", "put", "box", "broken"}, {"profile", "put", "box", "=value"}, {"profile", "remove", "box", "extra"}} {
+	for _, args := range [][]string{{"drivers", "extra", "more"}, {"profile", "list", "extra"}, {"profile", "unknown"}, {"profile", "add"}, {"profile", "put", "box", "broken"}, {"profile", "put", "box", "=value"}, {"profile", "remove", "box", "extra"}} {
 		if code := Run(t.Context(), append([]string{"placement"}, args...), f.cfg); code != ExitUsage {
 			t.Fatalf("%v: %d", args, code)
 		}

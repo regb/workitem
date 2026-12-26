@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/regb/workitem/internal/slotdrivers/posixslot"
+	"github.com/regb/workitem/slotdriver/posixslot"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
@@ -73,6 +73,22 @@ type Config struct {
 	CLI string `json:"cli,omitempty"`
 }
 
+// settings describes Config to the people who write profiles.
+func (e *engine) settings() []slotprotocol.Setting {
+	settings := []slotprotocol.Setting{
+		{Name: "image", Type: slotprotocol.TypeString, Description: "The slot's image, with sh, git and the agents' CLIs", Required: true},
+		{Name: "network", Type: slotprotocol.TypeString, Description: "The container network; none for no network"},
+		{Name: "user", Type: slotprotocol.TypeString, Description: "Runs the slot's processes, as USER[:GROUP] (default the image's)"},
+		{Name: "cpus", Type: slotprotocol.TypeString, Description: "The most CPUs a slot may use"},
+		{Name: "memory", Type: slotprotocol.TypeString, Description: "The most memory a slot may use, such as 4g"},
+		{Name: "cli", Type: slotprotocol.TypeString, Description: "The container CLI (default the engine's on PATH)"},
+	}
+	if e.pull {
+		settings = append(settings, slotprotocol.Setting{Name: "pull", Type: slotprotocol.TypeString, Description: "When the image is pulled", Values: []string{"missing", "always", "never"}})
+	}
+	return settings
+}
+
 // info is what the drivers read of a container.
 type info struct {
 	ID     string
@@ -118,7 +134,7 @@ func New(name string) (Driver, bool) {
 }
 
 func (d Driver) Describe() slotprotocol.Description {
-	return slotprotocol.Description{Name: d.engine.name, Version: Version, Capabilities: slotprotocol.Capabilities{Isolation: d.engine.isolation, Mount: d.engine.mount, Stop: true, Persistent: true, TTY: true}}
+	return slotprotocol.Description{Name: d.engine.name, Version: Version, Settings: d.engine.settings(), Capabilities: slotprotocol.Capabilities{Isolation: d.engine.isolation, Mount: d.engine.mount, Stop: true, Persistent: true, TTY: true}}
 }
 
 func (d Driver) parseConfig(raw json.RawMessage) (Config, error) {

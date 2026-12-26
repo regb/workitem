@@ -105,6 +105,15 @@ func (s *Server) secretDiagnostics(ctx context.Context) []*v1.Diagnostic {
 			}
 		}
 	}
+	if record, err := s.Local.PlacementProfiles(ctx); err == nil {
+		for _, profile := range record.Profiles {
+			for setting, secret := range driverSecrets(profile) {
+				if !set[secret] {
+					problems = append(problems, fmt.Sprintf("placement profile %s gives its driver %s from secret %s, which is not set", profile.Name, setting, secret))
+				}
+			}
+		}
+	}
 	if accounts, err := s.Local.Accounts(ctx); err == nil {
 		for _, account := range accounts.Accounts {
 			for _, c := range account.Credentials {

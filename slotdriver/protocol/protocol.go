@@ -30,12 +30,26 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 )
 
-// Version identifies this contract. A mismatch fails closed on both sides.
-// Version 3 moved the exec request from an environment variable to RequestFD.
+// Version identifies this contract, and is the newest version this package
+// speaks. Version 3 moved the exec request from an environment variable to
+// RequestFD.
+//
+// wi and a driver need not be of the same build. A driver answers describe
+// whatever version the request has, and lists in it the versions it speaks;
+// wi then sends the newest that both do. A request of any other version is
+// refused, never misread. What wi adds to the contract without a new version
+// is a field a driver may ignore, or one it may leave out.
 const Version = 3
+
+// Versions are the versions this package speaks, oldest first.
+var Versions = []int{Version}
+
+// Speaks reports a version among Versions.
+func Speaks(version int) bool { return slices.Contains(Versions, version) }
 
 // RequestFD is the file descriptor carrying the exec Request, whose stdin is
 // the process stream.
@@ -108,6 +122,11 @@ type Description struct {
 	Name         string       `json:"name"`
 	Version      string       `json:"version,omitempty"`
 	Capabilities Capabilities `json:"capabilities"`
+	// Protocols are the versions of this contract the driver speaks. Serve
+	// fills them in; empty means the version of the response.
+	Protocols []int `json:"protocols,omitempty"`
+	// Settings are the keys of a profile's configuration the driver takes.
+	Settings []Setting `json:"settings,omitempty"`
 }
 
 // Mount asks for a host path to appear at the same path in the slot.
@@ -236,8 +255,8 @@ type Response struct {
 
 // Validate checks the shape of a request before a driver acts on it.
 func (r Request) Validate() error {
-	if r.ProtocolVersion != Version {
-		return fmt.Errorf("slot protocol %d is incompatible with %d", r.ProtocolVersion, Version)
+	if r.Operation != OperationDescribe && !Speaks(r.ProtocolVersion) {
+		return fmt.Errorf("slot protocol %d is not one of %v", r.ProtocolVersion, Versions)
 	}
 	switch r.Operation {
 	case OperationDescribe:

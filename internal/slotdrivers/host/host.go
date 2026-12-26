@@ -18,6 +18,7 @@ var _ slotprotocol.Driver = Driver{}
 
 func (Driver) Describe() slotprotocol.Description {
 	d := (directory.Driver{}).Describe()
-	d.Name = Name
+	// wi names the directory itself.
+	d.Name, d.Settings = Name, nil
 	return d
 }

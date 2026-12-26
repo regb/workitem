@@ -13,7 +13,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file wi/core/v1/placements.proto.
  */
 export const file_wi_core_v1_placements: GenFile = /*@__PURE__*/
-  fileDesc("Cht3aS9jb3JlL3YxL3BsYWNlbWVudHMucHJvdG8SCndpLmNvcmUudjEiuwQKEFBsYWNlbWVudFByb2ZpbGUSDAoEbmFtZRgBIAEoCRIOCgZkcml2ZXIYAiABKAkSDQoFbGFiZWwYAyABKAkSJwoGY29uZmlnGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIYChBwYXNzX2Vudmlyb25tZW50GAUgAygJEhUKDWNoZWNrb3V0X21vZGUYBiABKAkSEQoJaXNvbGF0aW9uGAcgASgJEkIKC2Vudmlyb25tZW50GAkgAygLMi0ud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlLkVudmlyb25tZW50RW50cnkSEgoKcG9vbF9saW1pdBgKIAEoDRJRChNlbnZpcm9ubWVudF9zZWNyZXRzGAsgAygLMjQud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlLkVudmlyb25tZW50U2VjcmV0c0VudHJ5EhcKCndhcm1fbGltaXQYDCABKA1IAIgBARIjChZvcnBoYW5fdGltZW91dF9zZWNvbmRzGA0gASgNSAGIAQEaMgoQRW52aXJvbm1lbnRFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGjkKF0Vudmlyb25tZW50U2VjcmV0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCDQoLX3dhcm1fbGltaXRCGQoXX29ycGhhbl90aW1lb3V0X3NlY29uZHNKBAgIEAlSBXJldXNlIsABCglQbGFjZW1lbnQSDwoHcHJvZmlsZRgBIAEoCRIOCgZkcml2ZXIYAiABKAkSEQoJaXNvbGF0aW9uGAQgASgJEhUKDWNoZWNrb3V0X21vZGUYBSABKAkSDwoHc2xvdF9pZBgGIAEoCRINCgVzdGF0ZRgHIAEoCRIKCgJvcxgIIAEoCRIMCgRhcmNoGAkgASgJEhEKCXRyYW5zcG9ydBgKIAEoCRIPCgdhZGRyZXNzGAsgASgJSgQIAxAEUgRraW5kIpkBCgpTbG90RHJpdmVyEgwKBG5hbWUYASABKAkSEQoJaXNvbGF0aW9uGAMgASgJEg8KB3ZlcnNpb24YBCABKAkSDQoFbW91bnQYBSABKAgSDwoHc29ja2V0cxgGIAEoCBIMCgRzdG9wGAcgASgIEhIKCnBlcnNpc3RlbnQYCCABKAgSCwoDdHR5GAkgASgISgQIAhADUgRraW5kIh4KHExpc3RQbGFjZW1lbnRQcm9maWxlc1JlcXVlc3QiYQodTGlzdFBsYWNlbWVudFByb2ZpbGVzUmVzcG9uc2USLgoIcHJvZmlsZXMYASADKAsyHC53aS5jb3JlLnYxLlBsYWNlbWVudFByb2ZpbGUSEAoIcmV2aXNpb24YAiABKAQigQEKGlB1dFBsYWNlbWVudFByb2ZpbGVSZXF1ZXN0Ei0KB3Byb2ZpbGUYASABKAsyHC53aS5jb3JlLnYxLlBsYWNlbWVudFByb2ZpbGUSHgoRZXhwZWN0ZWRfcmV2aXNpb24YAiABKARIAIgBAUIUChJfZXhwZWN0ZWRfcmV2aXNpb24iXwobUHV0UGxhY2VtZW50UHJvZmlsZVJlc3BvbnNlEi4KCHByb2ZpbGVzGAEgAygLMhwud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlEhAKCHJldmlzaW9uGAIgASgEImMKHURlbGV0ZVBsYWNlbWVudFByb2ZpbGVSZXF1ZXN0EgwKBG5hbWUYASABKAkSHgoRZXhwZWN0ZWRfcmV2aXNpb24YAiABKARIAIgBAUIUChJfZXhwZWN0ZWRfcmV2aXNpb24iYgoeRGVsZXRlUGxhY2VtZW50UHJvZmlsZVJlc3BvbnNlEi4KCHByb2ZpbGVzGAEgAygLMhwud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlEhAKCHJldmlzaW9uGAIgASgEIhgKFkxpc3RTbG90RHJpdmVyc1JlcXVlc3QiQgoXTGlzdFNsb3REcml2ZXJzUmVzcG9uc2USJwoHZHJpdmVycxgBIAMoCzIWLndpLmNvcmUudjEuU2xvdERyaXZlciI2Ch1HZXRSZXBvc2l0b3J5UGxhY2VtZW50UmVxdWVzdBIVCg1yZXBvc2l0b3J5X2lkGAEgASgJIkMKHkdldFJlcG9zaXRvcnlQbGFjZW1lbnRSZXNwb25zZRIPCgdwcm9maWxlGAEgASgJEhAKCHJldmlzaW9uGAIgASgEIn0KHVNldFJlcG9zaXRvcnlQbGFjZW1lbnRSZXF1ZXN0EhUKDXJlcG9zaXRvcnlfaWQYASABKAkSDwoHcHJvZmlsZRgCIAEoCRIeChFleHBlY3RlZF9yZXZpc2lvbhgDIAEoBEgAiAEBQhQKEl9leHBlY3RlZF9yZXZpc2lvbiJDCh5TZXRSZXBvc2l0b3J5UGxhY2VtZW50UmVzcG9uc2USDwoHcHJvZmlsZRgBIAEoCRIQCghyZXZpc2lvbhgCIAEoBCJBChxDaGVja1BsYWNlbWVudFByb2ZpbGVSZXF1ZXN0Eg8KB3Byb2ZpbGUYASABKAkSEAoIY29tbWFuZHMYAiADKAkiPQodQ2hlY2tQbGFjZW1lbnRQcm9maWxlUmVzcG9uc2USHAoDam9iGAEgASgLMg8ud2kuY29yZS52MS5Kb2IiPQoTQ29sbGVjdFNsb3RzUmVxdWVzdBIPCgdwcm9maWxlGAEgASgJEhUKDXJlcG9zaXRvcnlfaWQYAiABKAkiNAoUQ29sbGVjdFNsb3RzUmVzcG9uc2USHAoDam9iGAEgASgLMg8ud2kuY29yZS52MS5Kb2Iy7gYKF1BsYWNlbWVudFByb2ZpbGVTZXJ2aWNlEnEKFUxpc3RQbGFjZW1lbnRQcm9maWxlcxIoLndpLmNvcmUudjEuTGlzdFBsYWNlbWVudFByb2ZpbGVzUmVxdWVzdBopLndpLmNvcmUudjEuTGlzdFBsYWNlbWVudFByb2ZpbGVzUmVzcG9uc2UiA5ACARJmChNQdXRQbGFjZW1lbnRQcm9maWxlEiYud2kuY29yZS52MS5QdXRQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBonLndpLmNvcmUudjEuUHV0UGxhY2VtZW50UHJvZmlsZVJlc3BvbnNlEm8KFkRlbGV0ZVBsYWNlbWVudFByb2ZpbGUSKS53aS5jb3JlLnYxLkRlbGV0ZVBsYWNlbWVudFByb2ZpbGVSZXF1ZXN0Gioud2kuY29yZS52MS5EZWxldGVQbGFjZW1lbnRQcm9maWxlUmVzcG9uc2USXwoPTGlzdFNsb3REcml2ZXJzEiIud2kuY29yZS52MS5MaXN0U2xvdERyaXZlcnNSZXF1ZXN0GiMud2kuY29yZS52MS5MaXN0U2xvdERyaXZlcnNSZXNwb25zZSIDkAIBEnQKFkdldFJlcG9zaXRvcnlQbGFjZW1lbnQSKS53aS5jb3JlLnYxLkdldFJlcG9zaXRvcnlQbGFjZW1lbnRSZXF1ZXN0Gioud2kuY29yZS52MS5HZXRSZXBvc2l0b3J5UGxhY2VtZW50UmVzcG9uc2UiA5ACARJvChZTZXRSZXBvc2l0b3J5UGxhY2VtZW50Eikud2kuY29yZS52MS5TZXRSZXBvc2l0b3J5UGxhY2VtZW50UmVxdWVzdBoqLndpLmNvcmUudjEuU2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlc3BvbnNlEmwKFUNoZWNrUGxhY2VtZW50UHJvZmlsZRIoLndpLmNvcmUudjEuQ2hlY2tQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBopLndpLmNvcmUudjEuQ2hlY2tQbGFjZW1lbnRQcm9maWxlUmVzcG9uc2USUQoMQ29sbGVjdFNsb3RzEh8ud2kuY29yZS52MS5Db2xsZWN0U2xvdHNSZXF1ZXN0GiAud2kuY29yZS52MS5Db2xsZWN0U2xvdHNSZXNwb25zZUIwWi5naXRodWIuY29tL3JlZ2Ivd29ya2l0ZW0vZ2VuL3dpL2NvcmUvdjE7Y29yZXYxYgZwcm90bzM", [file_google_protobuf_struct, file_wi_core_v1_jobs]);
+  fileDesc("Cht3aS9jb3JlL3YxL3BsYWNlbWVudHMucHJvdG8SCndpLmNvcmUudjEiuwQKEFBsYWNlbWVudFByb2ZpbGUSDAoEbmFtZRgBIAEoCRIOCgZkcml2ZXIYAiABKAkSDQoFbGFiZWwYAyABKAkSJwoGY29uZmlnGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIYChBwYXNzX2Vudmlyb25tZW50GAUgAygJEhUKDWNoZWNrb3V0X21vZGUYBiABKAkSEQoJaXNvbGF0aW9uGAcgASgJEkIKC2Vudmlyb25tZW50GAkgAygLMi0ud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlLkVudmlyb25tZW50RW50cnkSEgoKcG9vbF9saW1pdBgKIAEoDRJRChNlbnZpcm9ubWVudF9zZWNyZXRzGAsgAygLMjQud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlLkVudmlyb25tZW50U2VjcmV0c0VudHJ5EhcKCndhcm1fbGltaXQYDCABKA1IAIgBARIjChZvcnBoYW5fdGltZW91dF9zZWNvbmRzGA0gASgNSAGIAQEaMgoQRW52aXJvbm1lbnRFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGjkKF0Vudmlyb25tZW50U2VjcmV0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCDQoLX3dhcm1fbGltaXRCGQoXX29ycGhhbl90aW1lb3V0X3NlY29uZHNKBAgIEAlSBXJldXNlIsABCglQbGFjZW1lbnQSDwoHcHJvZmlsZRgBIAEoCRIOCgZkcml2ZXIYAiABKAkSEQoJaXNvbGF0aW9uGAQgASgJEhUKDWNoZWNrb3V0X21vZGUYBSABKAkSDwoHc2xvdF9pZBgGIAEoCRINCgVzdGF0ZRgHIAEoCRIKCgJvcxgIIAEoCRIMCgRhcmNoGAkgASgJEhEKCXRyYW5zcG9ydBgKIAEoCRIPCgdhZGRyZXNzGAsgASgJSgQIAxAEUgRraW5kIusBCgpTbG90RHJpdmVyEgwKBG5hbWUYASABKAkSEQoJaXNvbGF0aW9uGAMgASgJEg8KB3ZlcnNpb24YBCABKAkSDQoFbW91bnQYBSABKAgSDwoHc29ja2V0cxgGIAEoCBIMCgRzdG9wGAcgASgIEhIKCnBlcnNpc3RlbnQYCCABKAgSCwoDdHR5GAkgASgIEhAKCGJ1aWx0X2luGAogASgIEi8KCHNldHRpbmdzGAsgAygLMh0ud2kuY29yZS52MS5TbG90RHJpdmVyU2V0dGluZxINCgVlcnJvchgMIAEoCUoECAIQA1IEa2luZCJ2ChFTbG90RHJpdmVyU2V0dGluZxIMCgRuYW1lGAEgASgJEgwKBHR5cGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSEAoIcmVxdWlyZWQYBCABKAgSDgoGdmFsdWVzGAUgAygJEg4KBnNlY3JldBgGIAEoCCIeChxMaXN0UGxhY2VtZW50UHJvZmlsZXNSZXF1ZXN0ImEKHUxpc3RQbGFjZW1lbnRQcm9maWxlc1Jlc3BvbnNlEi4KCHByb2ZpbGVzGAEgAygLMhwud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlEhAKCHJldmlzaW9uGAIgASgEIoEBChpQdXRQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBItCgdwcm9maWxlGAEgASgLMhwud2kuY29yZS52MS5QbGFjZW1lbnRQcm9maWxlEh4KEWV4cGVjdGVkX3JldmlzaW9uGAIgASgESACIAQFCFAoSX2V4cGVjdGVkX3JldmlzaW9uIl8KG1B1dFBsYWNlbWVudFByb2ZpbGVSZXNwb25zZRIuCghwcm9maWxlcxgBIAMoCzIcLndpLmNvcmUudjEuUGxhY2VtZW50UHJvZmlsZRIQCghyZXZpc2lvbhgCIAEoBCJjCh1EZWxldGVQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBIMCgRuYW1lGAEgASgJEh4KEWV4cGVjdGVkX3JldmlzaW9uGAIgASgESACIAQFCFAoSX2V4cGVjdGVkX3JldmlzaW9uImIKHkRlbGV0ZVBsYWNlbWVudFByb2ZpbGVSZXNwb25zZRIuCghwcm9maWxlcxgBIAMoCzIcLndpLmNvcmUudjEuUGxhY2VtZW50UHJvZmlsZRIQCghyZXZpc2lvbhgCIAEoBCIYChZMaXN0U2xvdERyaXZlcnNSZXF1ZXN0IkIKF0xpc3RTbG90RHJpdmVyc1Jlc3BvbnNlEicKB2RyaXZlcnMYASADKAsyFi53aS5jb3JlLnYxLlNsb3REcml2ZXIiNgodR2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlcXVlc3QSFQoNcmVwb3NpdG9yeV9pZBgBIAEoCSJDCh5HZXRSZXBvc2l0b3J5UGxhY2VtZW50UmVzcG9uc2USDwoHcHJvZmlsZRgBIAEoCRIQCghyZXZpc2lvbhgCIAEoBCJ9Ch1TZXRSZXBvc2l0b3J5UGxhY2VtZW50UmVxdWVzdBIVCg1yZXBvc2l0b3J5X2lkGAEgASgJEg8KB3Byb2ZpbGUYAiABKAkSHgoRZXhwZWN0ZWRfcmV2aXNpb24YAyABKARIAIgBAUIUChJfZXhwZWN0ZWRfcmV2aXNpb24iQwoeU2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlc3BvbnNlEg8KB3Byb2ZpbGUYASABKAkSEAoIcmV2aXNpb24YAiABKAQiQQocQ2hlY2tQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBIPCgdwcm9maWxlGAEgASgJEhAKCGNvbW1hbmRzGAIgAygJIj0KHUNoZWNrUGxhY2VtZW50UHJvZmlsZVJlc3BvbnNlEhwKA2pvYhgBIAEoCzIPLndpLmNvcmUudjEuSm9iIj0KE0NvbGxlY3RTbG90c1JlcXVlc3QSDwoHcHJvZmlsZRgBIAEoCRIVCg1yZXBvc2l0b3J5X2lkGAIgASgJIjQKFENvbGxlY3RTbG90c1Jlc3BvbnNlEhwKA2pvYhgBIAEoCzIPLndpLmNvcmUudjEuSm9iMu4GChdQbGFjZW1lbnRQcm9maWxlU2VydmljZRJxChVMaXN0UGxhY2VtZW50UHJvZmlsZXMSKC53aS5jb3JlLnYxLkxpc3RQbGFjZW1lbnRQcm9maWxlc1JlcXVlc3QaKS53aS5jb3JlLnYxLkxpc3RQbGFjZW1lbnRQcm9maWxlc1Jlc3BvbnNlIgOQAgESZgoTUHV0UGxhY2VtZW50UHJvZmlsZRImLndpLmNvcmUudjEuUHV0UGxhY2VtZW50UHJvZmlsZVJlcXVlc3QaJy53aS5jb3JlLnYxLlB1dFBsYWNlbWVudFByb2ZpbGVSZXNwb25zZRJvChZEZWxldGVQbGFjZW1lbnRQcm9maWxlEikud2kuY29yZS52MS5EZWxldGVQbGFjZW1lbnRQcm9maWxlUmVxdWVzdBoqLndpLmNvcmUudjEuRGVsZXRlUGxhY2VtZW50UHJvZmlsZVJlc3BvbnNlEl8KD0xpc3RTbG90RHJpdmVycxIiLndpLmNvcmUudjEuTGlzdFNsb3REcml2ZXJzUmVxdWVzdBojLndpLmNvcmUudjEuTGlzdFNsb3REcml2ZXJzUmVzcG9uc2UiA5ACARJ0ChZHZXRSZXBvc2l0b3J5UGxhY2VtZW50Eikud2kuY29yZS52MS5HZXRSZXBvc2l0b3J5UGxhY2VtZW50UmVxdWVzdBoqLndpLmNvcmUudjEuR2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlc3BvbnNlIgOQAgESbwoWU2V0UmVwb3NpdG9yeVBsYWNlbWVudBIpLndpLmNvcmUudjEuU2V0UmVwb3NpdG9yeVBsYWNlbWVudFJlcXVlc3QaKi53aS5jb3JlLnYxLlNldFJlcG9zaXRvcnlQbGFjZW1lbnRSZXNwb25zZRJsChVDaGVja1BsYWNlbWVudFByb2ZpbGUSKC53aS5jb3JlLnYxLkNoZWNrUGxhY2VtZW50UHJvZmlsZVJlcXVlc3QaKS53aS5jb3JlLnYxLkNoZWNrUGxhY2VtZW50UHJvZmlsZVJlc3BvbnNlElEKDENvbGxlY3RTbG90cxIfLndpLmNvcmUudjEuQ29sbGVjdFNsb3RzUmVxdWVzdBogLndpLmNvcmUudjEuQ29sbGVjdFNsb3RzUmVzcG9uc2VCMFouZ2l0aHViLmNvbS9yZWdiL3dvcmtpdGVtL2dlbi93aS9jb3JlL3YxO2NvcmV2MWIGcHJvdG8z", [file_google_protobuf_struct, file_wi_core_v1_jobs]);
 
 /**
  * @generated from message wi.core.v1.PlacementProfile
@@ -226,6 +226,30 @@ export type SlotDriver = Message<"wi.core.v1.SlotDriver"> & {
    * @generated from field: bool tty = 9;
    */
   tty: boolean;
+
+  /**
+   * built_in: one of wi's own drivers, whose isolation wi vouches for. The
+   * isolation of any other is what the executable the operator configured
+   * says of itself.
+   *
+   * @generated from field: bool built_in = 10;
+   */
+  builtIn: boolean;
+
+  /**
+   * settings are the keys of a profile's config the driver describes.
+   *
+   * @generated from field: repeated wi.core.v1.SlotDriverSetting settings = 11;
+   */
+  settings: SlotDriverSetting[];
+
+  /**
+   * error says why a configured driver could not be described; its other
+   * fields are then empty.
+   *
+   * @generated from field: string error = 12;
+   */
+  error: string;
 };
 
 /**
@@ -234,6 +258,58 @@ export type SlotDriver = Message<"wi.core.v1.SlotDriver"> & {
  */
 export const SlotDriverSchema: GenMessage<SlotDriver> = /*@__PURE__*/
   messageDesc(file_wi_core_v1_placements, 2);
+
+/**
+ * SlotDriverSetting is a key of PlacementProfile.config.
+ *
+ * @generated from message wi.core.v1.SlotDriverSetting
+ */
+export type SlotDriverSetting = Message<"wi.core.v1.SlotDriverSetting"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * type is string, integer, boolean, list or map.
+   *
+   * @generated from field: string type = 2;
+   */
+  type: string;
+
+  /**
+   * @generated from field: string description = 3;
+   */
+  description: string;
+
+  /**
+   * @generated from field: bool required = 4;
+   */
+  required: boolean;
+
+  /**
+   * values are the only ones allowed, when the driver lists them.
+   *
+   * @generated from field: repeated string values = 5;
+   */
+  values: string[];
+
+  /**
+   * secret: the profile names a secret the daemon stores (SecretService), as
+   * {"$secret": "NAME"}. The daemon gives its value to the driver alone, on
+   * each call. A plain value is refused.
+   *
+   * @generated from field: bool secret = 6;
+   */
+  secret: boolean;
+};
+
+/**
+ * Describes the message wi.core.v1.SlotDriverSetting.
+ * Use `create(SlotDriverSettingSchema)` to create a new message.
+ */
+export const SlotDriverSettingSchema: GenMessage<SlotDriverSetting> = /*@__PURE__*/
+  messageDesc(file_wi_core_v1_placements, 3);
 
 /**
  * @generated from message wi.core.v1.ListPlacementProfilesRequest
@@ -246,7 +322,7 @@ export type ListPlacementProfilesRequest = Message<"wi.core.v1.ListPlacementProf
  * Use `create(ListPlacementProfilesRequestSchema)` to create a new message.
  */
 export const ListPlacementProfilesRequestSchema: GenMessage<ListPlacementProfilesRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 3);
+  messageDesc(file_wi_core_v1_placements, 4);
 
 /**
  * @generated from message wi.core.v1.ListPlacementProfilesResponse
@@ -268,7 +344,7 @@ export type ListPlacementProfilesResponse = Message<"wi.core.v1.ListPlacementPro
  * Use `create(ListPlacementProfilesResponseSchema)` to create a new message.
  */
 export const ListPlacementProfilesResponseSchema: GenMessage<ListPlacementProfilesResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 4);
+  messageDesc(file_wi_core_v1_placements, 5);
 
 /**
  * @generated from message wi.core.v1.PutPlacementProfileRequest
@@ -290,7 +366,7 @@ export type PutPlacementProfileRequest = Message<"wi.core.v1.PutPlacementProfile
  * Use `create(PutPlacementProfileRequestSchema)` to create a new message.
  */
 export const PutPlacementProfileRequestSchema: GenMessage<PutPlacementProfileRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 5);
+  messageDesc(file_wi_core_v1_placements, 6);
 
 /**
  * @generated from message wi.core.v1.PutPlacementProfileResponse
@@ -312,7 +388,7 @@ export type PutPlacementProfileResponse = Message<"wi.core.v1.PutPlacementProfil
  * Use `create(PutPlacementProfileResponseSchema)` to create a new message.
  */
 export const PutPlacementProfileResponseSchema: GenMessage<PutPlacementProfileResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 6);
+  messageDesc(file_wi_core_v1_placements, 7);
 
 /**
  * @generated from message wi.core.v1.DeletePlacementProfileRequest
@@ -334,7 +410,7 @@ export type DeletePlacementProfileRequest = Message<"wi.core.v1.DeletePlacementP
  * Use `create(DeletePlacementProfileRequestSchema)` to create a new message.
  */
 export const DeletePlacementProfileRequestSchema: GenMessage<DeletePlacementProfileRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 7);
+  messageDesc(file_wi_core_v1_placements, 8);
 
 /**
  * @generated from message wi.core.v1.DeletePlacementProfileResponse
@@ -356,7 +432,7 @@ export type DeletePlacementProfileResponse = Message<"wi.core.v1.DeletePlacement
  * Use `create(DeletePlacementProfileResponseSchema)` to create a new message.
  */
 export const DeletePlacementProfileResponseSchema: GenMessage<DeletePlacementProfileResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 8);
+  messageDesc(file_wi_core_v1_placements, 9);
 
 /**
  * @generated from message wi.core.v1.ListSlotDriversRequest
@@ -369,7 +445,7 @@ export type ListSlotDriversRequest = Message<"wi.core.v1.ListSlotDriversRequest"
  * Use `create(ListSlotDriversRequestSchema)` to create a new message.
  */
 export const ListSlotDriversRequestSchema: GenMessage<ListSlotDriversRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 9);
+  messageDesc(file_wi_core_v1_placements, 10);
 
 /**
  * @generated from message wi.core.v1.ListSlotDriversResponse
@@ -386,7 +462,7 @@ export type ListSlotDriversResponse = Message<"wi.core.v1.ListSlotDriversRespons
  * Use `create(ListSlotDriversResponseSchema)` to create a new message.
  */
 export const ListSlotDriversResponseSchema: GenMessage<ListSlotDriversResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 10);
+  messageDesc(file_wi_core_v1_placements, 11);
 
 /**
  * @generated from message wi.core.v1.GetRepositoryPlacementRequest
@@ -403,7 +479,7 @@ export type GetRepositoryPlacementRequest = Message<"wi.core.v1.GetRepositoryPla
  * Use `create(GetRepositoryPlacementRequestSchema)` to create a new message.
  */
 export const GetRepositoryPlacementRequestSchema: GenMessage<GetRepositoryPlacementRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 11);
+  messageDesc(file_wi_core_v1_placements, 12);
 
 /**
  * @generated from message wi.core.v1.GetRepositoryPlacementResponse
@@ -425,7 +501,7 @@ export type GetRepositoryPlacementResponse = Message<"wi.core.v1.GetRepositoryPl
  * Use `create(GetRepositoryPlacementResponseSchema)` to create a new message.
  */
 export const GetRepositoryPlacementResponseSchema: GenMessage<GetRepositoryPlacementResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 12);
+  messageDesc(file_wi_core_v1_placements, 13);
 
 /**
  * @generated from message wi.core.v1.SetRepositoryPlacementRequest
@@ -452,7 +528,7 @@ export type SetRepositoryPlacementRequest = Message<"wi.core.v1.SetRepositoryPla
  * Use `create(SetRepositoryPlacementRequestSchema)` to create a new message.
  */
 export const SetRepositoryPlacementRequestSchema: GenMessage<SetRepositoryPlacementRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 13);
+  messageDesc(file_wi_core_v1_placements, 14);
 
 /**
  * @generated from message wi.core.v1.SetRepositoryPlacementResponse
@@ -474,7 +550,7 @@ export type SetRepositoryPlacementResponse = Message<"wi.core.v1.SetRepositoryPl
  * Use `create(SetRepositoryPlacementResponseSchema)` to create a new message.
  */
 export const SetRepositoryPlacementResponseSchema: GenMessage<SetRepositoryPlacementResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 14);
+  messageDesc(file_wi_core_v1_placements, 15);
 
 /**
  * @generated from message wi.core.v1.CheckPlacementProfileRequest
@@ -496,7 +572,7 @@ export type CheckPlacementProfileRequest = Message<"wi.core.v1.CheckPlacementPro
  * Use `create(CheckPlacementProfileRequestSchema)` to create a new message.
  */
 export const CheckPlacementProfileRequestSchema: GenMessage<CheckPlacementProfileRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 15);
+  messageDesc(file_wi_core_v1_placements, 16);
 
 /**
  * @generated from message wi.core.v1.CheckPlacementProfileResponse
@@ -513,7 +589,7 @@ export type CheckPlacementProfileResponse = Message<"wi.core.v1.CheckPlacementPr
  * Use `create(CheckPlacementProfileResponseSchema)` to create a new message.
  */
 export const CheckPlacementProfileResponseSchema: GenMessage<CheckPlacementProfileResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 16);
+  messageDesc(file_wi_core_v1_placements, 17);
 
 /**
  * @generated from message wi.core.v1.CollectSlotsRequest
@@ -541,7 +617,7 @@ export type CollectSlotsRequest = Message<"wi.core.v1.CollectSlotsRequest"> & {
  * Use `create(CollectSlotsRequestSchema)` to create a new message.
  */
 export const CollectSlotsRequestSchema: GenMessage<CollectSlotsRequest> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 17);
+  messageDesc(file_wi_core_v1_placements, 18);
 
 /**
  * @generated from message wi.core.v1.CollectSlotsResponse
@@ -558,7 +634,7 @@ export type CollectSlotsResponse = Message<"wi.core.v1.CollectSlotsResponse"> & 
  * Use `create(CollectSlotsResponseSchema)` to create a new message.
  */
 export const CollectSlotsResponseSchema: GenMessage<CollectSlotsResponse> = /*@__PURE__*/
-  messageDesc(file_wi_core_v1_placements, 18);
+  messageDesc(file_wi_core_v1_placements, 19);
 
 /**
  * PlacementProfileService manages named slot environments. A shared worktree

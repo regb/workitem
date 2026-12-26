@@ -14,8 +14,8 @@ import (
 	"strings"
 
 	"github.com/regb/workitem/internal/slotdrivers/directory"
-	"github.com/regb/workitem/internal/slotdrivers/ttysession"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
+	"github.com/regb/workitem/slotdriver/ttysession"
 )
 
 // ExecLog matches apitest.DirectoryExecLog.

@@ -21,6 +21,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
 // Network rules.
@@ -95,6 +97,20 @@ type Config struct {
 	// after its exec started, the user's among them (Seatbelt matches them
 	// by pattern): a limit of process isolation with a TUI agent.
 	Terminals *bool `json:"terminals,omitempty"`
+}
+
+// settings describes Config to the people who write profiles.
+var settings = []slotprotocol.Setting{
+	{Name: "dir", Type: slotprotocol.TypeString, Description: "The directory holding the slots; keep it short"},
+	{Name: "executables", Type: slotprotocol.TypeList, Description: "Programs the slot may run besides: names on PATH, or absolute paths"},
+	{Name: "executables_default", Type: slotprotocol.TypeString, Description: "Whether the slot runs all of the system's programs or only those listed", Values: []string{ExecutablesSystem, ExecutablesListed}},
+	{Name: "read", Type: slotprotocol.TypeList, Description: "Host paths the slot may read"},
+	{Name: "write", Type: slotprotocol.TypeList, Description: "Host paths the slot may read and write"},
+	{Name: "home", Type: slotprotocol.TypeMap, Description: "Paths in the slot's home, each linked to a host file"},
+	{Name: "environment", Type: slotprotocol.TypeMap, Description: "Variables of every process in the slot; not for secrets"},
+	{Name: "network", Type: slotprotocol.TypeString, Description: "What the slot may connect to (default https)", Values: []string{NetworkNone, NetworkHTTPS, NetworkOutbound}},
+	{Name: "exec_slot", Type: slotprotocol.TypeBoolean, Description: "Lets processes run programs from the slot itself, such as built tests"},
+	{Name: "terminals", Type: slotprotocol.TypeBoolean, Description: "Lets agents run in a terminal (default true)"},
 }
 
 var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)

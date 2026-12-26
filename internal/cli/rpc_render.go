@@ -72,6 +72,8 @@ func renderRPC(w io.Writer, message proto.Message) error {
 		}
 		fmt.Fprintf(w, "Revision: %d\n", value.Revision)
 		return nil
+	case *v1.ListSlotDriversResponse:
+		return renderDrivers(w, value.Drivers)
 	case *v1.ListRepositoriesResponse:
 		table := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
 		fmt.Fprintln(table, "NAME	ID	BRANCH	UPSTREAM	STATE")

@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/regb/workitem/internal/slotdrivers/ttysession"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
+	"github.com/regb/workitem/slotdriver/ttysession"
 )
 
 // stopGrace bounds how long stopping a process in the slot may take.

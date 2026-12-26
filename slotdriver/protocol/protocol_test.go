@@ -22,7 +22,7 @@ func TestValidate(t *testing.T) {
 		}
 	}
 	invalid := []Request{
-		{ProtocolVersion: Version + 1, Operation: OperationDescribe},
+		{ProtocolVersion: Version + 1, Operation: OperationConfigValidate},
 		{ProtocolVersion: Version, Operation: "bogus"},
 		{ProtocolVersion: Version, Operation: OperationCreate},
 		{ProtocolVersion: Version, Operation: OperationCreate, Create: &CreateRequest{SlotID: "Upper", Owner: "o", ItemID: "i"}},
@@ -92,7 +92,11 @@ func TestServe(t *testing.T) {
 		t.Fatalf("mismatched operation = %d %+v", code, response)
 	}
 	code, response, _ = serve(t, fakeDriver{}, []string{OperationDescribe}, `{"protocol_version":9,"operation":"describe"}`, "")
-	if code == 0 || response.Error == "" {
+	if code != 0 || response.ProtocolVersion != Version || len(response.Description.Protocols) != len(Versions) {
+		t.Fatalf("describe to a newer wi = %d %+v", code, response)
+	}
+	code, response, _ = serve(t, fakeDriver{}, []string{OperationList}, `{"protocol_version":9,"operation":"list","owner":"o"}`, "")
+	if code == 0 || response.Error == "" || response.ProtocolVersion != Version {
 		t.Fatalf("wrong version = %d %+v", code, response)
 	}
 }

@@ -18,8 +18,8 @@ import (
 
 	"github.com/regb/workitem/internal/slotdrivers/directory"
 	"github.com/regb/workitem/internal/slotdrivers/processgroups"
-	"github.com/regb/workitem/internal/slotdrivers/ttysession"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
+	"github.com/regb/workitem/slotdriver/ttysession"
 	"golang.org/x/sys/unix"
 )
 
@@ -108,7 +108,7 @@ func (d Driver) tool() (string, error) {
 }
 
 func (d Driver) Describe() slotprotocol.Description {
-	return slotprotocol.Description{Name: d.Name, Version: "1", Capabilities: slotprotocol.Capabilities{Sockets: true, Stop: true, Persistent: true, TTY: true, Isolation: Isolation}}
+	return slotprotocol.Description{Name: d.Name, Version: "1", Settings: settings, Capabilities: slotprotocol.Capabilities{Sockets: true, Stop: true, Persistent: true, TTY: true, Isolation: Isolation}}
 }
 
 func (d Driver) config(raw json.RawMessage) (Config, error) {

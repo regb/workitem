@@ -14,7 +14,7 @@ the store on the daemon's host. A slot's driver is one of:
 | `docker`, `apple` (macOS) | `container`, `vm` | `clone` | Built in; see [Containers and VMs](#containers-and-vms). |
 | `ssh` | `none` | `clone` | Built in; see [Remote machines](#remote-machines). |
 | `kubernetes` | `container` | `clone` | Built in; see [Kubernetes](#kubernetes). |
-| configured executable | `none` | `worktree` or `clone` | Trusted operator code speaking the [protocol](#protocol). |
+| configured executable | what it declares | `worktree` or `clone` | Trusted operator code speaking the [protocol](#protocol). |
 
 Configured drivers are registered in the installation configuration:
 
@@ -22,6 +22,13 @@ Configured drivers are registered in the installation configuration:
 [slot_drivers.directory]
 command = ["/absolute/path/to/directory"]
 ```
+
+A driver outside wi needs nothing of wi but the public packages under
+`slotdriver/`; see [Write a slot
+driver](src/content/docs/guides/slot-driver.md). It runs as the daemon's user
+and is never taken from a repository's files. `wi placement drivers` says who
+declares each driver's isolation: wi for its own, the configured executable
+for any other. `wi placement drivers DRIVER` lists its settings.
 
 `directory` is a test driver, built with
 `go build -o /tmp/directory ./internal/apitest/directory`. It isolates
@@ -922,10 +929,28 @@ isolation rule on write keeps a sandboxed agent from opening a host shell.
 ## Protocol
 
 The public contract is `slotdriver/protocol`, package `slotprotocol`, version
-3; a peer of another version is refused. Invoke an executable as
+3. wi and a driver need not be of the same build: a driver answers `describe`
+whatever version the request has, listing the versions it speaks
+(`protocols`; the version of the response when it lists none), and wi sends
+everything else in the newest version both speak. A request in a version the
+driver does not speak is refused. Additions a driver may ignore come without a
+new version. Invoke an executable as
 `COMMAND... OPERATION`. Control operations receive one bounded JSON request
 on stdin and return one bounded JSON response on stdout. Both carry the
 protocol version; diagnostics go to stderr.
+
+A description also lists the driver's `settings`: for each its name, type
+(`string`, `integer`, `boolean`, `list`, `map`), what it is for, whether it is
+required, the values allowed when they are few, and whether it is a `secret`.
+`wi placement profile` reads values by these types; the driver still
+validates. A secret setting takes the name of a secret of the daemon's
+(`--set-secret api_key=NAME`, in the API `{"$secret": "NAME"}`), never a
+value. The profile and each claim keep the name. On every call the daemon
+takes the setting out of the configuration it sends, and gives the value in
+the driver's environment as `WI_SETTING_API_KEY`
+(`slotprotocol.SecretValue("api_key")`). A secret that is not set fails the
+call. Changing a profile whose driver is given a secret is the installation
+admin's.
 
 Operations are `describe`, `config.validate`, `create`, `status`, `start`,
 `stop`, `destroy`, `list`, and `exec`. Validation is stateless. Every request
@@ -957,8 +982,8 @@ background included, and keeps the slot's files; exec is refused until
 wi reuses a slot for another item only when its driver declares both `stop`
 and `persistent`, and stops it before the next claim takes it.
 
-A built-in driver that reaches its slots through a command-line client
-(`docker`, `apple`, `ssh`, `kubernetes`) gets its exec from `posixslot.Exec`: the record of
+A driver that reaches its slots through a command-line client
+(`docker`, `apple`, `ssh`, `kubernetes`) gets its exec from `posixslot.Exec`, in the public package `slotdriver/posixslot`: the record of
 the process ID, cancellation, stopping descendants and terminal resizing. The
 driver supplies the client's command, how to run one of wi's own scripts, and
 how to tell its client's failures from the process's exit status. For a
@@ -985,7 +1010,7 @@ web app show it beside the driver.
 
 Use `slotdriver/slotdrivertest.Run` against a driver executable. The host and
 directory implementations run this same kit. Tests cover lifecycle
-idempotency, owner-scoped listing, refusal of another protocol version,
+idempotency, owner-scoped listing, `describe` answered and the rest refused in an unknown protocol version,
 stream and exit-status preservation, a 256 KiB environment and the request
 descriptor not reaching the process, capability behavior, stopping
 descendants after the foreground process, cancellation, and, for a driver that

@@ -28,7 +28,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/regb/workitem/internal/slotdrivers/posixslot"
+	"github.com/regb/workitem/slotdriver/posixslot"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
@@ -80,6 +80,19 @@ type Config struct {
 	SSH string `json:"ssh,omitempty"`
 }
 
+// settings describes Config to the people who write profiles.
+var settings = []slotprotocol.Setting{
+	{Name: "host", Type: slotprotocol.TypeString, Description: "The machine: a name, an address, or an alias of the OpenSSH configuration", Required: true},
+	{Name: "port", Type: slotprotocol.TypeInteger, Description: "The server's port"},
+	{Name: "user", Type: slotprotocol.TypeString, Description: "The remote user"},
+	{Name: "identity_file", Type: slotprotocol.TypeString, Description: "The private key to authenticate with"},
+	{Name: "known_hosts", Type: slotprotocol.TypeString, Description: "The file holding the host's key"},
+	{Name: "ssh_config", Type: slotprotocol.TypeString, Description: "Replaces the user's OpenSSH configuration"},
+	{Name: "root", Type: slotprotocol.TypeString, Description: "The directory holding the slots on the machine (default ~/.wi-slots)"},
+	{Name: "options", Type: slotprotocol.TypeList, Description: "Further OpenSSH client options, KEY=VALUE"},
+	{Name: "ssh", Type: slotprotocol.TypeString, Description: "The client (default ssh on PATH)"},
+}
+
 // allowedOptions are the OpenSSH options a profile may set, in lower case:
 // how to reach and authenticate the host. None runs a command here, forwards
 // anything, or weakens the check of the host's key.
@@ -104,7 +117,7 @@ type Driver struct {
 var _ slotprotocol.Driver = Driver{}
 
 func (d Driver) Describe() slotprotocol.Description {
-	return slotprotocol.Description{Name: Name, Version: Version, Capabilities: slotprotocol.Capabilities{Isolation: "none", Stop: true, Persistent: true, TTY: true}}
+	return slotprotocol.Description{Name: Name, Version: Version, Settings: settings, Capabilities: slotprotocol.Capabilities{Isolation: "none", Stop: true, Persistent: true, TTY: true}}
 }
 
 var hostPattern = regexp.MustCompile(`^[A-Za-z0-9_\[:][A-Za-z0-9_.:%\[\]-]*$`)

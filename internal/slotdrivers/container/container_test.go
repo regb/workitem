@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/regb/workitem/internal/slotdrivers/posixslot"
 	"github.com/regb/workitem/internal/testutil"
+	"github.com/regb/workitem/slotdriver/posixslot"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 	"github.com/regb/workitem/slotdriver/slotdrivertest"
 )

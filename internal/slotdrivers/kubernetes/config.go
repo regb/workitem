@@ -7,6 +7,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
 // Config is a placement profile's settings for this driver.
@@ -45,6 +47,27 @@ type Config struct {
 	RuntimeClass string `json:"runtime_class,omitempty"`
 	// Kubectl is the client; empty means kubectl on PATH.
 	Kubectl string `json:"kubectl,omitempty"`
+}
+
+// settings describes Config to the people who write profiles.
+var settings = []slotprotocol.Setting{
+	{Name: "image", Type: slotprotocol.TypeString, Description: "The slot's image, with sh, git and the agents' CLIs", Required: true},
+	{Name: "kubeconfig", Type: slotprotocol.TypeString, Description: "The client's configuration file"},
+	{Name: "context", Type: slotprotocol.TypeString, Description: "The context of the kubeconfig: the cluster and user"},
+	{Name: "namespace", Type: slotprotocol.TypeString, Description: "The pods' namespace (default the context's)"},
+	{Name: "service_account", Type: slotprotocol.TypeString, Description: "The pods' identity in the cluster, whose token they get"},
+	{Name: "image_pull_secrets", Type: slotprotocol.TypeList, Description: "Secrets of the namespace to pull the image with"},
+	{Name: "pull", Type: slotprotocol.TypeString, Description: "When the image is pulled", Values: []string{"missing", "always", "never"}},
+	{Name: "node_selector", Type: slotprotocol.TypeMap, Description: "Labels of the nodes to run on"},
+	{Name: "tolerations", Type: slotprotocol.TypeList, Description: "Tolerations, with the names Kubernetes gives their fields"},
+	{Name: "cpus", Type: slotprotocol.TypeString, Description: "The CPUs a slot requests, such as 500m or 2"},
+	{Name: "memory", Type: slotprotocol.TypeString, Description: "The memory a slot requests, such as 2Gi"},
+	{Name: "storage", Type: slotprotocol.TypeString, Description: "The node's disk a slot requests"},
+	{Name: "cpus_limit", Type: slotprotocol.TypeString, Description: "The most CPUs a slot may use"},
+	{Name: "memory_limit", Type: slotprotocol.TypeString, Description: "The most memory a slot may use"},
+	{Name: "storage_limit", Type: slotprotocol.TypeString, Description: "The most disk a slot may use"},
+	{Name: "runtime_class", Type: slotprotocol.TypeString, Description: "The pods' container runtime"},
+	{Name: "kubectl", Type: slotprotocol.TypeString, Description: "The client (default kubectl on PATH)"},
 }
 
 // Toleration is a pod's toleration, with Kubernetes' names.

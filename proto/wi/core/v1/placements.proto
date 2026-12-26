@@ -93,6 +93,29 @@ message SlotDriver {
   bool stop = 7;
   bool persistent = 8;
   bool tty = 9;
+  // built_in: one of wi's own drivers, whose isolation wi vouches for. The
+  // isolation of any other is what the executable the operator configured
+  // says of itself.
+  bool built_in = 10;
+  // settings are the keys of a profile's config the driver describes.
+  repeated SlotDriverSetting settings = 11;
+  // error says why a configured driver could not be described; its other
+  // fields are then empty.
+  string error = 12;
+}
+// SlotDriverSetting is a key of PlacementProfile.config.
+message SlotDriverSetting {
+  string name = 1;
+  // type is string, integer, boolean, list or map.
+  string type = 2;
+  string description = 3;
+  bool required = 4;
+  // values are the only ones allowed, when the driver lists them.
+  repeated string values = 5;
+  // secret: the profile names a secret the daemon stores (SecretService), as
+  // {"$secret": "NAME"}. The daemon gives its value to the driver alone, on
+  // each call. A plain value is refused.
+  bool secret = 6;
 }
 message ListPlacementProfilesRequest {}
 message ListPlacementProfilesResponse { repeated PlacementProfile profiles = 1; uint64 revision = 2; }

@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/regb/workitem/internal/slotdrivers/posixslot"
+	"github.com/regb/workitem/slotdriver/posixslot"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
@@ -87,7 +87,7 @@ func (d Driver) scratch() string {
 }
 
 func (d Driver) Describe() slotprotocol.Description {
-	return slotprotocol.Description{Name: Name, Version: Version, Capabilities: slotprotocol.Capabilities{Isolation: "container", TTY: true}}
+	return slotprotocol.Description{Name: Name, Version: Version, Settings: settings, Capabilities: slotprotocol.Capabilities{Isolation: "container", TTY: true}}
 }
 
 func (d Driver) ValidateConfig(_ context.Context, raw json.RawMessage) error {

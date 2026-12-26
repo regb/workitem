@@ -2,6 +2,7 @@ package daemonapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/regb/workitem/gen/wi/core/v1/corev1connect"
 	"github.com/regb/workitem/internal/coordinator"
 	"github.com/regb/workitem/internal/model"
+	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -99,6 +101,11 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 	if ok && !maps.Equal(existing.EnvironmentSecrets, value.EnvironmentSecrets) && !s.installationAdmin(caller(ctx).principal) {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("changing a placement profile's environment secrets requires installation admin"))
 	}
+	// So does its driver, which holds the secrets its settings name: another
+	// setting could send one elsewhere.
+	if ok && (namesSecrets(existing) || namesSecrets(value)) && !s.installationAdmin(caller(ctx).principal) {
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("changing a placement profile whose driver is given a secret requires installation admin"))
+	}
 	if err := s.requireTargetLevel(ctx, corev1connect.PlacementProfileServicePutPlacementProfileProcedure, model.AccessTarget{Kind: model.AccessTargetPlacementProfile, ID: value.Name}, model.AccessManage); err != nil {
 		return nil, err
 	}
@@ -123,6 +130,19 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 	result, err := s.Local.ChangePlacementProfile(ctx, coordinator.ChangePlacementProfileCommand{Actor: model.ActorFrom(ctx), ExpectedRevision: req.Msg.ExpectedRevision, Put: &value})
 	return response(&v1.PutPlacementProfileResponse{Profiles: s.visiblePlacementProfiles(ctx, result), Revision: result.Revision}, err)
 }
+
+// driverSecrets are the secrets a profile's driver settings name, by setting.
+func driverSecrets(p model.PlacementProfile) map[string]string {
+	config, err := json.Marshal(p.Config)
+	if err != nil {
+		return nil
+	}
+	_, secrets, _ := slotprotocol.SplitSecrets(config)
+	return secrets
+}
+
+func namesSecrets(p model.PlacementProfile) bool { return len(driverSecrets(p)) > 0 }
+
 func (s *Server) DeletePlacementProfile(ctx context.Context, req *connect.Request[v1.DeletePlacementProfileRequest]) (*connect.Response[v1.DeletePlacementProfileResponse], error) {
 	if !model.ValidPlacementProfileName(req.Msg.Name) {
 		return nil, invalid("valid profile name is required")
@@ -136,15 +156,22 @@ func (s *Server) DeletePlacementProfile(ctx context.Context, req *connect.Reques
 func (s *Server) ListSlotDrivers(ctx context.Context, req *connect.Request[v1.ListSlotDriversRequest]) (*connect.Response[v1.ListSlotDriversResponse], error) {
 	out := &v1.ListSlotDriversResponse{Drivers: []*v1.SlotDriver{}}
 	for _, name := range s.App.PlacementRegistry.Names() {
+		builtIn := s.App.PlacementRegistry.BuiltIn(name)
 		backend, err := s.App.PlacementRegistry.Driver(name, nil, nil, "")
-		if err != nil {
-			return nil, rpcError(err)
+		var description slotprotocol.Description
+		if err == nil {
+			description, err = backend.Describe(ctx)
 		}
-		description, err := backend.Describe(ctx)
 		if err != nil {
-			return nil, rpcError(err)
+			// One broken executable does not hide the other drivers.
+			out.Drivers = append(out.Drivers, &v1.SlotDriver{Name: name, BuiltIn: builtIn, Error: err.Error()})
+			continue
 		}
-		out.Drivers = append(out.Drivers, &v1.SlotDriver{Name: name, Isolation: description.Capabilities.Isolation, Version: description.Version, Mount: description.Capabilities.Mount, Sockets: description.Capabilities.Sockets, Stop: description.Capabilities.Stop, Persistent: description.Capabilities.Persistent, Tty: description.Capabilities.TTY})
+		settings := []*v1.SlotDriverSetting{}
+		for _, setting := range description.Settings {
+			settings = append(settings, &v1.SlotDriverSetting{Name: setting.Name, Type: setting.Type, Description: setting.Description, Required: setting.Required, Values: setting.Values, Secret: setting.Secret})
+		}
+		out.Drivers = append(out.Drivers, &v1.SlotDriver{Name: name, BuiltIn: builtIn, Settings: settings, Isolation: description.Capabilities.Isolation, Version: description.Version, Mount: description.Capabilities.Mount, Sockets: description.Capabilities.Sockets, Stop: description.Capabilities.Stop, Persistent: description.Capabilities.Persistent, Tty: description.Capabilities.TTY})
 	}
 	return response(out, nil)
 }

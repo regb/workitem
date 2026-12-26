@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/regb/workitem/internal/slotdrivers/posixslot"
+	"github.com/regb/workitem/slotdriver/posixslot"
 )
 
 const (

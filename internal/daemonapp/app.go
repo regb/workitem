@@ -92,7 +92,7 @@ func withClient(ctx context.Context, local *coordinator.Client, paths xdg.Paths,
 	for name, driver := range cfg.SlotDrivers {
 		commands[name] = append([]string(nil), driver.Command...)
 	}
-	a.PlacementRegistry = &placement.Registry{Commands: commands, Environment: env, HostDir: filepath.Join(paths.DataRoot, "slot-driver-host"), SandboxDir: filepath.Join(paths.DataRoot, "sandboxes"), Protected: protectedPaths(paths), Owner: profiles.Owner}
+	a.PlacementRegistry = &placement.Registry{Commands: commands, Environment: env, HostDir: filepath.Join(paths.DataRoot, "slot-driver-host"), SandboxDir: filepath.Join(paths.DataRoot, "sandboxes"), Protected: protectedPaths(paths), Owner: profiles.Owner, Secrets: a.Secrets.Resolve}
 	discoverers := map[string]configDiscoverer{}
 	for name, client := range clients {
 		discoverers[name] = client

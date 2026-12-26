@@ -40,7 +40,7 @@ func TestHostileRequests(t *testing.T) {
 func TestServeRejectsHostileInputBeforeCallingDriver(t *testing.T) {
 	// All unimplemented methods panic if malformed input gets through.
 	for _, input := range []string{
-		`{"protocol_version":1,"operation":"describe"}`,
+		`{"protocol_version":1,"operation":"create","create":{"slot_id":"a","owner":"o"}}`,
 		`{"protocol_version":3,"operation":"describe"} {}`,
 		`{"protocol_version":3,"operation":"create","create":{"slot_id":"../escape","owner":"o"}}`,
 		strings.Repeat(" ", MaxRequest+1),

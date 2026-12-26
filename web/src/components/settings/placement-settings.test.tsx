@@ -20,7 +20,7 @@ vi.mock('@/lib/rpc', async original => ({
   ...(await original<object>()),
   placements: {
     listPlacementProfiles: async () => ({ profiles, revision: 3 }),
-    listSlotDrivers: async () => ({ drivers: [{ name: 'seatbelt', isolation: 'process', version: '', mount: false, sockets: true, stop: true, persistent: false, tty: true }] }),
+    listSlotDrivers: async () => ({ drivers: [{ name: 'seatbelt', isolation: 'process', version: '', mount: false, sockets: true, stop: true, persistent: false, tty: true, builtIn: true, settings: [], error: '' }, { name: 'hosted', isolation: 'vm', version: '', mount: false, sockets: false, stop: false, persistent: false, tty: true, builtIn: false, settings: [{ name: 'api_key', type: 'string', description: 'The provider key', required: true, values: [], secret: true }], error: '' }, { name: 'broken', error: 'executable not found', settings: [] }] }),
     getRepositoryPlacement: async ({ repositoryId }: { repositoryId: string }) => {
       if (repositoryId === 'hidden') throw new Error('permission denied')
       return { profile: repositoryId === 'r2' ? 'sandboxed' : '', revision: 3 }
@@ -52,7 +52,12 @@ describe('PlacementSettings', () => {
     expect(row('sandboxed')).toContain('.claude/.credentials.json → /home/.claude/.credentials.json')
     expect(row('sandboxed')).toContain('LANG')
     expect(row('sandboxed')).toContain('Default for playground')
-    expect(container.textContent).not.toContain('secret')
+    expect(container.querySelector('[data-placement="local"]')?.textContent).not.toContain('secret')
+    const driver = (name: string) => container.querySelector(`[data-driver="${name}"]`)?.textContent ?? ''
+    expect(driver('seatbelt')).not.toContain('says its executable')
+    expect(driver('hosted')).toContain('isolation up to vm, says its executable')
+    expect(driver('hosted')).toContain('The provider key (secret, required)')
+    expect(driver('broken')).toContain('executable not found')
     expect(container.querySelector('[data-driver="seatbelt"]')?.textContent).toContain('sockets · terminals · stop')
   })
 })

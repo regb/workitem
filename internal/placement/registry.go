@@ -35,82 +35,59 @@ type Registry struct {
 	// user's home and wi's own directories.
 	Protected sandbox.Protected
 	Owner     string
+	// Secrets reads the values of the daemon's secrets, by the variables to
+	// set from them.
+	Secrets func(map[string]string) (map[string]string, error)
 	// VerifyFirst names further drivers that are Unverified, for tests.
 	VerifyFirst map[string]bool
 }
 
-// sandboxDriver returns the built-in process sandbox driver of that name
-// for this platform, if there is one: seatbelt on macOS, bwrap on Linux.
-func (r *Registry) sandboxDriver(name string) (sandbox.Driver, bool) {
+// builtIns are the names of wi's own drivers, but host.
+var builtIns = []string{sandbox.Seatbelt, sandbox.Bwrap, container.Docker, container.Apple, ssh.Name, kubernetes.Name}
+
+// native returns wi's own driver of that name, if there is one for this
+// platform and the configuration names no command for it.
+func (r *Registry) native(name string) slotprotocol.Driver {
 	if _, configured := r.Commands[name]; configured {
-		return sandbox.Driver{}, false
+		return nil
 	}
-	var d sandbox.Driver
+	path := ""
+	for _, entry := range r.environment("") {
+		if value, ok := strings.CutPrefix(entry, "PATH="); ok {
+			path = value
+		}
+	}
 	switch name {
-	case sandbox.Seatbelt:
-		d = sandbox.NewSeatbelt(r.SandboxDir)
-	case sandbox.Bwrap:
-		d = sandbox.NewBwrap(r.SandboxDir)
-	default:
-		return d, false
-	}
-	for _, entry := range r.environment("") {
-		if path, ok := strings.CutPrefix(entry, "PATH="); ok {
-			d.SearchPath = path
+	case sandbox.Seatbelt, sandbox.Bwrap:
+		d := sandbox.NewSeatbelt(r.SandboxDir)
+		if name == sandbox.Bwrap {
+			d = sandbox.NewBwrap(r.SandboxDir)
 		}
+		if d.OS != runtime.GOOS {
+			return nil
+		}
+		d.SearchPath, d.Protected = path, r.Protected
+		return d
+	case container.Docker, container.Apple:
+		// Apple's container runs only on macOS.
+		if name == container.Apple && runtime.GOOS != "darwin" {
+			return nil
+		}
+		d, _ := container.New(name)
+		d.SearchPath = path
+		return d
+	case ssh.Name:
+		return ssh.Driver{SearchPath: path}
+	case kubernetes.Name:
+		return kubernetes.Driver{SearchPath: path}
 	}
-	d.Protected = r.Protected
-	return d, d.OS == runtime.GOOS
+	return nil
 }
 
-// containerDriver returns the built-in container driver of that name,
-// docker or apple, unless the configuration names a command for it.
-func (r *Registry) containerDriver(name string) (container.Driver, bool) {
-	if _, configured := r.Commands[name]; configured {
-		return container.Driver{}, false
-	}
-	d, ok := container.New(name)
-	if !ok {
-		return d, false
-	}
-	for _, entry := range r.environment("") {
-		if path, found := strings.CutPrefix(entry, "PATH="); found {
-			d.SearchPath = path
-		}
-	}
-	// Apple's container runs only on macOS.
-	return d, name != container.Apple || runtime.GOOS == "darwin"
-}
-
-// sshDriver returns the built-in ssh driver, unless the configuration names
-// a command for it.
-func (r *Registry) sshDriver(name string) (ssh.Driver, bool) {
-	if _, configured := r.Commands[name]; configured || name != ssh.Name {
-		return ssh.Driver{}, false
-	}
-	d := ssh.Driver{}
-	for _, entry := range r.environment("") {
-		if path, found := strings.CutPrefix(entry, "PATH="); found {
-			d.SearchPath = path
-		}
-	}
-	return d, true
-}
-
-// kubernetesDriver returns the built-in kubernetes driver, unless the
-// configuration names a command for it.
-func (r *Registry) kubernetesDriver(name string) (kubernetes.Driver, bool) {
-	if _, configured := r.Commands[name]; configured || name != kubernetes.Name {
-		return kubernetes.Driver{}, false
-	}
-	d := kubernetes.Driver{}
-	for _, entry := range r.environment("") {
-		if path, found := strings.CutPrefix(entry, "PATH="); found {
-			d.SearchPath = path
-		}
-	}
-	return d, true
-}
+// BuiltIn reports one of wi's own drivers: what it says of its isolation is
+// wi's word. Any other driver's is that of the executable the operator
+// configured.
+func (r *Registry) BuiltIn(name string) bool { return name == "host" || r.native(name) != nil }
 
 // Unverified reports a driver whose isolation has not been verified on a
 // real host by wi's own tests: bwrap, written and unit-tested but never run
@@ -210,21 +187,10 @@ func (b *Backend) Exec(ctx context.Context, h json.RawMessage, req slotprotocol.
 
 func (r *Registry) Names() []string {
 	names := []string{"host"}
-	for _, name := range []string{sandbox.Seatbelt, sandbox.Bwrap} {
-		if _, ok := r.sandboxDriver(name); ok {
+	for _, name := range builtIns {
+		if r.native(name) != nil {
 			names = append(names, name)
 		}
-	}
-	for _, name := range []string{container.Docker, container.Apple} {
-		if _, ok := r.containerDriver(name); ok {
-			names = append(names, name)
-		}
-	}
-	if _, ok := r.sshDriver(ssh.Name); ok {
-		names = append(names, ssh.Name)
-	}
-	if _, ok := r.kubernetesDriver(kubernetes.Name); ok {
-		names = append(names, kubernetes.Name)
 	}
 	for name := range r.Commands {
 		if name != "host" {
@@ -265,17 +231,10 @@ func (r *Registry) Driver(name string, config json.RawMessage, pinnedCommand []s
 		}
 		return &Backend{Native: host.Driver{}, Config: config}, nil
 	}
-	if d, ok := r.sandboxDriver(name); ok && len(pinnedCommand) == 0 {
-		return &Backend{Native: d, Config: config}, nil
-	}
-	if d, ok := r.containerDriver(name); ok && len(pinnedCommand) == 0 {
-		return &Backend{Native: d, Config: config}, nil
-	}
-	if d, ok := r.sshDriver(name); ok && len(pinnedCommand) == 0 {
-		return &Backend{Native: d, Config: config}, nil
-	}
-	if d, ok := r.kubernetesDriver(name); ok && len(pinnedCommand) == 0 {
-		return &Backend{Native: d, Config: config}, nil
+	if len(pinnedCommand) == 0 {
+		if d := r.native(name); d != nil {
+			return &Backend{Native: d, Config: config}, nil
+		}
 	}
 	command := append([]string(nil), pinnedCommand...)
 	if len(command) == 0 {
@@ -308,9 +267,70 @@ func (r *Registry) Driver(name string, config json.RawMessage, pinnedCommand []s
 		}
 		command[0] = found
 	}
-	client := &slotdriver.Client{Driver: name, Path: command[0], Args: command[1:], Env: env, Config: config}
+	sent, env, err := r.withSecrets(name, config, env)
+	if err != nil {
+		return nil, err
+	}
+	client := &slotdriver.Client{Driver: name, Path: command[0], Args: command[1:], Env: env, Config: sent}
 	return &Backend{Client: client, Config: config, Command: command}, nil
 }
+
+// withSecrets takes the secrets a configuration names out of it, and adds
+// their values to the environment of the driver's process.
+func (r *Registry) withSecrets(name string, config json.RawMessage, env []string) (json.RawMessage, []string, error) {
+	sent, named, err := slotprotocol.SplitSecrets(config)
+	if err != nil {
+		return nil, nil, fmt.Errorf("slot driver %q: %w", name, err)
+	}
+	if len(named) == 0 {
+		return config, env, nil
+	}
+	if r.Secrets == nil {
+		return nil, nil, fmt.Errorf("slot driver %q takes a secret, and this daemon has no secret store", name)
+	}
+	variables := map[string]string{}
+	for setting, secret := range named {
+		variables[slotprotocol.SecretVariable(setting)] = secret
+	}
+	values, err := r.Secrets(variables)
+	if err != nil {
+		return nil, nil, fmt.Errorf("slot driver %q: %w", name, err)
+	}
+	for variable, value := range values {
+		env = append(env, variable+"="+value)
+	}
+	return sent, env, nil
+}
+
+// checkSecrets refuses a secret setting given as a value, which anyone who
+// may view the profile would read, and a secret given to another setting,
+// which its driver would not know to look for.
+func checkSecrets(driver string, config map[string]any, encoded json.RawMessage, settings []slotprotocol.Setting) error {
+	_, named, err := slotprotocol.SplitSecrets(encoded)
+	if err != nil {
+		return err
+	}
+	secret := map[string]bool{}
+	for _, setting := range settings {
+		if !setting.Secret {
+			continue
+		}
+		secret[setting.Name] = true
+		if _, given := config[setting.Name]; given && named[setting.Name] == "" {
+			return fmt.Errorf("the setting %s of slot driver %q is a secret: store the value with wi secret set, and name it with --set-secret %s=NAME", setting.Name, driver, setting.Name)
+		}
+	}
+	for setting, name := range named {
+		if !secret[setting] {
+			return fmt.Errorf("the setting %s of slot driver %q takes no secret", setting, driver)
+		}
+		if !model.ValidSecretName(name) {
+			return fmt.Errorf("the setting %s names the invalid secret %q", setting, name)
+		}
+	}
+	return nil
+}
+
 func (r *Registry) Profile(ctx context.Context, p model.PlacementProfile) (*Backend, slotprotocol.Description, error) {
 	config, err := json.Marshal(p.Config)
 	if err != nil {
@@ -357,6 +377,9 @@ func (r *Registry) Profile(ctx context.Context, p model.PlacementProfile) (*Back
 	// for items trusted alike, whatever isolation the slot gives the host.
 	if p.Driver == "host" && len(p.Config) > 0 {
 		return nil, description, fmt.Errorf("host takes no driver settings")
+	}
+	if err := checkSecrets(p.Driver, p.Config, config, description.Settings); err != nil {
+		return nil, description, err
 	}
 	if err := backend.Validate(ctx); err != nil {
 		return nil, description, err
