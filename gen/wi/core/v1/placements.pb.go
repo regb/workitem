@@ -180,7 +180,6 @@ type Placement struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	Profile      string                 `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
 	Driver       string                 `protobuf:"bytes,2,opt,name=driver,proto3" json:"driver,omitempty"`
-	Kind         string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
 	Isolation    string                 `protobuf:"bytes,4,opt,name=isolation,proto3" json:"isolation,omitempty"`
 	CheckoutMode string                 `protobuf:"bytes,5,opt,name=checkout_mode,json=checkoutMode,proto3" json:"checkout_mode,omitempty"`
 	SlotId       string                 `protobuf:"bytes,6,opt,name=slot_id,json=slotId,proto3" json:"slot_id,omitempty"`
@@ -190,7 +189,10 @@ type Placement struct {
 	// transport is how the agent reaches the daemon: "direct" when the slot
 	// shares the daemon's sockets, "relayed" when a slot agent carries them
 	// over the slot driver's exec stream.
-	Transport     string `protobuf:"bytes,10,opt,name=transport,proto3" json:"transport,omitempty"`
+	Transport string `protobuf:"bytes,10,opt,name=transport,proto3" json:"transport,omitempty"`
+	// address says where the slot is, as its driver names it: a container's
+	// name, the SSH host, a pod's namespace and name. Empty on this host.
+	Address       string `protobuf:"bytes,11,opt,name=address,proto3" json:"address,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -235,13 +237,6 @@ func (x *Placement) GetProfile() string {
 func (x *Placement) GetDriver() string {
 	if x != nil {
 		return x.Driver
-	}
-	return ""
-}
-
-func (x *Placement) GetKind() string {
-	if x != nil {
-		return x.Kind
 	}
 	return ""
 }
@@ -295,10 +290,16 @@ func (x *Placement) GetTransport() string {
 	return ""
 }
 
+func (x *Placement) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
 type SlotDriver struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	Isolation     string                 `protobuf:"bytes,3,opt,name=isolation,proto3" json:"isolation,omitempty"`
 	Version       string                 `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
 	Mount         bool                   `protobuf:"varint,5,opt,name=mount,proto3" json:"mount,omitempty"`
@@ -343,13 +344,6 @@ func (*SlotDriver) Descriptor() ([]byte, []int) {
 func (x *SlotDriver) GetName() string {
 	if x != nil {
 		return x.Name
-	}
-	return ""
-}
-
-func (x *SlotDriver) GetKind() string {
-	if x != nil {
-		return x.Kind
 	}
 	return ""
 }
@@ -1212,11 +1206,10 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\r\n" +
 	"\v_warm_limitB\x19\n" +
-	"\x17_orphan_timeout_secondsJ\x04\b\b\x10\tR\x05reuse\"\x85\x02\n" +
+	"\x17_orphan_timeout_secondsJ\x04\b\b\x10\tR\x05reuse\"\x97\x02\n" +
 	"\tPlacement\x12\x18\n" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x16\n" +
-	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x12\n" +
-	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x1c\n" +
+	"\x06driver\x18\x02 \x01(\tR\x06driver\x12\x1c\n" +
 	"\tisolation\x18\x04 \x01(\tR\tisolation\x12#\n" +
 	"\rcheckout_mode\x18\x05 \x01(\tR\fcheckoutMode\x12\x17\n" +
 	"\aslot_id\x18\x06 \x01(\tR\x06slotId\x12\x14\n" +
@@ -1224,11 +1217,11 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\x02os\x18\b \x01(\tR\x02os\x12\x12\n" +
 	"\x04arch\x18\t \x01(\tR\x04arch\x12\x1c\n" +
 	"\ttransport\x18\n" +
-	" \x01(\tR\ttransport\"\xe2\x01\n" +
+	" \x01(\tR\ttransport\x12\x18\n" +
+	"\aaddress\x18\v \x01(\tR\aaddressJ\x04\b\x03\x10\x04R\x04kind\"\xda\x01\n" +
 	"\n" +
 	"SlotDriver\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
-	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1c\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
 	"\tisolation\x18\x03 \x01(\tR\tisolation\x12\x18\n" +
 	"\aversion\x18\x04 \x01(\tR\aversion\x12\x14\n" +
 	"\x05mount\x18\x05 \x01(\bR\x05mount\x12\x18\n" +
@@ -1237,7 +1230,7 @@ const file_wi_core_v1_placements_proto_rawDesc = "" +
 	"\n" +
 	"persistent\x18\b \x01(\bR\n" +
 	"persistent\x12\x10\n" +
-	"\x03tty\x18\t \x01(\bR\x03tty\"\x1e\n" +
+	"\x03tty\x18\t \x01(\bR\x03ttyJ\x04\b\x02\x10\x03R\x04kind\"\x1e\n" +
 	"\x1cListPlacementProfilesRequest\"u\n" +
 	"\x1dListPlacementProfilesResponse\x128\n" +
 	"\bprofiles\x18\x01 \x03(\v2\x1c.wi.core.v1.PlacementProfileR\bprofiles\x12\x1a\n" +

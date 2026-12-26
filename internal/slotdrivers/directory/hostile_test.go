@@ -37,7 +37,7 @@ func TestConfigRejectsTrailingJSON(t *testing.T) {
 }
 func TestHostCapabilities(t *testing.T) {
 	d := (Driver{}).Describe()
-	if d.Kind != "host" || d.Capabilities.Isolation != "none" || !d.Capabilities.Mount || !d.Capabilities.Sockets || d.Capabilities.TTY {
+	if d.Capabilities.Isolation != "none" || !d.Capabilities.Mount || !d.Capabilities.Sockets || d.Capabilities.TTY {
 		t.Fatalf("description = %+v", d)
 	}
 }

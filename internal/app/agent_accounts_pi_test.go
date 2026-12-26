@@ -35,7 +35,7 @@ func piAccountItem(t *testing.T, seed byte, account string) (*app.App, model.Man
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.Checkout.Claim.Placement = &model.Placement{Profile: "local", Driver: "host", Kind: "host", Isolation: "none", CheckoutMode: "worktree", State: "ready"}
+	m.Checkout.Claim.Placement = &model.Placement{Profile: "local", Driver: "host", Isolation: "none", DriverIsolation: "none", CheckoutMode: "worktree", State: "ready"}
 	if err := st.SaveManifest(context.Background(), m); err != nil {
 		t.Fatal(err)
 	}

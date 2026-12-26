@@ -120,13 +120,14 @@ func (r *Registry) Unverified(name string) bool {
 	if r.VerifyFirst[name] {
 		return true
 	}
-	return name == sandbox.Bwrap && r.Enclosing(name)
+	return name == sandbox.Bwrap && r.Sandbox(name)
 }
 
-// Enclosing reports a built-in driver that encloses its processes.
-func (r *Registry) Enclosing(name string) bool {
-	_, ok := r.sandboxDriver(name)
-	return ok
+// Sandbox reports a built-in driver that encloses its processes on this
+// host: it shares the host's sockets and isolates.
+func (r *Registry) Sandbox(name string) bool {
+	backend, err := r.Driver(name, nil, nil, "")
+	return err == nil && backend.sandbox()
 }
 
 type Backend struct {
@@ -134,6 +135,14 @@ type Backend struct {
 	Client  *slotdriver.Client
 	Config  json.RawMessage
 	Command []string
+}
+
+func (b *Backend) sandbox() bool {
+	if b.Native == nil {
+		return false
+	}
+	c := b.Native.Describe().Capabilities
+	return c.Sockets && c.Isolation != "none"
 }
 
 // Name names the driver in messages.
@@ -327,16 +336,13 @@ func (r *Registry) Profile(ctx context.Context, p model.PlacementProfile) (*Back
 		if p.CheckoutMode != "clone" {
 			return nil, description, fmt.Errorf("slot driver %q cannot share sockets with the host, so its slots hold a clone; use checkout mode clone", p.Driver)
 		}
-	} else if r.Enclosing(p.Driver) {
-		if description.Kind != sandbox.Kind || !description.Capabilities.Sockets {
-			return nil, description, fmt.Errorf("slot driver %q does not describe a process sandbox", p.Driver)
-		}
+	} else if backend.sandbox() {
 		// A shared worktree would give the sandbox the store's hooks and
 		// configuration; it is not implemented for sandboxes.
 		if p.CheckoutMode != "clone" {
 			return nil, description, fmt.Errorf("a %s sandbox holds its own clone; use checkout mode clone", p.Driver)
 		}
-	} else if p.Isolation != "none" || description.Kind != "host" || description.Capabilities.Isolation != "none" || !description.Capabilities.Sockets {
+	} else if description.Capabilities.Isolation != "none" {
 		return nil, description, fmt.Errorf("only non-isolating host drivers with shared sockets and the built-in sandboxes are supported so far")
 	}
 	if p.CheckoutMode == "worktree" && !description.Capabilities.Mount {

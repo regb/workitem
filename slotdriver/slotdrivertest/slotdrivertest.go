@@ -63,11 +63,6 @@ func Run(t TestingT, suite Suite) {
 		t.Fatalf("describe returned no name")
 	}
 	capabilities := description.Capabilities
-	switch description.Kind {
-	case "host", "sandbox", "container", "vm", "remote":
-	default:
-		t.Fatalf("unknown slot kind %q", description.Kind)
-	}
 	switch capabilities.Isolation {
 	case "none", "process", "container", "vm":
 	default:

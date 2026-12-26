@@ -7,14 +7,14 @@ driver whose slots persist and can be stopped reuses them (see [Slot reuse](#slo
 built-in, immutable profile over the `host` driver: a reusable worktree of
 the store on the daemon's host. A slot's driver is one of:
 
-| Driver | Kind | Isolation | Checkout | Notes |
-| --- | --- | --- | --- | --- |
-| `host` | `host` | `none` | `worktree` | Built in; takes no settings. |
-| `seatbelt` (macOS), `bwrap` (Linux) | `sandbox` | `process` | `clone` | Built in; see [Process sandboxes](#process-sandboxes). |
-| `docker`, `apple` (macOS) | `container`, `vm` | `container`, `vm` | `clone` | Built in; see [Containers and VMs](#containers-and-vms). |
-| `ssh` | `remote` | `none` | `clone` | Built in; see [Remote machines](#remote-machines). |
-| `kubernetes` | `remote` | `container` | `clone` | Built in; see [Kubernetes](#kubernetes). |
-| configured executable | `host` | `none` | `worktree` or `clone` | Trusted operator code speaking the [protocol](#protocol). |
+| Driver | Isolation | Checkout | Notes |
+| --- | --- | --- | --- |
+| `host` | `none` | `worktree` | Built in; takes no settings. |
+| `seatbelt` (macOS), `bwrap` (Linux) | `process` | `clone` | Built in; see [Process sandboxes](#process-sandboxes). |
+| `docker`, `apple` (macOS) | `container`, `vm` | `clone` | Built in; see [Containers and VMs](#containers-and-vms). |
+| `ssh` | `none` | `clone` | Built in; see [Remote machines](#remote-machines). |
+| `kubernetes` | `container` | `clone` | Built in; see [Kubernetes](#kubernetes). |
+| configured executable | `none` | `worktree` or `clone` | Trusted operator code speaking the [protocol](#protocol). |
 
 Configured drivers are registered in the installation configuration:
 
@@ -387,9 +387,9 @@ defined on the slot, as the cleaning rule is, and work for every kind:
   slot-assignment lock, so a slot being created or taken is never
   collected.
 
-What destroying removes, by kind:
+What destroying removes:
 
-| Kind | Destroyed | Not reset |
+| Slot | Destroyed | Not reset |
 | --- | --- | --- |
 | Host worktree | The worktree directory with its kept paths (`git worktree remove --force` after the retained-changes commit, then `git worktree prune`; a directory Git refuses is moved aside and removed); the next claim adds a new worktree from the store | The user's home directory and caches, which are the machine's, not the slot's |
 | Sandbox | The slot's directory: its clone and its private home | What the profile grants outside it (a `write` path, a shared login) |
@@ -421,7 +421,7 @@ trust them. Secrets in a slot are accepted as they are without reuse.
 `seatbelt` (macOS, `sandbox-exec`) and `bwrap` (Linux, bubblewrap on the
 daemon's PATH) are built into the daemon: no `[slot_drivers]` entry is
 needed, and one of the same name replaces the built-in. Each is offered only
-on its own platform. They describe kind `sandbox` and isolation `process`,
+on its own platform. They declare isolation `process`,
 and accept only checkout mode `clone`. `bwrap` is written
 and unit-tested but unverified on a real Linux host: a
 profile on it that claims isolation `process` is saved only once the
@@ -581,9 +581,10 @@ reaches, and `executables` accepts any program. Manage on a sandbox profile
 lets a grantee use, grant and remove it, not widen it.
 
 A slot is enclosed (its environment filtered, its execs granted paths, a
-command as the operator refused) unless it says otherwise: only a slot of
-kind `host` that declares no isolation is not. A container, VM or remote
-kind is enclosed without further change to wi.
+command as the operator refused) unless it says otherwise: only one that
+shares the host's sockets, and whose driver declares no isolation, is not. A
+profile that claims less isolation than its driver enforces changes nothing
+here.
 
 ## Containers and VMs
 
@@ -592,9 +593,8 @@ slot) are built into the daemon, like the sandboxes: a `[slot_drivers]` entry
 of the same name replaces the built-in. `docker` is offered everywhere and
 `apple` on macOS; their CLI is looked up on the daemon's PATH when used, and
 a missing one fails the operation (`wi placement doctor` reports it). They
-describe kind `container` with isolation
-`container`, and kind `vm` with isolation `vm`. They share one core and take
-checkout mode `clone`.
+declare isolation `container` and `vm`, share one core and take checkout mode
+`clone`.
 
 ```
 scripts/build-slot-image --engine docker
@@ -766,7 +766,7 @@ store keeps them in the commit the warning names.
 ## Remote machines
 
 `ssh` places a slot on a machine reached with the host's OpenSSH client. It
-describes kind `remote` and isolation `none`: the machine is another one than
+declares isolation `none`: the machine is another one than
 the daemon's, but nothing separates the slots of one account on it. It takes
 checkout mode `clone`, and its slots are relayed like a container's, so they
 survive a [lost connection](#lost-connections). See the
@@ -829,7 +829,7 @@ Limits:
 ## Kubernetes
 
 `kubernetes` makes each slot a pod of a cluster, reached with `kubectl`. It
-describes kind `remote` and isolation `container`, takes checkout mode
+declares isolation `container`, takes checkout mode
 `clone`, and its slots are relayed like a container's, so they survive a
 [lost connection](#lost-connections). See the
 [guide](src/content/docs/guides/kubernetes.md) for setting one up.
@@ -976,10 +976,12 @@ enclose nothing ignore them. `terminals` says the process makes
 pseudo-terminals (a TUI agent's private tmux); an enclosing driver allows
 them only then.
 
-A description declares kind, platform-independent capabilities, and
-isolation. Capabilities include mounts, sockets, stopping (as above),
+A description declares platform-independent capabilities and isolation,
+and wi follows those alone. Capabilities include mounts, sockets, stopping (as above),
 persistence and terminal allocation. Platform OS and architecture come from
-create. Status may report an address.
+create, and an optional `address`, which says where the slot is: a
+container's name, the SSH host, a pod's namespace and name. `wi show` and the
+web app show it beside the driver.
 
 Use `slotdriver/slotdrivertest.Run` against a driver executable. The host and
 directory implementations run this same kit. Tests cover lifecycle

@@ -467,7 +467,7 @@ func checkout(m model.Checkout) *v1.Checkout {
 			result.Claim.Reuse = &v1.SlotReuse{Removed: r.Removed, RemovedCount: uint32(min(r.RemovedCount, 1<<31)), Kept: r.Kept}
 		}
 		if p := c.Placement; p != nil {
-			result.Claim.Placement = &v1.Placement{Profile: p.Profile, Driver: p.Driver, Kind: p.Kind, Isolation: p.Isolation, CheckoutMode: p.CheckoutMode, SlotId: p.SlotID, State: p.State, Os: p.OS, Arch: p.Arch, Transport: p.Transport}
+			result.Claim.Placement = &v1.Placement{Profile: p.Profile, Driver: p.Driver, Isolation: p.Isolation, CheckoutMode: p.CheckoutMode, SlotId: p.SlotID, State: p.State, Os: p.OS, Arch: p.Arch, Transport: p.Transport, Address: p.Address}
 		}
 	}
 	return result

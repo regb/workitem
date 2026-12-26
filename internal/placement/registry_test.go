@@ -19,7 +19,7 @@ func TestMain(m *testing.M) { os.Exit(testutil.RunIsolatedTests(m.Run)) }
 func TestHostProfileConstraints(t *testing.T) {
 	r := &Registry{HostDir: t.TempDir(), Owner: "owner"}
 	p := model.LocalPlacementProfile()
-	if _, description, err := r.Profile(context.Background(), p); err != nil || description.Kind != "host" || description.Capabilities.Isolation != "none" {
+	if _, description, err := r.Profile(context.Background(), p); err != nil || description.Capabilities.Isolation != "none" {
 		t.Fatal(description, err)
 	}
 	for _, change := range []func(*model.PlacementProfile){func(p *model.PlacementProfile) { p.CheckoutMode = "clone" }, func(p *model.PlacementProfile) { p.Isolation = "vm" }, func(p *model.PlacementProfile) { p.Config = map[string]any{"dir": t.TempDir()} }} {
@@ -66,16 +66,16 @@ func TestPinnedDriverCommandAndPath(t *testing.T) {
 	}
 }
 
-// describingDriver answers describe with the given kind and isolation and
+// describingDriver answers describe with the given isolation and
 // accepts every configuration.
-func describingDriver(t *testing.T, kind, isolation string) *Registry {
+func describingDriver(t *testing.T, isolation string) *Registry {
 	t.Helper()
 	root := t.TempDir()
 	executable := filepath.Join(root, "driver")
 	script := `#!/bin/sh
 cat >/dev/null
 case "$1" in
-describe) printf '{"protocol_version":3,"description":{"name":"described","kind":"` + kind + `","capabilities":{"isolation":"` + isolation + `","mount":true,"sockets":true}}}\n' ;;
+describe) printf '{"protocol_version":3,"description":{"name":"described","capabilities":{"isolation":"` + isolation + `","mount":true,"sockets":true}}}\n' ;;
 *) printf '{"protocol_version":3}\n' ;;
 esac
 `
@@ -87,14 +87,14 @@ esac
 
 func TestDriverProfileConstraints(t *testing.T) {
 	profile := model.PlacementProfile{Name: "driven", Driver: "described", CheckoutMode: "worktree", Isolation: "none"}
-	if _, _, err := describingDriver(t, "host", "none").Profile(context.Background(), profile); err != nil {
+	if _, _, err := describingDriver(t, "none").Profile(context.Background(), profile); err != nil {
 		t.Fatal(err)
 	}
 	// A profile cannot claim more isolation than its driver enforces, even
 	// where the model would allow the claim.
 	stronger := profile
 	stronger.CheckoutMode, stronger.Isolation = "clone", "vm"
-	if _, _, err := describingDriver(t, "container", "container").Profile(context.Background(), stronger); err == nil || !strings.Contains(err.Error(), "enforces container") {
+	if _, _, err := describingDriver(t, "container").Profile(context.Background(), stronger); err == nil || !strings.Contains(err.Error(), "enforces container") {
 		t.Fatalf("stronger isolation than the driver's: %v", err)
 	}
 	// A configured driver cannot claim isolation; the model does not decide that.
@@ -104,7 +104,7 @@ func TestDriverProfileConstraints(t *testing.T) {
 	if err := isolated.Validate(); err != nil {
 		t.Fatalf("the model refuses an isolated clone profile: %v", err)
 	}
-	if _, _, err := describingDriver(t, "container", "container").Profile(context.Background(), isolated); err == nil {
+	if _, _, err := describingDriver(t, "container").Profile(context.Background(), isolated); err == nil {
 		t.Fatal("isolation of a configured driver accepted")
 	}
 }
@@ -118,17 +118,14 @@ func TestSandboxProfileConstraints(t *testing.T) {
 	if runtime.GOOS == "linux" {
 		name, other = sandbox.Bwrap, sandbox.Seatbelt
 	}
-	if !model.BuiltInSlotDriver(sandbox.Seatbelt) || !model.BuiltInSlotDriver(sandbox.Bwrap) {
-		t.Fatal("the model does not know the built-in sandboxes")
-	}
 	r := &Registry{HostDir: t.TempDir(), SandboxDir: t.TempDir(), Owner: "owner"}
 	if !slices.Contains(r.Names(), name) && runtime.GOOS == "darwin" {
 		t.Fatalf("%s not offered: %v", name, r.Names())
 	}
-	if slices.Contains(r.Names(), other) || r.Enclosing(other) {
+	if slices.Contains(r.Names(), other) || r.Sandbox(other) {
 		t.Fatalf("%s offered on %s", other, runtime.GOOS)
 	}
-	if !r.Enclosing(name) {
+	if !r.Sandbox(name) {
 		t.Skipf("REAL SANDBOX: no built-in sandbox on %s", runtime.GOOS)
 	}
 	if err := (sandbox.Driver{Name: name, OS: runtime.GOOS}).Available(); err != nil {
@@ -136,7 +133,7 @@ func TestSandboxProfileConstraints(t *testing.T) {
 	}
 	p := model.PlacementProfile{Name: "sandboxed", Driver: name, CheckoutMode: "clone", Isolation: "process", Config: map[string]any{"dir": t.TempDir()}}
 	backend, description, err := r.Profile(context.Background(), p)
-	if err != nil || backend.Native == nil || description.Kind != sandbox.Kind || description.Capabilities.Isolation != "process" {
+	if err != nil || backend.Native == nil || description.Capabilities.Isolation != "process" {
 		t.Fatal(description, err)
 	}
 	none := p
@@ -160,7 +157,7 @@ func TestSandboxProfileConstraints(t *testing.T) {
 	}
 	// A configured driver of the same name is an external command.
 	r.Commands = map[string][]string{name: {"/missing/driver"}}
-	if r.Enclosing(name) {
+	if r.Sandbox(name) {
 		t.Fatal("a configured command is still the built-in")
 	}
 }

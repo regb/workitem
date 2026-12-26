@@ -104,7 +104,7 @@ type Driver struct {
 var _ slotprotocol.Driver = Driver{}
 
 func (d Driver) Describe() slotprotocol.Description {
-	return slotprotocol.Description{Name: Name, Kind: "remote", Version: Version, Capabilities: slotprotocol.Capabilities{Isolation: "none", Stop: true, Persistent: true, TTY: true}}
+	return slotprotocol.Description{Name: Name, Version: Version, Capabilities: slotprotocol.Capabilities{Isolation: "none", Stop: true, Persistent: true, TTY: true}}
 }
 
 var hostPattern = regexp.MustCompile(`^[A-Za-z0-9_\[:][A-Za-z0-9_.:%\[\]-]*$`)
@@ -381,7 +381,7 @@ func (d Driver) Create(ctx context.Context, raw json.RawMessage, request slotpro
 		_ = d.Destroy(context.WithoutCancel(ctx), raw, rawHandle)
 		return slotprotocol.Slot{}, fmt.Errorf("the slot's directory %s is too long for the Unix sockets wi puts in it: set root to a shorter directory", h.Dir)
 	}
-	return slotprotocol.Slot{Handle: rawHandle, SlotID: request.SlotID, Platform: platform, Root: h.root(), Labels: stored}, nil
+	return slotprotocol.Slot{Handle: rawHandle, SlotID: request.SlotID, Platform: platform, Root: h.root(), Address: config.Host, Labels: stored}, nil
 }
 
 func (d Driver) Status(ctx context.Context, raw, rawHandle json.RawMessage) (slotprotocol.Status, error) {
@@ -477,7 +477,7 @@ exit 0`, config.Root, owner)
 			return nil, fmt.Errorf("ssh %s: unexpected slot %q", config.Host, lines[i])
 		}
 		encoded, _ := json.Marshal(h)
-		slots = append(slots, slotprotocol.Slot{Handle: encoded, SlotID: path.Base(h.Dir), Root: h.root(), Labels: labels})
+		slots = append(slots, slotprotocol.Slot{Handle: encoded, SlotID: path.Base(h.Dir), Root: h.root(), Address: config.Host, Labels: labels})
 	}
 	return slots, nil
 }

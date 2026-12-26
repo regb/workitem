@@ -11,7 +11,6 @@ import (
 // dockerEngine drives the Docker CLI, or any CLI that speaks it.
 var dockerEngine = &engine{
 	name:      Docker,
-	kind:      "container",
 	isolation: "container",
 	cli:       "docker",
 	mount:     true,
@@ -80,7 +79,6 @@ func dockerList(ctx context.Context, d Driver, config Config, filter map[string]
 // appleEngine drives Apple's container CLI: each container is a VM.
 var appleEngine = &engine{
 	name:      Apple,
-	kind:      "vm",
 	isolation: "vm",
 	cli:       "container",
 	// Apple's CLI shares host directories into the VM over virtiofs.

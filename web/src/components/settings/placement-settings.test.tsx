@@ -20,7 +20,7 @@ vi.mock('@/lib/rpc', async original => ({
   ...(await original<object>()),
   placements: {
     listPlacementProfiles: async () => ({ profiles, revision: 3 }),
-    listSlotDrivers: async () => ({ drivers: [{ name: 'seatbelt', kind: 'sandbox', isolation: 'process', version: '', mount: false, sockets: true, stop: true, persistent: false, tty: true }] }),
+    listSlotDrivers: async () => ({ drivers: [{ name: 'seatbelt', isolation: 'process', version: '', mount: false, sockets: true, stop: true, persistent: false, tty: true }] }),
     getRepositoryPlacement: async ({ repositoryId }: { repositoryId: string }) => {
       if (repositoryId === 'hidden') throw new Error('permission denied')
       return { profile: repositoryId === 'r2' ? 'sandboxed' : '', revision: 3 }

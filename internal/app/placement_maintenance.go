@@ -85,7 +85,10 @@ func (a *App) repositoryFilesNote(ctx context.Context, profile model.PlacementPr
 	if err != nil {
 		return PlacementCheck{}, false
 	}
-	claim := model.WorkspaceClaim{Placement: &model.Placement{Driver: profile.Driver, Kind: description.Kind, Isolation: profile.Isolation}}
+	claim := model.WorkspaceClaim{Placement: &model.Placement{Driver: profile.Driver, DriverIsolation: description.Capabilities.Isolation}}
+	if !description.Capabilities.Sockets {
+		claim.Placement.Transport = model.TransportRelayed
+	}
 	if !claim.Enclosed() {
 		return PlacementCheck{}, false
 	}
@@ -135,9 +138,9 @@ func (a *App) checkPlacementProfile(ctx context.Context, profile model.Placement
 	if isolation == "" || isolation == "none" {
 		add(PlacementCheck{Name: "driver", OK: true, Required: true, Detail: description.Name + ": environment, not isolation"})
 	} else {
-		add(PlacementCheck{Name: "driver", OK: true, Required: true, Detail: fmt.Sprintf("%s: %s %s isolation", description.Name, description.Kind, isolation)})
+		add(PlacementCheck{Name: "driver", OK: true, Required: true, Detail: fmt.Sprintf("%s: %s isolation", description.Name, isolation)})
 	}
-	if description.Kind == "sandbox" {
+	if isolation == "process" {
 		// What a sandbox lets its slots run decides how much they reach: say
 		// which, so the operator sees it beside the checks.
 		mode, _ := profile.Config["executables_default"].(string)

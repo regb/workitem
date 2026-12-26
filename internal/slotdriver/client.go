@@ -65,11 +65,6 @@ func (c Client) Describe(ctx context.Context) (slotprotocol.Description, error) 
 	if d.Name == "" {
 		return d, c.errorf("omitted its name")
 	}
-	switch d.Kind {
-	case "host", "sandbox", "container", "vm", "remote":
-	default:
-		return d, c.errorf("reported unknown slot kind %q", d.Kind)
-	}
 	switch d.Capabilities.Isolation {
 	case "none", "process", "container", "vm":
 	default:

@@ -209,13 +209,15 @@ type PlacementSource struct {
 
 // Placement pins the resolved profile and driver identity for one claim.
 type Placement struct {
-	DriverCommand   []string        `json:"driver_command,omitempty"`
-	Handle          json.RawMessage `json:"handle,omitempty"`
-	Root            string          `json:"root,omitempty"`
-	Profile         string          `json:"profile"`
-	Driver          string          `json:"driver"`
-	Kind            string          `json:"kind"`
-	Isolation       string          `json:"isolation"`
+	DriverCommand []string        `json:"driver_command,omitempty"`
+	Handle        json.RawMessage `json:"handle,omitempty"`
+	Root          string          `json:"root,omitempty"`
+	Profile       string          `json:"profile"`
+	Driver        string          `json:"driver"`
+	Isolation     string          `json:"isolation"`
+	// DriverIsolation is what the driver enforces, which may be more than
+	// the profile claims in Isolation.
+	DriverIsolation string          `json:"driver_isolation,omitempty"`
 	CheckoutMode    string          `json:"checkout_mode"`
 	Config          json.RawMessage `json:"config,omitempty"`
 	PassEnvironment []string        `json:"pass_environment,omitempty"`
@@ -234,9 +236,11 @@ type Placement struct {
 	// through a slot agent over the driver's exec.
 	Transport string `json:"transport,omitempty"`
 	SlotID    string `json:"slot_id"`
-	State     string `json:"state"`
-	OS        string `json:"os,omitempty"`
-	Arch      string `json:"arch,omitempty"`
+	// Address says where the slot is, as its driver names it.
+	Address string `json:"address,omitempty"`
+	State   string `json:"state"`
+	OS      string `json:"os,omitempty"`
+	Arch    string `json:"arch,omitempty"`
 	// Labels are the pool labels the slot is created with, pinned at the
 	// claim: a retried create labels it as the first attempt would have.
 	Labels map[string]string `json:"labels,omitempty"`
@@ -275,34 +279,18 @@ func (m Manifest) PlacementProfileName() string {
 	return ExecutorLocal
 }
 
-// SandboxKind is the slot kind of the process sandbox drivers.
-const SandboxKind = "sandbox"
-
-// BuiltInSlotDriver reports the slot drivers built into the daemon, which
-// run without a command: the process sandboxes, the container drivers, ssh and
-// kubernetes.
-func BuiltInSlotDriver(name string) bool {
-	switch name {
-	case "seatbelt", "bwrap", "docker", "apple", "ssh", "kubernetes":
-		return true
-	}
-	return false
-}
-
 // Enclosed reports a claim whose slot encloses its processes: what they
 // reach of the host is what their driver's policy and each exec's grants
 // allow, and their environment is only what is passed on purpose. The
 // exec environment filter, the grants, the refusal to run a command as a
 // person and the API socket variable all follow from it.
 //
-// Every slot is enclosed unless it says otherwise: only a slot of kind
-// host (a directory on this host's file system) that declares no isolation
-// is not. A kind added later (a container, a VM, a remote machine) is
-// enclosed without being named here.
+// Every slot is enclosed unless it says otherwise: only one that shares
+// this host's sockets and whose driver declares no isolation is not.
 func (c WorkspaceClaim) Enclosed() bool {
 	p := c.Placement
 	if p == nil || p.Driver == "host" {
 		return false
 	}
-	return p.Kind != "host" || (p.Isolation != "" && p.Isolation != "none")
+	return p.Relayed() || p.DriverIsolation != "none"
 }

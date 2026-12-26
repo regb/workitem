@@ -87,7 +87,7 @@ func (d Driver) scratch() string {
 }
 
 func (d Driver) Describe() slotprotocol.Description {
-	return slotprotocol.Description{Name: Name, Kind: "remote", Version: Version, Capabilities: slotprotocol.Capabilities{Isolation: "container", TTY: true}}
+	return slotprotocol.Description{Name: Name, Version: Version, Capabilities: slotprotocol.Capabilities{Isolation: "container", TTY: true}}
 }
 
 func (d Driver) ValidateConfig(_ context.Context, raw json.RawMessage) error {
@@ -120,7 +120,7 @@ func (d Driver) parse(raw, rawHandle json.RawMessage) (kubectl, handle, error) {
 func (k kubectl) slot(p *pod, owner string) slotprotocol.Slot {
 	encoded, _ := json.Marshal(handle{target: k.target, Pod: p.Metadata.Name, UID: p.Metadata.UID, Owner: owner})
 	labels := p.labels()
-	return slotprotocol.Slot{Handle: encoded, SlotID: labels[slotprotocol.LabelSlot], Root: k.driver.root(), Labels: labels}
+	return slotprotocol.Slot{Handle: encoded, SlotID: labels[slotprotocol.LabelSlot], Root: k.driver.root(), Address: k.target.Namespace + "/" + p.Metadata.Name, Labels: labels}
 }
 
 func (d Driver) Create(ctx context.Context, raw json.RawMessage, request slotprotocol.CreateRequest) (slotprotocol.Slot, error) {

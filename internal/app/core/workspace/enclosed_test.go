@@ -29,23 +29,25 @@ func TestEnclosedEnvironmentCarriesOnlyWhatIsNamed(t *testing.T) {
 	}
 }
 
-// Every slot is enclosed unless it says otherwise: a host directory with no
-// isolation. Kinds added later are enclosed without being named.
-func TestEnclosingUnlessAHostDirectoryWithoutIsolation(t *testing.T) {
+// Every slot is enclosed unless it says otherwise: one that shares the
+// host's sockets and whose driver isolates nothing. What the profile claims
+// does not weaken what the driver enforces.
+func TestEnclosingUnlessDirectWithoutIsolation(t *testing.T) {
 	for _, c := range []struct {
 		placement *model.Placement
 		want      bool
 	}{
 		{nil, false},
-		{&model.Placement{Driver: "host", Kind: "host", Isolation: "none"}, false},
-		{&model.Placement{Driver: "directory", Kind: "host", Isolation: "none"}, false},
-		{&model.Placement{Driver: "directory", Kind: "host"}, false},
-		{&model.Placement{Driver: "seatbelt", Kind: model.SandboxKind, Isolation: "process"}, true},
-		{&model.Placement{Driver: "seatbelt", Kind: model.SandboxKind, Isolation: "none"}, true},
-		{&model.Placement{Driver: "box", Kind: "container", Isolation: "container"}, true},
-		{&model.Placement{Driver: "far", Kind: "remote", Isolation: "none"}, true},
-		{&model.Placement{Driver: "vm", Kind: "vm"}, true},
-		{&model.Placement{Driver: "custom", Kind: "host", Isolation: "process"}, true},
+		{&model.Placement{Driver: "host", Isolation: "none"}, false},
+		{&model.Placement{Driver: "directory", Isolation: "none", DriverIsolation: "none", Transport: model.TransportDirect}, false},
+		{&model.Placement{Driver: "seatbelt", Isolation: "process", DriverIsolation: "process", Transport: model.TransportDirect}, true},
+		{&model.Placement{Driver: "seatbelt", Isolation: "none", DriverIsolation: "process", Transport: model.TransportDirect}, true},
+		{&model.Placement{Driver: "docker", Isolation: "container", DriverIsolation: "container", Transport: model.TransportRelayed}, true},
+		{&model.Placement{Driver: "docker", Isolation: "none", DriverIsolation: "container", Transport: model.TransportRelayed}, true},
+		{&model.Placement{Driver: "ssh", Isolation: "none", DriverIsolation: "none", Transport: model.TransportRelayed}, true},
+		// A claim made before the driver's isolation was pinned.
+		{&model.Placement{Driver: "seatbelt", Isolation: "none"}, true},
+		{&model.Placement{Driver: "ssh", Isolation: "none", Transport: model.TransportRelayed}, true},
 	} {
 		if got := Enclosing(model.WorkspaceClaim{Placement: c.placement}); got != c.want {
 			t.Errorf("%+v: %v", c.placement, got)

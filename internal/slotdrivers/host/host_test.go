@@ -29,7 +29,7 @@ func TestConformance(t *testing.T) {
 }
 func TestHostDescription(t *testing.T) {
 	d := (Driver{}).Describe()
-	if d.Name != "host" || d.Kind != "host" || d.Capabilities.Isolation != "none" || !d.Capabilities.Sockets {
+	if d.Name != "host" || d.Capabilities.Isolation != "none" || !d.Capabilities.Sockets {
 		t.Fatalf("description = %+v", d)
 	}
 }

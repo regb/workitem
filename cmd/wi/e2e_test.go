@@ -673,7 +673,7 @@ func TestCLIDirectoryPlacementEndToEnd(t *testing.T) {
 	f.json(&shown, "show", item)
 	claim := shown.Item.Checkout.Claim
 	placement := claim.GetPlacement()
-	if placement.GetProfile() != "test-directory" || placement.GetDriver() != "directory" || placement.GetKind() != "host" || placement.GetIsolation() != "none" || placement.GetState() != "ready" || claim.GetHostPath() != claim.GetPath() {
+	if placement.GetProfile() != "test-directory" || placement.GetDriver() != "directory" || placement.GetIsolation() != "none" || placement.GetState() != "ready" || claim.GetHostPath() != claim.GetPath() {
 		t.Fatal(shown.String())
 	}
 	if data, err := os.ReadFile(filepath.Join(claim.HostPath, "from-agent.txt")); err != nil || string(data) != "written by the agent\n" {

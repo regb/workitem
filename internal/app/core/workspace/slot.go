@@ -28,7 +28,6 @@ type Slot interface {
 	// HostPath is for host consumers such as tmux and rendering. It may be empty.
 	Path() string
 	HostPath() string
-	Kind() string
 	Isolation() string
 
 	// Files. These operations do not require a host-visible checkout.
@@ -123,7 +122,6 @@ type hostSlot struct {
 	manifest model.Manifest
 }
 
-func (s *hostSlot) Kind() string      { return "host" }
 func (s *hostSlot) Isolation() string { return "none" }
 func (s *hostSlot) Path() string      { return s.claim.Path }
 func (s *hostSlot) HostPath() string  { return s.claim.Path }

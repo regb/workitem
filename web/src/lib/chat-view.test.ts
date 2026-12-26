@@ -100,7 +100,7 @@ describe('chatView', () => {
 describe('placementText', () => {
   const item = (checkout: Manifest['checkout']) => ({ id: 'i', slug: 's', title: 't', state: 'active', labels: [], created_at: '', updated_at: '', repository: {}, checkout }) as Manifest
   it('names the slot placement, its driver and isolation, or the profile still to place it', () => {
-    expect(placementText(item({ specification: { executor: 'nfcr-box' }, claim: { id: 'c', placement: { profile: 'nfcr-box', driver: 'apple', isolation: 'vm' } } }))).toBe('nfcr-box · apple · vm isolation')
+    expect(placementText(item({ specification: { executor: 'nfcr-box' }, claim: { id: 'c', placement: { profile: 'nfcr-box', driver: 'apple', address: 'wi-one', isolation: 'vm' } } }))).toBe('nfcr-box · apple · wi-one · vm isolation')
     expect(placementText(item({ specification: {}, claim: { id: 'c', placement: { profile: 'local', driver: 'host', isolation: 'none' } } }))).toBe('local · host · no isolation')
     expect(placementText(item({ specification: { executor: 'nfcr-box' }, claim: null }))).toBe('nfcr-box (no slot yet)')
     expect(placementText(item({ specification: {}, claim: null }))).toBe('local (no slot yet)')

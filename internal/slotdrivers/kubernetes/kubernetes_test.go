@@ -139,6 +139,9 @@ func TestManifest(t *testing.T) {
 	if len(p.Metadata.Labels) != 1 || p.Metadata.Labels[labelOwner] != ownerLabel("me@here") || !strings.Contains(p.Metadata.Annotations[annotationLabels], "k8s@3") {
 		t.Errorf("metadata: %+v", p.Metadata)
 	}
+	if slot.Address != config["namespace"].(string)+"/wi-one" {
+		t.Errorf("address: %q", slot.Address)
+	}
 	if slot.Labels["wi.profile"] != "k8s@3" {
 		t.Errorf("slot labels: %v", slot.Labels)
 	}

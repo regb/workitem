@@ -88,9 +88,8 @@ func TestTerminalOpensAShellInTheSlot(t *testing.T) {
 	}
 }
 
-// TestTerminalOpensTheUsersShellOnTheHost opens a terminal in slots that do
-// not enclose their processes, as in a sandbox: a host worktree, and a
-// relayed slot on the host. The shell is in the checkout, without wi's
+// TestTerminalOpensTheUsersShellOnTheHost opens a terminal in a host
+// worktree, which does not enclose its processes, and in a relayed slot. The shell is in the checkout, without wi's
 // credentials, and owns its terminal: stty reads its size, and Ctrl-C stops
 // the command in front.
 func TestTerminalOpensTheUsersShellOnTheHost(t *testing.T) {

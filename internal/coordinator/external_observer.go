@@ -165,9 +165,10 @@ type inspectedWorktree struct {
 // maxWorktreeInspections bounds concurrent Git processes.
 const maxWorktreeInspections = 8
 
-// remoteInspectionTimeout bounds the inspection of a checkout on another
-// machine, which may be out of reach.
-const remoteInspectionTimeout = 20 * time.Second
+// relayedInspectionTimeout bounds the inspection of a checkout in a slot
+// reached over its driver's exec: a machine may be out of reach, a container
+// engine may hang.
+const relayedInspectionTimeout = 20 * time.Second
 
 // Inspect probes tmux and processes, and with worktrees runs Git status for
 // every active checkout in parallel.
@@ -213,8 +214,8 @@ func (o *ExternalObserver) Inspect(ctx context.Context, worktrees bool) (*Inspec
 			defer wg.Done()
 			defer func() { <-slots }()
 			ctx := ctx
-			if claim := manifest.Checkout.Claim; claim != nil && claim.Placement != nil && claim.Placement.Kind == "remote" {
-				bounded, cancel := context.WithTimeout(ctx, remoteInspectionTimeout)
+			if claim := manifest.Checkout.Claim; claim != nil && claim.Placement.Relayed() {
+				bounded, cancel := context.WithTimeout(ctx, relayedInspectionTimeout)
 				defer cancel()
 				ctx = bounded
 			}

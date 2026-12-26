@@ -39,7 +39,7 @@ function manifestView(item: Item | undefined): Manifest {
             id: claim.id,
             generation: claim.generation,
             path: claim.path,
-            placement: claim.placement ? { profile: claim.placement.profile || undefined, driver: claim.placement.driver || undefined, kind: claim.placement.kind || undefined, isolation: claim.placement.isolation || undefined } : undefined,
+            placement: claim.placement ? { profile: claim.placement.profile || undefined, driver: claim.placement.driver || undefined, address: claim.placement.address || undefined, isolation: claim.placement.isolation || undefined } : undefined,
           }
         : null,
     },
@@ -147,12 +147,12 @@ export function chatView(view: GetItemViewResponse): Chat {
 export const readChat = async (id: string, signal?: AbortSignal) => chatView(await views.getItemView({ itemId: id }, { signal }))
 
 // placementText names where the item runs: its slot's placement, with
-// driver and isolation, or the profile it will be placed with.
+// driver, address and isolation, or the profile it will be placed with.
 export function placementText(m: Manifest): string {
   const placed = m.checkout.claim?.placement
   if (placed?.profile) {
     const isolation = placed.isolation && placed.isolation !== 'none' ? `${placed.isolation} isolation` : 'no isolation'
-    return [placed.profile, placed.driver, isolation].filter(Boolean).join(' · ')
+    return [placed.profile, placed.driver, placed.address, isolation].filter(Boolean).join(' · ')
   }
   const profile = m.checkout.specification.executor || 'local'
   return `${profile} (no slot yet)`

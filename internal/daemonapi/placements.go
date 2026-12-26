@@ -87,7 +87,7 @@ func (s *Server) PutPlacementProfile(ctx context.Context, req *connect.Request[v
 	// the host: a grantee with manage on it could widen a sandbox others
 	// rely on. Changing one, or turning a profile into one, is the
 	// installation admin's.
-	if ok && (s.App.PlacementRegistry.Enclosing(existing.Driver) || s.App.PlacementRegistry.Enclosing(value.Driver)) && !s.installationAdmin(caller(ctx).principal) {
+	if ok && (s.App.PlacementRegistry.Sandbox(existing.Driver) || s.App.PlacementRegistry.Sandbox(value.Driver)) && !s.installationAdmin(caller(ctx).principal) {
 		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("changing a sandbox placement profile requires installation admin"))
 	}
 	// A profile's environment acts on every item placed with it: pointing
@@ -144,7 +144,7 @@ func (s *Server) ListSlotDrivers(ctx context.Context, req *connect.Request[v1.Li
 		if err != nil {
 			return nil, rpcError(err)
 		}
-		out.Drivers = append(out.Drivers, &v1.SlotDriver{Name: name, Kind: description.Kind, Isolation: description.Capabilities.Isolation, Version: description.Version, Mount: description.Capabilities.Mount, Sockets: description.Capabilities.Sockets, Stop: description.Capabilities.Stop, Persistent: description.Capabilities.Persistent, Tty: description.Capabilities.TTY})
+		out.Drivers = append(out.Drivers, &v1.SlotDriver{Name: name, Isolation: description.Capabilities.Isolation, Version: description.Version, Mount: description.Capabilities.Mount, Sockets: description.Capabilities.Sockets, Stop: description.Capabilities.Stop, Persistent: description.Capabilities.Persistent, Tty: description.Capabilities.TTY})
 	}
 	return response(out, nil)
 }

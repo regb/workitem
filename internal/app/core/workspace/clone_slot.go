@@ -78,7 +78,6 @@ func (s *cloneSlot) branch() string { return ExpectedBranch(s.manifest()) }
 // Identity. A clone has no path on the daemon's host.
 func (s *cloneSlot) Path() string      { return s.claim().Path }
 func (s *cloneSlot) HostPath() string  { return "" }
-func (s *cloneSlot) Kind() string      { return s.claim().Placement.Kind }
 func (s *cloneSlot) Isolation() string { return s.claim().Placement.Isolation }
 
 func (s *cloneSlot) gitExecutable() string { return s.direct.gitExecutable() }

@@ -34,7 +34,6 @@ var _ Slot = (*directSlot)(nil)
 // Identity comes from the claim's pinned placement.
 func (s *directSlot) Path() string      { return s.host.claim.Path }
 func (s *directSlot) HostPath() string  { return s.host.claim.HostPath }
-func (s *directSlot) Kind() string      { return s.host.claim.Placement.Kind }
 func (s *directSlot) Isolation() string { return s.host.claim.Placement.Isolation }
 
 // Files: in the daemon, on the shared worktree's host path.
@@ -91,14 +90,10 @@ func (s *directSlot) backend() (*placement.Backend, error) {
 	if s.registry == nil || p == nil {
 		return nil, fmt.Errorf("slot driver registry is not configured")
 	}
-	host := p.Kind == "host" && p.Isolation == "none" && (p.CheckoutMode == "worktree" || p.CheckoutMode == "clone")
-	// A process sandbox runs on this host too, around its own clone.
-	sandboxed := p.Kind == sandboxKind && (p.Isolation == "none" || p.Isolation == "process") && p.CheckoutMode == "clone"
-	// A container or VM holds its own clone, reached through the driver's
-	// exec and, for agents, a slot agent.
-	relayed := p.Relayed() && p.CheckoutMode == "clone"
-	if !host && !sandboxed && !relayed {
-		return nil, fmt.Errorf("unsupported direct placement")
+	// A shared worktree is for a driver that encloses nothing. Every other
+	// slot holds its own clone.
+	if p.CheckoutMode != "clone" && (p.CheckoutMode != "worktree" || Enclosing(s.host.claim)) {
+		return nil, fmt.Errorf("unsupported placement: a slot that encloses its processes holds a clone")
 	}
 	return s.registry.Driver(p.Driver, p.Config, p.DriverCommand, p.DriverPath)
 }
@@ -209,9 +204,6 @@ func (s *directSlot) execAt(ctx context.Context, dir string, req ExecRequest) (i
 	// filesystem in the slot is named as such.
 	return code, slotStorageError(p.SlotID, err)
 }
-
-// sandboxKind is the slot kind of the process sandbox drivers.
-const sandboxKind = model.SandboxKind
 
 // Enclosing reports a claim whose slot encloses its processes.
 func Enclosing(c model.WorkspaceClaim) bool { return c.Enclosed() }

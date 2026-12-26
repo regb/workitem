@@ -6,12 +6,15 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/regb/workitem/internal/slotdrivers/directory"
+	"github.com/regb/workitem/internal/slotdrivers/ttysession"
 	slotprotocol "github.com/regb/workitem/slotdriver/protocol"
 )
 
@@ -59,7 +62,7 @@ type relayed struct{ logged }
 
 func (relayed) Describe() slotprotocol.Description {
 	d := directory.Driver{}.Describe()
-	d.Capabilities.Sockets, d.Capabilities.Mount = false, false
+	d.Capabilities.Sockets, d.Capabilities.Mount, d.Capabilities.TTY = false, false, true
 	return d
 }
 
@@ -76,7 +79,31 @@ func (d relayed) Exec(ctx context.Context, raw, handle json.RawMessage, request 
 			request.Env["HOME"] = home
 		}
 	}
+	if request.TTY {
+		return terminal(ctx, request, stdio)
+	}
 	return d.logged.Exec(ctx, raw, handle, request, stdio)
+}
+
+// terminal runs a process on the caller's terminal, which the directory
+// driver does not.
+func terminal(ctx context.Context, request slotprotocol.ExecRequest, stdio slotprotocol.Stdio) (int, error) {
+	cmd := exec.CommandContext(ctx, request.Argv[0], request.Argv[1:]...)
+	if request.Argv0 != "" {
+		cmd.Args[0] = request.Argv0
+	}
+	cmd.Dir, cmd.Env = request.Dir, []string{}
+	for name, value := range request.Env {
+		cmd.Env = append(cmd.Env, name+"="+value)
+	}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdio.Stdin, stdio.Stdout, stdio.Stderr
+	cmd.SysProcAttr = ttysession.Attr(stdio.Stdin)
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() >= 0 {
+		return exit.ExitCode(), nil
+	}
+	return 0, err
 }
 
 // ephemeral is the relayed driver as one whose slots last for one claim and

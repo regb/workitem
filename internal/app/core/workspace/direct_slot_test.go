@@ -18,7 +18,7 @@ import (
 // directSlotFixture returns a direct slot whose driver records each exec
 // request it reads on the request descriptor, in the returned file, and runs
 // nothing.
-func directSlotFixture(t *testing.T, kind, isolation string) (*directSlot, string) {
+func directSlotFixture(t *testing.T, isolation string) (*directSlot, string) {
 	t.Helper()
 	dir := t.TempDir()
 	capture := filepath.Join(dir, "request.json")
@@ -29,7 +29,7 @@ func directSlotFixture(t *testing.T, kind, isolation string) (*directSlot, strin
 	}
 	checkout := t.TempDir()
 	claim := model.WorkspaceClaim{ID: "claim", Generation: 1, Path: checkout, HostPath: checkout, Placement: &model.Placement{
-		Profile: "captured", Driver: "capture", Kind: kind, Isolation: isolation, CheckoutMode: "worktree",
+		Profile: "captured", Driver: "capture", Isolation: isolation, DriverIsolation: isolation, CheckoutMode: "worktree",
 		DriverCommand: []string{driver}, SlotID: "wi-captured", State: "ready", Handle: json.RawMessage(`{"slot":"wi-captured"}`),
 	}}
 	m := model.Manifest{ID: "item", Checkout: model.Checkout{Claim: &claim}}
@@ -60,9 +60,9 @@ func capturedRequest(t *testing.T, capture string) slotprotocol.Request {
 }
 
 func TestDirectSlotIdentityComesFromItsPlacement(t *testing.T) {
-	slot, _ := directSlotFixture(t, "container", "container")
-	if slot.Kind() != "container" || slot.Isolation() != "container" {
-		t.Fatalf("kind %q isolation %q", slot.Kind(), slot.Isolation())
+	slot, _ := directSlotFixture(t, "container")
+	if slot.Isolation() != "container" {
+		t.Fatalf("isolation %q", slot.Isolation())
 	}
 	if slot.Path() != slot.host.claim.Path || slot.HostPath() != slot.host.claim.HostPath {
 		t.Fatal(slot.Path(), slot.HostPath())
@@ -73,7 +73,7 @@ func TestDirectSlotIdentityComesFromItsPlacement(t *testing.T) {
 // the daemon's when the request has no environment.
 func TestDirectSlotExecPassesOnlyExplicitEnvironment(t *testing.T) {
 	t.Setenv("WI_DAEMON_ONLY_SECRET", "must not cross")
-	slot, capture := directSlotFixture(t, "host", "none")
+	slot, capture := directSlotFixture(t, "none")
 	if _, err := slot.Exec(t.Context(), ExecRequest{Argv: []string{"true"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestDirectSlotExecPassesOnlyExplicitEnvironment(t *testing.T) {
 // An agent's environment, with a long system prompt and many variables, is
 // larger than one environment variable may be.
 func TestDirectSlotExecPassesALargeAgentEnvironment(t *testing.T) {
-	slot, capture := directSlotFixture(t, "host", "none")
+	slot, capture := directSlotFixture(t, "none")
 	env := append([]string(nil), os.Environ()...)
 	env = append(env, "WI_AGENT_SYSTEM_PROMPT="+strings.Repeat("Follow the repository instructions. ", 6<<10))
 	for i := 0; i < 300; i++ {

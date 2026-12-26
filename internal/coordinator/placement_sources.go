@@ -40,10 +40,10 @@ func recordPlacementSourceTx(tx *bolt.Tx, m model.Manifest) error {
 	return rememberPlacementSourceTx(tx, source)
 }
 
-// validPlacementSource needs a command, except for the drivers built into
-// the daemon.
+// validPlacementSource accepts a source without a command: a driver built
+// into the daemon has none.
 func validPlacementSource(source model.PlacementSource) bool {
-	return model.ValidPlacementProfileName(source.Driver) && source.Driver != "host" && (len(source.Command) > 0 || model.BuiltInSlotDriver(source.Driver))
+	return model.ValidPlacementProfileName(source.Driver) && source.Driver != "host"
 }
 
 func rememberPlacementSourceTx(tx *bolt.Tx, source model.PlacementSource) error {

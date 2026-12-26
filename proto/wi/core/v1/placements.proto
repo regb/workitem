@@ -64,9 +64,10 @@ message PlacementProfile {
   optional uint32 orphan_timeout_seconds = 13;
 }
 message Placement {
+  reserved 3;
+  reserved "kind";
   string profile = 1;
   string driver = 2;
-  string kind = 3;
   string isolation = 4;
   string checkout_mode = 5;
   string slot_id = 6;
@@ -77,10 +78,14 @@ message Placement {
   // shares the daemon's sockets, "relayed" when a slot agent carries them
   // over the slot driver's exec stream.
   string transport = 10;
+  // address says where the slot is, as its driver names it: a container's
+  // name, the SSH host, a pod's namespace and name. Empty on this host.
+  string address = 11;
 }
 message SlotDriver {
+  reserved 2;
+  reserved "kind";
   string name = 1;
-  string kind = 2;
   string isolation = 3;
   string version = 4;
   bool mount = 5;

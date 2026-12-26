@@ -518,6 +518,9 @@ func rpcShow(ctx context.Context, args []string, cfg Config, jsonOut bool) error
 	}
 	if claim := v.GetCheckout().GetClaim(); claim != nil {
 		fmt.Fprintf(cfg.Stdout, "Checkout: %s\n", claim.Path)
+		if p := claim.Placement; p.GetDriver() != "" && p.Driver != "host" {
+			fmt.Fprintf(cfg.Stdout, "Placement: %s\n", strings.TrimSpace(fmt.Sprintf("%s (%s) %s", p.Profile, p.Driver, p.Address)))
+		}
 	}
 	if value.Msg.Ahead != nil && value.Msg.Behind != nil {
 		fmt.Fprintf(cfg.Stdout, "Compared with: %s\nAhead: %d Behind: %d\n", value.Msg.ComparisonRef, value.Msg.GetAhead(), value.Msg.GetBehind())

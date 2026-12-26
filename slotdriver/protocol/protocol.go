@@ -106,7 +106,6 @@ func (c Capabilities) Reusable() bool { return c.Persistent && c.Stop }
 
 type Description struct {
 	Name         string       `json:"name"`
-	Kind         string       `json:"kind"`
 	Version      string       `json:"version,omitempty"`
 	Capabilities Capabilities `json:"capabilities"`
 }
@@ -157,8 +156,11 @@ type Slot struct {
 	// Root is an absolute directory in the slot, writable by exec, that wi
 	// owns for its files. Keep it short: wi puts Unix sockets under it, and
 	// socket addresses are limited to about 100 bytes.
-	Root   string            `json:"root"`
-	Labels map[string]string `json:"labels,omitempty"`
+	Root string `json:"root"`
+	// Address says where the slot is, for people: a container's name, a
+	// machine's. Empty for one on wi's own host with no name of its own.
+	Address string            `json:"address,omitempty"`
+	Labels  map[string]string `json:"labels,omitempty"`
 }
 
 type Status struct {

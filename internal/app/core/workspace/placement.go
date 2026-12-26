@@ -67,7 +67,7 @@ func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile m
 		path = s.registry.Environment["PATH"]
 	}
 	c.HostPath = c.Path
-	c.Placement = &model.Placement{Profile: profile.Name, Driver: profile.Driver, Kind: "host", Isolation: profile.Isolation, CheckoutMode: profile.CheckoutMode, Config: config, PassEnvironment: append([]string(nil), profile.PassEnvironment...), Environment: maps.Clone(profile.Environment), EnvironmentSecrets: maps.Clone(profile.EnvironmentSecrets), OrphanTimeoutSeconds: profile.OrphanTimeoutSeconds, DriverPath: path, SlotID: c.Slot, State: "ready", OS: runtime.GOOS, Arch: runtime.GOARCH, ClaimID: c.ID}
+	c.Placement = &model.Placement{Profile: profile.Name, Driver: profile.Driver, Isolation: profile.Isolation, DriverIsolation: "none", CheckoutMode: profile.CheckoutMode, Config: config, PassEnvironment: append([]string(nil), profile.PassEnvironment...), Environment: maps.Clone(profile.Environment), EnvironmentSecrets: maps.Clone(profile.EnvironmentSecrets), OrphanTimeoutSeconds: profile.OrphanTimeoutSeconds, DriverPath: path, SlotID: c.Slot, State: "ready", OS: runtime.GOOS, Arch: runtime.GOARCH, ClaimID: c.ID}
 	if profile.Driver == "host" {
 		return retiredSlots{}, nil
 	}
@@ -76,7 +76,7 @@ func (s *Service) pinPlacement(ctx context.Context, m *model.Manifest, profile m
 		return retiredSlots{}, err
 	}
 	p := c.Placement
-	p.Kind = description.Kind
+	p.DriverIsolation = description.Capabilities.Isolation
 	p.Transport = model.TransportDirect
 	if !description.Capabilities.Sockets {
 		p.Transport = model.TransportRelayed
@@ -292,7 +292,7 @@ func (s *Service) ensurePlacement(ctx context.Context, m model.Manifest) (model.
 	if !p.Relayed() && (placed.Platform.OS != runtime.GOOS || placed.Platform.Arch != runtime.GOARCH) {
 		return m, warnings, fmt.Errorf("a direct host slot must run on this host's platform")
 	}
-	p.Handle, p.Root, p.OS, p.Arch, p.State = placed.Handle, placed.Root, placed.Platform.OS, placed.Platform.Arch, "ready"
+	p.Handle, p.Root, p.Address, p.OS, p.Arch, p.State = placed.Handle, placed.Root, placed.Address, placed.Platform.OS, placed.Platform.Arch, "ready"
 	if p.CheckoutMode == "clone" {
 		// The checkout is the clone inside the slot. It has no host path,
 		// even when this driver's root happens to be on the host's disk.

@@ -185,7 +185,7 @@ export type Manifest = {
   repository: { remote_url?: string; created_from_commit?: string }
   // specification.executor is the placement profile the item was created
   // with; claim.placement is the placement its slot was made in.
-  checkout: { specification: { kind?: string; branch?: string; executor?: string }; claim?: { id?: string; generation?: number; path?: string; placement?: { profile?: string; driver?: string; kind?: string; isolation?: string } } | null }
+  checkout: { specification: { kind?: string; branch?: string; executor?: string }; claim?: { id?: string; generation?: number; path?: string; placement?: { profile?: string; driver?: string; address?: string; isolation?: string } } | null }
   primary_conversation?: { id: string; driver?: string }
   // owner is who the item is for: "user:…", or "item:<id>" when another
   // item's agent delegated it.

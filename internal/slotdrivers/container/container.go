@@ -82,8 +82,8 @@ type info struct {
 
 // engine is what differs between container CLIs.
 type engine struct {
-	name, kind, isolation, cli string
-	mount, pull                bool
+	name, isolation, cli string
+	mount, pull          bool
 	// run starts the arguments of a detached run.
 	run []string
 	// remove and stop are the arguments before the container.
@@ -118,7 +118,7 @@ func New(name string) (Driver, bool) {
 }
 
 func (d Driver) Describe() slotprotocol.Description {
-	return slotprotocol.Description{Name: d.engine.name, Kind: d.engine.kind, Version: Version, Capabilities: slotprotocol.Capabilities{Isolation: d.engine.isolation, Mount: d.engine.mount, Stop: true, Persistent: true, TTY: true}}
+	return slotprotocol.Description{Name: d.engine.name, Version: Version, Capabilities: slotprotocol.Capabilities{Isolation: d.engine.isolation, Mount: d.engine.mount, Stop: true, Persistent: true, TTY: true}}
 }
 
 func (d Driver) parseConfig(raw json.RawMessage) (Config, error) {
@@ -236,7 +236,7 @@ func (d Driver) Create(ctx context.Context, raw json.RawMessage, request slotpro
 		return slotprotocol.Slot{}, err
 	}
 	encoded, _ := json.Marshal(h)
-	return slotprotocol.Slot{Handle: encoded, SlotID: request.SlotID, Platform: platform, Root: Root, Labels: found.Labels}, nil
+	return slotprotocol.Slot{Handle: encoded, SlotID: request.SlotID, Platform: platform, Root: Root, Address: containerName(request.SlotID), Labels: found.Labels}, nil
 }
 
 func (d Driver) runContainer(ctx context.Context, config Config, request slotprotocol.CreateRequest) error {
@@ -447,7 +447,7 @@ func (d Driver) List(ctx context.Context, raw json.RawMessage, owner string) ([]
 	slots := []slotprotocol.Slot{}
 	for _, c := range found {
 		encoded, _ := json.Marshal(handle{Container: c.ID})
-		slots = append(slots, slotprotocol.Slot{Handle: encoded, SlotID: c.Labels[slotprotocol.LabelSlot], Root: Root, Labels: c.Labels})
+		slots = append(slots, slotprotocol.Slot{Handle: encoded, SlotID: c.Labels[slotprotocol.LabelSlot], Root: Root, Address: containerName(c.Labels[slotprotocol.LabelSlot]), Labels: c.Labels})
 	}
 	return slots, nil
 }

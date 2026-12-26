@@ -82,7 +82,6 @@ function DriverRow({ driver }: { driver: SlotDriver }) {
     <li className="flex flex-col gap-1 px-4 py-3" data-driver={driver.name}>
       <span className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{driver.name}</span>
-        <Badge variant="outline">{driver.kind}</Badge>
         <span className="text-xs text-muted-foreground">isolation up to {driver.isolation}</span>
         {driver.version && <span className="font-mono text-xs text-muted-foreground">{driver.version}</span>}
       </span>

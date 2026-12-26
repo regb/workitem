@@ -21,9 +21,8 @@ func responseClient(response string) Client {
 func TestRejectsHostileResponses(t *testing.T) {
 	for _, response := range []string{
 		`{"protocol_version":1,"description":{"name":"old"}}`,
-		`{"protocol_version":3,"description":{"name":"bad","kind":"host","capabilities":{}}}`,
-		`{"protocol_version":3,"description":{"name":"bad","kind":"mystery","capabilities":{"isolation":"none"}}}`,
-		`{"protocol_version":3,"description":{"name":"bad","kind":"host","capabilities":{"isolation":"mystery"}}}`,
+		`{"protocol_version":3,"description":{"name":"bad","capabilities":{}}}`,
+		`{"protocol_version":3,"description":{"name":"bad","capabilities":{"isolation":"mystery"}}}`,
 		`{"protocol_version":3}`,
 		`{"protocol_version":3,"description":{"name":"bad"}} {}`,
 		`not json`,
@@ -51,7 +50,7 @@ func TestRejectsHostileResponses(t *testing.T) {
 	}
 }
 func TestRejectsTruncatedControlResponse(t *testing.T) {
-	c := Client{Driver: "hostile", Path: "/bin/sh", Args: []string{"-c", `printf '{"protocol_version":3,"description":{"name":"x","kind":"host","capabilities":{"isolation":"none"}}}'; head -c 4300000 /dev/zero | tr '\000' ' '`, "sh"}}
+	c := Client{Driver: "hostile", Path: "/bin/sh", Args: []string{"-c", `printf '{"protocol_version":3,"description":{"name":"x","capabilities":{"isolation":"none"}}}'; head -c 4300000 /dev/zero | tr '\000' ' '`, "sh"}}
 	if _, err := c.Describe(t.Context()); err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("oversized response = %v", err)
 	}

@@ -42,7 +42,7 @@ type Driver struct{}
 var _ slotprotocol.Driver = Driver{}
 
 func (Driver) Describe() slotprotocol.Description {
-	return slotprotocol.Description{Name: Name, Kind: "host", Version: "2", Capabilities: slotprotocol.Capabilities{Mount: true, Stop: true, Persistent: true, Sockets: true, Isolation: "none"}}
+	return slotprotocol.Description{Name: Name, Version: "2", Capabilities: slotprotocol.Capabilities{Mount: true, Stop: true, Persistent: true, Sockets: true, Isolation: "none"}}
 }
 
 func decode(raw json.RawMessage, value any) error {

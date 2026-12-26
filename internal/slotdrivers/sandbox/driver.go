@@ -23,11 +23,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Kind and isolation the sandbox drivers declare.
-const (
-	Kind      = "sandbox"
-	Isolation = "process"
-)
+// Isolation is what the sandbox drivers declare.
+const Isolation = "process"
 
 // Names of the two drivers.
 const (
@@ -111,7 +108,7 @@ func (d Driver) tool() (string, error) {
 }
 
 func (d Driver) Describe() slotprotocol.Description {
-	return slotprotocol.Description{Name: d.Name, Kind: Kind, Version: "1", Capabilities: slotprotocol.Capabilities{Sockets: true, Stop: true, Persistent: true, TTY: true, Isolation: Isolation}}
+	return slotprotocol.Description{Name: d.Name, Version: "1", Capabilities: slotprotocol.Capabilities{Sockets: true, Stop: true, Persistent: true, TTY: true, Isolation: Isolation}}
 }
 
 func (d Driver) config(raw json.RawMessage) (Config, error) {
